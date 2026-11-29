@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { App, Form, Input, Select, Button, Row, Col, Alert, Space } from 'antd';
 import { GenerateDocumentRequest, RentalDocumentType } from '../../services/rental-service';
 import apiClient from '../../utils/api-client';
@@ -12,6 +13,12 @@ interface DocumentTemplate {
   doc_type: string;
   status: string;
   is_default: boolean;
+}
+
+interface TemplateAvailability {
+  available: boolean;
+  source: 'TENANT' | 'GLOBAL' | null;
+  templateName: string | null;
 }
 
 interface DocumentFormProps {
@@ -39,6 +46,7 @@ export const DocumentForm: React.FC<DocumentFormProps> = ({
   const documentType = Form.useWatch('type', form) || RentalDocumentType.LEASE_CONTRACT;
   const [templates, setTemplates] = useState<DocumentTemplate[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
+  const [availability, setAvailability] = useState<TemplateAvailability | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -60,8 +68,29 @@ export const DocumentForm: React.FC<DocumentFormProps> = ({
   useEffect(() => {
     if (tenantId && documentType) {
       loadTemplates();
+      loadAvailability();
     }
-  }, [tenantId, documentType]);
+  }, [tenantId, documentType, leaseId]);
+
+  // Un modèle utilisable existe-t-il (fiche ET fichier) ? Évite de ne le découvrir qu'au clic sur Générer.
+  const loadAvailability = async () => {
+    setAvailability(null);
+    try {
+      const params: Record<string, string> = {
+        docType:
+          documentType === RentalDocumentType.LEASE_CONTRACT ? 'LEASE_CONTRACT' : getDocTypeForTemplate(documentType)
+      };
+      if (documentType === RentalDocumentType.LEASE_CONTRACT && leaseId) params.sourceKey = leaseId;
+      const response = await apiClient.get(`/tenants/${tenantId}/documents/templates/availability`, { params });
+      const data = response.data?.data;
+      if (response.data?.success && data && typeof data.available === 'boolean') {
+        setAvailability(data);
+      }
+    } catch (err) {
+      // Vérification indicative : la génération reste tentée et renvoie son propre message.
+      console.error('Error checking template availability', err);
+    }
+  };
 
   const loadTemplates = async () => {
     try {
@@ -201,9 +230,11 @@ export const DocumentForm: React.FC<DocumentFormProps> = ({
             label={translate('Template (optionnel)')}
             name="templateId"
             help={
-              templates.length === 0 &&
-              !loadingTemplates &&
-              translate('Aucun template actif pour ce type de document. Le template par défaut sera utilisé.')
+              templates.length === 0 && !loadingTemplates && availability?.available && availability.source === 'GLOBAL'
+                ? translate('Le modèle par défaut de la plateforme sera utilisé : {{name}}', {
+                    name: availability.templateName ?? ''
+                  })
+                : undefined
             }
           >
             <Select
@@ -235,6 +266,23 @@ export const DocumentForm: React.FC<DocumentFormProps> = ({
         </Col>
       </Row>
 
+      {availability?.available === false && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={translate('Aucun modèle utilisable pour ce type de document')}
+          description={
+            <>
+              {translate(
+                "Importez un modèle dans Documents → Modèles de documents, ou demandez à l'administrateur de la plateforme de restaurer les modèles par défaut."
+              )}{' '}
+              <Link to={`/tenant/${tenantId}/documents/templates`}>{translate('Gérer les modèles de documents')}</Link>
+            </>
+          }
+        />
+      )}
+
       <Form.Item>
         <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
           {onCancel && (
@@ -242,7 +290,12 @@ export const DocumentForm: React.FC<DocumentFormProps> = ({
               {translate('Annuler')}
             </Button>
           )}
-          <Button type="primary" htmlType="submit" loading={isSubmitting || loading}>
+          <Button
+            type="primary"
+            htmlType="submit"
+            loading={isSubmitting || loading}
+            disabled={availability?.available === false}
+          >
             {translate('Générer le document')}
           </Button>
         </Space>

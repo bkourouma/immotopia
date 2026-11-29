@@ -13,6 +13,7 @@ import { BadRequestError } from '../middleware/error-middleware';
 import {
   uploadTemplateHandler,
   listTemplatesHandler,
+  getTemplateAvailabilityHandler,
   updateTemplateHandler,
   setDefaultTemplateHandler,
   deleteTemplateHandler
@@ -68,6 +69,12 @@ router.get(
   '/:tenantId/documents/templates',
   requireAnyPermission(['RENTAL_DOCUMENTS_VIEW', 'RENTAL_DOCUMENTS_GENERATE']),
   listTemplatesHandler
+);
+// Declaree avant toute route `/templates/:id`.
+router.get(
+  '/:tenantId/documents/templates/availability',
+  requireAnyPermission(['RENTAL_DOCUMENTS_VIEW', 'RENTAL_DOCUMENTS_GENERATE']),
+  getTemplateAvailabilityHandler
 );
 router.patch('/:tenantId/documents/templates/:id', requireDocumentsEdit, updateTemplateHandler);
 router.post('/:tenantId/documents/templates/:id/set-default', requireDocumentsEdit, setDefaultTemplateHandler);

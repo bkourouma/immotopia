@@ -8,7 +8,8 @@ import { DocumentTemplate } from '@prisma/client';
 import { AppError, BadRequestError, NotFoundError } from '../middleware/error-middleware';
 import { t } from '../i18n';
 import { assertDocxWithinLimits } from '../utils/docx-limits';
-import { getGeneratedDocumentDir, getShippedTemplatesDir, getTemplatesWriteDir } from '../utils/assets-paths';
+import { getGeneratedDocumentDir } from '../utils/assets-paths';
+import { findReadableTemplatePath, getTemplateFileCandidates } from '../utils/template-file-paths';
 import {
   DOCX_IMAGES_CONTEXT_KEY,
   injectDocxImages,
@@ -49,60 +50,21 @@ function sanitizeContext(context: Record<string, any>): Record<string, any> {
 
 /**
  * Resolve template file path
- * Tries the stored path first, then reconstructs it if needed
+ * Tries the stored path first, then the write dir and the shipped templates.
  */
 async function resolveTemplatePath(template: DocumentTemplate): Promise<string> {
-  // First, try the stored path
-  if (template.storage_path) {
-    try {
-      await fs.access(template.storage_path);
-      return template.storage_path;
-    } catch {
-      // File doesn't exist at stored path, try to reconstruct
-      logger.warn('Template file not found at stored path, attempting to reconstruct', {
-        templateId: template.id,
-        hasStoredPath: true,
-        storedFilename: template.stored_filename
-      });
-    }
+  const found = await findReadableTemplatePath(template);
+  if (found) {
+    return found;
   }
-
-  // Reconstruct path from stored filename : dossier d'ecriture (volume), puis
-  // modeles livres / ancien emplacement sous `<racine>/assets/modeles_documents`.
-  const relative = template.tenant_id
-    ? path.join('tenants', template.tenant_id, template.stored_filename)
-    : path.join('default', template.stored_filename);
-  const candidates = [path.join(getTemplatesWriteDir(), relative), path.join(getShippedTemplatesDir(), relative)];
-
-  let templatePath = candidates[0];
-  for (const candidate of candidates) {
-    try {
-      await fs.access(candidate);
-      templatePath = candidate;
-      break;
-    } catch {
-      // essayer le suivant
-    }
-  }
-
-  // Verify the reconstructed path exists
-  try {
-    await fs.access(templatePath);
-    logger.info('Template file found at reconstructed path', {
-      templateId: template.id,
-      reconstructedFilename: path.basename(templatePath)
-    });
-    return templatePath;
-  } catch {
-    // Les chemins disque restent dans les journaux : jamais dans le message,
-    // qui peut atteindre une réponse HTTP.
-    logger.error('Template file not found', {
-      templateId: template.id,
-      storedPath: template.storage_path,
-      reconstructedPath: templatePath
-    });
-    throw new NotFoundError(t('Modèle de document introuvable : ré-importez le modèle.'));
-  }
+  // Les chemins disque restent dans les journaux : jamais dans le message,
+  // qui peut atteindre une réponse HTTP.
+  logger.error('Template file not found', {
+    templateId: template.id,
+    storedPath: template.storage_path,
+    candidates: getTemplateFileCandidates(template)
+  });
+  throw new NotFoundError(t('Modèle de document introuvable : ré-importez le modèle.'));
 }
 
 /** Sépare les images (clé réservée) des données textuelles du contexte. */
