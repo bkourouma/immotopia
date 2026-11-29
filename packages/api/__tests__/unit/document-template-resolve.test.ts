@@ -32,7 +32,9 @@ jest.mock('../../src/utils/database', () => ({
         const found = rows.filter(r => matches(r, where));
         if (orderBy?.created_at === 'desc') found.sort((a, b) => b.created_at - a.created_at);
         return found[0] ?? null;
-      })
+      }),
+      // L'agence a deja eu des modeles de ce type : le filet de provisionnement ne se declenche pas.
+      count: jest.fn(async ({ where }: any) => rows.filter(r => matches(r, where)).length)
     }
   }
 }));
