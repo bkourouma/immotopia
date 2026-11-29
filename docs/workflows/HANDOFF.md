@@ -17,6 +17,18 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## fix/modeles-documents-creancier-prelevement — 2026-11-29
+
+**État** — Branche depuis `origin/main` `67cb9e7f`, worktree `.claude/worktrees/modeles-creancier` (`node_modules` installés en propre par `npm ci`, pas de jonction). Commits `5758e7c1` (modèles sans fichier ignorés, route `GET …/documents/templates/availability`, prérequis affichés dans le formulaire, liens créancier/trésorerie) et `b61b7619` (choix de l'échéance couverte par un reçu). PR ouverte vers `main`, rien de déployé.
+
+**Cause confirmée sur le staging** — Les 4 modèles globaux par défaut et les 4 modèles de « Test — Pack Agence · 6 mois » étaient en base avec un `storage_path` de poste Windows (`D:\ImmoTopia-main\…`, `D:\ImmoTopia-v2\…`) : fichiers jamais arrivés sur le volume. « 3 ans » n'a aucun modèle propre et tombait sur les globaux cassés. **Réparé le 2026-11-29 sur le staging, avec l'accord de l'utilisateur** : les 8 fichiers réécrits depuis `/app/assets/modeles_standard/` vers `/data/uploads/modeles_documents/{default,tenants/<id>}/`, `storage_path`, taille et empreinte mis à jour, aucune fiche créée. Résolution et rendu des 4 types vérifiés pour « 3 ans ». Le créancier de prélèvement : comportement normal, aucun créancier configuré (2 comptes BANK actifs, clé `DIRECT_DEBIT_IBAN_KEY` présente).
+
+**Vérifié** — Jest ciblé (modèles, contrôleur, inventaire des routes, IA : 641 tests), Vitest ciblé (63), typecheck web et API sans nouvelle erreur, lint 0 erreur, i18n, wiki, architecture. Recette sur la démo isolée (`demo:sync b61b7619`, ports 8800/3310) : alerte sans modèle, génération et téléchargement du contrat et de deux reçus (dont « Période septembre 2026 » choisie), mandat refusé sans créancier, créancier fictif puis mandat créé avec l'IBAN de test, alerte « aucun compte bancaire libre », modale de signature ouverte sans envoi.
+
+**Pièges** — Le port 3300 de `web-demo` est pris par une autre application (CliniquePro) : configurations `api-demo-3310`, `web-demo-3310` et `api-demo-3310-iban` (clé IBAN jetable générée par un script du scratchpad) ajoutées au `.claude/launch.json` du checkout principal, non commitées. La démo n'a pas de `DIRECT_DEBIT_IBAN_KEY` : sans la variante `-iban`, la création d'un mandat y échoue. Le panneau du navigateur masqué rend les sélecteurs Ant Design inclickables. Le `node_modules` du checkout principal date de sa branche `codex/recette-…` : il lui manque `yauzl` et `subset-font` de `main`. Le seed `seed-default-document-templates` est insert-only et ne répare pas un fichier manquant (un autre agent travaille sur les modèles posés à la création d'agence).
+
+**Reste** — Revue et fusion de la PR, puis déploiement pour que la vérification du fichier protège les autres agences. Le reçu de décembre de BAIL-2026-0054 exige ce déploiement (choix de l'échéance) : sans lui, l'onglet Documents prend le dernier paiement (janvier 2027 depuis le 2026-11-29). La signature n'a pas été envoyée.
+
 ## Ergonomie UI/UX de toute l'application — 2026-11-21
 
 **État** — Branche `orch/2026-11-21-ux` (6 lots fusionnés + commit i18n/wiki `1212ac31`), PR https://github.com/bkourouma/immotopia/pull/235 ouverte vers `main`, CI à suivre. Rien fusionné ni déployé au moment de l'écriture. Aucune fonctionnalité, règle métier ni API modifiée.
