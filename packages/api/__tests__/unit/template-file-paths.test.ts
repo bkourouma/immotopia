@@ -36,4 +36,13 @@ describe('template-file-paths', () => {
     access.mockRejectedValue(new Error('ENOENT'));
     expect(await findReadableTemplatePath(globalTemplate)).toBeNull();
   });
+
+  it('un nom de fichier portant un dossier ne produit aucun chemin reconstruit', () => {
+    const candidates = getTemplateFileCandidates({
+      tenant_id: null,
+      stored_filename: '../../etc/passwd',
+      storage_path: null
+    });
+    expect(candidates).toEqual([]);
+  });
 });

@@ -11,6 +11,10 @@ type TemplateFileRef = Pick<DocumentTemplate, 'tenant_id' | 'stored_filename' | 
  * Un chemin enregistré sur un autre poste (« D:\... ») est sauté s'il manque.
  */
 export function getTemplateFileCandidates(template: TemplateFileRef): string[] {
+  // Nom généré côté serveur ; un nom portant un dossier (« ../ ») ne sort jamais des dossiers de modèles.
+  if (!template.stored_filename || path.basename(template.stored_filename) !== template.stored_filename) {
+    return template.storage_path ? [template.storage_path] : [];
+  }
   const relative = template.tenant_id
     ? path.join('tenants', template.tenant_id, template.stored_filename)
     : path.join('default', template.stored_filename);
