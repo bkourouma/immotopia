@@ -41,7 +41,7 @@ describe('template-file-paths', () => {
     const candidates = getTemplateFileCandidates({
       tenant_id: null,
       stored_filename: '../../etc/passwd',
-      storage_path: null
+      storage_path: ''
     });
     expect(candidates).toEqual([]);
   });
