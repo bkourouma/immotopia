@@ -62,4 +62,50 @@ describe('DocumentForm : disponibilité du modèle', () => {
     expect(screen.queryByRole('link', { name: 'Gérer les modèles de documents' })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Générer le document' })).toBeEnabled());
   });
+
+  it('reçu de loyer : propose les échéances payées et envoie celle choisie', async () => {
+    get.mockImplementation(async (url: string) => {
+      if (String(url).includes('/templates/availability')) {
+        return { data: { success: true, data: { available: true, source: 'GLOBAL', templateName: 'Reçu' } } };
+      }
+      if (String(url).includes('/leases/bail-1/installments')) {
+        return {
+          data: {
+            success: true,
+            data: [
+              { id: 'ech-12', period_year: 2026, period_month: 12, status: 'PAID', amount_paid: 265000 },
+              { id: 'ech-01', period_year: 2027, period_month: 1, status: 'DUE', amount_paid: 0 }
+            ],
+            pagination: { page: 1, limit: 200, total: 2, totalPages: 1 }
+          }
+        };
+      }
+      return { data: { success: true, data: [] } };
+    });
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const { fireEvent } = await import('@testing-library/react');
+    render(
+      <MemoryRouter>
+        <AntApp>
+          <DocumentForm tenantId="a1" leaseId="bail-1" onSubmit={onSubmit} />
+        </AntApp>
+      </MemoryRouter>
+    );
+
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Type de document' }));
+    fireEvent.click(await screen.findByTitle('Reçu de loyer'));
+
+    const installment = await screen.findByRole('combobox', { name: 'Échéance couverte (optionnel)' });
+    fireEvent.mouseDown(installment);
+    fireEvent.click(await screen.findByTitle('12/2026 · Payé'));
+    expect(screen.queryByTitle(/01\/2027/)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Générer le document' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      type: 'RENT_RECEIPT',
+      leaseId: 'bail-1',
+      installmentId: 'ech-12'
+    });
+  });
 });

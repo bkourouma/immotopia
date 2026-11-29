@@ -1,7 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { App, Form, Input, Select, Button, Row, Col, Alert, Space } from 'antd';
-import { GenerateDocumentRequest, RentalDocumentType } from '../../services/rental-service';
+import {
+  GenerateDocumentRequest,
+  RentalDocumentType,
+  RentalInstallment,
+  listInstallments
+} from '../../services/rental-service';
 import apiClient from '../../utils/api-client';
 import { t as translate } from '../../i18n/t';
 
@@ -64,6 +69,29 @@ export const DocumentForm: React.FC<DocumentFormProps> = ({
     return map[type] || 'RENT_RECEIPT';
   };
 
+  // Reçu : échéances du bail déjà (partiellement) payées, pour choisir celle que couvre le reçu.
+  // Sans choix, l'API prend le dernier paiement encaissé du bail.
+  const [paidInstallments, setPaidInstallments] = useState<RentalInstallment[]>([]);
+  const chooseReceiptInstallment = documentType === RentalDocumentType.RENT_RECEIPT && !!leaseId && !installmentId;
+
+  useEffect(() => {
+    if (!chooseReceiptInstallment || !leaseId) return;
+    let cancelled = false;
+    listInstallments(tenantId, { leaseId, limit: 200 })
+      .then(response => {
+        if (cancelled) return;
+        const rows = (response?.data || []).filter(row => Number(row.amount_paid) > 0);
+        rows.sort((a, b) => b.period_year - a.period_year || b.period_month - a.period_month);
+        setPaidInstallments(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setPaidInstallments([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, leaseId, chooseReceiptInstallment]);
+
   // Load templates when document type changes
   useEffect(() => {
     if (tenantId && documentType) {
@@ -122,7 +150,10 @@ export const DocumentForm: React.FC<DocumentFormProps> = ({
       const submitData: GenerateDocumentRequest & { templateId?: string } = {
         type: values.type,
         leaseId: leaseId || undefined,
-        installmentId: installmentId || undefined,
+        installmentId:
+          installmentId ||
+          (values.type === RentalDocumentType.RENT_RECEIPT ? values.receiptInstallmentId : undefined) ||
+          undefined,
         paymentId: paymentId || undefined,
         title: values.title || undefined,
         description: values.description || undefined,
@@ -183,6 +214,28 @@ export const DocumentForm: React.FC<DocumentFormProps> = ({
             </Select>
           </Form.Item>
         </Col>
+
+        {chooseReceiptInstallment && (
+          <Col xs={24} md={12}>
+            <Form.Item
+              label={translate('Échéance couverte (optionnel)')}
+              name="receiptInstallmentId"
+              extra={translate('Sans choix, le reçu porte sur le dernier paiement encaissé du bail.')}
+            >
+              <Select
+                allowClear
+                placeholder={translate('Dernier paiement encaissé')}
+                notFoundContent={translate('Aucune échéance payée pour ce bail')}
+                options={paidInstallments.map(row => ({
+                  value: row.id,
+                  label: `${String(row.period_month).padStart(2, '0')}/${row.period_year} · ${
+                    row.status === 'PAID' ? translate('Payé') : translate('Partiellement payé')
+                  }`
+                }))}
+              />
+            </Form.Item>
+          </Col>
+        )}
 
         {documentType === RentalDocumentType.STATEMENT && (
           <>
