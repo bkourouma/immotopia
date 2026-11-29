@@ -17,6 +17,16 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## feat/modeles-documents-par-defaut — 2026-11-29
+
+**État** — Worktree `.claude/worktrees/modeles-defaut` (dépendances propres par `npm ci`, PAS de jonctions : le schéma Prisma de `origin/main` diffère de celui du checkout principal). Branche issue de `origin/main` `67cb9e7f`, PR ouverte vers `main`, rien déployé.
+
+**Fait** — À la création d'une agence (`provisionTenant`) ou d'un espace personnel (`createPersonalSpace`), après le commit et sans jamais faire échouer la création : `ensureTenantDefaultDocumentTemplates` copie les 4 modèles standard livrés (bail habitation, bail commercial, reçu de loyer, relevé) comme modèles de l'agence, actifs et par défaut. Un type que l'agence a déjà eu (même supprimé) n'est pas touché. Filet dans `resolveTemplate` quand ni l'agence ni le global n'ont de modèle. Script `dist/scripts/backfill-tenant-default-document-templates.js` (simulation par défaut, `--apply`, `--tenant`), documenté dans DEPLOIEMENT.md. Classeur : lignes 417, 421, 519, 867 complétées.
+
+**Vérifié** — 6 suites Jest (123 tests), `tsc` API sans erreur, ESLint sans erreur, `check:architecture`, `wiki:check`. **Non vérifié** : contre une vraie base avec de vrais fichiers (tout est mocké) ; pas de recette navigateur.
+
+**Reste** — Après fusion et déploiement : lancer le rattrapage en simulation puis `--apply` sur staging, puis production (accord de l'utilisateur requis). Documents Syndic hors périmètre (déjà rendus depuis les modèles standard).
+
 ## Ergonomie UI/UX de toute l'application — 2026-11-21
 
 **État** — Branche `orch/2026-11-21-ux` (6 lots fusionnés + commit i18n/wiki `1212ac31`), PR https://github.com/bkourouma/immotopia/pull/235 ouverte vers `main`, CI à suivre. Rien fusionné ni déployé au moment de l'écriture. Aucune fonctionnalité, règle métier ni API modifiée.

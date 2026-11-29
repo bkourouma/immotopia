@@ -3,7 +3,7 @@ import { logger } from '../utils/logger';
 import { badRequest, notFound } from '../lib/errors';
 import { BadRequestError } from '../middleware/error-middleware';
 import { logAuditEvent, recordAuditEvent } from './audit-service';
-import { DocumentTemplateStatus, DocumentType } from '@prisma/client';
+import { DocumentTemplate, DocumentTemplateStatus, DocumentType } from '@prisma/client';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { createHash } from 'crypto';
@@ -509,7 +509,12 @@ export async function deleteTemplate(tenantId: string | null, templateId: string
 /**
  * Resolve template based on priority rules
  */
-export async function resolveTemplate(tenantId: string | null, docType: DocumentType, templateId?: string) {
+export async function resolveTemplate(
+  tenantId: string | null,
+  docType: DocumentType,
+  templateId?: string,
+  allowEnsure = true
+): Promise<DocumentTemplate> {
   // 1. If templateId provided, use it (if it belongs to tenant, matches docType, and is ACTIVE)
   if (templateId) {
     const template = await prisma.documentTemplate.findFirst({
@@ -582,6 +587,18 @@ export async function resolveTemplate(tenantId: string | null, docType: Document
 
   if (lastGlobal) {
     return lastGlobal;
+  }
+
+  // 5 bis. Filet de securite : une agence qui n'a JAMAIS eu de modele de ce
+  // type (meme supprime : la suppression est un choix) recoit les modeles livres,
+  // puis la resolution est relancee une seule fois.
+  if (tenantId && allowEnsure) {
+    const everHad = await prisma.documentTemplate.count({ where: { tenant_id: tenantId, doc_type: docType } });
+    if (everHad === 0) {
+      const { ensureTenantDefaultDocumentTemplates } = await import('./default-document-templates-seeding');
+      await ensureTenantDefaultDocumentTemplates(tenantId);
+      return resolveTemplate(tenantId, docType, templateId, false);
+    }
   }
 
   // 6. No template found

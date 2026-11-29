@@ -6,6 +6,7 @@ const mockPrisma = {
   user: { findFirst: jest.fn(), create: jest.fn() },
   documentTemplate: {
     findFirst: jest.fn(),
+    count: jest.fn(),
     update: jest.fn(),
     updateMany: jest.fn()
   }
@@ -25,6 +26,7 @@ jest.mock('../../src/utils/assets-paths', () => ({
 
 import {
   decideSeedAction,
+  ensureTenantDefaultDocumentTemplates,
   MissingSuperAdminError,
   seedDefaultDocumentTemplates
 } from '../../src/services/default-document-templates-seeding';
@@ -114,5 +116,62 @@ describe('seedDefaultDocumentTemplates', () => {
 
     expect(report.errors).toHaveLength(1);
     expect(report.created).toHaveLength(3);
+  });
+});
+
+describe('ensureTenantDefaultDocumentTemplates', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockWriteDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tpl-ensure-'));
+    mockPrisma.documentTemplate.count.mockResolvedValue(0);
+    mockUpload.mockImplementation(async () => ({ id: 'tpl' }));
+  });
+
+  it('cree les 4 modeles de l agence, par defaut et actifs, avec le createur fourni', async () => {
+    const report = await ensureTenantDefaultDocumentTemplates('t1', { creatorUserId: 'sa-1' });
+
+    expect(report.created).toHaveLength(4);
+    expect(mockUpload).toHaveBeenCalledTimes(4);
+    expect(mockUpload.mock.calls[0][0]).toBe('t1');
+    expect(mockUpload.mock.calls[0][5]).toBe('sa-1');
+    expect(mockPrisma.user.findFirst).not.toHaveBeenCalled();
+    expect(mockPrisma.documentTemplate.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'tpl', tenant_id: 't1' },
+        data: { is_default: true, status: 'ACTIVE' }
+      })
+    );
+    for (const call of mockPrisma.documentTemplate.updateMany.mock.calls) {
+      expect(call[0].where.tenant_id).toBe('t1');
+    }
+  });
+
+  it('retombe sur le plus ancien SUPER_ADMIN sans createur fourni', async () => {
+    mockPrisma.user.findFirst.mockResolvedValue({ id: 'admin-1' });
+    await ensureTenantDefaultDocumentTemplates('t1');
+    expect(mockUpload.mock.calls[0][5]).toBe('admin-1');
+  });
+
+  it('saute un type deja present et ne touche a rien pour lui', async () => {
+    mockPrisma.documentTemplate.count.mockImplementation(async ({ where }: { where: { doc_type: string } }) =>
+      where.doc_type === 'RENT_RECEIPT' ? 1 : 0
+    );
+    const report = await ensureTenantDefaultDocumentTemplates('t1', { creatorUserId: 'sa-1' });
+    expect(report.skipped).toEqual(['RENT_RECEIPT']);
+    expect(report.created).toHaveLength(3);
+    expect(mockUpload).toHaveBeenCalledTimes(3);
+  });
+
+  it('continue quand un type echoue', async () => {
+    mockUpload.mockRejectedValueOnce(new Error('disque plein'));
+    const report = await ensureTenantDefaultDocumentTemplates('t1', { creatorUserId: 'sa-1' });
+    expect(report.errors).toHaveLength(1);
+    expect(report.created).toHaveLength(3);
+  });
+
+  it('dryRun n ecrit rien', async () => {
+    const report = await ensureTenantDefaultDocumentTemplates('t1', { dryRun: true });
+    expect(report.created).toHaveLength(4);
+    expect(mockUpload).not.toHaveBeenCalled();
   });
 });

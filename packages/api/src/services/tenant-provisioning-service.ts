@@ -284,6 +284,26 @@ export function assertTenantTypeMatchesPacks(type: TenantType, requested: readon
   );
 }
 
+/**
+ * Modèles de documents par défaut de l'agence, APRÈS commit (écritures de
+ * fichiers hors transaction). Best-effort : un échec ne défait jamais la création,
+ * le filet de `resolveTemplate` rattrape au premier usage.
+ */
+export async function provisionDefaultTemplatesBestEffort(tenantId: string, creatorUserId?: string): Promise<void> {
+  try {
+    const { ensureTenantDefaultDocumentTemplates } = await import('./default-document-templates-seeding');
+    const report = await ensureTenantDefaultDocumentTemplates(tenantId, { creatorUserId });
+    if (report.errors.length > 0) {
+      logger.warn('Tenant provisioning: default document templates partially created', {
+        tenantId,
+        errors: report.errors
+      });
+    }
+  } catch (error) {
+    logger.warn('Tenant provisioning: default document templates failed (tenant kept)', { tenantId, error });
+  }
+}
+
 /** La partie ECRITURE, tout-ou-rien : tout ce que F1.1 a F1.7 decrit, sauf l'envoi d'e-mail (F1.8) et l'idempotence (F1.9). */
 async function runProvisioningTx(input: ProvisionTenantRequest, actorUserId: string): Promise<ProvisioningOutcome> {
   // Hors transaction (voir create-personal-space.ts) : creation du role sure en concurrence.
@@ -641,6 +661,8 @@ export async function provisionTenant(
       error
     });
   }
+
+  await provisionDefaultTemplatesBestEffort(outcome.tenantId, actorUserId);
 
   const result: ProvisionTenantResult = { ...outcome.result, emailSent };
 
