@@ -35,6 +35,9 @@ const rentalDocumentUpdate = jest.fn(async ({ where, data }: any) => {
   return row;
 });
 const documentCounterUpsert = jest.fn();
+const rentalInstallmentFindFirst = jest.fn(async ({ where }: any) =>
+  where.id === 'inst-1' && where.tenant_id === 'tenant-1' && where.lease_id === 'lease-1' ? { id: 'inst-1' } : null
+);
 
 jest.mock('../../src/utils/database', () => ({
   prisma: {
@@ -54,7 +57,8 @@ jest.mock('../../src/utils/database', () => ({
       create: (...a: unknown[]) => (rentalDocumentCreate as any)(...a),
       update: (...a: unknown[]) => (rentalDocumentUpdate as any)(...a)
     },
-    rentalPayment: { findFirst: jest.fn().mockResolvedValue({ id: 'pay-1' }) },
+    rentalPayment: { findFirst: jest.fn().mockResolvedValue({ id: 'pay-1', lease_id: 'lease-1', allocations: [] }) },
+    rentalInstallment: { findFirst: (...a: unknown[]) => (rentalInstallmentFindFirst as any)(...a) },
     documentCounter: { upsert: (...a: unknown[]) => documentCounterUpsert(...a) }
   }
 }));
@@ -80,6 +84,7 @@ jest.mock('../../src/services/docx-renderer', () => ({
 }));
 
 import { DocumentType } from '@prisma/client';
+import { NotFoundError } from '../../src/middleware/error-middleware';
 import {
   generateDocument,
   nextLeaseContractNumber,
@@ -188,6 +193,26 @@ describe('generateDocument — quittance', () => {
     expect(renderDocx.mock.calls[0][1].RECU_NUMERO).toBe(doc.document_number);
     // Un seul numéro consommé : le compteur n'est pas incrémenté une seconde fois après le rendu.
     expect(documentCounterUpsert).toHaveBeenCalledTimes(1);
+  });
+
+  it("une échéance d'une autre agence ou d'un autre bail : NotFoundError, aucun document", async () => {
+    const before = rows.length;
+    await expect(
+      generateDocument(
+        'tenant-1',
+        DocumentType.RENT_RECEIPT,
+        'pay-1',
+        undefined,
+        { installmentId: 'inst-autre' },
+        'user-1'
+      )
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(rentalInstallmentFindFirst.mock.calls.at(-1)?.[0].where).toEqual({
+      id: 'inst-autre',
+      tenant_id: 'tenant-1',
+      lease_id: 'lease-1'
+    });
+    expect(rows.length).toBe(before);
   });
 });
 
