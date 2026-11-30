@@ -31,6 +31,11 @@ vi.mock('../../utils/impersonation', () => ({
 let authState: Record<string, unknown> = {};
 vi.mock('../../hooks/useAuth', () => ({ useAuth: () => authState }));
 
+const listRoles = vi.fn();
+vi.mock('../../services/role-service', () => ({
+  listRoles: (...a: unknown[]) => listRoles(...a)
+}));
+
 import { SupportAccessTab } from '../../components/admin/tenant-detail/SupportAccessTab';
 import { ImpersonationBanner, formatCountdown } from '../../components/ImpersonationBanner';
 
@@ -69,6 +74,7 @@ const assign = vi.fn();
 const originalLocation = window.location;
 
 beforeEach(() => {
+  listRoles.mockReset().mockResolvedValue([]);
   listImpersonationTargets.mockReset().mockResolvedValue(TARGETS);
   startImpersonation.mockReset();
   leaveImpersonation.mockReset().mockResolvedValue(undefined);
@@ -100,6 +106,24 @@ describe('SupportAccessTab', () => {
     const buttons = screen.getAllByRole('button', { name: 'Se connecter en tant que' });
     expect(buttons).toHaveLength(3);
     expect(buttons[1]).toBeDisabled();
+  });
+
+  // BUG-2026-11-30-004 : le rôle s'affichait par son nom technique.
+  it("traduit le rôle comme l'onglet Collaborateurs ; un nom inconnu reste tel quel", async () => {
+    listRoles.mockResolvedValue([
+      { id: 'r1', key: 'TENANT_ADMIN', name: 'Tenant Admin' },
+      { id: 'r2', key: 'TENANT_AGENT', name: 'Tenant Agent' }
+    ]);
+    listImpersonationTargets.mockResolvedValue([
+      { ...TARGETS[0], roleLabel: 'Tenant Admin' },
+      { ...TARGETS[2], userId: 'u4', fullName: 'Fatou Bamba', roleLabel: 'Rôle maison, Tenant Agent' }
+    ]);
+    mount();
+
+    expect(await screen.findByText('Administrateur tenant')).toBeInTheDocument();
+    expect(screen.queryByText('Tenant Admin')).not.toBeInTheDocument();
+    expect(screen.getByText('Rôle maison, Agent tenant')).toBeInTheDocument();
+    expect(listRoles).toHaveBeenCalledWith('TENANT');
   });
 
   it("refuse un motif de moins de 10 caractères, puis ouvre l'accès et redirige", async () => {
