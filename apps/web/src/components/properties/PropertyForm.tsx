@@ -75,7 +75,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
   const { tenantMembership } = useAuth();
   // Barrière « détenu en propre » (pack Patrimoine seul, lot P1) : ni mandat,
   // ni propriétaire tiers — seule la détention agence reste proposée.
-  const ownAssetsOnly = useOwnAssetsOnly(tenantId, !property);
+  const ownAssetsOnly = useOwnAssetsOnly(tenantId, true);
   const [selectedType, setSelectedType] = useState<PropertyType | undefined>(property?.propertyType);
   const [template, setTemplate] = useState<PropertyTypeTemplate | null>(null);
   const [loadingTemplate, setLoadingTemplate] = useState(false);
@@ -268,7 +268,9 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
         ...(property ? {} : { propertyType: selectedType!, ownershipType: values.ownershipType }),
         // Édition : un propriétaire vidé s'envoie `null` (sinon le serveur ne voit
         // aucun changement). Création : absent, le serveur décide.
-        ownerUserId: values.ownerUserId || (property ? null : undefined),
+        // Compte « détenu en propre » : champ masqué, rien n'est envoyé (ni création
+        // de propriétaire, ni effacement d'un propriétaire existant).
+        ...(ownAssetsOnly ? {} : { ownerUserId: values.ownerUserId || (property ? null : undefined) }),
         title: values.title.trim(),
         description: values.description.trim(),
         address: values.address?.trim() || undefined,
@@ -499,56 +501,58 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
             </Form.Item>
           )}
 
-          <Form.Item
-            noStyle
-            shouldUpdate={(prevValues, currentValues) => prevValues.ownershipType !== currentValues.ownershipType}
-          >
-            {({ getFieldValue }) => {
-              // Sur un bien existant, `ownershipType` ne fait plus partie du
-              // formulaire (le champ n'est affiché qu'à la création) : c'est
-              // celui du bien lui-même qui fait foi. À la création, c'est la
-              // valeur choisie juste au-dessus (ou son défaut : agence).
-              const ownershipType: PropertyOwnershipType = property
-                ? property.ownershipType
-                : getFieldValue('ownershipType') || PropertyOwnershipType.TENANT;
-              const ownerRequired = ownershipType !== PropertyOwnershipType.TENANT;
-              return (
-                <Form.Item
-                  label={t('Propriétaire')}
-                  name="ownerUserId"
-                  rules={ownerRequired ? [{ required: true, message: t('Le propriétaire est requis') }] : []}
-                  extra={
-                    !ownerRequired
-                      ? t("Ce bien appartient à l'agence : il n'a pas de propriétaire distinct.")
-                      : undefined
-                  }
-                >
-                  <Select
-                    showSearch
-                    optionFilterProp="children"
-                    placeholder={loadingOwners ? t('Chargement...') : t('Sélectionner un propriétaire')}
-                    allowClear
-                    loading={loadingOwners}
+          {!ownAssetsOnly && (
+            <Form.Item
+              noStyle
+              shouldUpdate={(prevValues, currentValues) => prevValues.ownershipType !== currentValues.ownershipType}
+            >
+              {({ getFieldValue }) => {
+                // Sur un bien existant, `ownershipType` ne fait plus partie du
+                // formulaire (le champ n'est affiché qu'à la création) : c'est
+                // celui du bien lui-même qui fait foi. À la création, c'est la
+                // valeur choisie juste au-dessus (ou son défaut : agence).
+                const ownershipType: PropertyOwnershipType = property
+                  ? property.ownershipType
+                  : getFieldValue('ownershipType') || PropertyOwnershipType.TENANT;
+                const ownerRequired = ownershipType !== PropertyOwnershipType.TENANT;
+                return (
+                  <Form.Item
+                    label={t('Propriétaire')}
+                    name="ownerUserId"
+                    rules={ownerRequired ? [{ required: true, message: t('Le propriétaire est requis') }] : []}
+                    extra={
+                      !ownerRequired
+                        ? t("Ce bien appartient à l'agence : il n'a pas de propriétaire distinct.")
+                        : undefined
+                    }
                   >
-                    {/* Le nom seul : l'adresse reste la valeur, elle n'a pas à être lue. */}
-                    {owners.map(owner => (
-                      <Select.Option key={owner.id} value={owner.userId}>
-                        {owner.user.fullName || owner.user.email}
-                      </Select.Option>
-                    ))}
-                    {/* Propriétaire déjà enregistré mais absent de la liste des clients
+                    <Select
+                      showSearch
+                      optionFilterProp="children"
+                      placeholder={loadingOwners ? t('Chargement...') : t('Sélectionner un propriétaire')}
+                      allowClear
+                      loading={loadingOwners}
+                    >
+                      {/* Le nom seul : l'adresse reste la valeur, elle n'a pas à être lue. */}
+                      {owners.map(owner => (
+                        <Select.Option key={owner.id} value={owner.userId}>
+                          {owner.user.fullName || owner.user.email}
+                        </Select.Option>
+                      ))}
+                      {/* Propriétaire déjà enregistré mais absent de la liste des clients
                         (compte créé depuis un contact CRM) : sans cette option, le champ
                         afficherait son identifiant brut. */}
-                    {property?.ownerUserId && !owners.some(owner => owner.userId === property.ownerUserId) && (
-                      <Select.Option key={property.ownerUserId} value={property.ownerUserId}>
-                        {property.owner?.fullName || property.owner?.email || t('Propriétaire sélectionné')}
-                      </Select.Option>
-                    )}
-                  </Select>
-                </Form.Item>
-              );
-            }}
-          </Form.Item>
+                      {property?.ownerUserId && !owners.some(owner => owner.userId === property.ownerUserId) && (
+                        <Select.Option key={property.ownerUserId} value={property.ownerUserId}>
+                          {property.owner?.fullName || property.owner?.email || t('Propriétaire sélectionné')}
+                        </Select.Option>
+                      )}
+                    </Select>
+                  </Form.Item>
+                );
+              }}
+            </Form.Item>
+          )}
 
           <Form.Item
             label={t('Titre du bien')}
