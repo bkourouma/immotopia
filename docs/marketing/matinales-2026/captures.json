@@ -1,0 +1,793 @@
+[
+  {
+    "fichier": "v01-tableau-de-bord.png",
+    "compte": "gestionnaire",
+    "chemin": "/dashboard",
+    "mobile": false,
+    "action": "",
+    "notes": "Tableau de bord de l'agence Horizon Immobilier, bloc « Appels de charges » visible (défiler si besoin)."
+  },
+  {
+    "fichier": "v02-nouveau-bail.png",
+    "compte": "gestionnaire",
+    "chemin": "/tenant/:tenantId/rental/leases/new",
+    "mobile": false,
+    "action": "Choisir le bien « F3 Riviera 3 — app. 204 », le locataire M. Serge Kouassi et ajouter Mme Adjoua Kouassi comme colocataire solidaire.",
+    "notes": "Formulaire de bail. Bien libre dans le jeu de données."
+  },
+  {
+    "fichier": "v02-nouveau-bail-montants.png",
+    "compte": "gestionnaire",
+    "chemin": "/tenant/:tenantId/rental/leases/new",
+    "mobile": false,
+    "action": "Saisir loyer 250 000, charges 25 000, dépôt 500 000 et les dates ; défiler jusqu'aux montants.",
+    "notes": "Même écran que v02-nouveau-bail, partie basse du formulaire remplie."
+  },
+  {
+    "fichier": "v02-echeances.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "bail",
+      "libelle": "F3 Riviera 3 — app. 204 (M. Kouassi), créé en direct",
+      "route": "/tenant/:tenantId/rental/leases/:leaseId?onglet=installments"
+    },
+    "mobile": false,
+    "action": "Cliquer « Générer les échéances » ; onglet Échéances avec les 12 lignes mensuelles.",
+    "notes": "Le bail est créé pendant le tournage (vidéo 2) : capturer après création. Libellé du bouton à confirmer à l'écran."
+  },
+  {
+    "fichier": "v02-envoi-signature.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "bail",
+      "libelle": "F3 Riviera 3 — app. 204 (M. Kouassi)",
+      "route": "/tenant/:tenantId/rental/leases/:leaseId?onglet=signatures"
+    },
+    "mobile": false,
+    "action": "Onglet Signatures, ouvrir « Envoyer pour signature » : fenêtre des signataires (locataire, colocataire, propriétaire), canal SMS.",
+    "notes": "Même bail que v02-echeances."
+  },
+  {
+    "fichier": "v02-signature-telephone.png",
+    "compte": "locataire",
+    "chemin": {
+      "route": "/signer/:token",
+      "note": "page publique, jeton généré à l'envoi de la demande"
+    },
+    "mobile": true,
+    "action": "Ouvrir le lien reçu, lire le bail, saisir le code SMS, signer du doigt.",
+    "notes": "Page publique /signer/<jeton> en vue mobile (375 px). Pas de connexion requise. Le code SMS est neutralisé dans la démo : prévoir une capture de l'écran de code."
+  },
+  {
+    "fichier": "v02-suivi-signatures.png",
+    "compte": "gestionnaire",
+    "chemin": "/tenant/:tenantId/signatures",
+    "mobile": false,
+    "action": "Filtrer sur la demande du bail de M. Kouassi ; ouvrir le tiroir de détail.",
+    "notes": "Liste des signatures, compteurs « Partiellement signé » / « Terminé ». Des demandes complète et partielle existent dans le jeu de données."
+  },
+  {
+    "fichier": "v02-pdf-scelle.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "bail",
+      "libelle": "Bail déjà signé électroniquement (demande terminée, PDF scellé)",
+      "route": "/tenant/:tenantId/rental/leases/:leaseId?onglet=documents"
+    },
+    "mobile": false,
+    "action": "Onglet Documents (ou tiroir de la signature) : document signé scellé.",
+    "notes": "Si la conversion DOCX vers PDF n'est pas active, montrer l'état des lieux signé à la place (incertain)."
+  },
+  {
+    "fichier": "v03-edl-entree.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "bail",
+      "libelle": "M. Yao Koffi — F2 Cocody Danga",
+      "route": "/tenant/:tenantId/rental/leases/:leaseId?onglet=inspections"
+    },
+    "mobile": false,
+    "action": "Onglet États des lieux, ouvrir l'état des lieux d'entrée (4 pièces, photos).",
+    "notes": "Bail de M. Yao Koffi. Photos générées (images simples), à signaler au montage."
+  },
+  {
+    "fichier": "v03-edl-signe.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "bail",
+      "libelle": "M. Yao Koffi — F2 Cocody Danga",
+      "route": "/tenant/:tenantId/rental/leases/:leaseId?onglet=inspections"
+    },
+    "mobile": false,
+    "action": "Même onglet : état des lieux d'entrée finalisé et signé, document PDF visible.",
+    "notes": "« Finaliser » et la signature dessinée ne sont pas rejouables sur un EDL déjà signé : montrer le résultat."
+  },
+  {
+    "fichier": "v03-comparaison.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "bail",
+      "libelle": "M. Yao Koffi — F2 Cocody Danga",
+      "route": "/tenant/:tenantId/rental/leases/:leaseId?onglet=inspections"
+    },
+    "mobile": false,
+    "action": "Ouvrir l'état des lieux de sortie puis « Comparer » (entrée / sortie) : écarts surlignés.",
+    "notes": "EDL de sortie en brouillon avec porte de placard cassée, mur taché, clé manquante."
+  },
+  {
+    "fichier": "v03-retenues.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "bail",
+      "libelle": "M. Yao Koffi — F2 Cocody Danga",
+      "route": "/tenant/:tenantId/rental/leases/:leaseId?onglet=inspections"
+    },
+    "mobile": false,
+    "action": "Cliquer « Proposer les retenues » : lignes porte de placard, peinture, clé avec montants.",
+    "notes": "Libellé exact du bouton à confirmer à l'écran."
+  },
+  {
+    "fichier": "v03-depot.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "bail",
+      "libelle": "M. Yao Koffi — F2 Cocody Danga",
+      "route": "/tenant/:tenantId/rental/leases/:leaseId?onglet=deposit"
+    },
+    "mobile": false,
+    "action": "Onglet Dépôt de garantie : mouvement de retenue puis remboursement du solde.",
+    "notes": "Dépôt de garantie déjà collecté dans le jeu de données."
+  },
+  {
+    "fichier": "v04-echeance-lien.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "echeance",
+      "libelle": "Échéance de décembre 2026 de M. Kouassi (275 000 FCFA) ; à défaut M. Gbané",
+      "route": "/tenant/:tenantId/rental/leases/:leaseId?onglet=installments"
+    },
+    "mobile": false,
+    "action": "Sur la ligne de décembre, ouvrir « Envoyer le lien de paiement » et choisir WhatsApp.",
+    "notes": "Le bail de M. Kouassi n'existe qu'après la vidéo 2 ; sinon utiliser M. Gbané (lien de paiement actif dans le jeu de données). Libellé à confirmer."
+  },
+  {
+    "fichier": "v04-paiement-mobile.png",
+    "compte": "locataire",
+    "chemin": {
+      "route": "/payer#<jeton>",
+      "note": "page publique de paiement en ligne, jeton dans le fragment"
+    },
+    "mobile": true,
+    "action": "Ouvrir le lien reçu, choisir Wave ou Orange Money.",
+    "notes": "Mode simulateur : masquer toute mention « simulateur ». Le jeton doit venir d'un lien de paiement actif."
+  },
+  {
+    "fichier": "v04-paiement-reussi.png",
+    "compte": "locataire",
+    "chemin": {
+      "route": "/payer/statut",
+      "note": "page publique de statut après paiement"
+    },
+    "mobile": true,
+    "action": "Valider le paiement : écran « Paiement réussi ».",
+    "notes": "Serveur démo à configurer pour autoriser le simulateur de paiement."
+  },
+  {
+    "fichier": "v04-echeance-payee.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "echeance",
+      "libelle": "Échéance payée de décembre (M. Kouassi ou M. Gbané)",
+      "route": "/tenant/:tenantId/rental/installments/:installmentId"
+    },
+    "mobile": false,
+    "action": "Fiche de l'échéance : statut « Payée », quittance PDF disponible.",
+    "notes": "Capturer après le paiement de v04-paiement-reussi."
+  },
+  {
+    "fichier": "v04-retards.png",
+    "compte": "gestionnaire",
+    "chemin": "/tenant/:tenantId/rental/installments",
+    "mobile": false,
+    "action": "Filtrer le statut sur « En retard » : ligne de M. Soro (18 jours).",
+    "notes": "Liste des échéances. Libellé du filtre à confirmer."
+  },
+  {
+    "fichier": "v04-penalite.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "bail",
+      "libelle": "Bail de M. Soro (retard de novembre, 18 jours)",
+      "route": "/tenant/:tenantId/rental/leases/:leaseId?onglet=penalties"
+    },
+    "mobile": false,
+    "action": "Onglet Pénalités : cliquer « Calculer les pénalités », montant affiché.",
+    "notes": "Pénalité calculée à la volée selon la date du serveur. Pas de route /rental/penalties dans le routeur : passer par la fiche du bail."
+  },
+  {
+    "fichier": "v04-portail-locataire.png",
+    "compte": "locataire",
+    "chemin": {
+      "route": "/tenant/payments"
+    },
+    "mobile": true,
+    "action": "Portail locataire : onglet Paiements avec bouton « Payer » et historique.",
+    "notes": "Le compte locataire de M. Kouassi n'est actif qu'après la création du bail en direct (vidéo 2). Sinon prendre un compte locataire existant (incertain)."
+  },
+  {
+    "fichier": "v05-releves.png",
+    "compte": "gestionnaire",
+    "chemin": "/tenant/:tenantId/patrimoine/statements",
+    "mobile": false,
+    "action": "Choisir Mme Mariam Koné et novembre 2026, cliquer « Générer ».",
+    "notes": "Relevé de novembre NON généré dans le jeu de données (à générer en direct) ; relevés de juin à octobre déjà générés."
+  },
+  {
+    "fichier": "v05-releve-detail.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "releve",
+      "libelle": "Relevé de novembre 2026 de Mme Koné (720 000 FCFA encaissés, honoraires 8 %)",
+      "route": "/tenant/:tenantId/patrimoine/statements/:id"
+    },
+    "mobile": false,
+    "action": "Ouvrir le relevé généré : loyers, honoraires déduits, net à reverser.",
+    "notes": "Capturer après la génération en direct."
+  },
+  {
+    "fichier": "v05-releve-envoi.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "releve",
+      "libelle": "Relevé de novembre 2026 de Mme Koné",
+      "route": "/tenant/:tenantId/patrimoine/statements/:id"
+    },
+    "mobile": false,
+    "action": "Cliquer « Envoyer au propriétaire » (WhatsApp) puis « Reverser ».",
+    "notes": "Libellés des boutons à confirmer. Envois neutralisés dans la démo : capturer l'écran de confirmation."
+  },
+  {
+    "fichier": "v05-portail-accueil.png",
+    "compte": "proprietaire",
+    "chemin": {
+      "route": "/owner"
+    },
+    "mobile": true,
+    "action": "Tableau de bord du portail propriétaire.",
+    "notes": "Compte mariam.kone@example.ci, vue mobile."
+  },
+  {
+    "fichier": "v05-portail-compte.png",
+    "compte": "proprietaire",
+    "chemin": {
+      "route": "/owner/account"
+    },
+    "mobile": true,
+    "action": "Page « Compte » : solde, loyers reçus.",
+    "notes": "Vue mobile. Alternative : /owner/revenues."
+  },
+  {
+    "fichier": "v05-acces-partage.png",
+    "compte": "gestionnaire",
+    "chemin": "/tenant/:tenantId/patrimoine/external-access",
+    "mobile": false,
+    "action": "Créer un accès en lecture seule pour Me Kouamé N'Guessan avec une date d'échéance (assistant de création).",
+    "notes": "Un accès existe déjà dans le jeu de données ; capturer l'assistant ouvert ou la liste."
+  },
+  {
+    "fichier": "v05-acces-journal.png",
+    "compte": "gestionnaire",
+    "chemin": "/tenant/:tenantId/patrimoine/external-access",
+    "mobile": false,
+    "action": "Ouvrir le journal des consultations de l'accès de Me N'Guessan (3 consultations).",
+    "notes": "Fenêtre ExternalAccessLogModal."
+  },
+  {
+    "fichier": "v06-mandat.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "bail",
+      "libelle": "Bail avec mandat à créer (M. Kouassi, ou M. Gbané dont le mandat est en attente de signature)",
+      "route": "/tenant/:tenantId/rental/leases/:leaseId?onglet=direct-debit"
+    },
+    "mobile": false,
+    "action": "Onglet Prélèvement : créer le mandat, saisir l'IBAN (contrôle immédiat), plafond, jour de collecte 5.",
+    "notes": "Onglet visible seulement avec la permission prélèvements. IBAN fictif valide au contrôle."
+  },
+  {
+    "fichier": "v06-mandat-signature.png",
+    "compte": "locataire",
+    "chemin": {
+      "route": "/signer/:token",
+      "note": "page publique"
+    },
+    "mobile": true,
+    "action": "Ouvrir le lien d'autorisation de prélèvement et signer.",
+    "notes": "Même page publique que v02-signature-telephone, avec le mandat. Dépend de la conversion PDF ; sinon écran de signature d'un autre document (incertain)."
+  },
+  {
+    "fichier": "v06-mandat-actif.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "bail",
+      "libelle": "Même bail, onglet Prélèvement après signature",
+      "route": "/tenant/:tenantId/rental/leases/:leaseId?onglet=direct-debit"
+    },
+    "mobile": false,
+    "action": "Mandat au statut « Actif ».",
+    "notes": "Peut aussi se capturer sur la liste /tenant/:tenantId/rental/direct-debit (12 mandats actifs)."
+  },
+  {
+    "fichier": "v06-remise.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "remise",
+      "libelle": "Remise de décembre 2026 créée en direct (12 lignes)",
+      "route": "/tenant/:tenantId/rental/direct-debit/remittances/:remittanceId"
+    },
+    "mobile": false,
+    "action": "Nouvelle remise : 12 lignes éligibles, total ; boutons « Valider et prénotifier », « Produire le fichier », « Marquer déposée ».",
+    "notes": "La remise de décembre n'est pas préparée dans le jeu de données : à créer au tournage. Liste : /rental/direct-debit/remittances."
+  },
+  {
+    "fichier": "v06-retour-banque.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "remise",
+      "libelle": "Remise de décembre 2026, import du retour de la banque",
+      "route": "/tenant/:tenantId/rental/direct-debit/remittances/:remittanceId"
+    },
+    "mobile": false,
+    "action": "Importer packages/api/prisma/seeds/tournage/fichiers/retour-banque-decembre-2026.csv : aperçu 11 réglés, 1 rejet, puis « Appliquer ».",
+    "notes": "Le fichier n'est valable que si la remise de décembre est la prochaine créée (références PRL-2026-NNNN-RRR)."
+  },
+  {
+    "fichier": "v06-syndic-mandats.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/prelevements?tab=mandats"
+    },
+    "mobile": false,
+    "action": "Onglet « Mandats de prélèvement » (~10 mandats de lots actifs).",
+    "notes": "Onglets compte / mandats / remises (?tab=compte|mandats|remises)."
+  },
+  {
+    "fichier": "v06-syndic-remises.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/prelevements?tab=remises"
+    },
+    "mobile": false,
+    "action": "Onglet « Remises » : remise des charges T4 réglée.",
+    "notes": ""
+  },
+  {
+    "fichier": "v07-budget.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/budgets"
+    },
+    "mobile": false,
+    "action": "Ouvrir le budget 2027 (48 000 000 FCFA, postes et clés de répartition) puis l'approuver.",
+    "notes": "Budget 2027 en brouillon dans le jeu de données ; capturer avant et après l'approbation."
+  },
+  {
+    "fichier": "v07-programmation.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/programmation"
+    },
+    "mobile": false,
+    "action": "Programmation trimestrielle, aperçu aux tantièmes ; cliquer « Exécuter maintenant ».",
+    "notes": "Libellé « Exécuter maintenant » à confirmer."
+  },
+  {
+    "fichier": "v07-appels.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/charges"
+    },
+    "mobile": false,
+    "action": "Liste des appels de charges (40 lots) ; ouvrir l'appel du lot B12.",
+    "notes": ""
+  },
+  {
+    "fichier": "v07-avis-b12.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "appel",
+      "libelle": "Appel de charges du lot B12 (M. Diallo)",
+      "route": "/tenant/:tenantId/syndics/:syndicId/charges"
+    },
+    "mobile": false,
+    "action": "Détail de l'appel B12 : tantièmes, montant, envoi de l'avis avec lien « Payer en ligne ».",
+    "notes": "Écran de détail ou fenêtre d'envoi de l'avis à confirmer."
+  },
+  {
+    "fichier": "v07-grille-suivi.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/suivi-mensuel"
+    },
+    "mobile": false,
+    "action": "Grille lot × mois (vert, orange, rouge) ; survoler une case rouge.",
+    "notes": "Environ 70 % réglé dans le jeu de données."
+  },
+  {
+    "fichier": "v07-tableau-de-bord.png",
+    "compte": "gestionnaire",
+    "chemin": "/dashboard",
+    "mobile": false,
+    "action": "Bloc « Appels de charges » : taux de recouvrement et retards.",
+    "notes": "Même écran que v01-tableau-de-bord ; cadrer le bloc Appels de charges. Changement de copropriété depuis le bandeau du syndic."
+  },
+  {
+    "fichier": "v08-retards.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/recouvrement?tab=retards"
+    },
+    "mobile": false,
+    "action": "Tableau des retards (8 appels) ; cliquer « Lancer les relances » et afficher l'aperçu par niveaux.",
+    "notes": "Fenêtre ReminderBatchPreview. Libellé du bouton à confirmer."
+  },
+  {
+    "fichier": "v08-echeanciers.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/recouvrement?tab=echeanciers"
+    },
+    "mobile": false,
+    "action": "Onglet Échéanciers : proposer un échéancier en trois mensualités ; onglet Pénalités pour la pénalité de retard.",
+    "notes": "Aucun échéancier préexistant pour le copropriétaire en difficulté (créé en direct)."
+  },
+  {
+    "fichier": "v08-declaration-telephone.png",
+    "compte": "copro-diallo",
+    "chemin": {
+      "route": "/copropriete/paiements"
+    },
+    "mobile": true,
+    "action": "« Déclarer un paiement » : 150 000 FCFA par Orange Money, choisir les mois à couvrir.",
+    "notes": "Compte ibrahim.diallo@example.ci (lot B12), vue mobile. Libellé à confirmer."
+  },
+  {
+    "fichier": "v08-declaration-sms.png",
+    "compte": "copro-diallo",
+    "chemin": {
+      "route": "/copropriete/paiements"
+    },
+    "mobile": true,
+    "action": "Joindre la capture du SMS Orange Money : montant, date, opérateur, référence remplis par l'IA.",
+    "notes": "Capture du SMS fournie dans les fichiers du jeu de données ; vérifier la lecture par l'IA la veille (incertain, dépend du fournisseur IA)."
+  },
+  {
+    "fichier": "v08-verification.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/paiements-en-ligne?tab=declarations"
+    },
+    "mobile": false,
+    "action": "Onglet Paiements déclarés : « 1 déclaration à vérifier », ouvrir avec la capture, cliquer « Valider ».",
+    "notes": "Déclaration de M. Diallo en attente dans le jeu de données (si on ne la crée pas en direct depuis le portail)."
+  },
+  {
+    "fichier": "v08-guichet.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "lot",
+      "libelle": "Lot B12 ou un lot avec avance (Résidence Les Palmiers)",
+      "route": "/tenant/:tenantId/syndics/:syndicId/lots"
+    },
+    "mobile": false,
+    "action": "Enregistrer un paiement en espèces : cocher les mois couverts, surplus en avance.",
+    "notes": "Fenêtre LotPaymentModal ouverte depuis la liste des lots ou le compte du lot. Chemin d'accès à confirmer."
+  },
+  {
+    "fichier": "v08-quittances.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/quittances"
+    },
+    "mobile": false,
+    "action": "Cliquer « Générer les quittances manquantes » : 10 quittances créées.",
+    "notes": "Environ 10 appels soldés sans quittance dans le jeu de données."
+  },
+  {
+    "fichier": "v08-quittances-grille.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/quittances"
+    },
+    "mobile": false,
+    "action": "« Imprimer les quittances en grille » : choisir le trimestre, aperçu A4.",
+    "notes": "Fenêtre PrintReceiptsModal."
+  },
+  {
+    "fichier": "v08-portail-quittance.png",
+    "compte": "copro-diallo",
+    "chemin": {
+      "route": "/copropriete/quittances"
+    },
+    "mobile": true,
+    "action": "Portail de M. Diallo : quittance téléchargeable ; compte du lot B12 à jour (/copropriete/lots/:lotId/compte).",
+    "notes": "Deux écrans possibles (quittances, compte du lot) ; en choisir un."
+  },
+  {
+    "fichier": "v09-convocation.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "assemblee",
+      "libelle": "AG ordinaire du 15 janvier 2027 — Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/assemblees/:meetingId"
+    },
+    "mobile": false,
+    "action": "Fiche de l'AG : ordre du jour (4 points), résolutions avec règle de majorité ; cliquer « Envoyer la convocation ».",
+    "notes": "Convocation non encore envoyée dans le jeu de données. La liste /assemblees permet d'y accéder."
+  },
+  {
+    "fichier": "v09-pouvoirs.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "assemblee",
+      "libelle": "AG ordinaire du 15 janvier 2027 — Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/assemblees/:meetingId"
+    },
+    "mobile": false,
+    "action": "Liste des participants : « Copier le lien personnel » ; pouvoirs (Mme Yao mandataire de deux lots).",
+    "notes": "3 pouvoirs dans le jeu de données."
+  },
+  {
+    "fichier": "v09-quorum.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "assemblee",
+      "libelle": "AG ordinaire du 15 janvier 2027 — Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/assemblees/:meetingId"
+    },
+    "mobile": false,
+    "action": "AG ouverte : émargement de plusieurs lots, quorum en tantièmes.",
+    "notes": "Séance à ouvrir en direct (état « en cours »)."
+  },
+  {
+    "fichier": "v09-visio.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "assemblee",
+      "libelle": "AG ordinaire du 15 janvier 2027 — Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/assemblees/:meetingId"
+    },
+    "mobile": false,
+    "action": "Visioconférence : mosaïque des participants, main levée, bandeau « Cette séance est enregistrée ».",
+    "notes": "Incertain : nécessite l'option AG visio, la salle vidéo et les figurants ; plutôt un enregistrement vidéo qu'une capture."
+  },
+  {
+    "fichier": "v09-vote-telephone.png",
+    "compte": "copro-yao",
+    "chemin": {
+      "route": "/ag-direct",
+      "note": "page publique d'AG en direct, lien personnel avec jeton"
+    },
+    "mobile": true,
+    "action": "Résolution ouverte : boutons Pour / Contre / Abstention.",
+    "notes": "Ouvrir le lien personnel de Mme Yao (copié depuis la liste des participants). Vue mobile."
+  },
+  {
+    "fichier": "v09-vote-jauges.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "assemblee",
+      "libelle": "AG ordinaire du 15 janvier 2027 — Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/assemblees/:meetingId"
+    },
+    "mobile": false,
+    "action": "Résolution « Rénovation de l'ascenseur » : jauges de vote en tantièmes, majorité de l'article 25, statut « Adoptée ».",
+    "notes": "Composant VoteBoard sur la fiche de l'AG. Écran de projection alternatif : /tenant/:tenantId/syndics/:syndicId/assemblees/:meetingId/projection."
+  },
+  {
+    "fichier": "v09-proces-verbal.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "assemblee",
+      "libelle": "AG ordinaire du 15 janvier 2027 — Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/assemblees/:meetingId"
+    },
+    "mobile": false,
+    "action": "AG close : cliquer « Générer le procès-verbal » ; document Word ouvert.",
+    "notes": "Le bouton s'appelle « Générer compte rendu Word » dans le code (libellé à confirmer)."
+  },
+  {
+    "fichier": "v09-portail-ag.png",
+    "compte": "copro-yao",
+    "chemin": {
+      "route": "/copropriete/assemblees"
+    },
+    "mobile": true,
+    "action": "Liste des AG avec résultats ; procès-verbal dans /copropriete/documents.",
+    "notes": "Vue mobile."
+  },
+  {
+    "fichier": "v10-plan.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/comptabilite?tab=plan"
+    },
+    "mobile": false,
+    "action": "Onglet Plan comptable : plan SYSCOHADA (classes, comptes) ; onglet Journaux pour banque, caisse, charges.",
+    "notes": "Plan déjà chargé dans le jeu de données : le clic « Charger le plan SYSCOHADA » n'est pas rejouable (incertain)."
+  },
+  {
+    "fichier": "v10-ecritures.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/comptabilite?tab=ecritures"
+    },
+    "mobile": false,
+    "action": "Onglet Écritures comptables : écriture du paiement de M. Diallo (source « Paiement charge »).",
+    "notes": "Écriture créée après validation de la déclaration (vidéo 8)."
+  },
+  {
+    "fichier": "v10-reversement.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/paiements-en-ligne?tab=reversements"
+    },
+    "mobile": false,
+    "action": "Onglet « Reversements vers la banque » : reversement des encaissements mobile money.",
+    "notes": ""
+  },
+  {
+    "fichier": "v10-fonds.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/finances?tab=fonds"
+    },
+    "mobile": false,
+    "action": "Onglet Détail des fonds : fonds de roulement et fonds travaux, soldes.",
+    "notes": ""
+  },
+  {
+    "fichier": "v10-incident.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/profils-incidents"
+    },
+    "mobile": false,
+    "action": "Incident « Fuite colonne d'eau, bâtiment B » : prestataire affecté, coût de 350 000 FCFA imputé.",
+    "notes": "Écran Profils et incidents ; l'onglet exact de l'incident est à confirmer."
+  },
+  {
+    "fichier": "v10-balance.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/comptabilite?tab=balance"
+    },
+    "mobile": false,
+    "action": "Onglet Balance de vérification, exercice 2026 : totaux débit et crédit égaux.",
+    "notes": ""
+  },
+  {
+    "fichier": "v10-grand-livre.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "copropriete",
+      "libelle": "Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/comptabilite?tab=grand-livre"
+    },
+    "mobile": false,
+    "action": "Onglet Grand livre : compte banque, solde progressif.",
+    "notes": "Choisir le compte banque dans la liste."
+  },
+  {
+    "fichier": "v10-compte-lot.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "type": "lot",
+      "libelle": "Lot B12 (M. Diallo), Résidence Les Palmiers",
+      "route": "/tenant/:tenantId/syndics/:syndicId/lots/:lotId/compte"
+    },
+    "mobile": false,
+    "action": "Compte du lot B12 rapproché automatiquement.",
+    "notes": "Le cadenas des écritures verrouillées se voit dans l'onglet Écritures (quelques écritures verrouillées dans le jeu de données) : capture complémentaire possible."
+  },
+  {
+    "fichier": "v11-panneau.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "route": "/tenant/:tenantId/assistant",
+      "note": "page plein écran ImmoCopilot ; le panneau latéral est aussi disponible"
+    },
+    "mobile": false,
+    "action": "Ouvrir ImmoCopilot : écran d'accueil et suggestions.",
+    "notes": "Visible seulement si ImmoCopilot est activé pour l'agence (incertain sur l'instance de démo)."
+  },
+  {
+    "fichier": "v11-retards.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "route": "/tenant/:tenantId/assistant",
+      "note": "page plein écran ImmoCopilot ; le panneau latéral est aussi disponible"
+    },
+    "mobile": false,
+    "action": "Question : « Quels locataires ont plus de 15 jours de retard ce mois-ci ? »",
+    "notes": "Tester la veille et ne garder que des réponses justes."
+  },
+  {
+    "fichier": "v11-relance.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "route": "/tenant/:tenantId/assistant",
+      "note": "page plein écran ImmoCopilot ; le panneau latéral est aussi disponible"
+    },
+    "mobile": false,
+    "action": "Question : « Rédige une relance courtoise pour ce locataire, rappelle le montant et le lien de paiement. »",
+    "notes": ""
+  },
+  {
+    "fichier": "v11-recouvrement.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "route": "/tenant/:tenantId/assistant",
+      "note": "page plein écran ImmoCopilot ; le panneau latéral est aussi disponible"
+    },
+    "mobile": false,
+    "action": "Question : « Quel est le taux de recouvrement des charges aux Palmiers ce trimestre, et quels lots sont les plus en retard ? »",
+    "notes": ""
+  },
+  {
+    "fichier": "v11-resume.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "route": "/tenant/:tenantId/assistant",
+      "note": "page plein écran ImmoCopilot ; le panneau latéral est aussi disponible"
+    },
+    "mobile": false,
+    "action": "Question : « Prépare un résumé de la situation financière des Palmiers pour le conseil syndical. »",
+    "notes": "Document téléchargeable produit par l'assistant."
+  },
+  {
+    "fichier": "v11-echeances.png",
+    "compte": "gestionnaire",
+    "chemin": {
+      "route": "/tenant/:tenantId/assistant",
+      "note": "page plein écran ImmoCopilot ; le panneau latéral est aussi disponible"
+    },
+    "mobile": false,
+    "action": "Question : « Quels baux arrivent à échéance dans les trois prochains mois ? »",
+    "notes": "La liste doit comporter des liens vers les baux."
+  }
+]

@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Données et présentation des Matinales — 2026-11-30
+
+**État** — Branche `feat/donnees-demo-tournage` (worktree `.claude/worktrees/tournage`), PR https://github.com/bkourouma/immotopia/pull/242 vers `main`. L'utilisateur a remplacé les vidéos par une **présentation PowerPoint** : `docs/marketing/matinales-2026/presentation.json` (2 modules, 16 processus dans l'ordre du métier, 63 étapes) → `presentation.cjs` → `visuels/ImmoTopia-Matinales-2026.pptx` (67 diapositives, ~13 Mo, ignoré par Git). Captures réelles dans `captures/` (`capture.cjs`, `ppt-captures.cjs`), toutes relues sur planches. Seed `npm run db:seed:demo-tournage -w @immotopia/api` idempotent ; démo synchronisée sur la branche. Scripts des anciennes vidéos : https://claude.ai/artifact/C71YuwBeS6TAhPYcCvu87D.
+
+**Pièges** — Limite de débit de l'API démo (1000 requêtes, 30 connexions / 15 min). `DIRECT_DEBIT_IBAN_KEY` passée en variable de processus par `.claude/worktrees/seed-tournage.cmd` et `api-demo-tournage.cmd` (lisent `tournage-env.cmd`, hors Git ; entrée `api-demo-tournage` dans `.claude/launch.json` du checkout principal, non commitée). Après un seed, les liens de paiement des captures expirent (« Lien invalide ») : refaire `v04-paiement-mobile.png`. Rendu de contrôle : LibreOffice (`soffice --convert-to pdf`) puis PyMuPDF ; supprimer l'ancien PDF avant, sinon on relit un rendu périmé. `JSZip.remove` d'un dossier supprime son contenu.
+
+**Reste** — Écrans absents de la démo : signature électronique, ImmoCopilot, lecture IA du SMS, visio d'AG, import du retour banque (date > 05/12/2026). Offre participants et QR code non fournis. Fusion de #242 : à l'utilisateur.
+
 ## fix/modeles-documents-creancier-prelevement — 2026-11-29
 
 **État** — Branche depuis `origin/main` `67cb9e7f`, worktree `.claude/worktrees/modeles-creancier` (`node_modules` installés en propre par `npm ci`, pas de jonction). Commits `5758e7c1` (modèles sans fichier ignorés, route `GET …/documents/templates/availability`, prérequis affichés dans le formulaire, liens créancier/trésorerie), `b61b7619` (choix de l'échéance couverte par un reçu), `280b9287` et `6a41afcc` (relecture de sécurité : échéance d'un reçu contrôlée dans l'agence et le bail, nom de fichier de modèle sans dossier). PR https://github.com/bkourouma/immotopia/pull/241 ouverte vers `main`, rien de déployé.
