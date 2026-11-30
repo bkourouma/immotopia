@@ -1506,6 +1506,18 @@ l'écriture, ouvrir ou fermer la discussion sont audités sans le texte. `messag
 `participantId` d'une autre AG ou d'une autre agence : même 404 qu'un objet inexistant. Les
 messages sont conservés avec l'AG, sans purge automatique (même régime que R10).
 
+## 12 quinquies. Accès support du super-admin (spec 050)
+
+Menace : un super-admin (ou le vol de sa session) lit des données d'agence sous l'identité
+d'un client, ou en écrit. Réponses : session en base relue à chaque requête (ouverte, non
+expirée, initiateur super-admin actif, cible active), jeton de 30 minutes en lecture seule
+(403 `IMPERSONATION_READ_ONLY` sur toute écriture, sauf `stop` et `logout`), aucun refresh
+token pour la cible, audit réservé à la plateforme (acteur forcé sur le super-admin, y
+compris quand un appelant passe `req.user.userId`). `/auth/refresh` ne remplace jamais un
+jeton support valide (409 `IMPERSONATION_ACTIVE`) : sans cela un autre onglet ferait écrire
+l'onglet « lecture seule » en super-admin. Un jeton support expiré clôt sa session au
+rafraîchissement, et `stop` refuse, avant toute rotation, le refresh token d'un tiers.
+
 ## 13. Points ouverts
 
 Ce qui suit n'a pas pu être vérifié comme couvert dans le code au moment

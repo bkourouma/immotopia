@@ -27,8 +27,8 @@ const baseCookieOptions: CookieOptions = {
   path: '/'
 };
 
-export function setAccessTokenCookie(res: Response, token: string): void {
-  res.cookie('accessToken', token, { ...baseCookieOptions, maxAge: ACCESS_TOKEN_MAX_AGE_MS });
+export function setAccessTokenCookie(res: Response, token: string, maxAgeMs: number = ACCESS_TOKEN_MAX_AGE_MS): void {
+  res.cookie('accessToken', token, { ...baseCookieOptions, maxAge: maxAgeMs });
 }
 
 /** Chemin du cookie de rafraîchissement : limité aux routes d'authentification. */

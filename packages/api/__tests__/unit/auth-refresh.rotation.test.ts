@@ -49,6 +49,18 @@ beforeEach(() => {
 });
 
 describe('refreshAccessToken : rotation atomique', () => {
+  it('expectedUserId d’un autre propriétaire : refus avant toute écriture (accès support)', async () => {
+    mockPrisma.refreshToken.findFirst.mockResolvedValue(record());
+    await expect(refreshAccessToken('tok', 'ua', { expectedUserId: 'autre' })).rejects.toBeInstanceOf(
+      UnauthorizedError
+    );
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    expect(mockPrisma.refreshToken.update).not.toHaveBeenCalled();
+    await expect(refreshAccessToken('tok', 'ua', { expectedUserId: 'u1' })).resolves.toMatchObject({
+      accessToken: 'access'
+    });
+  });
+
   it('succès : updateMany conditionnel sur revoked:false puis création du nouveau jeton', async () => {
     mockPrisma.refreshToken.findFirst.mockResolvedValue(record());
     const out = await refreshAccessToken('tok');

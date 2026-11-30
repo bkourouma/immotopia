@@ -3,6 +3,7 @@ import { API_URL } from '../config/api';
 import i18next from '../i18n';
 import { t } from '../i18n/t';
 import { redirectToLogin, refreshSession } from './api-client';
+import { isImpersonationActive } from './impersonation-state';
 import { parseSseStream } from './sse-parser';
 import { TENANT_SUSPENDED_EVENT } from './tenant-events';
 
@@ -51,6 +52,13 @@ export async function postEventStream(path: string, body: unknown, opts: EventSt
   let response = await send();
 
   if (response.status === 401) {
+    // Accès support : un 401 veut dire session close ou expirée. Pas de rafraîchissement (il
+    // remplacerait l'accès par une session super-admin) : on quitte proprement, comme api-client.
+    if (isImpersonationActive()) {
+      const { leaveImpersonation } = await import('./impersonation');
+      void leaveImpersonation();
+      throw { status: 401, code: 'UNAUTHORIZED', message: t('Session expirée') } satisfies EventStreamError;
+    }
     try {
       await refreshSession();
     } catch (refreshError) {

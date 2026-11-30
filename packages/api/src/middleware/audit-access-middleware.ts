@@ -28,7 +28,9 @@ const BUSINESS_403_CODES = new Set([
   'MODULE_NOT_INCLUDED',
   'MODULE_READ_ONLY',
   'QUOTA_EXCEEDED',
-  'OWN_ASSETS_ONLY'
+  'OWN_ASSETS_ONLY',
+  // Accès support en lecture seule (spec 050) : choix de conception, pas un refus de droit.
+  'IMPERSONATION_READ_ONLY'
 ]);
 
 /** Déjà audités par leurs propres événements (`TENANT_DATA_EXPORT_DOWNLOADED`, `AUDIT_EXPORTED`). */

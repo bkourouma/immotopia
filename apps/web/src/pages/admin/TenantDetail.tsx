@@ -16,8 +16,19 @@ import { InvoicesTab } from '../../components/admin/tenant-detail/InvoicesTab';
 import { ActivityTab } from '../../components/admin/tenant-detail/ActivityTab';
 import { DataExportTab } from '../../components/admin/tenant-detail/DataExportTab';
 import { CollaboratorsTab } from '../../components/admin/tenant-detail/CollaboratorsTab';
+import { SupportAccessTab } from '../../components/admin/tenant-detail/SupportAccessTab';
 import { TenantFormUnlocksTab } from '../../components/admin/tenant-detail/TenantFormUnlocksTab';
-import { Building2, CreditCard, Receipt, Activity, BarChart3, Users, DatabaseBackup, ListChecks } from 'lucide-react';
+import {
+  Building2,
+  CreditCard,
+  Receipt,
+  Activity,
+  BarChart3,
+  Users,
+  DatabaseBackup,
+  ListChecks,
+  LifeBuoy
+} from 'lucide-react';
 import { App, Input, Modal } from 'antd';
 import { StatusTag, useConfirmAction, PageHeader, StateBlock, SkeletonDetail } from '../../components/primitives';
 import { getModuleKeyLabelFr } from '../../constants/module-labels';
@@ -44,7 +55,8 @@ const TENANT_DETAIL_TABS = [
   'activity',
   'stats',
   'data-export',
-  'forms'
+  'forms',
+  'support'
 ] as const;
 type TenantDetailTab = (typeof TENANT_DETAIL_TABS)[number];
 const isTenantDetailTab = (value: string | null): value is TenantDetailTab =>
@@ -255,7 +267,8 @@ export const TenantDetail: React.FC = () => {
               { id: 'activity', label: t('Activité'), icon: Activity },
               { id: 'stats', label: t('Statistiques'), icon: BarChart3 },
               { id: 'data-export', label: t('Export des données'), icon: DatabaseBackup },
-              { id: 'forms', label: t('Formulaires'), icon: ListChecks }
+              { id: 'forms', label: t('Formulaires'), icon: ListChecks },
+              { id: 'support', label: t('Accès support'), icon: LifeBuoy }
             ].map(tab => (
               <button
                 key={tab.id}
@@ -383,6 +396,12 @@ export const TenantDetail: React.FC = () => {
           {activeTab === 'forms' && (
             <div>
               <TenantFormUnlocksTab tenantId={tenantId!} />
+            </div>
+          )}
+
+          {activeTab === 'support' && (
+            <div>
+              <SupportAccessTab tenantId={tenantId!} />
             </div>
           )}
 

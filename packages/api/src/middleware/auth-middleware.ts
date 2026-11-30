@@ -1,7 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
 import { verifyToken } from '../utils/jwt-utils';
 import { t } from '../i18n';
-import { setAuditActor } from '../utils/request-context';
+import { setAuditActor, setSupportAuditActor } from '../utils/request-context';
+import { JWTPayload } from '../types/auth-types';
+import { checkImpersonationAccess, IMPERSONATION_READ_ONLY_CODE } from '../services/impersonation-service';
 
 /** Renseigne l'acteur du journal d'audit à partir du jeton vérifié. */
 function recordActor(user: { userId: string; email: string; globalRole: string }): void {
@@ -10,6 +12,66 @@ function recordActor(user: { userId: string; email: string; globalRole: string }
     label: user.email,
     type: user.globalRole === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'USER'
   });
+}
+
+/** Méthodes qui ne modifient rien : seules permises pendant un accès support. */
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * Seules écritures permises en accès support : mettre fin à l'accès (stop) et se
+ * déconnecter. Liste exacte, comparée au chemin normalisé (sans paramètres,
+ * sans barre finale, en minuscules : Express route de la même façon).
+ */
+const SUPPORT_WRITE_ALLOWLIST: ReadonlySet<string> = new Set([
+  'POST /api/auth/impersonation/stop',
+  'POST /api/auth/logout'
+]);
+
+function isAllowedSupportWrite(req: Request): boolean {
+  const path = (req.originalUrl || req.url || '').split('?')[0].replace(/\/+$/, '').toLowerCase();
+  return SUPPORT_WRITE_ALLOWLIST.has(`${req.method.toUpperCase()} ${path}`);
+}
+
+/**
+ * Jeton d'accès support (spec 050) : la session est relue en base à chaque
+ * requête (ouverte, non expirée, initiateur toujours super-admin actif), puis
+ * toute écriture hors liste blanche est refusée. Répond lui-même en cas de refus
+ * et renvoie `false` ; l'acteur d'audit désigne le super-admin.
+ */
+async function enforceSupportAccess(req: Request, res: Response, claims: JWTPayload): Promise<boolean> {
+  const access = await checkImpersonationAccess(claims);
+  if (!access.ok) {
+    res.status(401).json({ message: t('Jeton invalide ou expiré.') });
+    return false;
+  }
+  if (!SAFE_METHODS.has(req.method.toUpperCase()) && !isAllowedSupportWrite(req)) {
+    res.status(403).json({
+      success: false,
+      code: IMPERSONATION_READ_ONLY_CODE,
+      message: t('Accès support en lecture seule : cette action est désactivée.')
+    });
+    return false;
+  }
+  req.user = claims;
+  setSupportAuditActor(
+    { userId: claims.impersonatorId as string, email: access.impersonatorEmail as string },
+    access.targetEmail as string
+  );
+  return true;
+}
+
+function readToken(req: Request): string | undefined {
+  // Try to get token from cookies first (for browser requests)
+  let token = req.cookies?.accessToken;
+
+  // Fallback to Authorization header (for API clients)
+  if (!token) {
+    const authHeader = req.headers.authorization;
+    if (authHeader) {
+      token = authHeader.split(' ')[1]; // Bearer <token>
+    }
+  }
+  return token || undefined;
 }
 
 export const authenticate = (req: Request, res: Response, next: NextFunction) => {
@@ -28,16 +90,7 @@ export const authenticate = (req: Request, res: Response, next: NextFunction) =>
     return;
   }
 
-  // Try to get token from cookies first (for browser requests)
-  let token = req.cookies?.accessToken;
-
-  // Fallback to Authorization header (for API clients)
-  if (!token) {
-    const authHeader = req.headers.authorization;
-    if (authHeader) {
-      token = authHeader.split(' ')[1]; // Bearer <token>
-    }
-  }
+  const token = readToken(req);
 
   if (!token) {
     res.status(401).json({ message: t("Jeton d'authentification manquant.") });
@@ -55,6 +108,16 @@ export const authenticate = (req: Request, res: Response, next: NextFunction) =>
     return;
   }
 
+  if (decoded.impersonationSessionId) {
+    enforceSupportAccess(req, res, decoded).then(
+      allowed => {
+        if (allowed) next();
+      },
+      error => next(error)
+    );
+    return;
+  }
+
   // Attach user identity to request
   req.user = decoded;
   recordActor(decoded);
@@ -62,21 +125,23 @@ export const authenticate = (req: Request, res: Response, next: NextFunction) =>
 };
 
 // Optional: Middleware to check if user is authenticated but not fail if not
-export const optionalAuthenticate = (req: Request, _res: Response, next: NextFunction) => {
-  // Try to get token from cookies first (for browser requests)
-  let token = req.cookies?.accessToken;
-
-  // Fallback to Authorization header (for API clients)
-  if (!token) {
-    const authHeader = req.headers.authorization;
-    if (authHeader) {
-      token = authHeader.split(' ')[1];
-    }
-  }
+export const optionalAuthenticate = (req: Request, res: Response, next: NextFunction) => {
+  const token = readToken(req);
 
   if (token) {
     const decoded = verifyToken(token);
     if (decoded) {
+      if (decoded.impersonationSessionId) {
+        // Même règle qu'`authenticate` : une écriture sous accès support est refusée
+        // ici aussi, même sur une route qui accepte l'anonyme.
+        enforceSupportAccess(req, res, decoded).then(
+          allowed => {
+            if (allowed) next();
+          },
+          error => next(error)
+        );
+        return;
+      }
       req.user = decoded;
       recordActor(decoded);
     }

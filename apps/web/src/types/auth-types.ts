@@ -1,3 +1,12 @@
+/** Accès support en cours (`GET /auth/me`) : un super-admin consulte ce compte en lecture seule. */
+export interface ImpersonationInfo {
+  sessionId: string;
+  expiresAt: string;
+  readOnly: true;
+  tenantId: string;
+  impersonator: { id: string; email: string; fullName: string | null };
+}
+
 // User type (matches backend UserPublic)
 export interface User {
   id: string;
@@ -21,6 +30,8 @@ export interface User {
    * gardes d'écran ; le serveur reste la seule autorité.
    */
   memberships?: UserMembership[];
+  /** Renseigné par `GET /auth/me` seulement, pendant un accès support. */
+  impersonation?: ImpersonationInfo | null;
 }
 
 /** Une appartenance active de `GET /auth/me`, avec ses permissions effectives. */
@@ -122,6 +133,8 @@ export interface AuthState {
    * doublures de test de `useAuth`.
    */
   loadError?: boolean;
+  /** Accès support en cours (lecture seule) ; `null` ou absent hors de ce cas. */
+  impersonation?: ImpersonationInfo | null;
   /** Les agences éligibles au sélecteur — vide ou à un élément : aucun sélecteur. */
   availableTenants: AvailableTenant[];
   /** `tenantMembership?.tenantId ?? tenantClient?.tenantId ?? null`. */
