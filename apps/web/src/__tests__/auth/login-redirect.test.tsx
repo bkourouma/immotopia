@@ -47,11 +47,11 @@ describe('Login : cible de redirection', () => {
     ['/%2e%2e//evil.com']
   ])('refuse %s et ouvre le tableau de bord', async redirect => {
     await connectWithRedirect(redirect);
-    expect(navigate).toHaveBeenCalledWith('/dashboard');
+    expect(navigate).toHaveBeenCalledWith('/dashboard', { replace: true });
   });
 
   it('suit un chemin interne avec sa requête et son ancre', async () => {
     await connectWithRedirect('/owner/account?tab=docs#top');
-    expect(navigate).toHaveBeenCalledWith('/owner/account?tab=docs#top');
+    expect(navigate).toHaveBeenCalledWith('/owner/account?tab=docs#top', { replace: true });
   });
 });

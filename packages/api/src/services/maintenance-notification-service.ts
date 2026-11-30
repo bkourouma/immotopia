@@ -244,7 +244,8 @@ export async function sendTicketCreatedNotification(tenantId: string, ticketId: 
                     tenantId,
                     recipient: u.id ? { userId: u.id, email: u.email } : { email: u.email },
                     relatedEntity: { type: 'MaintenanceTicket', id: ticketId },
-                    link: validationUrl
+                    // Le journal alimente la cloche : chemin interne direct. L'e-mail garde le lien de connexion.
+                    link: targetPath
                   },
                   templateOverrides:
                     configAgency.subjectOverride || configAgency.bodyHtmlOverride
@@ -339,7 +340,7 @@ export async function sendTicketCreatedNotification(tenantId: string, ticketId: 
                   ...(ticket.tenantContact?.id ? { contactId: ticket.tenantContact.id } : {})
                 },
                 relatedEntity: { type: 'MaintenanceTicket', id: ticketId },
-                link: portalUrl
+                link: portalPath
               },
               templateOverrides:
                 configTenant.subjectOverride || configTenant.bodyHtmlOverride
@@ -577,7 +578,7 @@ export async function sendStatusChangeNotification(
               ...(ticket.tenantContact?.id ? { contactId: ticket.tenantContact.id } : {})
             },
             relatedEntity: { type: 'MaintenanceTicket', id: ticketId },
-            link: portalUrl
+            link: portalPath
           },
           templateOverrides:
             configTenant.subjectOverride || configTenant.bodyHtmlOverride

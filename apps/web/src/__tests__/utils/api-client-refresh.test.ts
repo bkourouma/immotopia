@@ -66,6 +66,7 @@ describe('api-client : rafraîchissement refusé', () => {
   it.each([401, 403])('refresh en %i : renvoi vers la connexion', async statut => {
     await lancer(statut);
     expect(href).toContain('/login?redirect=');
+    expect(href).toMatch(/&reauth=1$/);
   });
 
   it.each([401, 403])(

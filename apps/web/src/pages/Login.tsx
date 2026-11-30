@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useState } from 'react';
-import { useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { useNavigate, Link, Navigate, useSearchParams } from 'react-router-dom';
 import { Form, Input, Button, Card, Alert, Checkbox, Divider, Space, Typography } from 'antd';
 import { LoginOutlined } from '@ant-design/icons';
 import { useAuth } from '../hooks/useAuth';
@@ -63,7 +63,7 @@ function messageDeConnexion(message: string | null): string | null {
 export const Login: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { login, error, clearError, isLoading } = useAuth();
+  const { login, error, clearError, isLoading, isAuthenticated } = useAuth();
   const [form] = Form.useForm();
 
   // Adresse chargée depuis le menu de démonstration : c'est la valeur affichée
@@ -74,7 +74,7 @@ export const Login: React.FC = () => {
     clearError();
     try {
       await login(values);
-      navigate(getRedirectTarget(searchParams));
+      navigate(getRedirectTarget(searchParams), { replace: true });
     } catch (err) {
       // `error` du contexte porte déjà le message affiché dans l'Alert.
       console.error('Login error:', err);
@@ -110,6 +110,15 @@ export const Login: React.FC = () => {
     setPickedEmail(undefined);
     form.setFieldsValue({ email: undefined, password: undefined });
   };
+
+  // Session déjà ouverte : le formulaire n'a pas lieu d'être (lien de notification
+  // `/login?redirect=…`). Exception `invite=accepted` : AcceptInvitePage y envoie un compte
+  // connecté pour qu'il se reconnecte et relise ses appartenances. `reauth=1`, posé par
+  // `redirectToLogin` (rafraîchissement refusé) et par `AcceptInvitePage` (`INVITATION_REQUIRES_LOGIN`),
+  // garde aussi le formulaire : sans lui, un `/auth/me` encore valide ferait tourner la page en boucle.
+  if (isAuthenticated && !invitationAcceptee && searchParams.get('reauth') !== '1') {
+    return <Navigate to={getRedirectTarget(searchParams)} replace />;
+  }
 
   return (
     <div

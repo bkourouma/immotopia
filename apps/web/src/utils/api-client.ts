@@ -183,7 +183,8 @@ export function redirectToLogin(): void {
     return;
   }
   const redirect = `${window.location.pathname}${window.location.search}`;
-  window.location.href = `/login?redirect=${encodeURIComponent(redirect)}`;
+  // `reauth=1` : session refusée par le serveur, la page de connexion ne doit pas rebondir.
+  window.location.href = `/login?redirect=${encodeURIComponent(redirect)}&reauth=1`;
 }
 
 /**
