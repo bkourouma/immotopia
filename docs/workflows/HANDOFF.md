@@ -17,14 +17,6 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
-## Données et présentation des Matinales — 2026-11-30
-
-**État** — Branche `feat/donnees-demo-tournage` (worktree `.claude/worktrees/tournage`), PR https://github.com/bkourouma/immotopia/pull/242 vers `main`. L'utilisateur a remplacé les vidéos par une **présentation PowerPoint** : `docs/marketing/matinales-2026/presentation.json` (2 modules, 16 processus dans l'ordre du métier, 63 étapes) → `presentation.cjs` → `visuels/ImmoTopia-Matinales-2026.pptx` (67 diapositives, ~13 Mo, ignoré par Git). Captures réelles dans `captures/` (`capture.cjs`, `ppt-captures.cjs`), toutes relues sur planches. Seed `npm run db:seed:demo-tournage -w @immotopia/api` idempotent ; démo synchronisée sur la branche. Scripts des anciennes vidéos : https://claude.ai/artifact/C71YuwBeS6TAhPYcCvu87D.
-
-**Pièges** — Limite de débit de l'API démo (1000 requêtes, 30 connexions / 15 min). `DIRECT_DEBIT_IBAN_KEY` passée en variable de processus par `.claude/worktrees/seed-tournage.cmd` et `api-demo-tournage.cmd` (lisent `tournage-env.cmd`, hors Git ; entrée `api-demo-tournage` dans `.claude/launch.json` du checkout principal, non commitée). Après un seed, les liens de paiement des captures expirent (« Lien invalide ») : refaire `v04-paiement-mobile.png`. Rendu de contrôle : LibreOffice (`soffice --convert-to pdf`) puis PyMuPDF ; supprimer l'ancien PDF avant, sinon on relit un rendu périmé. `JSZip.remove` d'un dossier supprime son contenu.
-
-**Reste** — Écrans absents de la démo : signature électronique, ImmoCopilot, lecture IA du SMS, visio d'AG, import du retour banque (date > 05/12/2026). Offre participants et QR code non fournis. Fusion de #242 : à l'utilisateur.
-
 ## `feat/super-admin-acces-compte-client` — 2026-11-30
 
 **Fait** — PR #246 (base `main`), worktree `.claude/worktrees/acces-compte` (trois jonctions `node_modules` : racine, `apps/web`, `packages/api` ; les retirer avec `rmdir` AVANT `git worktree remove`). Accès support du super-admin au compte d'un client (spec 050) : onglet « Accès support » de la fiche agence, session de 30 min en lecture seule (403 `IMPERSONATION_READ_ONLY`), membres et portails, bandeau avec sortie, audit `PLATFORM_ONLY`. Audit de sécurité passé : les deux constats importants sont corrigés (refresh en 409 `IMPERSONATION_ACTIVE` pendant l'accès, flux ImmoCopilot). Tests ciblés : API 131, web 64.
@@ -32,6 +24,14 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 **Reste** — CI à suivre (`routes-inventory` jamais exécuté en local). Migration `20261130090000_impersonation_sessions` appliquée sur aucune base. Recette navigateur à faire. Fusion par l'utilisateur.
 
 **Pièges** — `prisma generate` a été lancé depuis le worktree : le client Prisma partagé du checkout principal connaît `ImpersonationSession` (ajout seulement). Le `node_modules` du checkout principal est en retard sur `main` (`yauzl` manquant), ce qui empêche de charger l'application dans les tests. Le numéro de spec 048 était déjà pris, d'où 050.
+
+## Données et présentation des Matinales — 2026-11-30
+
+**État** — Branche `feat/donnees-demo-tournage` (worktree `.claude/worktrees/tournage`), PR https://github.com/bkourouma/immotopia/pull/242 vers `main`. L'utilisateur a remplacé les vidéos par une **présentation PowerPoint** : `docs/marketing/matinales-2026/presentation.json` (2 modules, 16 processus dans l'ordre du métier, 63 étapes) → `presentation.cjs` → `visuels/ImmoTopia-Matinales-2026.pptx` (67 diapositives, ~13 Mo, ignoré par Git). Captures réelles dans `captures/` (`capture.cjs`, `ppt-captures.cjs`), toutes relues sur planches. Seed `npm run db:seed:demo-tournage -w @immotopia/api` idempotent ; démo synchronisée sur la branche. Scripts des anciennes vidéos : https://claude.ai/artifact/C71YuwBeS6TAhPYcCvu87D.
+
+**Pièges** — Limite de débit de l'API démo (1000 requêtes, 30 connexions / 15 min). `DIRECT_DEBIT_IBAN_KEY` passée en variable de processus par `.claude/worktrees/seed-tournage.cmd` et `api-demo-tournage.cmd` (lisent `tournage-env.cmd`, hors Git ; entrée `api-demo-tournage` dans `.claude/launch.json` du checkout principal, non commitée). Après un seed, les liens de paiement des captures expirent (« Lien invalide ») : refaire `v04-paiement-mobile.png`. Rendu de contrôle : LibreOffice (`soffice --convert-to pdf`) puis PyMuPDF ; supprimer l'ancien PDF avant, sinon on relit un rendu périmé. `JSZip.remove` d'un dossier supprime son contenu.
+
+**Reste** — Écrans absents de la démo : signature électronique, ImmoCopilot, lecture IA du SMS, visio d'AG, import du retour banque (date > 05/12/2026). Offre participants et QR code non fournis. Fusion de #242 : à l'utilisateur.
 
 ## fix/modeles-documents-creancier-prelevement — 2026-11-29
 
@@ -57,13 +57,11 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Reste** — Après fusion et déploiement : lancer le rattrapage en simulation puis `--apply` sur staging, puis production (accord de l'utilisateur requis). Documents Syndic hors périmètre (déjà rendus depuis les modèles standard).
 
-## Ergonomie UI/UX de toute l'application — 2026-11-21
+## fix/reversements-proprietaires-recette — 2026-11-21
 
-**État** — Branche `orch/2026-11-21-ux` (6 lots fusionnés + commit i18n/wiki `1212ac31`), PR https://github.com/bkourouma/immotopia/pull/235 ouverte vers `main`, CI à suivre. Rien fusionné ni déployé au moment de l'écriture. Aucune fonctionnalité, règle métier ni API modifiée.
+**État** — Correctifs issus de la recette des reversements (PR #236) : BUG-003 (tri du « Dernier reversement », départage par `createdAt`, année, séquence), BUG-001 (alerte « taux non fixé » seulement si des loyers sont encaissés), BUG-005 (échec d'envoi du relevé en 502 avec message actionnable). Un test par correctif.
 
-**Reste** — Suivre la CI de la PR et corriger les échecs ; la suite web complète n'a pas été lancée d'un seul tenant en local. Contrôle visuel en navigateur (375 px) non fait. Relecture humaine des traductions arabes. Une dizaine de `<Pagination>` bruts sans pager nommé restent (CoOwnerPortal/Meetings, crm/Activities, crm/Contacts, NotificationsPage, OwnerPortal Documents/Properties, HoldingEntitiesPage, tenant TicketList, TeamPerformanceTable, MyDeclarationsList).
-
-**Pièges** — Les chefs de lot calent (watchdog 600 s) dès qu'un run vitest multi-dossiers dure : lancer les suites en arrière-plan avec sortie redirigée, un seul runner à la fois. Le push de gros diffs échoue parfois (« connection reset ») : réessayer avec `-c http.postBuffer=524288000 -c http.version=HTTP/1.1`. `i18n:check` échoue s'il reste des `*.orphans.json`. Worktrees des lots sous `D:/APP/Immobillier-worktrees/ux21-*` avec jonctions `node_modules` : retirer les jonctions (rmdir) AVANT `git worktree remove`.
+**Reste** — BUG-004 (reversement absent du relevé suivant, à arbitrer) et BUG-002 (409 super-admin avec plusieurs invitations). Rejouer GL-REV-006/020/021/031/041 avec un SMTP local sur `api-demo`. `npm run typecheck` de l'API échoue en local sur un client Prisma périmé : lancer `prisma generate` avant de conclure sur les types.
 
 ## Recette des reversements propriétaires — 2026-11-21
 
@@ -73,11 +71,13 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Bloqués** — GL-REV-006, 020, 021 (portail), 031, 041 (export CSV) : `api-demo` n'a pas de puits SMTP, donc aucun mot de passe de portail propriétaire. À rejouer avec un SMTP local.
 
-## fix/reversements-proprietaires-recette — 2026-11-21
+## Ergonomie UI/UX de toute l'application — 2026-11-21
 
-**État** — Correctifs issus de la recette des reversements (PR #236) : BUG-003 (tri du « Dernier reversement », départage par `createdAt`, année, séquence), BUG-001 (alerte « taux non fixé » seulement si des loyers sont encaissés), BUG-005 (échec d'envoi du relevé en 502 avec message actionnable). Un test par correctif.
+**État** — Branche `orch/2026-11-21-ux` (6 lots fusionnés + commit i18n/wiki `1212ac31`), PR https://github.com/bkourouma/immotopia/pull/235 ouverte vers `main`, CI à suivre. Rien fusionné ni déployé au moment de l'écriture. Aucune fonctionnalité, règle métier ni API modifiée.
 
-**Reste** — BUG-004 (reversement absent du relevé suivant, à arbitrer) et BUG-002 (409 super-admin avec plusieurs invitations). Rejouer GL-REV-006/020/021/031/041 avec un SMTP local sur `api-demo`. `npm run typecheck` de l'API échoue en local sur un client Prisma périmé : lancer `prisma generate` avant de conclure sur les types.
+**Reste** — Suivre la CI de la PR et corriger les échecs ; la suite web complète n'a pas été lancée d'un seul tenant en local. Contrôle visuel en navigateur (375 px) non fait. Relecture humaine des traductions arabes. Une dizaine de `<Pagination>` bruts sans pager nommé restent (CoOwnerPortal/Meetings, crm/Activities, crm/Contacts, NotificationsPage, OwnerPortal Documents/Properties, HoldingEntitiesPage, tenant TicketList, TeamPerformanceTable, MyDeclarationsList).
+
+**Pièges** — Les chefs de lot calent (watchdog 600 s) dès qu'un run vitest multi-dossiers dure : lancer les suites en arrière-plan avec sortie redirigée, un seul runner à la fois. Le push de gros diffs échoue parfois (« connection reset ») : réessayer avec `-c http.postBuffer=524288000 -c http.version=HTTP/1.1`. `i18n:check` échoue s'il reste des `*.orphans.json`. Worktrees des lots sous `D:/APP/Immobillier-worktrees/ux21-*` avec jonctions `node_modules` : retirer les jonctions (rmdir) AVANT `git worktree remove`.
 
 ## Revue Syndic et Gestion locative — 2026-11-20
 
