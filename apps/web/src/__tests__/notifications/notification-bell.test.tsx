@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { NotificationBell } from '../../components/notifications/NotificationBell';
 import { UNREAD_COUNTS_CHANGED_EVENT } from '../../utils/unread-counts-event';
+import { setImpersonationActive } from '../../utils/impersonation-state';
 import type { NotificationItem, NotificationScope } from '../../services/notifications-service';
 
 const service = vi.hoisted(() => ({
@@ -101,6 +102,44 @@ describe('NotificationBell', () => {
     renderBell();
 
     expect(await screen.findByRole('button', { name: /2 non lues/ })).toBeInTheDocument();
+  });
+
+  // BUG-2026-11-30-001 (écritures implicites) : ouvrir une notification la
+  // marque lue ; pendant un accès support (lecture seule), ce marquage
+  // implicite ne part pas. Le bouton explicite « Marquer comme lue » reste envoyé.
+  it('ouvrir une notification la marque lue, sauf pendant un accès support', async () => {
+    service.listMyNotifications.mockResolvedValue({
+      items: [item({ link: '/dashboard' })],
+      total: 1,
+      page: 1,
+      pageSize: 20
+    });
+    const open = async () => {
+      const view = renderBell();
+      fireEvent.click(await screen.findByRole('button', { name: /non lues/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Nouveau ticket' }));
+      return view;
+    };
+
+    const ordinary = await open();
+    await waitFor(() => expect(service.markRead).toHaveBeenCalledWith(scope, 'n1'));
+    ordinary.unmount();
+    service.markRead.mockClear();
+
+    setImpersonationActive(true);
+    try {
+      const support = await open();
+      await new Promise(resolve => setTimeout(resolve, 20));
+      expect(service.markRead).not.toHaveBeenCalled();
+      support.unmount();
+
+      renderBell();
+      fireEvent.click(await screen.findByRole('button', { name: /non lues/ }));
+      fireEvent.click((await screen.findAllByRole('button', { name: 'Marquer comme lue' }))[0]);
+      await waitFor(() => expect(service.markRead).toHaveBeenCalledWith(scope, 'n1'));
+    } finally {
+      setImpersonationActive(false);
+    }
   });
 });
 

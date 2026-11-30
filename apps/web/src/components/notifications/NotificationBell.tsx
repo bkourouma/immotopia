@@ -14,6 +14,7 @@ import {
 import { NotificationList } from './NotificationList';
 import { safeInternalLink } from './notification-labels';
 import { UNREAD_COUNTS_CHANGED_EVENT } from '../../utils/unread-counts-event';
+import { isImpersonationActive } from '../../utils/impersonation-state';
 import { t } from '../../i18n/t';
 import { HelpSectionTitle } from '../../help';
 
@@ -99,7 +100,9 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ scope, allHr
   };
 
   const handleOpenItem = async (item: NotificationItem) => {
-    if (item.readAt === null) await handleMarkRead(item);
+    // Ouvrir n'est pas « marquer comme lue » : pendant un accès support
+    // (lecture seule), ce marquage implicite n'est pas envoyé (BUG-2026-11-30-001).
+    if (item.readAt === null && !isImpersonationActive()) await handleMarkRead(item);
     const target = safeInternalLink(item.link);
     if (target) {
       setOpen(false);
