@@ -2,7 +2,8 @@ import { LoanStatus, PropertyDocumentType, RentalLeaseStatus, WorkProgramStatus 
 import { prisma } from '../../utils/database';
 import { logger } from '../../utils/logger';
 import { t } from '../../i18n';
-import { AppError, ConflictError } from '../../middleware/error-middleware';
+import { AppError, ConflictError, ErrorCode, ValidationError } from '../../middleware/error-middleware';
+import { describeFailure } from '../notifications/describe-error';
 import { EMAIL_NOTIFICATION_DEFAULT_TEMPLATES } from '../../constants/email-notification-default-templates';
 import { getEmailNotificationConfig } from '../../services/email-notification-config-service';
 import { emailService } from '../../services/email-service';
@@ -857,7 +858,11 @@ export async function sendOwnerStatement(statementId: string, tenantId: string) 
   // Un échec d'envoi (SMTP) laisse le relevé en l'état : on lève une erreur
   // typée 502 plutôt qu'un 500 générique, et on ne marque rien d'envoyé.
   const emailSendFailed = () =>
-    new AppError(t("L'e-mail n'a pas pu être envoyé. Réessayez ou vérifiez la configuration d'envoi."), 502);
+    new AppError(
+      t("L'e-mail n'a pas pu être envoyé. Réessayez ou vérifiez la configuration d'envoi."),
+      502,
+      ErrorCode.EMAIL_SEND_FAILED
+    );
   let emailResult: Awaited<ReturnType<typeof emailService.sendEmail>> | undefined;
   try {
     emailResult = await emailService.sendEmail({
@@ -875,10 +880,17 @@ export async function sendOwnerStatement(statementId: string, tenantId: string) 
       }
     });
   } catch (error) {
-    logger.error('sendOwnerStatement: email send failed', { statementId, tenantId, error });
+    // Jamais l'objet d'erreur complet : le transport peut y citer l'adresse du destinataire.
+    logger.error('sendOwnerStatement: email send failed', { statementId, tenantId, error: describeFailure(error) });
     throw emailSendFailed();
   }
-  if (emailResult?.sent === false) throw emailSendFailed();
+  if (emailResult?.sent === false) {
+    // Adresse refusée avant tout envoi : réessayer n'y changera rien, c'est la fiche à corriger.
+    if (emailResult.reason === 'INVALID_RECIPIENT') {
+      throw new ValidationError(t('Adresse e-mail du propriétaire invalide : corrigez-la sur sa fiche.'));
+    }
+    throw emailSendFailed();
+  }
 
   const whatsappSent = await sendWhatsappNotification({
     tenantId: statement.tenantId,

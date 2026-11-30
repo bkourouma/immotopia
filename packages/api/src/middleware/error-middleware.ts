@@ -56,6 +56,8 @@ export const ErrorCode = {
   INTERNAL: 'INTERNAL',
   // Trop de requêtes en peu de temps (429), ex. plafond de la discussion de l'AG (spec 046).
   TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  // Envoi d'un e-mail impossible côté transport (502) : réessayer peut suffire.
+  EMAIL_SEND_FAILED: 'EMAIL_SEND_FAILED',
   // Abonnements par packs (docs/architecture/PLAN-ABONNEMENTS.md).
   MODULE_NOT_INCLUDED: 'MODULE_NOT_INCLUDED',
   MODULE_READ_ONLY: 'MODULE_READ_ONLY',
