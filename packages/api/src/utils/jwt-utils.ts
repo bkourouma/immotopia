@@ -13,10 +13,14 @@ const JWT_ALGORITHM: jwt.Algorithm = 'HS256';
  * @param payload - JWT payload
  * @returns Signed JWT access token
  */
-export function generateAccessToken(payload: Omit<JWTPayload, 'iat' | 'exp'>): string {
+export function generateAccessToken(
+  payload: Omit<JWTPayload, 'iat' | 'exp'>,
+  /** `expiresInSeconds` : durée propre à ce jeton (accès support, spec 050). */
+  options: { expiresInSeconds?: number } = {}
+): string {
   return jwt.sign(payload, JWT_SECRET, {
     algorithm: JWT_ALGORITHM,
-    expiresIn: ACCESS_TOKEN_EXPIRY,
+    expiresIn: options.expiresInSeconds ?? ACCESS_TOKEN_EXPIRY,
     issuer: 'immobillier-api',
     audience: 'immobillier-web'
   });

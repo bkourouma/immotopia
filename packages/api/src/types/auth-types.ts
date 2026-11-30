@@ -34,6 +34,11 @@ export interface JWTPayload {
   email: string;
   globalRole: GlobalRole;
   tenantId?: string; // Optional context
+  /** Accès support (spec 050) : le super-admin qui agit sous l'identité de `userId`. */
+  impersonatorId?: string;
+  impersonationSessionId?: string;
+  /** Toujours vrai pour un accès support : toute écriture est refusée. */
+  readOnly?: boolean;
   iat?: number;
   exp?: number;
 }

@@ -5,6 +5,11 @@ import { t } from '../i18n/t';
 import { getStoredActiveTenantId } from './active-tenant';
 import { purgePersonalLocalData } from './personal-local-data';
 import { TENANT_SUSPENDED_EVENT } from './tenant-events';
+import {
+  IMPERSONATION_ACTIVE_EVENT,
+  IMPERSONATION_READ_ONLY_EVENT,
+  isImpersonationActive
+} from './impersonation-state';
 
 /**
  * Délai maximal d'une requête JSON (REFONTE_UI_UX.md §8.4).
@@ -129,6 +134,15 @@ export function refreshSession(): Promise<void> {
     refreshPromise = apiClient
       .post('/auth/refresh')
       .then(() => undefined)
+      .catch((error: AxiosError<{ code?: string }>) => {
+        // Accès support ouvert dans un autre onglet : ce n'est PAS une session perdue. On
+        // prévient l'application (relecture de /auth/me) puis on propage l'erreur 409, que
+        // ni l'intercepteur ni le minuteur ne traitent comme un échec d'authentification.
+        if (error?.response?.status === 409 && error.response.data?.code === 'IMPERSONATION_ACTIVE') {
+          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(IMPERSONATION_ACTIVE_EVENT));
+        }
+        throw error;
+      })
       .finally(() => {
         refreshPromise = null;
       });
@@ -201,8 +215,23 @@ apiClient.interceptors.response.use(
       originalRequest._retry = true;
 
       // Don't retry these endpoints - they should fail gracefully
-      const skipRefreshEndpoints = ['/auth/refresh', '/auth/me', '/auth/login', '/auth/register'];
+      const skipRefreshEndpoints = [
+        '/auth/refresh',
+        '/auth/me',
+        '/auth/login',
+        '/auth/register',
+        '/auth/impersonation/stop'
+      ];
       const shouldSkipRefresh = skipRefreshEndpoints.some(endpoint => originalRequest.url?.includes(endpoint));
+
+      // Accès support : un 401 veut dire session close ou expirée. Pas de
+      // rafraîchissement (le cookie de la cible n'est pas à renouveler) : on
+      // ferme proprement et on revient à l'espace super-admin, ou `/login`.
+      if (isImpersonationActive() && !shouldSkipRefresh && typeof window !== 'undefined') {
+        const { leaveImpersonation } = await import('./impersonation');
+        void leaveImpersonation();
+        return Promise.reject(error);
+      }
 
       if (shouldSkipRefresh) {
         // Just reject the error without redirecting
@@ -343,6 +372,26 @@ apiClient.interceptors.response.use(
       const { deduireTenantIdSuspendu } = await import('./tenant-suspended-detection');
       const tenantId = deduireTenantIdSuspendu(error.config as InternalAxiosRequestConfig | undefined);
       window.dispatchEvent(new CustomEvent(TENANT_SUSPENDED_EVENT, { detail: { tenantId } }));
+    }
+    return Promise.reject(error);
+  }
+);
+
+// Accès support en lecture seule : toute écriture est refusée en 403
+// `IMPERSONATION_READ_ONLY`. Ce n'est ni une déconnexion ni une session à
+// rafraîchir : on remonte une information claire, à la place d'une erreur
+// générique, par le message que tous les écrans affichent déjà
+// (`error.response.data.message`) et par un évènement que la coquille montre.
+apiClient.interceptors.response.use(
+  response => response,
+  (error: AxiosError) => {
+    const body = error.response?.data as { code?: string; message?: string } | undefined;
+    if (error.response?.status === 403 && body?.code === 'IMPERSONATION_READ_ONLY') {
+      const message = body.message || t('Accès support en lecture seule : cette action est désactivée.');
+      body.message = message;
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(IMPERSONATION_READ_ONLY_EVENT, { detail: { message } }));
+      }
     }
     return Promise.reject(error);
   }

@@ -432,7 +432,12 @@ export const AUDIT_CATALOG: Record<AuditActionKey, AuditCatalogEntry> = {
 
   // Formulaires parametrables
   [AuditActionKey.TENANT_FORM_FIELD_SETTINGS_UPDATED]: tenant('ADMIN', { critical: true }),
-  [AuditActionKey.PLATFORM_FORM_FIELD_UNLOCK_CHANGED]: internal('ADMIN', { critical: true })
+  [AuditActionKey.PLATFORM_FORM_FIELD_UNLOCK_CHANGED]: internal('ADMIN', { critical: true }),
+
+  // Accès support (spec 050) : l'agence n'en voit jamais rien.
+  [AuditActionKey.IMPERSONATION_STARTED]: internal('SECURITY', { critical: true }),
+  [AuditActionKey.IMPERSONATION_ENDED]: internal('SECURITY'),
+  [AuditActionKey.IMPERSONATION_DENIED]: internal('SECURITY')
 };
 
 /** Entrée du catalogue pour une clé, ou `undefined` si la clé est libre (hors enum). */

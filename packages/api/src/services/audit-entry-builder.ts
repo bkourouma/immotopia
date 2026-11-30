@@ -27,7 +27,17 @@ export const REDACTED = '[masqué]';
  * masquer `footprint` à cause de « otp ». Plutôt trop prudent que l'inverse :
  * `tokenCount` est masqué aussi.
  */
-const SENSITIVE_WORDS = new Set(['password', 'passwd', 'secret', 'token', 'authorization', 'cookie', 'otp', 'iban', 'cvv']);
+const SENSITIVE_WORDS = new Set([
+  'password',
+  'passwd',
+  'secret',
+  'token',
+  'authorization',
+  'cookie',
+  'otp',
+  'iban',
+  'cvv'
+]);
 const SENSITIVE_JOINED = /(password|secret|apikey|privatekey|cardnumber)/;
 
 function isSensitiveKey(key: string): boolean {
@@ -82,19 +92,39 @@ function toJson(value: unknown): Prisma.InputJsonValue | typeof Prisma.DbNull {
   return (value ?? Prisma.DbNull) as Prisma.InputJsonValue | typeof Prisma.DbNull;
 }
 
-export function buildAuditRow(entry: AuditLogEntry, ctx: RequestContextData | undefined = getRequestContext()): AuditRow {
+export function buildAuditRow(
+  entry: AuditLogEntry,
+  ctx: RequestContextData | undefined = getRequestContext()
+): AuditRow {
   const actor = ctx?.actor;
   const catalog = getAuditCatalogEntry(entry.actionKey);
   if (!catalog) {
     warnUnknownKey(entry.actionKey);
   }
 
-  const actorUserId = entry.actorUserId !== undefined ? entry.actorUserId : (actor?.userId ?? null);
+  // Accès support (spec 050) : un `actorUserId` passé explicitement par l'appelant désigne la
+  // cible (`req.user.userId`). L'acteur reste le super-admin ; la cible va dans le payload.
+  const support = actor?.supportAccess === true;
+  const explicitActor = entry.actorUserId !== undefined ? entry.actorUserId : undefined;
+  const actorUserId = support
+    ? (actor?.userId ?? null)
+    : explicitActor !== undefined
+      ? explicitActor
+      : (actor?.userId ?? null);
+  const supportTargetUserId = support && explicitActor && explicitActor !== actor?.userId ? explicitActor : null;
+  const entryPayload =
+    supportTargetUserId &&
+    (entry.payload == null || (typeof entry.payload === 'object' && !Array.isArray(entry.payload)))
+      ? { ...((entry.payload as Record<string, unknown> | null | undefined) ?? {}), supportTargetUserId }
+      : entry.payload;
   const tenantId = entry.tenantId !== undefined ? entry.tenantId : (actor?.tenantId ?? null);
 
   // Une ligne sans agence n'est lisible par aucune agence : on ne lui laisse
   // pas une visibilité TENANT qui ne voudrait rien dire.
-  const visibility = tenantId ? (entry.visibility ?? catalog?.visibility ?? 'PLATFORM_ONLY') : 'PLATFORM_ONLY';
+  // Accès support (spec 050) : l'agence ne voit rien de ce que le super-admin fait sous
+  // l'identité d'un de ses clients, quoi que demandent l'appelant ou le catalogue.
+  const visibility =
+    actor?.supportAccess || !tenantId ? 'PLATFORM_ONLY' : (entry.visibility ?? catalog?.visibility ?? 'PLATFORM_ONLY');
   const redact = catalog?.redact ?? [];
 
   return {
@@ -105,15 +135,21 @@ export function buildAuditRow(entry: AuditLogEntry, ctx: RequestContextData | un
     entityId: entry.entityId,
     ipAddress: entry.ipAddress !== undefined ? entry.ipAddress : (ctx?.ip ?? null),
     userAgent: entry.userAgent !== undefined ? entry.userAgent : (ctx?.userAgent ?? null),
-    payload: toJson(entry.payload == null ? null : redactAuditData(entry.payload, redact)),
+    payload: toJson(entryPayload == null ? null : redactAuditData(entryPayload, redact)),
     changes: toJson(entry.changes == null ? null : redactAuditData(entry.changes, redact)),
     createdAt: entry.createdAt ?? new Date(),
     scope: entry.scope ?? (tenantId ? 'TENANT' : 'PLATFORM'),
     visibility,
     category: entry.category ?? catalog?.category ?? 'DATA',
     outcome: entry.outcome ?? 'SUCCESS',
-    actorType: entry.actorType ?? actor?.type ?? (actorUserId ? 'USER' : 'SYSTEM'),
-    actorLabel: entry.actorLabel !== undefined ? entry.actorLabel : (actor?.label ?? null),
+    actorType: support
+      ? (actor?.type ?? 'SUPER_ADMIN')
+      : (entry.actorType ?? actor?.type ?? (actorUserId ? 'USER' : 'SYSTEM')),
+    actorLabel: support
+      ? (actor?.label ?? null)
+      : entry.actorLabel !== undefined
+        ? entry.actorLabel
+        : (actor?.label ?? null),
     requestId: entry.requestId !== undefined ? entry.requestId : (ctx?.requestId ?? null),
     source: entry.source !== undefined ? entry.source : ctx ? 'http' : null
   };

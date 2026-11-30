@@ -253,7 +253,11 @@ describe('catalogue d’audit', () => {
       // Spec 048, lot Q : comptes de réception de l'agence.
       'RECEIVING_ACCOUNT_CREATED',
       'RECEIVING_ACCOUNT_UPDATED',
-      'RECEIVING_ACCOUNT_DELETED'
+      'RECEIVING_ACCOUNT_DELETED',
+      // Spec 050 : accès support du super-admin (jamais visible de l'agence).
+      'IMPERSONATION_STARTED',
+      'IMPERSONATION_ENDED',
+      'IMPERSONATION_DENIED'
     ];
     const fromCatalog = Object.fromEntries(
       Object.entries(AUDIT_CATALOG)
