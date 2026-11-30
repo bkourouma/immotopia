@@ -28,6 +28,7 @@ jest.mock('../../src/services/audit-service', () => ({ logAuditEvent: jest.fn(),
 
 import {
   listSubscriptionSummaries,
+  pickMainUsage,
   selectNearLimitTenantIds
 } from '../../src/services/subscription-admin-extras-service';
 
@@ -84,5 +85,35 @@ describe('selectNearLimitTenantIds : filtre « proches de la limite » de la lis
     (mockPrisma.subscription.findMany as jest.Mock).mockClear();
     expect(await selectNearLimitTenantIds([])).toEqual([]);
     expect(mockPrisma.subscription.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('pickMainUsage : capacité qui caractérise le pack', () => {
+  const caps = (lots: [number, number], biens: [number, number], actifs: [number, number]) => ({
+    LOTS: { limit: lots[0], used: lots[1] },
+    BIENS_DETENUS: { limit: biens[0], used: biens[1] },
+    ACTIFS: { limit: actifs[0], used: actifs[1] }
+  });
+
+  it('retient les lots quand ils ont une limite', () => {
+    expect(pickMainUsage(caps([100, 4], [10, 2], [0, 0]))).toEqual({ key: 'LOTS', used: 4, limit: 100, percent: 4 });
+  });
+
+  it('pack Patrimoine : biens détenus, même si un lot est compté sans limite de lots', () => {
+    expect(pickMainUsage(caps([0, 2], [10, 2], [0, 0]))).toEqual({
+      key: 'BIENS_DETENUS',
+      used: 2,
+      limit: 10,
+      percent: 20
+    });
+  });
+
+  it('pack Particulier : actifs', () => {
+    expect(pickMainUsage(caps([0, 0], [0, 0], [10, 3]))).toEqual({ key: 'ACTIFS', used: 3, limit: 10, percent: 30 });
+  });
+
+  it('aucune limite : null, ou 100 % si des lots sont consommés', () => {
+    expect(pickMainUsage(caps([0, 0], [0, 0], [0, 0]))).toBeNull();
+    expect(pickMainUsage(caps([0, 2], [0, 0], [0, 0]))).toEqual({ key: 'LOTS', used: 2, limit: 0, percent: 100 });
   });
 });
