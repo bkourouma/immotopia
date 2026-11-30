@@ -180,7 +180,7 @@ export const PropertyFormWizard: React.FC<PropertyFormWizardProps> = ({
   const { tenantMembership } = useAuth();
   const { isDesktop } = useBreakpoint();
   // Compte « détenu en propre » : pas de propriétaire tiers, le bien reste à l'agence.
-  const ownAssetsOnly = useOwnAssetsOnly(tenantId, !property);
+  const ownAssetsOnly = useOwnAssetsOnly(tenantId, true);
   const [currentStep, setCurrentStep] = useState(0);
   // Etape la plus avancee atteinte : borne ce sur quoi le rail est cliquable.
   // Sans elle, un clic sur la sixieme pastille depuis la premiere etape ne
