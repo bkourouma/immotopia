@@ -64,11 +64,28 @@ import { tenantDataExportAdminRouter } from './tenant-data-export-routes';
 import { adminFormUnlocksRouter } from './admin-form-unlocks-routes';
 import { authenticate } from '../middleware/auth-middleware';
 import { requirePermission } from '../middleware/rbac-middleware';
+import { listImpersonationTargetsHandler, startImpersonationHandler } from '../controllers/impersonation-controller';
+import { impersonationStartRateLimiter } from '../middleware/rate-limit-middleware';
 
 const router = Router();
 
 // All admin routes require authentication
 router.use(authenticate);
+
+// Accès support au compte d'un client (spec 050) : super-admin seulement, lecture seule.
+router.get(
+  '/impersonation/targets',
+  requirePermission('PLATFORM_TENANTS_VIEW'),
+  requireSuperAdmin,
+  listImpersonationTargetsHandler
+);
+router.post(
+  '/impersonation',
+  requirePermission('PLATFORM_TENANTS_EDIT'),
+  requireSuperAdmin,
+  impersonationStartRateLimiter,
+  startImpersonationHandler
+);
 
 // Tenant management routes (Platform Admin only)
 // Creation d'agence en un clic (lot F) : provisionne tenant + modules +

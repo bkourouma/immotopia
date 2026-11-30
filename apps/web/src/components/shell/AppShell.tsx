@@ -35,6 +35,7 @@ import { AppHeader } from './AppHeader';
 import { AppNavigation } from './AppNavigation';
 import { BottomTabBar } from './BottomTabBar';
 import { TenantSuspendedBanner } from '../TenantSuspendedBanner';
+import { ImpersonationBanner } from '../ImpersonationBanner';
 import { t } from '../../i18n/t';
 import apiClient from '../../utils/api-client';
 import { installSubscriptionDenialInterceptor } from '../../utils/subscription-denial-notice';
@@ -285,7 +286,14 @@ export const AppShell: React.FC = () => {
    * ni sidebar, ni barre d'onglets, ni action flottante. On rend l'ecran
    * dedie a la place de la coquille, quelle que soit la route demandee.
    */
-  if (persona === 'non-rattache') return <AccountNotLinked />;
+  if (persona === 'non-rattache') {
+    return (
+      <>
+        <ImpersonationBanner />
+        <AccountNotLinked />
+      </>
+    );
+  }
 
   return (
     <HelpProvider
@@ -293,6 +301,8 @@ export const AppShell: React.FC = () => {
       featureAccess={featureAccess}
       copilotAvailable={showCopilot && Boolean(copilotStatus?.enabled) && !assistantPage}
     >
+      {/* Accès support (lecture seule) : au-dessus de tout, jamais masquable. */}
+      <ImpersonationBanner />
       {/* Lien d'évitement : premier élément atteint au clavier. */}
       <a
         href="#main"

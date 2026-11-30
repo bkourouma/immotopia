@@ -101,7 +101,11 @@ const GLOBAL_MODELS = new Set([
   // brut par le lot C). Plateforme par nature : un job planifie tourne pour toutes les
   // agences, sans contexte d'agence ; ne porte aucune donnee d'agence (nom du job,
   // identifiant du processus detenteur, echeance du verrou).
-  'JobLock'
+  'JobLock',
+  // Spec 050 : sessions d'accès support du super-administrateur au compte d'un client. Niveau
+  // plateforme, lu et écrit par le seul super-admin ; `originTenantId` est informatif (agence
+  // d'où l'accès a été lancé) et ne cloisonne rien. Aucune relation : la trace survit aux comptes.
+  'ImpersonationSession'
 ]);
 
 /**

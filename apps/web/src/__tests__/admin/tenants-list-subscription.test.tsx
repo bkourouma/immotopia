@@ -6,7 +6,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { TenantsList } from '../../pages/admin/TenantsList';
 
 /**
- * `<TenantsList>` — colonnes packs / % de lots utilisés / prochaine échéance
+ * `<TenantsList>` — colonnes packs / utilisation du pack / prochaine échéance
  * et filtre « proche de la limite » (vague 2, lot C). `apiClient` est simulé
  * au plus près de la frontière réseau : `listTenants`, `listCatalog` et
  * `getSubscriptionSummaries` (le vrai service) tournent par-dessus.
@@ -64,6 +64,10 @@ function summaryFor(tenantId: string) {
       CHANTIERS: { limit: 0, used: 0 }
     },
     lotsUsagePercent: used,
+    mainUsage:
+      tenantId === 'tenant-proche'
+        ? { key: 'LOTS', used, limit: 100, percent: used }
+        : { key: 'BIENS_DETENUS', used: 2, limit: 10, percent: 20 },
     nearLimit: used >= 80,
     nextDueAt: '2026-02-01T00:00:00.000Z',
     openExtensionRequests: 0
@@ -139,13 +143,15 @@ describe('<TenantsList> — titre', () => {
 });
 
 describe('<TenantsList> — abonnements par packs', () => {
-  it('affiche le pack et le pourcentage de lots utilisés par agence', async () => {
+  it("affiche l'utilisation de la capacité propre au pack : lots, ou biens détenus pour Patrimoine", async () => {
     mount();
 
     expect(await screen.findByText('Agence Proche Limite')).toBeInTheDocument();
     await waitFor(() => expect(screen.getAllByText('Agence').length).toBeGreaterThan(0));
     expect(await screen.findByText('95%')).toBeInTheDocument();
-    expect(await screen.findByText('10%')).toBeInTheDocument();
+    expect(await screen.findByText('95 / 100 lots')).toBeInTheDocument();
+    expect(await screen.findByText('20%')).toBeInTheDocument();
+    expect(await screen.findByText('2 / 10 biens détenus')).toBeInTheDocument();
   });
 
   it('charge le résumé de toute la page en une seule requête (plus de N+1)', async () => {

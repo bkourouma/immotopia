@@ -1506,6 +1506,34 @@ l'écriture, ouvrir ou fermer la discussion sont audités sans le texte. `messag
 `participantId` d'une autre AG ou d'une autre agence : même 404 qu'un objet inexistant. Les
 messages sont conservés avec l'AG, sans purge automatique (même régime que R10).
 
+## 12 quinquies. Accès support du super-admin (spec 050)
+
+Menace : un super-admin (ou le vol de sa session) lit des données d'agence sous l'identité
+d'un client, ou en écrit. Réponses : session en base relue à chaque requête (ouverte, non
+expirée, initiateur super-admin actif, cible active et toujours compte client `USER`), jeton
+de 30 minutes en lecture seule (403 `IMPERSONATION_READ_ONLY` sur toute écriture, sauf
+`stop` et `logout`), aucun refresh token pour la cible, audit réservé à la plateforme (acteur
+forcé sur le super-admin, y compris quand un appelant passe `req.user.userId`). Sont tracés
+l'ouverture, la fermeture, les refus de démarrage, les téléchargements, et chaque requête
+faite pendant l'accès (`IMPERSONATION_REQUEST`, écrite une seule fois, sur `finish` ou sur
+`close` : méthode, chemin passé par `maskSensitivePath` puis normalisé, sans chaîne de requête
+ni corps, `ids` — les UUID du chemin, dans l'ordre, cinq au plus —, statut, et
+`aborted: true` si la réponse n'est pas allée au bout ; refus de lecture seule compris ;
+seuls les compteurs `GET …/unread-count` relus en boucle sont omis). Toute ligne écrite
+pendant l'accès porte `impersonationSessionId`, sauf l'évènement système : une ligne écrite
+avec `actorUserId: null` explicite (sans type d'acteur, ou `SYSTEM`), par exemple la mise en
+vérification d'un paiement en ligne déclenchée par une lecture du portail, reste ce qu'elle
+serait hors accès (acteur nul de type `SYSTEM`, sans libellé, IP, navigateur ni identifiant
+de session, visibilité normale) : l'agence voit son évènement sans rien apprendre de l'accès.
+Tout journal montré à une agence ne lit que les lignes `TENANT` (`audit-read-service`,
+journal d'un paiement en ligne). Le ménage des sessions échues, qui tourne
+pendant la requête d'un tiers, écrit ses fermetures sans IP, navigateur ni requestId, et une
+panne de fermeture n'empêche pas `logout` de révoquer le refresh token. `/auth/refresh` ne
+remplace jamais un jeton support valide (409 `IMPERSONATION_ACTIVE`) : sans cela un autre
+onglet ferait écrire l'onglet « lecture seule » en super-admin. Un jeton support expiré clôt
+sa session au rafraîchissement, et `stop` refuse, avant toute rotation, le refresh token d'un
+tiers.
+
 ## 13. Points ouverts
 
 Ce qui suit n'a pas pu être vérifié comme couvert dans le code au moment

@@ -253,6 +253,8 @@ import { AppError, NotFoundError } from '../../src/middleware/error-middleware';
 import * as tenantContext from '../../src/utils/tenant-context';
 import * as rentalPaymentService from '../../src/services/rental-payment-service';
 import * as auditService from '../../src/services/audit-service';
+import { AuditRow, buildAuditRow } from '../../src/services/audit-entry-builder';
+import { runWithRequestContext } from '../../src/utils/request-context';
 import * as envModule from '../../src/config/env';
 
 const updatePaymentStatusTx = rentalPaymentService.updatePaymentStatusTx as jest.Mock;
@@ -1153,6 +1155,58 @@ describe('Rapprochement (contrat §2)', () => {
         actionKey: 'RENTAL_ONLINE_PAYMENT_REVIEW',
         payload: expect.objectContaining({ reviewKind: 'CONTRARY_STATE' })
       });
+    });
+
+    it('mise en REVIEW par le suivi du portail pendant un accès support : évènement système visible de l’agence', async () => {
+      const { dto } = await started();
+      // Montant reçu divergent : AMOUNT_MISMATCH.
+      jest.spyOn(simulatorClient, 'getStatus').mockResolvedValueOnce({
+        rawState: 'SUCCESSFUL',
+        mappedState: 'SUCCESS',
+        transactionId: 'TX-1',
+        amount: 1000,
+        fees: 0,
+        serviceName: 'Wave',
+        error: null,
+        raw: {}
+      });
+      // La ligne est construite comme dans la vraie file : au moment de l'appel, dans le contexte courant.
+      const rows: AuditRow[] = [];
+      jest.spyOn(auditService, 'logAuditEvent').mockImplementation(entry => {
+        rows.push(buildAuditRow(entry));
+      });
+      const supportRequest = {
+        ip: '10.9.9.9',
+        userAgent: 'navigateur-admin',
+        requestId: 'req-admin',
+        actor: {
+          userId: 'super-1',
+          type: 'SUPER_ADMIN' as const,
+          label: 'root@immotopia.test (accès support : client@agence.test)',
+          tenantId: TENANT_A,
+          supportAccess: true,
+          impersonationSessionId: 'session-1'
+        }
+      };
+
+      // GET /portal/tenant/online-payments/:code : le suivi rapproche la tentative avec la passerelle.
+      const result = await runWithRequestContext(supportRequest, () =>
+        getCheckoutForPortal(TENANT_A, `client-${TENANT_A}`, dto.codePaiement)
+      );
+
+      expect(result.status).toBe('REVIEW');
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        actionKey: 'RENTAL_ONLINE_PAYMENT_REVIEW',
+        tenantId: TENANT_A,
+        actorUserId: null,
+        actorType: 'SYSTEM',
+        actorLabel: null,
+        ipAddress: null,
+        userAgent: null,
+        visibility: 'TENANT'
+      });
+      expect(JSON.stringify(rows[0])).not.toMatch(/super-1|session-1|accès support|10\.9\.9\.9|navigateur-admin/);
     });
   });
 

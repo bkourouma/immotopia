@@ -2,20 +2,6 @@ import i18next from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language } from './config';
 
-/**
- * Catalogues découpés par module (`locales/en/finance.json`, …) pour rester
- * relisibles, et agrégés en un espace de noms unique côté i18next : le codemod
- * émet `t('texte')` sans avoir à deviner à quel module appartient une chaîne
- * partagée entre deux écrans.
- *
- * `import.meta.glob` produit un import dynamique par fichier : le français ne
- * télécharge rien du tout (il n'a pas de catalogue — la clé *est* le texte),
- * et l'anglais comme l'arabe ne sont téléchargés qu'une fois choisis.
- */
-const catalogLoaders = import.meta.glob<Record<string, string>>('./locales/*/*.json', {
-  import: 'default'
-});
-
 const NAMESPACE = 'app';
 
 const loadedLanguages = new Set<Language>([DEFAULT_LANGUAGE]);
@@ -23,27 +9,25 @@ const loadedLanguages = new Set<Language>([DEFAULT_LANGUAGE]);
 /**
  * Charge et enregistre les catalogues d'une langue. Idempotent : rappelé pour
  * une langue déjà chargée, il rend la main immédiatement.
+ *
+ * Les chargeurs des catalogues (`import.meta.glob`, une entrée par fichier et
+ * par langue) sont dans `catalog-loaders.ts`, importé ici à la demande : hors
+ * du chunk d'entrée, que le français n'a jamais à quitter (voir ce module). Si
+ * ce module lui-même ne se charge pas, la langue retombe sur le français, comme
+ * pour un catalogue illisible.
  */
 export async function loadLanguage(language: Language): Promise<void> {
   if (loadedLanguages.has(language)) return;
 
-  const prefix = `./locales/${language}/`;
-  const entries = Object.entries(catalogLoaders).filter(([path]) => path.startsWith(prefix));
+  let resources: Record<string, string> = {};
+  try {
+    const { loadCatalogs } = await import('./catalog-loaders');
+    resources = await loadCatalogs(language);
+  } catch (error) {
+    console.error('[i18n] chargeurs de catalogues illisibles', error);
+  }
 
-  const catalogs = await Promise.all(
-    entries.map(async ([path, load]) => {
-      try {
-        return await load();
-      } catch (error) {
-        // Un catalogue manquant dégrade l'écran vers le français : c'est
-        // nettement préférable à un écran blanc.
-        console.error(`[i18n] catalogue illisible : ${path}`, error);
-        return {} as Record<string, string>;
-      }
-    })
-  );
-
-  i18next.addResourceBundle(language, NAMESPACE, Object.assign({}, ...catalogs), true, true);
+  i18next.addResourceBundle(language, NAMESPACE, resources, true, true);
   loadedLanguages.add(language);
 }
 

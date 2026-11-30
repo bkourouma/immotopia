@@ -70,6 +70,13 @@ describe('Export agence — classement des modeles du schema', () => {
     }
   });
 
+  it('exclut les sessions d’accès support (spec 050) : trace de plateforme, jamais remise à l’agence', () => {
+    expect(models.some(m => m.name === 'ImpersonationSession')).toBe(true);
+    expect(planOf('ImpersonationSession')).toBeUndefined();
+    expect(excluded.map(model => model.model)).toContain('ImpersonationSession');
+    expect(unclassified).not.toContain('ImpersonationSession');
+  });
+
   it('rattache directement, par relation, l’agence et ses comptes', () => {
     expect(planOf('Property')).toMatchObject({ kind: 'DIRECT', path: ['tenantId'] });
     expect(planOf('ChargeCall')).toMatchObject({

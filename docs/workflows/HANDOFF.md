@@ -17,6 +17,24 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## `orch/2026-11-30-fusion-pr` — 2026-11-30
+
+**État** — PR #247 (base `main`) : réunit les PR #226, #236, #237, #245 et #246 (et #244, fusionnée dans `main` entre-temps), à fusionner par commit de fusion pour que GitHub marque les cinq PR comme fusionnées. Worktrees `.claude/worktrees/fusion-pr` (dépendances propres, `npm ci`) et `.claude/worktrees/fusion-pr-f6` (trois jonctions `node_modules` vers `fusion-pr` : les retirer avec `cmd /c rmdir` AVANT `git worktree remove`). Dernier commit de code : `db27a84c`. Suivi du chantier : `.orchestration/2026-11-30-fusion-pr/suivi.md` du checkout principal.
+
+**Fait** — Six fusions (HANDOFF gardé des deux côtés puis réordonné ; classeur refait : 1380 sous-fonctionnalités). Réparations : `ImpersonationSession` exclu de l'export d'agence (CI API de #246) ; chunk d'entrée web à 235 864 o pour un budget de 236 544 o, budget non relevé (intercepteur 403 posé par le bandeau, 409 → rechargement, chargeurs de catalogues i18n dans `i18n/catalog-loaders.ts`). Suites des audits de l'accès support : une ligne `IMPERSONATION_REQUEST` par requête (méthode, chemin normalisé, `ids`, statut, `aborted`), `impersonationSessionId` dans les lignes écrites pendant l'accès, évènement système non réattribué au super-admin, journal d'un paiement en ligne filtré sur `TENANT`, fermetures par expiration sans IP d'un tiers, révocation si la cible n'est plus `USER`, déconnexion menée à bout, sortie vers l'espace admin, `returnTo` par `getSafeRedirectPath`. #237 : adresse e-mail invalide du propriétaire → 422 avec un message clair au lieu du 502. Vérifié : audit de sécurité (0 critique, 0 élevé, verdict GO après correctifs), vérificateur indépendant sur `92662cc7` (typecheck 0 erreur, lint, architecture, wiki, i18n, build, 57 suites API et 37 fichiers web ciblés), migration `20261130090000_impersonation_sessions` appliquée sur la base de démo locale.
+
+**Reste** — CI de #247 à voir verte, fusion, puis déploiement : `ci-deploy.sh` refuse la production pour un commit jamais déployé avec succès sur le staging, donc staging d'abord (`gh workflow run deploy.yml --ref main -f environment=staging`), puis production avec le SHA explicite (`-f environment=prod -f sha=<40 hex>`, jamais vide : il prendrait `67cb9e7f`). Après déploiement, à faire avec un compte : connexion ordinaire, une écriture, accès support (ouvrir, écriture refusée, quitter). À valider par le fondateur : pas de WhatsApp quand l'e-mail du propriétaire est invalide ; accès support invisible de l'agence, à couvrir par les conditions générales et le contrat de sous-traitance. Suites non faites : libellés du journal de plateforme pour les clés `IMPERSONATION_*` (`apps/web/src/constants/audit-labels.ts`), GET qui créent des valeurs par défaut sous accès support (postes de coûts, réglages de stock), reconfirmation du mot de passe à l'ouverture d'un accès, `docs/fonctionnalites/README.md` qui annonce encore 1374 lignes, relecture de l'arabe des nouvelles clés, PR Dependabot #229, #230, #231, #238 et #239 laissées ouvertes.
+
+**Pièges** — Production et staging tournent réellement sur `06ae4fde` ; le registre des déploiements GitHub dit `67cb9e7f` parce que les déploiements manuels n'y figurent pas. Une PR en conflit ne lance aucune CI : après la fusion de #244 dans `main`, GitHub voyait sur le classeur un conflit binaire que git local ne voyait pas (deux bases de fusion) ; fusionner `main` dans la branche le lève. Le hook `validate-bash` refuse une commande qui contient à la fois « push » et « main ». Retour arrière de production : attendre 30 minutes après la dernière session d'accès support, l'ancien code accepterait son jeton comme un jeton normal en écriture. Test web instable en CI : `MeetingLiveConsole`, « le texte est conservé si l'envoi échoue ».
+
+## `feat/super-admin-acces-compte-client` — 2026-11-30
+
+**Fait** — PR #246 (base `main`), worktree `.claude/worktrees/acces-compte` (trois jonctions `node_modules` : racine, `apps/web`, `packages/api` ; les retirer avec `rmdir` AVANT `git worktree remove`). Accès support du super-admin au compte d'un client (spec 050) : onglet « Accès support » de la fiche agence, session de 30 min en lecture seule (403 `IMPERSONATION_READ_ONLY`), membres et portails, bandeau avec sortie, audit `PLATFORM_ONLY`. Audit de sécurité passé : les deux constats importants sont corrigés (refresh en 409 `IMPERSONATION_ACTIVE` pendant l'accès, flux ImmoCopilot). Tests ciblés : API 131, web 64.
+
+**Reste** — CI à suivre (`routes-inventory` jamais exécuté en local). Migration `20261130090000_impersonation_sessions` appliquée sur aucune base. Recette navigateur à faire. Fusion par l'utilisateur.
+
+**Pièges** — `prisma generate` a été lancé depuis le worktree : le client Prisma partagé du checkout principal connaît `ImpersonationSession` (ajout seulement). Le `node_modules` du checkout principal est en retard sur `main` (`yauzl` manquant), ce qui empêche de charger l'application dans les tests. Le numéro de spec 048 était déjà pris, d'où 050.
+
 ## Données et présentation des Matinales — 2026-11-30
 
 **État** — Branche `feat/donnees-demo-tournage` (worktree `.claude/worktrees/tournage`), PR https://github.com/bkourouma/immotopia/pull/242 vers `main`. L'utilisateur a remplacé les vidéos par une **présentation PowerPoint** : `docs/marketing/matinales-2026/presentation.json` (2 modules, 16 processus dans l'ordre du métier, 63 étapes) → `presentation.cjs` → `visuels/ImmoTopia-Matinales-2026.pptx` (67 diapositives, ~13 Mo, ignoré par Git). Captures réelles dans `captures/` (`capture.cjs`, `ppt-captures.cjs`), toutes relues sur planches. Seed `npm run db:seed:demo-tournage -w @immotopia/api` idempotent ; démo synchronisée sur la branche. Scripts des anciennes vidéos : https://claude.ai/artifact/C71YuwBeS6TAhPYcCvu87D.
@@ -48,6 +66,20 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 **Vérifié** — 6 suites Jest (123 tests), `tsc` API sans erreur, ESLint sans erreur, `check:architecture`, `wiki:check`. **Non vérifié** : contre une vraie base avec de vrais fichiers (tout est mocké) ; pas de recette navigateur.
 
 **Reste** — Après fusion et déploiement : lancer le rattrapage en simulation puis `--apply` sur staging, puis production (accord de l'utilisateur requis). Documents Syndic hors périmètre (déjà rendus depuis les modèles standard).
+
+## fix/reversements-proprietaires-recette — 2026-11-21
+
+**État** — Correctifs issus de la recette des reversements (PR #236) : BUG-003 (tri du « Dernier reversement », départage par `createdAt`, année, séquence), BUG-001 (alerte « taux non fixé » seulement si des loyers sont encaissés), BUG-005 (échec d'envoi du relevé en 502 avec message actionnable). Un test par correctif.
+
+**Reste** — BUG-004 (reversement absent du relevé suivant, à arbitrer) et BUG-002 (409 super-admin avec plusieurs invitations). Rejouer GL-REV-006/020/021/031/041 avec un SMTP local sur `api-demo`. `npm run typecheck` de l'API échoue en local sur un client Prisma périmé : lancer `prisma generate` avant de conclure sur les types.
+
+## Recette des reversements propriétaires — 2026-11-21
+
+**État** — Branche `docs/recette-reversements-proprietaires` (depuis `origin/main`). Scénario `docs/recette/gestion-locative/SCENARIO-REVERSEMENTS-PROPRIETAIRES.md` (GL-REV-001 à 041) joué sur la démo : 17 passés, 1 échoué, 4 bloqués. Les anomalies sont dans le bus local `.agent-bus/bugs/BUG-2026-11-21-001` à `005` (ignoré par git).
+
+**À corriger** — BUG-004 (important, à arbitrer) : le reversement n'apparaît pas sur le relevé suivant, la génération des relevés ne lit pas les reversements. BUG-003 : « Dernier reversement » prend le plus ancien du jour (`owner-account/service.ts`, tri par `paidAt` seul). BUG-001 : message « taux non fixé » trompeur sur un relevé sans encaissement (`OwnerStatementDetailPage.tsx`). BUG-002 : 409 super-admin avec plusieurs invitations en attente. BUG-005 : échec SMTP en 500 générique.
+
+**Bloqués** — GL-REV-006, 020, 021 (portail), 031, 041 (export CSV) : `api-demo` n'a pas de puits SMTP, donc aucun mot de passe de portail propriétaire. À rejouer avec un SMTP local.
 
 ## Ergonomie UI/UX de toute l'application — 2026-11-21
 
@@ -114,6 +146,18 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 **Reste à faire :** interface du vote en ligne à porter dans la page Assemblées de `main` (la route `PUT /resolutions/:id/vote` existe) ; référence de transaction facultative à la déclaration par l'agence (travail perdu avec le dossier `ImmoTopia-ref-facultative`, à refaire) ; `docs/marketing` et `docs/guide-utilisateur` non versionnés (images et vidéos lourdes, identifiants en clair dans les scripts de capture).
 
 **Pièges :** sous Windows, `npm ci --ignore-scripts` ne fournit ni le binaire de `bcrypt` ni les moteurs Prisma : les copier depuis l'installation principale. Les suites de tests syndic saturent la mémoire en parallèle : `jest --maxWorkers=2` et `NODE_OPTIONS=--max-old-space-size=4096`.
+
+## fix/portail-locataire-releve-vide — 2026-11-17
+
+**État** — Branche depuis `origin/main` `a1ece321`, poussée ; PR 226 vers `main` (fusion par l'utilisateur). Rien déployé.
+
+**Fait** — « Mon relevé » du portail locataire répondait 404 tant que le compte de tiers du locataire n'existait pas (créé au premier mouvement de grand livre) ; `handleTenantPortalFinanceStatement` renvoie maintenant 200 avec un relevé vide portant le nom du locataire (même libellé que la création du compte). Rejoué sur la démo (SHA 328fe063) : OK. Test de `__tests__/api/finance.test.ts` adapté. Contexte : recette du pack Patrimoine Essentiel sur la démo (gestion locative + portail locataire OK, barrière « détenu en propre » OK en mode enforce).
+
+**Vérifié** — `finance.test.ts` : 31 tests verts ; hooks de commit passés.
+
+**Pas vérifié** — Pas de rejeu navigateur après correctif ; rendu de l'écran avec relevé vide ; typecheck complet.
+
+**Pièges** — La démo (`.claude/worktrees/demo`) est sur `a1ece321` en dépendances propres (`demo:sync --install` avec `NODE_OPTIONS=--max-old-space-size=4096`, le premier `npm ci` plantait en mémoire) ; elle tourne en `SUBSCRIPTION_ENFORCEMENT=warn` : le menu n'y est pas filtré par pack. Données de recette laissées dans l'agence « Test — Pack Patrimoine Essentiel · 6 mois » de la base de démo. Le hook `validate-bash` refuse un `git push` quand `main` apparaît ailleurs dans la même commande (ex. `gh pr create --base main`) : séparer les deux.
 
 ## fix/maintenance-modale-prestataire — 2026-11-16
 

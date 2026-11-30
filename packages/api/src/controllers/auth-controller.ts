@@ -19,6 +19,12 @@ import { isAssistantLanguage, isLanguage, t } from '../i18n';
 import { logger } from '../utils/logger';
 import { BadRequestError, UnauthorizedError } from '../middleware/error-middleware';
 import { markLoginLockedRefusal } from '../middleware/rate-limit-middleware';
+import {
+  endImpersonationSession,
+  getCurrentImpersonation,
+  guardRefreshAgainstImpersonation
+} from '../services/impersonation-service';
+import { verifyToken } from '../utils/jwt-utils';
 
 /**
  * Register a new user
@@ -120,6 +126,17 @@ export async function refresh(req: Request, res: Response): Promise<void> {
     return;
   }
 
+  // Accès support (spec 050) : un jeton support valide n'est jamais remplacé par un jeton
+  // super-admin complet (autre onglet, minuteur) ; un jeton support expiré est clos.
+  if ((await guardRefreshAgainstImpersonation(req.cookies?.accessToken, refreshToken)) === 'ACTIVE') {
+    res.status(409).json({
+      success: false,
+      code: 'IMPERSONATION_ACTIVE',
+      message: t('Un accès support est en cours : terminez-le avant de rafraîchir la session.')
+    });
+    return;
+  }
+
   try {
     const result = await refreshAccessToken(refreshToken, req.headers['user-agent']);
 
@@ -155,7 +172,9 @@ export async function getMe(req: Request, res: Response): Promise<void> {
   }
 
   const user = await getCurrentUser(req.user.userId);
-  res.status(200).json({ success: true, user });
+  // Accès support (spec 050) : `user` est le compte pris en main ; `impersonation` dit qui agit.
+  const impersonation = await getCurrentImpersonation(req.user);
+  res.status(200).json({ success: true, user, impersonation });
 }
 
 /**
@@ -197,6 +216,23 @@ export async function updateMyLanguage(req: Request, res: Response): Promise<voi
  */
 export async function logout(req: Request, res: Response): Promise<void> {
   try {
+    // Se déconnecter pendant un accès support clôt aussi cet accès (spec 050). Un échec
+    // de cette clôture n'empêche jamais la déconnexion : le jeton de rafraîchissement
+    // du super-admin doit être révoqué quoi qu'il arrive (la session support expirera).
+    const accessToken = req.cookies?.accessToken ? verifyToken(req.cookies.accessToken) : null;
+    if (accessToken?.impersonationSessionId) {
+      try {
+        await endImpersonationSession(accessToken.impersonationSessionId, 'LOGOUT', {
+          ip: req.ip ?? null,
+          userAgent: req.get('user-agent') ?? null
+        });
+      } catch (error) {
+        logger.warn('Déconnexion : clôture de l’accès support impossible', {
+          sessionId: accessToken.impersonationSessionId,
+          error: error instanceof Error ? error.message : String(error)
+        });
+      }
+    }
     const refreshToken = req.cookies?.refreshToken;
     if (refreshToken) {
       await logoutUser(refreshToken);
