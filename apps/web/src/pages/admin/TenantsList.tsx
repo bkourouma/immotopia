@@ -196,26 +196,43 @@ export const TenantsList: React.FC = () => {
       }
     },
     {
-      title: t('% de lots utilisés'),
+      title: t('Utilisation du pack'),
       key: 'lotsUsage',
-      exportValue: record => summaryOf(record.id)?.lotsUsagePercent ?? null,
+      onHeaderCell: () => ({
+        title: t(
+          "Part de la capacité principale du pack consommée : lots, biens détenus ou actifs selon le pack de l'agence."
+        )
+      }),
+      exportValue: record => summaryOf(record.id)?.mainUsage?.percent ?? null,
       render: (_, record) => {
-        const percent = summaries[record.id]?.lotsUsagePercent ?? null;
-        if (percent === null) return <Text type="secondary">—</Text>;
+        const usage = summaries[record.id]?.mainUsage ?? null;
+        const percent = usage?.percent ?? null;
+        if (!usage || percent === null) return <Text type="secondary">—</Text>;
+        const detail =
+          usage.key === 'BIENS_DETENUS'
+            ? t('{{used}} / {{limit}} biens détenus', { used: usage.used, limit: usage.limit })
+            : usage.key === 'ACTIFS'
+              ? t('{{used}} / {{limit}} actifs', { used: usage.used, limit: usage.limit })
+              : t('{{used}} / {{limit}} lots', { used: usage.used, limit: usage.limit });
         return (
-          <Progress
-            percent={Math.min(100, percent)}
-            size="small"
-            status={percent >= 100 ? 'exception' : 'normal'}
-            strokeColor={
-              percent >= 100
-                ? 'var(--color-error-text)'
-                : percent >= 80
-                  ? 'var(--color-warning-text)'
-                  : 'var(--color-success-text)'
-            }
-            style={{ minWidth: 120 }}
-          />
+          <div style={{ minWidth: 120 }}>
+            <Progress
+              percent={Math.min(100, percent)}
+              size="small"
+              status={percent >= 100 ? 'exception' : 'normal'}
+              strokeColor={
+                percent >= 100
+                  ? 'var(--color-error-text)'
+                  : percent >= 80
+                    ? 'var(--color-warning-text)'
+                    : 'var(--color-success-text)'
+              }
+              style={{ marginBottom: 0 }}
+            />
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {detail}
+            </Text>
+          </div>
         );
       }
     },
