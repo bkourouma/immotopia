@@ -36,6 +36,7 @@ import { AppNavigation } from './AppNavigation';
 import { BottomTabBar } from './BottomTabBar';
 import { TenantSuspendedBanner } from '../TenantSuspendedBanner';
 import { t } from '../../i18n/t';
+import { useLanguage } from '../../i18n/useLanguage';
 import apiClient from '../../utils/api-client';
 import { installSubscriptionDenialInterceptor } from '../../utils/subscription-denial-notice';
 
@@ -74,6 +75,7 @@ export const AppShell: React.FC = () => {
   const navigate = useNavigate();
   const { user, tenantMembership, tenantClient, isLoadingMembership } = useAuth();
   const { isDesktop, isTablet } = useBreakpoint();
+  const { rtl } = useLanguage();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerOnlyMore, setDrawerOnlyMore] = useState(false);
 
@@ -430,7 +432,7 @@ export const AppShell: React.FC = () => {
 
         {nav && (
           <Drawer
-            placement="left"
+            placement={rtl ? 'right' : 'left'}
             open={drawerOpen}
             onClose={() => setDrawerOpen(false)}
             // Bouton de fermeture VISIBLE : `closable={false}` obligeait à taper
