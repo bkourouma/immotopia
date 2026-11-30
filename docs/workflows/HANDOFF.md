@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## `feat/super-admin-acces-compte-client` — 2026-11-30
+
+**Fait** — PR #246 (base `main`), worktree `.claude/worktrees/acces-compte` (trois jonctions `node_modules` : racine, `apps/web`, `packages/api` ; les retirer avec `rmdir` AVANT `git worktree remove`). Accès support du super-admin au compte d'un client (spec 050) : onglet « Accès support » de la fiche agence, session de 30 min en lecture seule (403 `IMPERSONATION_READ_ONLY`), membres et portails, bandeau avec sortie, audit `PLATFORM_ONLY`. Audit de sécurité passé : les deux constats importants sont corrigés (refresh en 409 `IMPERSONATION_ACTIVE` pendant l'accès, flux ImmoCopilot). Tests ciblés : API 131, web 64.
+
+**Reste** — CI à suivre (`routes-inventory` jamais exécuté en local). Migration `20261130090000_impersonation_sessions` appliquée sur aucune base. Recette navigateur à faire. Fusion par l'utilisateur.
+
+**Pièges** — `prisma generate` a été lancé depuis le worktree : le client Prisma partagé du checkout principal connaît `ImpersonationSession` (ajout seulement). Le `node_modules` du checkout principal est en retard sur `main` (`yauzl` manquant), ce qui empêche de charger l'application dans les tests. Le numéro de spec 048 était déjà pris, d'où 050.
+
 ## fix/modeles-documents-creancier-prelevement — 2026-11-29
 
 **État** — Branche depuis `origin/main` `67cb9e7f`, worktree `.claude/worktrees/modeles-creancier` (`node_modules` installés en propre par `npm ci`, pas de jonction). Commits `5758e7c1` (modèles sans fichier ignorés, route `GET …/documents/templates/availability`, prérequis affichés dans le formulaire, liens créancier/trésorerie), `b61b7619` (choix de l'échéance couverte par un reçu), `280b9287` et `6a41afcc` (relecture de sécurité : échéance d'un reçu contrôlée dans l'agence et le bail, nom de fichier de modèle sans dossier). PR https://github.com/bkourouma/immotopia/pull/241 ouverte vers `main`, rien de déployé.
