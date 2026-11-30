@@ -13,6 +13,7 @@ import { useListSearch } from '../../hooks/useListSearch';
 import { NotificationList } from '../../components/notifications/NotificationList';
 import { safeInternalLink } from '../../components/notifications/notification-labels';
 import { useNotificationScope } from '../../components/notifications/useNotificationScope';
+import { isImpersonationActive } from '../../utils/impersonation-state';
 import { t } from '../../i18n/t';
 import { HelpButton } from '../../help';
 
@@ -91,7 +92,9 @@ export const NotificationsPage: React.FC<NotificationsPageProps> = ({ scope: sco
   };
 
   const handleOpen = async (item: NotificationItem) => {
-    if (item.readAt === null) await handleMarkRead(item);
+    // Ouvrir n'est pas « marquer comme lue » : pendant un accès support
+    // (lecture seule), ce marquage implicite n'est pas envoyé (BUG-2026-11-30-001).
+    if (item.readAt === null && !isImpersonationActive()) await handleMarkRead(item);
     const target = safeInternalLink(item.link);
     if (target) navigate(target);
   };

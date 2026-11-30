@@ -5,6 +5,7 @@ import { LanguageProvider } from '../LanguageProvider';
 import { useLanguage } from '../useLanguage';
 import { LanguagePreferenceSync } from '../LanguagePreferenceSync';
 import { LANGUAGE_STORAGE_KEY, type Language } from '../config';
+import { setImpersonationActive } from '../../utils/impersonation-state';
 
 /**
  * Régression du bug « la connexion écrase la langue du compte avec celle du
@@ -404,5 +405,58 @@ describe('LanguagePreferenceSync — relie la langue affichée au compte connect
     await waitFor(() => expect(updatePreferredLanguageMock).toHaveBeenCalledWith('ar'), { timeout: 8000 });
     await new Promise(resolve => setTimeout(resolve, 50));
     await expectLanguage('ar');
+  });
+
+  /**
+   * BUG-2026-11-30-003 : sous accès support (lecture seule), changer de langue
+   * envoyait PATCH /auth/me/language, refusé en 403. La langue change à
+   * l'écran, rien ne part au compte — ni au changement, ni au chargement. Les
+   * tests (d) et (k) ci-dessus prouvent que, hors accès support, l'envoi part.
+   */
+  describe('accès support (lecture seule)', () => {
+    beforeEach(() => setImpersonationActive(true));
+    afterEach(() => setImpersonationActive(false));
+
+    it('(l) changement de langue en session : affiché, jamais remonté au compte', async () => {
+      window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'fr');
+      useAuthMock.mockReturnValue({ isAuthenticated: true, user: { id: 'cible-1', preferredLanguage: 'fr' } });
+
+      renderHarness();
+      await expectLanguage('fr');
+
+      screen.getByText('ar-explicit').click();
+      await expectLanguage('ar');
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(updatePreferredLanguageMock).not.toHaveBeenCalled();
+    });
+
+    it('(m) chargement : un choix local explicite n’est pas publié sur le compte consulté', async () => {
+      // Le super-admin avait choisi « ar » ; le compte consulté a « en », puis un
+      // compte sans préférence : dans les deux cas, rien ne part au serveur.
+      window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'fr');
+      useAuthMock.mockReturnValue({ isAuthenticated: false, user: null });
+      const { rerender } = renderHarness();
+      screen.getByText('ar-explicit').click();
+      await expectLanguage('ar');
+
+      useAuthMock.mockReturnValue({ isAuthenticated: true, user: { id: 'cible-2', preferredLanguage: 'en' } });
+      rerender(
+        <LanguageProvider>
+          <LanguagePreferenceSync />
+          <LanguageProbe />
+        </LanguageProvider>
+      );
+      await expectLanguage('ar');
+
+      useAuthMock.mockReturnValue({ isAuthenticated: true, user: { id: 'cible-3', preferredLanguage: null } });
+      rerender(
+        <LanguageProvider>
+          <LanguagePreferenceSync />
+          <LanguageProbe />
+        </LanguageProvider>
+      );
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(updatePreferredLanguageMock).not.toHaveBeenCalled();
+    });
   });
 });
