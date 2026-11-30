@@ -75,27 +75,51 @@ export interface TournageContext {
  * (supprimés en cascade avec leur demande, le déclencheur refuse la
  * suppression directe).
  */
-const MODELES_PRESERVES = new Set(['AuditLog', 'AuditSeal', 'SignatureEvent', 'Tenant']);
+const MODELES_PRESERVES = new Set(['AuditLog', 'AuditSeal', 'SignatureEvent', 'Tenant', 'User']);
 
 interface ModeleAgence {
   nom: string;
   accesseur: string;
-  champ: string;
+  where: Record<string, unknown>;
 }
 
-/** Tous les modèles Prisma qui portent un champ `tenantId` / `tenant_id`, lus dans le schéma. */
+/**
+ * Tous les modèles Prisma rattachés à l'agence, lus dans le schéma : ceux qui
+ * portent un champ `tenantId` / `tenant_id`, puis, de proche en proche, ceux
+ * qui pointent (clé étrangère) vers un modèle déjà rattaché — appels de charges,
+ * comptes de lot, lignes… qui n'ont pas de `tenantId` propre. Chaque modèle
+ * reçoit le filtre Prisma qui ne sélectionne que les lignes de l'agence.
+ */
 function modelesDeLAgence(): ModeleAgence[] {
-  return Prisma.dmmf.datamodel.models
-    .filter(m => !MODELES_PRESERVES.has(m.name))
-    .map(m => {
-      const champ = m.fields.find(
-        f => f.kind === 'scalar' && f.type === 'String' && (f.name === 'tenantId' || f.name === 'tenant_id')
+  const modeles = Prisma.dmmf.datamodel.models;
+  const filtres = new Map<string, Record<string, unknown>>([['Tenant', { id: TENANT_ID }]]);
+  for (const m of modeles) {
+    const champ = m.fields.find(
+      f => f.kind === 'scalar' && f.type === 'String' && (f.name === 'tenantId' || f.name === 'tenant_id')
+    );
+    if (champ) filtres.set(m.name, { [champ.name]: TENANT_ID });
+  }
+  for (let profondeur = 0; profondeur < 6; profondeur += 1) {
+    let ajout = false;
+    for (const m of modeles) {
+      if (filtres.has(m.name) || MODELES_PRESERVES.has(m.name)) continue;
+      const lien = m.fields.find(
+        f => f.kind === 'object' && (f.relationFromFields?.length ?? 0) > 0 && filtres.has(f.type) && f.type !== m.name
       );
-      return champ
-        ? { nom: m.name, accesseur: m.name.charAt(0).toLowerCase() + m.name.slice(1), champ: champ.name }
-        : null;
-    })
-    .filter((m): m is ModeleAgence => m !== null);
+      if (lien) {
+        filtres.set(m.name, { [lien.name]: filtres.get(lien.type) });
+        ajout = true;
+      }
+    }
+    if (!ajout) break;
+  }
+  return modeles
+    .filter(m => !MODELES_PRESERVES.has(m.name) && filtres.has(m.name))
+    .map(m => ({
+      nom: m.name,
+      accesseur: m.name.charAt(0).toLowerCase() + m.name.slice(1),
+      where: filtres.get(m.name) as Record<string, unknown>
+    }));
 }
 
 /**
@@ -114,6 +138,7 @@ export async function nettoyerDonneesTournage(prisma: PrismaClient): Promise<{ l
   const client = prisma as unknown as Record<string, { deleteMany: (args: unknown) => Promise<{ count: number }> }>;
   let restants = modelesDeLAgence();
   let lignes = 0;
+
   let passes = 0;
 
   while (restants.length > 0) {
@@ -121,7 +146,7 @@ export async function nettoyerDonneesTournage(prisma: PrismaClient): Promise<{ l
     const echecs: ModeleAgence[] = [];
     for (const modele of restants) {
       try {
-        const res = await client[modele.accesseur].deleteMany({ where: { [modele.champ]: TENANT_ID } });
+        const res = await client[modele.accesseur].deleteMany({ where: modele.where });
         lignes += res.count;
       } catch {
         echecs.push(modele);

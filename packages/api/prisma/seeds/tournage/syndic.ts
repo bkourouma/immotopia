@@ -4227,7 +4227,8 @@ async function directDebit(input: ExtrasInput): Promise<{ mandates: number; line
   const mandateLots = [...DEBIT_LOTS, DRAFT_MANDATE_LOT];
   const mandateIds = new Map<string, string>();
   const existing = await prisma.directDebitMandate.aggregate({
-    where: { tenantId: TENANT_ID, year: def.directDebit.year, NOT: { syndicateId: def.id } },
+    // Tous les mandats de l'agence (location comprise : syndicateId NULL) partagent la numérotation.
+    where: { tenantId: TENANT_ID, year: def.directDebit.year },
     _max: { sequence: true }
   });
   let mandateSeq = (existing._max.sequence ?? 0) + 1;
@@ -4281,7 +4282,8 @@ async function directDebit(input: ExtrasInput): Promise<{ mandates: number; line
 
   // Remise T4 : prélèvement du 16/11/2026, 10 lignes réglées (paiements d'origine DIRECT_DEBIT).
   const remitted = await prisma.directDebitRemittance.aggregate({
-    where: { tenantId: TENANT_ID, year: def.directDebit.year, NOT: { syndicateId: def.id } },
+    // Tous les mandats de l'agence (location comprise : syndicateId NULL) partagent la numérotation.
+    where: { tenantId: TENANT_ID, year: def.directDebit.year },
     _max: { sequence: true }
   });
   assert(
@@ -4539,7 +4541,12 @@ export async function seedTournageSyndic(
 
   // Numéro de la remise de prélèvement : celui qui suit les remises d'autres copropriétés / de la gestion locative.
   const lastRemittance = await prisma.directDebitRemittance.aggregate({
-    where: { tenantId: TENANT_ID, year: 2026, NOT: { syndicateId: SYNDIC_PALMIERS_ID } },
+    // syndicateId NULL (gestion locative) : un NOT seul l'exclurait (sémantique SQL de NULL).
+    where: {
+      tenantId: TENANT_ID,
+      year: 2026,
+      OR: [{ syndicateId: null }, { NOT: { syndicateId: SYNDIC_PALMIERS_ID } }]
+    },
     _max: { sequence: true }
   });
   const def = defPalmiers({ year: 2026, sequence: (lastRemittance._max.sequence ?? 0) + 1, lots: DEBIT_LOTS });
