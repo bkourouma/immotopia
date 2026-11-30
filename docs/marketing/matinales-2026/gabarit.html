@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Écran partagé</title>
+<style>
+  :root {
+    --nuit: #0b1020;
+    --nuit-2: #141b33;
+    --orange: #ff8a3d;
+    --violet: #5b5bf0;
+    --texte: #f4f6fb;
+    --texte-2: #aab3cc;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--nuit); }
+  body { font-family: "Segoe UI", "Inter", Arial, sans-serif; color: var(--texte); display: flex; }
+
+  .gauche {
+    width: 1152px; height: 1080px; padding: 56px 40px 56px 56px;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 30% 20%, #1c2547 0%, var(--nuit) 70%);
+  }
+  .navigateur {
+    width: 100%; border-radius: 14px; overflow: hidden; background: #fff;
+    box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.06);
+  }
+  .barre { height: 38px; background: #e9ecf3; display: flex; align-items: center; gap: 8px; padding: 0 14px; }
+  .barre i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .barre i:nth-child(1) { background: #ff5f57; } .barre i:nth-child(2) { background: #febc2e; } .barre i:nth-child(3) { background: #28c840; }
+  .barre span { margin-inline-start: 14px; font-size: 14px; color: #5a6275; background: #fff; border-radius: 8px; padding: 4px 14px; flex: 1; }
+  .navigateur img { display: block; width: 100%; max-height: 900px; object-fit: cover; object-position: top left; }
+
+  .telephone {
+    width: 400px; height: 820px; border-radius: 48px; background: #05070d; padding: 16px;
+    box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 0 2px #2a3150;
+  }
+  .telephone img { width: 100%; height: 100%; border-radius: 34px; object-fit: cover; object-position: top center; display: block; }
+
+  .droite {
+    width: 768px; height: 1080px; padding: 80px 72px; background: linear-gradient(180deg, var(--nuit-2), var(--nuit));
+    display: flex; flex-direction: column; border-inline-start: 1px solid rgba(255,255,255,.06);
+  }
+  .entete { display: flex; align-items: center; gap: 16px; font-size: 22px; letter-spacing: .08em; text-transform: uppercase; color: var(--texte-2); }
+  .entete b { color: var(--texte); background: var(--violet); border-radius: 10px; padding: 6px 14px; letter-spacing: 0; }
+  .milieu { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 32px; }
+  h1 { font-size: 64px; line-height: 1.08; font-weight: 800; }
+  .description { font-size: 30px; line-height: 1.4; color: var(--texte-2); }
+  .etape { border-inline-start: 6px solid var(--orange); padding: 14px 24px; font-size: 32px; line-height: 1.3; font-weight: 600; background: rgba(255,138,61,.08); border-radius: 0 12px 12px 0; }
+  .etape small { display: block; font-size: 18px; color: var(--orange); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 6px; font-weight: 700; }
+  .marque { margin-top: 40px; font-size: 24px; color: var(--texte-2); }
+  .marque strong { color: var(--orange); }
+
+  /* Accroche : panneau plein écran, sans capture */
+  body.accroche .gauche { display: none; }
+  body.accroche .droite { width: 1920px; padding: 120px 200px; }
+  body.accroche h1 { font-size: 88px; }
+  body.accroche .etape { font-size: 52px; }
+</style>
+</head>
+<body>
+  <section class="gauche" id="gauche"></section>
+  <section class="droite">
+    <div class="entete"><b id="numero"></b><span id="pack"></span></div>
+    <div class="milieu">
+      <h1 id="titre"></h1>
+      <p class="description" id="description"></p>
+    </div>
+    <div class="etape"><small id="etape-label">Étape</small><span id="etape"></span></div>
+    <div class="marque"><strong>ImmoTopia</strong> · immotopia.cloud</div>
+  </section>
+<script>
+  // Données passées par compose.cjs : window.PLAN = { numero, pack, titre, description, etape, capture, mode, url }
+  const p = window.PLAN || {};
+  document.getElementById('numero').textContent = 'Vidéo ' + (p.numero || '');
+  document.getElementById('pack').textContent = p.pack || '';
+  document.getElementById('titre').textContent = p.titre || '';
+  document.getElementById('description').textContent = p.description || '';
+  document.getElementById('etape').textContent = p.etape || '';
+  if (p.mode === 'accroche') {
+    document.body.classList.add('accroche');
+    document.getElementById('etape-label').textContent = 'Le constat';
+  } else if (p.capture) {
+    const g = document.getElementById('gauche');
+    if (p.mode === 'telephone') {
+      g.innerHTML = '<div class="telephone"><img alt=""></div>';
+    } else {
+      g.innerHTML = '<div class="navigateur"><div class="barre"><i></i><i></i><i></i><span></span></div><img alt=""></div>';
+      g.querySelector('span').textContent = p.url || 'app.immotopia.cloud';
+    }
+    g.querySelector('img').src = p.capture;
+  }
+</script>
+</body>
+</html>
