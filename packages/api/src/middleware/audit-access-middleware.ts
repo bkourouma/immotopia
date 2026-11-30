@@ -3,6 +3,7 @@ import { logAuditEvent } from '../services/audit-service';
 import { AuditActionKey, AuditLogEntry } from '../types/audit-types';
 import { getRequestContext, RequestContextData, runWithRequestContext } from '../utils/request-context';
 import { logger } from '../utils/logger';
+import { maskSensitivePath } from '../utils/sensitive-path';
 
 /**
  * Événements d'accès du journal d'audit (ADR-006, phase 3), posés à partir de
@@ -211,8 +212,27 @@ const SUPPORT_UNTRACED_GET = /\/unread-count$/;
 /** Réponses déjà suivies : un double passage d'authentification n'écrit qu'une ligne. */
 const supportTraced = new WeakSet<Response>();
 
+/** Au plus autant d'identifiants retenus par requête tracée. */
+const MAX_SUPPORT_IDS = 5;
+const UUID_SEGMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * UUID du chemin (déjà masqué, sans chaîne de requête), dans l'ordre, au plus cinq : QUEL
+ * objet a été consulté. Seul un segment qui EST un UUID entre ; rien d'autre ne sort.
+ */
+export function supportPathIds(path: string): string[] {
+  return path
+    .split('?')[0]
+    .split('/')
+    .filter(segment => UUID_SEGMENT.test(segment))
+    .slice(0, MAX_SUPPORT_IDS)
+    .map(id => id.toLowerCase());
+}
+
 function supportRequestEntry(req: Request, res: Response, sessionId: string): AuditLogEntry {
   const status = res.statusCode;
+  // Jeton d'un chemin sensible masqué AVANT tout le reste (défense en profondeur).
+  const maskedPath = maskSensitivePath(req.originalUrl || req.url || '');
   return {
     actionKey: AuditActionKey.IMPERSONATION_REQUEST,
     entityType: 'ImpersonationSession',
@@ -223,8 +243,15 @@ function supportRequestEntry(req: Request, res: Response, sessionId: string): Au
     category: 'SECURITY',
     // Refus (dont la lecture seule) : DENIED ; autre erreur : FAILURE.
     outcome: status === 401 || status === 403 ? 'DENIED' : status >= 400 ? 'FAILURE' : 'SUCCESS',
-    // Ni chaîne de requête ni corps : méthode, chemin normalisé et statut seulement.
-    payload: { method: req.method, path: normalizeAuditPath(req.originalUrl || req.url || ''), status }
+    // Ni chaîne de requête ni corps : méthode, chemin normalisé, UUID du chemin, statut, et
+    // `aborted` quand la réponse n'est pas allée au bout (client parti, connexion coupée).
+    payload: {
+      method: req.method,
+      path: normalizeAuditPath(maskedPath),
+      ids: supportPathIds(maskedPath),
+      status,
+      ...(res.writableFinished ? {} : { aborted: true })
+    }
   };
 }
 
@@ -233,7 +260,9 @@ function supportRequestEntry(req: Request, res: Response, sessionId: string): Au
  * écrite à la fin de la réponse (refus 403 de lecture seule compris), dans la
  * file asynchrone du journal. Appelé par `authenticate` une fois la session
  * validée et l'acteur posé ; le contexte de la requête est capturé ici et
- * rétabli au `finish`. Ne fait jamais échouer ni attendre la requête.
+ * rétabli à l'écriture. Écrite sur `finish` (réponse complète) OU sur `close`
+ * (réponse interrompue, `aborted: true`), une seule fois. Ne fait jamais
+ * échouer ni attendre la requête.
  */
 export function traceSupportRequest(req: Request, res: Response, sessionId: string): void {
   try {
@@ -243,7 +272,10 @@ export function traceSupportRequest(req: Request, res: Response, sessionId: stri
       return;
     }
     const ctx = getRequestContext();
-    res.on('finish', () => {
+    let written = false;
+    const write = () => {
+      if (written) return;
+      written = true;
       try {
         const entry = supportRequestEntry(req, res, sessionId);
         if (ctx) runWithRequestContext(ctx, () => logAuditEvent(entry));
@@ -253,7 +285,9 @@ export function traceSupportRequest(req: Request, res: Response, sessionId: stri
           error: error instanceof Error ? error.message : String(error)
         });
       }
-    });
+    };
+    res.on('finish', write);
+    res.on('close', write);
   } catch (error) {
     logger.warn('Accès support : suivi de la requête impossible', {
       error: error instanceof Error ? error.message : String(error)

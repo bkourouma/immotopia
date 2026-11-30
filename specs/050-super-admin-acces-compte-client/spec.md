@@ -58,12 +58,28 @@ impersonationSessionId, readOnly: true }`, 30 min. Le cookie `refreshToken` rest
   super-admin (`"<email> (accès support : <email cible>)"`), tout événement écrit est forcé
   en `PLATFORM_ONLY` (`audit-entry-builder`), y compris les téléchargements, et sa charge
   utile porte `impersonationSessionId`.
+- Exception, l'évènement système : une ligne écrite avec `actorUserId: null` EXPLICITE (sans
+  type d'acteur, ou de type `SYSTEM`) pendant l'accès — par exemple la mise en vérification
+  d'un paiement en ligne quand le suivi du portail (`GET /online-payments/:code`) le rapproche
+  de la passerelle — reste un évènement système : acteur nul, type `SYSTEM`, ni libellé
+  d'accès support, ni IP ni navigateur (même passés par l'appelant : ce sont ceux du
+  super-admin), ni `impersonationSessionId`, et la visibilité qu'elle aurait hors accès :
+  l'agence la voit comme d'habitude. Un acteur absent (`undefined`), ou un `null` déclaré
+  `PORTAL`/`USER` (action d'une personne), reste attribué au super-admin et réservé à la
+  plateforme. Le `requestId` est conservé : la plateforme relie l'évènement à la ligne
+  `IMPERSONATION_REQUEST` de la même requête.
+- Lecture : tout journal montré à une agence ne lit que les lignes de visibilité `TENANT`
+  (`audit-read-service`, journal d'un paiement en ligne du locatif).
 - Navigation : chaque requête authentifiée par un jeton support valide écrit, à la fin de la
   réponse, une ligne `IMPERSONATION_REQUEST` (`entityId` = session ; charge utile : méthode,
-  chemin normalisé — identifiants remplacés par `:id`, sans chaîne de requête ni corps — et
-  statut HTTP ; `outcome` `DENIED` sur un 401/403, refus de lecture seule compris). File
-  asynchrone du journal : jamais d'échec ni d'attente de la requête. Seuls les compteurs de
-  badges relus en boucle (`GET …/unread-count`, toutes les 30 s) ne sont pas tracés.
+  chemin normalisé — jeton d'un chemin sensible masqué (`maskSensitivePath`), puis
+  identifiants remplacés par `:id`, sans chaîne de requête ni corps —, `ids` — les UUID du
+  chemin, dans l'ordre, cinq au plus, rien d'autre — et statut HTTP ; `outcome` `DENIED` sur
+  un 401/403, refus de lecture seule compris). La ligne est écrite une seule fois, sur
+  `finish` (réponse complète) ou sur `close` : une réponse interrompue (client parti,
+  connexion coupée) est tracée avec `aborted: true`. File asynchrone du journal : jamais
+  d'échec ni d'attente de la requête. Seuls les compteurs de badges relus en boucle
+  (`GET …/unread-count`, toutes les 30 s) ne sont pas tracés.
 - Les sessions laissées ouvertes sont clôturées `EXPIRED` à chaque nouveau démarrage. Ce
   ménage tourne pendant la requête d'un tiers : sa trace est écrite sans IP, navigateur ni
   requestId.
@@ -74,9 +90,10 @@ impersonationSessionId, readOnly: true }`, 30 min. Le cookie `refreshToken` rest
   `EXPIRED` seulement lorsque le refresh token présenté appartient à son initiateur, puis le
   rafraîchissement se déroule normalement. Les sessions échues sont aussi balayées à ce moment
   (sans jamais faire échouer le rafraîchissement, et sans reprendre l'IP, le navigateur ni le
-  requestId de l'utilisateur qui rafraîchit). Côté web, le 409 déclenche une relecture de
-  `/auth/me` (bandeau « lecture seule ») : ni déconnexion ni boucle ; un 401 sur un flux SSE
-  pendant l'accès support quitte l'accès sans rafraîchir.
+  requestId de l'utilisateur qui rafraîchit). Côté web, le 409 recharge la page (au plus une
+  fois par 30 secondes et par onglet), qui relit `/auth/me` en mode support (bandeau
+  « lecture seule ») : ni déconnexion ni boucle ; un 401 sur un flux SSE pendant l'accès
+  support quitte l'accès sans rafraîchir.
 - `POST /api/auth/impersonation/stop` vérifie, dans `refreshAccessToken` (option
   `expectedUserId`), que le refresh token appartient à l'initiateur AVANT toute rotation : le
   jeton d'un tiers n'est jamais touché (401, cookies effacés).
@@ -89,5 +106,5 @@ impersonationSessionId, readOnly: true }`, 30 min. Le cookie `refreshToken` rest
 Écriture sous l'identité du client, notification de l'agence ou du client, accès support
 aux comptes de plateforme, renouvellement, tâche planifiée de clôture, écran de consultation
 des sessions. Les GET qui écrivent ne sont pas neutralisés : leurs traces d'audit sont
-réservées à la plateforme (les compteurs de consultation sont des routes publiques par
-jeton, hors session).
+réservées à la plateforme, sauf les évènements système décrits plus haut (les compteurs de
+consultation sont des routes publiques par jeton, hors session).

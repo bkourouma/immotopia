@@ -56,7 +56,7 @@ import { startImpersonationSchema } from '../../src/lib/impersonation/schemas';
 import { buildAuditRow } from '../../src/services/audit-entry-builder';
 import { getRequestContext, runWithRequestContext, setAuditActor } from '../../src/utils/request-context';
 import { AUDIT_CATALOG } from '../../src/types/audit-catalog';
-import { AuditActionKey } from '../../src/types/audit-types';
+import { AuditActionKey, AuditLogEntry } from '../../src/types/audit-types';
 
 const ADMIN = { id: '11111111-1111-4111-8111-111111111111', email: 'root@immotopia.test' };
 const TARGET_ID = '22222222-2222-4222-8222-222222222222';
@@ -131,6 +131,15 @@ function http(method: string, url: string, token?: string) {
     json: jest.fn()
   });
   return { req, res };
+}
+
+/** Fin de réponse comme Node : complète, `finish` puis `close` ; interrompue, `close` seul. */
+function endResponse(res: EventEmitter & { writableFinished?: boolean }, complete = true) {
+  if (complete) {
+    res.writableFinished = true;
+    res.emit('finish');
+  }
+  res.emit('close');
 }
 
 async function runAuth(fn: typeof authenticate, req: any, res: any) {
@@ -416,7 +425,7 @@ describe('journal des requêtes sous accès support (IMPERSONATION_REQUEST)', ()
   afterEach(() => logAuditEvent.mockReset());
 
   /** Requête du super-admin, puis fin de la réponse HORS du contexte de requête (comme dans Express). */
-  async function serve(fn: typeof authenticate, method: string, url: string) {
+  async function serve(fn: typeof authenticate, method: string, url: string, complete = true) {
     const { req, res } = http(method, url, supportToken());
     const { next } = await runWithRequestContext(
       { ip: '10.9.9.9', userAgent: 'navigateur-admin', requestId: 'req-admin' },
@@ -424,7 +433,7 @@ describe('journal des requêtes sous accès support (IMPERSONATION_REQUEST)', ()
     );
     expect(getRequestContext()).toBeUndefined();
     expect(requestRows()).toHaveLength(0); // Rien avant la fin de la réponse.
-    res.emit('finish');
+    endResponse(res, complete);
     return { req, res, next };
   }
 
@@ -452,6 +461,7 @@ describe('journal des requêtes sous accès support (IMPERSONATION_REQUEST)', ()
     expect(requestRows()[0].payload).toEqual({
       method: 'GET',
       path: '/api/tenants/:id/crm/contacts',
+      ids: [TENANT_ID],
       status: 200,
       impersonationSessionId: SESSION_ID
     });
@@ -465,7 +475,7 @@ describe('journal des requêtes sous accès support (IMPERSONATION_REQUEST)', ()
       { ip: '10.9.9.9', userAgent: 'navigateur-admin', requestId: 'req-admin' },
       () => runAuth(authenticate, req, res)
     );
-    res.emit('finish');
+    endResponse(res);
     expect(next).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(403);
     expect(requestRows()).toHaveLength(1);
@@ -473,6 +483,7 @@ describe('journal des requêtes sous accès support (IMPERSONATION_REQUEST)', ()
     expect(requestRows()[0].payload).toEqual({
       method: 'POST',
       path: '/api/tenants/:id/crm/contacts',
+      ids: [TENANT_ID],
       status: 403,
       impersonationSessionId: SESSION_ID
     });
@@ -485,8 +496,53 @@ describe('journal des requêtes sous accès support (IMPERSONATION_REQUEST)', ()
       await runAuth(authenticate, req, res);
       await runAuth(optionalAuthenticate, req, res);
     });
-    res.emit('finish');
+    endResponse(res);
     expect(requestRows()).toHaveLength(1);
+  });
+
+  it('une réponse interrompue (close sans finish) est tracée une seule fois, avec aborted', async () => {
+    const { res } = await serve(authenticate, 'GET', `/api/tenants/${TENANT_ID}/crm/contacts`, false);
+    res.emit('close'); // Un second `close` n'écrit rien de plus.
+    expect(requestRows()).toHaveLength(1);
+    expect(requestRows()[0]).toMatchObject({ ...traced, outcome: 'SUCCESS' });
+    expect(requestRows()[0].payload).toEqual({
+      method: 'GET',
+      path: '/api/tenants/:id/crm/contacts',
+      ids: [TENANT_ID],
+      status: 200,
+      aborted: true,
+      impersonationSessionId: SESSION_ID
+    });
+  });
+
+  it('une réponse complète (finish puis close) n’écrit qu’une ligne, sans aborted', async () => {
+    const { res } = await serve(authenticate, 'GET', '/api/auth/me');
+    endResponse(res);
+    expect(requestRows()).toHaveLength(1);
+    expect(requestRows()[0].payload).not.toHaveProperty('aborted');
+  });
+
+  it('masque un chemin sensible avant de le normaliser : le jeton ne sort ni dans path ni dans ids', async () => {
+    // Jeton de signature à la forme d'un UUID : le masque passe avant l'extraction des identifiants.
+    const token = '99999999-9999-4999-8999-999999999999';
+    await serve(authenticate, 'GET', `/api/public/signatures/${token}/file?token=${token}`);
+    expect(requestRows()).toHaveLength(1);
+    expect(requestRows()[0].payload).toMatchObject({ path: '/api/public/signatures/[masqué]/file', ids: [] });
+    expect(JSON.stringify(requestRows()[0])).not.toContain(token);
+  });
+
+  it('ids : les UUID du chemin dans l’ordre, cinq au plus, jamais un autre segment ni la chaîne de requête', async () => {
+    const id = (c: string) => `${c.repeat(8)}-${c.repeat(4)}-4${c.repeat(3)}-8${c.repeat(3)}-${c.repeat(12)}`;
+    const [b, c, d, e, f, g] = ['b', 'c', 'd', 'e', 'f', '7'].map(id);
+    const upper = id('a').toUpperCase();
+    // Segment collé (`<uuid>x`), référence métier (`IMT-0001`), mot (`abc`) : aucun n'est un UUID.
+    const url = `/api/tenants/${TENANT_ID}/x/${upper}/IMT-0001/${b}x/${c}/abc/${d}/${e}/${f}?contactId=${g}`;
+    await serve(authenticate, 'GET', url);
+    const payload = requestRows()[0].payload;
+    expect(payload.ids).toEqual([TENANT_ID, id('a'), c, d, e]);
+    expect(payload.path).toBe('/api/tenants/:id/x/:id/IMT-0001/:idx/:id/abc/:id/:id/:id');
+    const json = JSON.stringify(requestRows()[0]);
+    for (const absent of [b, f, g, 'contactId']) expect(json).not.toContain(absent);
   });
 
   it('ne trace pas les compteurs de badges relus en boucle (unread-count)', async () => {
@@ -515,7 +571,7 @@ describe('journal des requêtes sous accès support (IMPERSONATION_REQUEST)', ()
       generateAccessToken({ userId: ADMIN.id, email: ADMIN.email, globalRole: 'SUPER_ADMIN' })
     );
     await runWithRequestContext({ ip: null, userAgent: null }, () => runAuth(authenticate, req, res));
-    res.emit('finish');
+    endResponse(res);
     expect(requestRows()).toHaveLength(0);
   });
 });
@@ -815,6 +871,83 @@ describe('audit pendant un accès support', () => {
         payload: { a: 1 }
       });
       expect(row.payload).toEqual({ a: 1 });
+    });
+  });
+
+  describe('évènement système (actorUserId: null explicite) écrit pendant un accès support', () => {
+    // Forme exacte de `auditReview` (lib/payment-gateway/checkout.ts) : rapprochement déclenché par une lecture.
+    const reviewEntry = (over: Partial<AuditLogEntry> = {}): AuditLogEntry => ({
+      actorUserId: null,
+      tenantId: TENANT_ID,
+      actionKey: AuditActionKey.RENTAL_ONLINE_PAYMENT_REVIEW,
+      entityType: 'OnlinePaymentCheckout',
+      entityId: 'ck-1',
+      payload: { checkoutId: 'ck-1', reviewKind: 'AMOUNT_MISMATCH' },
+      ...over
+    });
+    const supportCtx = { ip: '10.9.9.9', userAgent: 'navigateur-admin', requestId: 'req-admin' };
+
+    it('reste un évènement système, sans trace de l’accès, avec la visibilité qu’il aurait hors accès', () => {
+      const outside = runWithRequestContext({ ...supportCtx }, () => {
+        setAuditActor({ userId: TARGET_ID, label: 'client@agence.test', type: 'PORTAL', tenantId: TENANT_ID });
+        return buildAuditRow(reviewEntry());
+      });
+      runWithRequestContext({ ...supportCtx }, () => {
+        supportActor();
+        setAuditActor({ tenantId: TENANT_ID });
+        const row = buildAuditRow(reviewEntry());
+        expect(row).toMatchObject({
+          actorUserId: null,
+          actorType: 'SYSTEM',
+          actorLabel: null,
+          ipAddress: null,
+          userAgent: null,
+          tenantId: TENANT_ID,
+          scope: 'TENANT',
+          visibility: 'TENANT'
+        });
+        expect(row.visibility).toBe(outside.visibility);
+        expect(row.payload).toEqual({ checkoutId: 'ck-1', reviewKind: 'AMOUNT_MISMATCH' });
+        expect(JSON.stringify(row)).not.toMatch(
+          new RegExp(`${ADMIN.id}|${SESSION_ID}|${ADMIN.email}|accès support|10\\.9\\.9\\.9|navigateur-admin`)
+        );
+      });
+    });
+
+    it('une IP ou un navigateur passés par l’appelant ne sortent pas non plus (ce sont ceux du super-admin)', () => {
+      runWithRequestContext({ ...supportCtx }, () => {
+        supportActor();
+        const row = buildAuditRow(reviewEntry({ ipAddress: '10.9.9.9', userAgent: 'navigateur-admin' }));
+        expect(row).toMatchObject({ ipAddress: null, userAgent: null, actorType: 'SYSTEM' });
+      });
+    });
+
+    it('garde PLATFORM_ONLY pour une action que le catalogue réserve à la plateforme', () => {
+      runWithRequestContext({ ...supportCtx }, () => {
+        supportActor();
+        const row = buildAuditRow(reviewEntry({ actionKey: AuditActionKey.LOT_REGISTRY_RECONCILED }));
+        expect(row).toMatchObject({ actorType: 'SYSTEM', actorUserId: null, visibility: 'PLATFORM_ONLY' });
+      });
+    });
+
+    it('un acteur ABSENT, ou un null déclaré PORTAL (action d’une personne), reste attribué au super-admin', () => {
+      runWithRequestContext({ ...supportCtx }, () => {
+        supportActor();
+        for (const entry of [
+          reviewEntry({ actorUserId: undefined }),
+          reviewEntry({ actionKey: AuditActionKey.RENTAL_PAYMENT_DECLARATION_CANCELED, actorType: 'PORTAL' })
+        ]) {
+          const row = buildAuditRow(entry);
+          expect(row).toMatchObject({
+            actorUserId: ADMIN.id,
+            actorType: 'SUPER_ADMIN',
+            actorLabel: `${ADMIN.email} (accès support : client@agence.test)`,
+            visibility: 'PLATFORM_ONLY',
+            ipAddress: '10.9.9.9'
+          });
+          expect(row.payload).toMatchObject({ impersonationSessionId: SESSION_ID });
+        }
+      });
     });
   });
 

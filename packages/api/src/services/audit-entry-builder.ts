@@ -104,7 +104,15 @@ export function buildAuditRow(
 
   // Accès support (spec 050) : un `actorUserId` passé explicitement par l'appelant désigne la
   // cible (`req.user.userId`). L'acteur reste le super-admin ; la cible va dans le payload.
-  const support = actor?.supportAccess === true;
+  // Exception : un `actorUserId: null` EXPLICITE, sans type d'acteur ou de type SYSTEM, est un
+  // évènement système (ex. rapprochement avec la passerelle déclenché par une lecture). Il reste
+  // ce qu'il serait hors accès : ni super-admin, ni libellé, ni IP ni navigateur de la requête,
+  // ni identifiant de session, et sa visibilité normale. Un acteur ABSENT (`undefined`) reste
+  // attribué au super-admin, comme un `null` déclaré PORTAL ou USER (action d'une personne).
+  const supportRequest = actor?.supportAccess === true;
+  const systemEvent =
+    supportRequest && entry.actorUserId === null && (entry.actorType === undefined || entry.actorType === 'SYSTEM');
+  const support = supportRequest && !systemEvent;
   const explicitActor = entry.actorUserId !== undefined ? entry.actorUserId : undefined;
   const actorUserId = support
     ? (actor?.userId ?? null)
@@ -128,9 +136,10 @@ export function buildAuditRow(
   // Une ligne sans agence n'est lisible par aucune agence : on ne lui laisse
   // pas une visibilité TENANT qui ne voudrait rien dire.
   // Accès support (spec 050) : l'agence ne voit rien de ce que le super-admin fait sous
-  // l'identité d'un de ses clients, quoi que demandent l'appelant ou le catalogue.
+  // l'identité d'un de ses clients, quoi que demandent l'appelant ou le catalogue (un
+  // évènement système garde la visibilité qu'il aurait hors accès, voir plus haut).
   const visibility =
-    actor?.supportAccess || !tenantId ? 'PLATFORM_ONLY' : (entry.visibility ?? catalog?.visibility ?? 'PLATFORM_ONLY');
+    support || !tenantId ? 'PLATFORM_ONLY' : (entry.visibility ?? catalog?.visibility ?? 'PLATFORM_ONLY');
   const redact = catalog?.redact ?? [];
 
   return {
@@ -139,8 +148,9 @@ export function buildAuditRow(
     actionKey: entry.actionKey,
     entityType: entry.entityType,
     entityId: entry.entityId,
-    ipAddress: entry.ipAddress !== undefined ? entry.ipAddress : (ctx?.ip ?? null),
-    userAgent: entry.userAgent !== undefined ? entry.userAgent : (ctx?.userAgent ?? null),
+    // Évènement système sous accès support : l'IP et le navigateur de la requête sont ceux du super-admin.
+    ipAddress: systemEvent ? null : entry.ipAddress !== undefined ? entry.ipAddress : (ctx?.ip ?? null),
+    userAgent: systemEvent ? null : entry.userAgent !== undefined ? entry.userAgent : (ctx?.userAgent ?? null),
     payload: toJson(entryPayload == null ? null : redactAuditData(entryPayload, redact)),
     changes: toJson(entry.changes == null ? null : redactAuditData(entry.changes, redact)),
     createdAt: entry.createdAt ?? new Date(),
@@ -150,12 +160,16 @@ export function buildAuditRow(
     outcome: entry.outcome ?? 'SUCCESS',
     actorType: support
       ? (actor?.type ?? 'SUPER_ADMIN')
-      : (entry.actorType ?? actor?.type ?? (actorUserId ? 'USER' : 'SYSTEM')),
+      : systemEvent
+        ? 'SYSTEM'
+        : (entry.actorType ?? actor?.type ?? (actorUserId ? 'USER' : 'SYSTEM')),
     actorLabel: support
       ? (actor?.label ?? null)
-      : entry.actorLabel !== undefined
-        ? entry.actorLabel
-        : (actor?.label ?? null),
+      : systemEvent
+        ? (entry.actorLabel ?? null)
+        : entry.actorLabel !== undefined
+          ? entry.actorLabel
+          : (actor?.label ?? null),
     requestId: entry.requestId !== undefined ? entry.requestId : (ctx?.requestId ?? null),
     source: entry.source !== undefined ? entry.source : ctx ? 'http' : null
   };

@@ -1515,10 +1515,18 @@ de 30 minutes en lecture seule (403 `IMPERSONATION_READ_ONLY` sur toute écritur
 `stop` et `logout`), aucun refresh token pour la cible, audit réservé à la plateforme (acteur
 forcé sur le super-admin, y compris quand un appelant passe `req.user.userId`). Sont tracés
 l'ouverture, la fermeture, les refus de démarrage, les téléchargements, et chaque requête
-faite pendant l'accès (`IMPERSONATION_REQUEST`, écrite à la fin de la réponse : méthode,
-chemin normalisé sans chaîne de requête ni corps, statut ; refus de lecture seule compris ;
+faite pendant l'accès (`IMPERSONATION_REQUEST`, écrite une seule fois, sur `finish` ou sur
+`close` : méthode, chemin passé par `maskSensitivePath` puis normalisé, sans chaîne de requête
+ni corps, `ids` — les UUID du chemin, dans l'ordre, cinq au plus —, statut, et
+`aborted: true` si la réponse n'est pas allée au bout ; refus de lecture seule compris ;
 seuls les compteurs `GET …/unread-count` relus en boucle sont omis). Toute ligne écrite
-pendant l'accès porte `impersonationSessionId`. Le ménage des sessions échues, qui tourne
+pendant l'accès porte `impersonationSessionId`, sauf l'évènement système : une ligne écrite
+avec `actorUserId: null` explicite (sans type d'acteur, ou `SYSTEM`), par exemple la mise en
+vérification d'un paiement en ligne déclenchée par une lecture du portail, reste ce qu'elle
+serait hors accès (acteur nul de type `SYSTEM`, sans libellé, IP, navigateur ni identifiant
+de session, visibilité normale) : l'agence voit son évènement sans rien apprendre de l'accès.
+Tout journal montré à une agence ne lit que les lignes `TENANT` (`audit-read-service`,
+journal d'un paiement en ligne). Le ménage des sessions échues, qui tourne
 pendant la requête d'un tiers, écrit ses fermetures sans IP, navigateur ni requestId, et une
 panne de fermeture n'empêche pas `logout` de révoquer le refresh token. `/auth/refresh` ne
 remplace jamais un jeton support valide (409 `IMPERSONATION_ACTIVE`) : sans cela un autre

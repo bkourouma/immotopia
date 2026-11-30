@@ -8,7 +8,8 @@ const store = {
   leases: [] as any[],
   clients: [] as any[],
   installments: [] as any[],
-  payments: [] as any[]
+  payments: [] as any[],
+  audits: [] as any[]
 };
 let lastWhere: any = null;
 let reconcileImpl: (tenantId: string, id: string) => Promise<any> = async (_t, id) =>
@@ -46,9 +47,17 @@ const prismaMock: any = {
   },
   tenantClient: { findMany: jest.fn(async () => store.clients) },
   rentalInstallment: { findMany: jest.fn(async () => store.installments) },
-  rentalPayment: { findMany: jest.fn(async () => store.payments) },
+  rentalPayment: {
+    findMany: jest.fn(async () => store.payments),
+    findFirst: jest.fn(async ({ where }: any) => store.payments.find(p => p.id === where.id) ?? null)
+  },
   user: { findMany: jest.fn(async () => []) },
-  auditLog: { findMany: jest.fn(async () => []) }
+  // Égalité stricte sur chaque champ du `where` : une ligne n'est rendue que si la requête la laisse passer.
+  auditLog: {
+    findMany: jest.fn(async ({ where }: any) =>
+      store.audits.filter(row => Object.entries(where).every(([key, value]) => row[key] === value))
+    )
+  }
 };
 
 jest.mock('../../src/utils/database', () => ({ prisma: prismaMock }));
@@ -58,6 +67,7 @@ jest.mock('../../src/lib/payment-gateway/checkout', () => ({
 }));
 
 import {
+  getOnlinePaymentDetail,
   getOnlinePaymentRow,
   getOnlinePaymentsSummary,
   listOnlinePayments,
@@ -118,9 +128,10 @@ beforeEach(() => {
     }
   ];
   store.payments = [
-    { id: 'P-CK1', status: 'PENDING' },
-    { id: 'P-CK2', status: 'PENDING' }
+    { id: 'P-CK1', status: 'PENDING', amount: 50000, succeeded_at: null },
+    { id: 'P-CK2', status: 'PENDING', amount: 50000, succeeded_at: null }
   ];
+  store.audits = [];
   reconcileImpl = async (_t, id) => store.checkouts.find(c => c.id === id);
 });
 
@@ -179,6 +190,53 @@ describe('résumé', () => {
       INSTALLMENT_UNAVAILABLE: 0
     });
     expect(summary.oldestReviewAt).toBe('2026-11-01T10:00:00.000Z');
+  });
+});
+
+describe('journal du détail', () => {
+  const audit = (over: Record<string, unknown>) => ({
+    tenantId: T1,
+    entityType: 'OnlinePaymentCheckout',
+    entityId: 'CK2',
+    visibility: 'TENANT',
+    actorUserId: null,
+    actorLabel: null,
+    payload: {},
+    ...over
+  });
+
+  it('ne lit que les lignes visibles de l’agence : rien d’un accès support, les évènements d’agence restent', async () => {
+    store.audits = [
+      audit({ createdAt: new Date('2026-11-02T10:00:00Z'), actionKey: 'RENTAL_ONLINE_PAYMENT_REVIEW' }),
+      // Ligne écrite sous accès support (avant le correctif) : réservée à la plateforme.
+      audit({
+        createdAt: new Date('2026-11-03T10:00:00Z'),
+        actionKey: 'RENTAL_ONLINE_PAYMENT_REVIEW',
+        visibility: 'PLATFORM_ONLY',
+        actorUserId: 'super-1',
+        actorLabel: 'root@immotopia.test (accès support : client@agence.test)'
+      }),
+      audit({
+        createdAt: new Date('2026-11-04T10:00:00Z'),
+        actionKey: 'RENTAL_ONLINE_PAYMENT_RESOLVED',
+        actorUserId: 'u1',
+        actorLabel: 'Gestionnaire Agence',
+        payload: { decision: 'ACCEPT' }
+      }),
+      audit({ createdAt: new Date('2026-11-05T10:00:00Z'), actionKey: 'RENTAL_ONLINE_PAYMENT_REVIEW', tenantId: 'T2' })
+    ];
+
+    const detail = await getOnlinePaymentDetail(T1, 'CK2');
+
+    expect(prismaMock.auditLog.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ tenantId: T1, visibility: 'TENANT' }) })
+    );
+    expect(detail.log.map(entry => [entry.kind, entry.actorName])).toEqual([
+      ['CREATED', null],
+      ['REVIEW', null],
+      ['RESOLVED', 'Gestionnaire Agence']
+    ]);
+    expect(JSON.stringify(detail)).not.toMatch(/accès support|root@immotopia|super-1/);
   });
 });
 
