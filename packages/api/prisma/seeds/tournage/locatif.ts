@@ -1034,8 +1034,7 @@ async function etapeBiens(): Promise<void> {
       {
         propertyId: bien.id,
         startDate: new Date(Date.UTC(2026, 0, 1)),
-        endDate: new Date(Date.UTC(2028, 11, 31)),
-        notes: MARQUEUR
+        endDate: new Date(Date.UTC(2028, 11, 31))
       } as never,
       ACTEUR
     );
@@ -1096,8 +1095,7 @@ async function etapeBaux(): Promise<void> {
         penaltyRate: 5,
         penaltyCapAmount: 250000,
         moveInDate: debut,
-        ...(b.ref === 2 ? { moveOutDate: jour(2026, 12, 15) } : {}),
-        notes: `${MARQUEUR} ${b.titre}`
+        ...(b.ref === 2 ? { moveOutDate: jour(2026, 12, 15) } : {})
       } as never,
       ACTEUR
     );
@@ -1549,8 +1547,7 @@ async function etapePrelevement(): Promise<void> {
         iban: ribDe(n),
         holderName: b.nomLocataire.toUpperCase(),
         maxAmount: null,
-        collectionDay: null,
-        notes: MARQUEUR
+        collectionDay: null
       },
       ACTEUR
     );
@@ -1573,7 +1570,7 @@ async function etapePrelevement(): Promise<void> {
     const now = new Date(c.maintenant);
     const { remittance } = await createRemittance(
       TENANT,
-      { creditorId: creancier.id, collectionDate: new Date(`${c.collecte}T00:00:00Z`), notes: MARQUEUR } as never,
+      { creditorId: creancier.id, collectionDate: new Date(`${c.collecte}T00:00:00Z`) } as never,
       ACTEUR,
       now
     );

@@ -79,7 +79,7 @@
   document.getElementById('etape').textContent = p.etape || '';
   if (p.mode === 'accroche') {
     document.body.classList.add('accroche');
-    document.getElementById('etape-label').textContent = 'Le constat';
+    document.getElementById('etape-label').textContent = p.premier ? 'Le constat' : 'Étape';
   } else if (p.capture) {
     const g = document.getElementById('gauche');
     if (p.mode === 'telephone') {

@@ -51,6 +51,7 @@ async function main() {
         etape: plan.etape,
         mode: plan.mode || (plan.capture ? "navigateur" : "accroche"),
         url: plan.url,
+        premier: i === 0,
         capture,
       };
       await page.addInitScript((d) => { window.PLAN = d; }, donnees);

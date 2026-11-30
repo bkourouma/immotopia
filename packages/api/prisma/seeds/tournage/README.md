@@ -11,9 +11,16 @@ Sur l'instance de démo uniquement (`api-demo` 8800, base dédiée) :
 npm run db:seed:demo-tournage -w @immotopia/api
 ```
 
-Prérequis sur la base : migrations appliquées, seeds RBAC et permissions,
-`npm run db:seed:catalog`, et `DIRECT_DEBIT_IBAN_KEY` définie (sinon les mandats
-de prélèvement sont ignorés). Pour les signatures de contrats, une conversion
+Prérequis sur la base : migrations appliquées, `npm run db:seed:rbac`,
+`npm run db:seed:catalog` (sinon « Offre non commercialisée » à la création de
+l'abonnement), et `DIRECT_DEBIT_IBAN_KEY` définie (sinon les mandats de
+prélèvement de la location sont ignorés et la partie syndic s'arrête). L'API
+qui sert la démo doit tourner avec la **même** clé, faute de quoi les IBAN
+sont illisibles à l'écran. Si le `.env` de la démo n'en a pas, la passer en
+variable de processus au seed et au serveur (elle l'emporte sur le `.env`) :
+sur ce poste, `.claude/worktrees/seed-tournage.cmd` et
+`api-demo-tournage.cmd` (configuration `api-demo-tournage` de
+`.claude/launch.json`) la lisent dans `tournage-env.cmd`, hors Git. Pour les signatures de contrats, une conversion
 DOCX vers PDF (`DOCX_PDF_CONVERTER`) est utile ; sans elle, ce sont des états des
 lieux qui sont signés.
 

@@ -1,2 +1,4 @@
 captures/
 visuels/
+# Sessions et liens récupérés pendant les captures (jetons de démo).
+.etat/
