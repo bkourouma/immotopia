@@ -16,7 +16,7 @@ import { userHasPermission } from '../utils/permissions';
 import { t } from '../i18n/t';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/config';
 import { getSafeRedirectPath } from '../utils/safe-redirect';
-import { IMPERSONATION_ACTIVE_EVENT, setImpersonationActive } from '../utils/impersonation-state';
+import { setImpersonationActive } from '../utils/impersonation-state';
 import { purgeIfAccountChanged, purgePersonalLocalData } from '../utils/personal-local-data';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -326,22 +326,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, [user, isAuthenticated]);
 
   // Un autre onglet a ouvert un accès support (409 IMPERSONATION_ACTIVE sur /auth/refresh) :
-  // relire /auth/me pour passer en mode support. Aucune déconnexion, aucune boucle (le minuteur
-  // ci-dessous s'arrête dès que `impersonation` est posé).
-  useEffect(() => {
-    const onActive = () => {
-      void getMe()
-        .then(response => {
-          if (response.success && response.user) {
-            applyImpersonation(response);
-            setUser(response.user);
-          }
-        })
-        .catch(() => undefined);
-    };
-    window.addEventListener(IMPERSONATION_ACTIVE_EVENT, onActive);
-    return () => window.removeEventListener(IMPERSONATION_ACTIVE_EVENT, onActive);
-  }, []);
+  // `refreshSession` (api-client) recharge alors la page, et `checkAuth` ci-dessus relit
+  // `/auth/me` en mode support. Le minuteur ci-dessous s'arrête dès que `impersonation` est posé.
 
   // Auto-refresh token before expiry
   useEffect(() => {

@@ -5,11 +5,7 @@ import { t } from '../i18n/t';
 import { getStoredActiveTenantId } from './active-tenant';
 import { purgePersonalLocalData } from './personal-local-data';
 import { TENANT_SUSPENDED_EVENT } from './tenant-events';
-import {
-  IMPERSONATION_ACTIVE_EVENT,
-  IMPERSONATION_READ_ONLY_EVENT,
-  isImpersonationActive
-} from './impersonation-state';
+import { isImpersonationActive } from './impersonation-state';
 
 /**
  * Délai maximal d'une requête JSON (REFONTE_UI_UX.md §8.4).
@@ -118,6 +114,25 @@ apiClient.interceptors.request.use(
  */
 let refreshPromise: Promise<void> | null = null;
 
+/** Horodatage du dernier rechargement sur 409 `IMPERSONATION_ACTIVE`, par onglet. */
+const IMPERSONATION_RELOAD_KEY = 'immotopia.impersonationReload';
+
+/**
+ * Recharge la page, au plus une fois par tranche de 30 s et par onglet. Le
+ * serveur ne devrait jamais redonner 409 après le rechargement (voir
+ * `refreshSession`) ; ce verrou garantit qu'une incohérence côté serveur ne
+ * se transforme pas en boucle de rechargements. Stockage refusé : on recharge.
+ */
+function reloadForImpersonation(): void {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(IMPERSONATION_RELOAD_KEY)) < 30_000) return;
+    sessionStorage.setItem(IMPERSONATION_RELOAD_KEY, String(Date.now()));
+  } catch {
+    // Stockage indisponible : pas de verrou possible, le rechargement reste le bon geste.
+  }
+  window.location.reload();
+}
+
 /**
  * EXPORTÉE, et c'est le seul rafraîchissement que l'application doit appeler.
  *
@@ -135,11 +150,16 @@ export function refreshSession(): Promise<void> {
       .post('/auth/refresh')
       .then(() => undefined)
       .catch((error: AxiosError<{ code?: string }>) => {
-        // Accès support ouvert dans un autre onglet : ce n'est PAS une session perdue. On
-        // prévient l'application (relecture de /auth/me) puis on propage l'erreur 409, que
-        // ni l'intercepteur ni le minuteur ne traitent comme un échec d'authentification.
+        // Accès support ouvert dans un autre onglet (cookies partagés) : ce n'est PAS une session
+        // perdue. On recharge la page : `/auth/me` la remonte en mode support (bandeau, lecture
+        // seule), et l'état mémoire du compte précédent (caches, agence) part avec le rechargement.
+        // L'erreur 409 est propagée : ni l'intercepteur ni le minuteur n'y voient un échec
+        // d'authentification. Pas de boucle : le serveur ne répond 409 que si le jeton support est
+        // valide et la session ouverte, cas où `/auth/me` répond 200 ; en mode support, plus aucun
+        // rafraîchissement ne part (minuteur coupé, 401 traité par `leaveImpersonation`). Et le
+        // rechargement est de toute façon borné (`reloadForImpersonation`).
         if (error?.response?.status === 409 && error.response.data?.code === 'IMPERSONATION_ACTIVE') {
-          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(IMPERSONATION_ACTIVE_EVENT));
+          reloadForImpersonation();
         }
         throw error;
       })
@@ -377,24 +397,9 @@ apiClient.interceptors.response.use(
   }
 );
 
-// Accès support en lecture seule : toute écriture est refusée en 403
-// `IMPERSONATION_READ_ONLY`. Ce n'est ni une déconnexion ni une session à
-// rafraîchir : on remonte une information claire, à la place d'une erreur
-// générique, par le message que tous les écrans affichent déjà
-// (`error.response.data.message`) et par un évènement que la coquille montre.
-apiClient.interceptors.response.use(
-  response => response,
-  (error: AxiosError) => {
-    const body = error.response?.data as { code?: string; message?: string } | undefined;
-    if (error.response?.status === 403 && body?.code === 'IMPERSONATION_READ_ONLY') {
-      const message = body.message || t('Accès support en lecture seule : cette action est désactivée.');
-      body.message = message;
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent(IMPERSONATION_READ_ONLY_EVENT, { detail: { message } }));
-      }
-    }
-    return Promise.reject(error);
-  }
-);
+// Accès support en lecture seule : le 403 `IMPERSONATION_READ_ONLY` est traité
+// par un intercepteur que `<ImpersonationBanner>` (chunk de la coquille) pose
+// sur cette instance tant que l'accès dure, et non ici : le chunk d'entrée n'a
+// pas la marge (budget §8.1), comme pour `subscription-denial-notice.ts`.
 
 export default apiClient;

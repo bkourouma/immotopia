@@ -1,9 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
+import type { AxiosError } from 'axios';
 import { App as AntApp, Button } from 'antd';
 import { useAuth } from '../hooks/useAuth';
+import apiClient from '../utils/api-client';
 import { leaveImpersonation } from '../utils/impersonation';
-import { IMPERSONATION_READ_ONLY_EVENT, ImpersonationReadOnlyEventDetail } from '../utils/impersonation-state';
 import { t } from '../i18n/t';
+
+/**
+ * Avance de la fermeture automatique sur l'échéance : l'accès est fermé tant
+ * que la session support est encore valable, pour que `/auth/impersonation/stop`
+ * rende sa session au super-admin au lieu de répondre 401.
+ */
+const AUTO_LEAVE_BEFORE_EXPIRY_MS = 5_000;
 
 /** « mm:ss » ; jamais négatif. */
 export function formatCountdown(remainingMs: number): string {
@@ -18,11 +26,13 @@ export function formatCountdown(remainingMs: number): string {
  * coquille (`AppShell`) : visible sur l'espace agence, l'administration et les
  * trois portails. Non masquable. Absent hors accès support.
  *
- * À l'expiration du compte à rebours : fermeture automatique de l'accès
- * (`leaveImpersonation`), retour à l'espace super-admin ou à `/login`.
+ * Juste avant l'expiration du compte à rebours : fermeture automatique de
+ * l'accès (`leaveImpersonation`) et retour à l'espace super-admin.
  *
- * Écoute aussi le refus d'écriture (403 `IMPERSONATION_READ_ONLY`) émis par
- * `api-client` pour l'afficher en information, pas en erreur.
+ * Traite aussi le refus d'écriture (403 `IMPERSONATION_READ_ONLY`) : tant que
+ * l'accès dure, un intercepteur posé sur `apiClient` l'affiche en information,
+ * pas en erreur. Il vit ici et non dans `api-client.ts` pour rester hors du
+ * chunk d'entrée (budget §8.1), comme `subscription-denial-notice.ts`.
  */
 export const ImpersonationBanner: React.FC = () => {
   const { impersonation, user } = useAuth();
@@ -41,23 +51,27 @@ export const ImpersonationBanner: React.FC = () => {
   const remaining = expiresAtMs - now;
 
   useEffect(() => {
-    if (!impersonation || remaining > 0 || expiredHandled.current) return;
+    if (!impersonation || remaining > AUTO_LEAVE_BEFORE_EXPIRY_MS || expiredHandled.current) return;
     expiredHandled.current = true;
     setLeaving(true);
     void leaveImpersonation();
   }, [impersonation, remaining]);
 
+  // Toute écriture est refusée en 403 `IMPERSONATION_READ_ONLY`. Ce n'est ni une
+  // déconnexion ni une session à rafraîchir : le message du serveur (ou le texte
+  // de repli) est remonté dans `error.response.data.message`, que tous les écrans
+  // affichent déjà, et annoncé une fois en information. L'erreur reste rejetée.
   useEffect(() => {
     if (!impersonation) return;
-    const handler = (event: Event) => {
-      const detail = (event as CustomEvent<ImpersonationReadOnlyEventDetail>).detail;
-      notification.info({
-        key: 'impersonation-read-only',
-        message: detail?.message || t('Accès support en lecture seule : cette action est désactivée.')
-      });
-    };
-    window.addEventListener(IMPERSONATION_READ_ONLY_EVENT, handler);
-    return () => window.removeEventListener(IMPERSONATION_READ_ONLY_EVENT, handler);
+    const id = apiClient.interceptors.response.use(undefined, (error: AxiosError) => {
+      const body = error.response?.data as { code?: string; message?: string } | undefined;
+      if (error.response?.status === 403 && body?.code === 'IMPERSONATION_READ_ONLY') {
+        body.message = body.message || t('Accès support en lecture seule : cette action est désactivée.');
+        notification.info({ key: 'impersonation-read-only', title: body.message });
+      }
+      return Promise.reject(error);
+    });
+    return () => apiClient.interceptors.response.eject(id);
   }, [impersonation, notification]);
 
   if (!impersonation) return null;

@@ -3,7 +3,8 @@ export interface ImpersonationInfo {
   sessionId: string;
   expiresAt: string;
   readOnly: true;
-  tenantId: string;
+  /** Agence consultée ; `null` pour un compte de portail sans agence d'origine (l'API le renvoie ainsi). */
+  tenantId: string | null;
   impersonator: { id: string; email: string; fullName: string | null };
 }
 

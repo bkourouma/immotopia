@@ -2,6 +2,8 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { App as AntApp } from 'antd';
+import type { AxiosAdapter, AxiosError, InternalAxiosRequestConfig } from 'axios';
+import apiClient from '../../utils/api-client';
 
 /**
  * Accès support du super-admin : onglet de la fiche agence, bandeau global,
@@ -167,15 +169,25 @@ describe('ImpersonationBanner', () => {
     expect(leaveImpersonation).toHaveBeenCalledTimes(1);
   });
 
-  it("ferme l'accès automatiquement à l'expiration", async () => {
+  it("ferme l'accès automatiquement cinq secondes avant l'expiration, une seule fois", async () => {
     vi.useFakeTimers();
     authState = {
-      impersonation: info(new Date(Date.now() + 2000).toISOString()),
+      impersonation: info(new Date(Date.now() + 7000).toISOString()),
       user: { email: 'agent@cocody.ci', fullName: 'Awa Koné' }
     };
     mount();
     await act(async () => {
-      vi.advanceTimersByTime(3000);
+      vi.advanceTimersByTime(1000);
+    });
+    // Encore 6 s : la session support est valable, rien ne part.
+    expect(leaveImpersonation).not.toHaveBeenCalled();
+    await act(async () => {
+      vi.advanceTimersByTime(2000);
+    });
+    // 4 s restantes : fermeture pendant que `/auth/impersonation/stop` peut encore répondre.
+    expect(leaveImpersonation).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
     });
     expect(leaveImpersonation).toHaveBeenCalledTimes(1);
   });
@@ -183,5 +195,113 @@ describe('ImpersonationBanner', () => {
   it('formate mm:ss sans valeur négative', () => {
     expect(formatCountdown(-5)).toBe('00:00');
     expect(formatCountdown(125_000)).toBe('02:05');
+  });
+});
+
+/**
+ * Le 403 IMPERSONATION_READ_ONLY est traité par un intercepteur que le bandeau
+ * pose sur la vraie instance `apiClient` tant que l'accès dure (hors du chunk
+ * d'entrée) : seule la couche réseau d'axios (`adapter`) est simulée ici.
+ */
+describe('ImpersonationBanner — refus d’écriture en lecture seule', () => {
+  const originalAdapter = apiClient.defaults.adapter;
+  const calls: string[] = [];
+
+  const respond403 =
+    (data: unknown): AxiosAdapter =>
+    config => {
+      calls.push(`${config.method} ${config.url}`);
+      return Promise.reject({
+        isAxiosError: true,
+        config,
+        response: { status: 403, data, statusText: '', headers: {}, config: config as InternalAxiosRequestConfig },
+        message: 'HTTP 403'
+      } as AxiosError);
+    };
+
+  const mount = () =>
+    render(
+      <AntApp>
+        <ImpersonationBanner />
+      </AntApp>
+    );
+
+  /** Envoie une écriture et rend l'erreur rejetée ; la notification s'affiche dans `act`. */
+  const postRejected = async () => {
+    let error: AxiosError | undefined;
+    await act(async () => {
+      error = await apiClient.post('/properties', {}).then(
+        () => undefined,
+        (e: AxiosError) => e
+      );
+    });
+    if (!error) throw new Error('la requête devait être rejetée');
+    return error as AxiosError<{ code?: string; message?: string }>;
+  };
+
+  const activeSupport = () => ({
+    impersonation: {
+      sessionId: 's1',
+      expiresAt: new Date(Date.now() + 20 * 60_000).toISOString(),
+      readOnly: true,
+      tenantId: 'tenant-1',
+      impersonator: { id: 'sa', email: 'root@platform.ci', fullName: 'Root' }
+    },
+    user: { email: 'agent@cocody.ci', fullName: 'Awa Koné' }
+  });
+
+  beforeEach(() => {
+    calls.length = 0;
+  });
+
+  afterEach(() => {
+    apiClient.defaults.adapter = originalAdapter;
+  });
+
+  it('message du serveur conservé, annoncé en information, erreur rejetée, aucun refresh', async () => {
+    authState = activeSupport();
+    mount();
+    apiClient.defaults.adapter = respond403({ code: 'IMPERSONATION_READ_ONLY', message: 'Lecture seule.' });
+
+    const error = await postRejected();
+
+    expect(error.response?.status).toBe(403);
+    expect(error.response?.data.message).toBe('Lecture seule.');
+    expect(await screen.findByText('Lecture seule.')).toBeInTheDocument();
+    expect(calls).toEqual(['post /properties']);
+  });
+
+  it('sans message du serveur : texte de repli, dans la réponse et dans la notification', async () => {
+    authState = activeSupport();
+    mount();
+    apiClient.defaults.adapter = respond403({ code: 'IMPERSONATION_READ_ONLY' });
+
+    const error = await postRejected();
+
+    const fallback = 'Accès support en lecture seule : cette action est désactivée.';
+    expect(error.response?.data.message).toBe(fallback);
+    expect(await screen.findByText(fallback)).toBeInTheDocument();
+  });
+
+  it("n'intercepte rien hors accès support, ni après le démontage du bandeau", async () => {
+    authState = { impersonation: null, user: { email: 'a@b.ci', fullName: 'A' } };
+    mount();
+    apiClient.defaults.adapter = respond403({ code: 'IMPERSONATION_READ_ONLY' });
+    const outside = await postRejected();
+    expect(outside.response?.data.message).toBeUndefined();
+
+    authState = activeSupport();
+    const { unmount } = mount();
+    unmount();
+    const afterUnmount = await postRejected();
+    expect(afterUnmount.response?.data.message).toBeUndefined();
+  });
+
+  it('un autre 403 garde son message', async () => {
+    authState = activeSupport();
+    mount();
+    apiClient.defaults.adapter = respond403({ code: 'FORBIDDEN', message: 'Interdit.' });
+    const error = await postRejected();
+    expect(error.response?.data.message).toBe('Interdit.');
   });
 });
