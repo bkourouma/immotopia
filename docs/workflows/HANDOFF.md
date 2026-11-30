@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Données et visuels du tournage des Matinales — 2026-11-30
+
+**État** — Branche `feat/donnees-demo-tournage` (worktree `.claude/worktrees/tournage`, depuis `origin/main` 06ae4fde), PR https://github.com/bkourouma/immotopia/pull/242 ouverte vers `main`, CI en cours. Scripts des 12 vidéos : document Claude https://claude.ai/artifact/C71YuwBeS6TAhPYcCvu87D. Seed `npm run db:seed:demo-tournage -w @immotopia/api` (agence Horizon Immobilier `7a1f3c2e-…1b01`), idempotent, vérifié deux fois de suite sur la base de démo. Visuels écran partagé : `docs/marketing/matinales-2026/` (`capture.cjs` → `captures/`, `compose.cjs` → `visuels/`, 97 plans, 60 captures réelles ; captures, visuels et `.etat/` ignorés par Git). Démo synchronisée sur cette branche et seed relancé après les captures : état prêt pour le tournage.
+
+**Pièges** — La limite de débit de l'API démo (1000 requêtes et 30 connexions par 15 min) bloque les captures : `capture.cjs` attend seul et réutilise les sessions de `.etat/`. `DIRECT_DEBIT_IBAN_KEY` est absente du `.env` démo : le seed et l'API la reçoivent en variable de processus via `.claude/worktrees/seed-tournage.cmd` et `api-demo-tournage.cmd` (lisent `tournage-env.cmd`, hors Git ; configuration `api-demo-tournage` ajoutée à `.claude/launch.json` du checkout principal, non commitée). Le seed écrit `fichiers/retour-banque-*.csv` dans le worktree démo (désormais ignoré). L'import du retour banque refuse toute date avant le 05/12/2026 (date de prélèvement > aujourd'hui).
+
+**Reste** — Écrans non capturables sur la démo, passés en accroche dans `plans.json` : signature électronique (désactivée sur le serveur), ImmoCopilot (assistant non activé), lecture IA du SMS, visio d'AG, import du retour banque. À filmer en direct si ces fonctions sont activées. Paiement en ligne vu seulement en simulateur. Offre participants et QR code de la vidéo 12 à fournir par l'utilisateur. Fusion de #242 : à l'utilisateur.
+
 ## fix/modeles-documents-creancier-prelevement — 2026-11-29
 
 **État** — Branche depuis `origin/main` `67cb9e7f`, worktree `.claude/worktrees/modeles-creancier` (`node_modules` installés en propre par `npm ci`, pas de jonction). Commits `5758e7c1` (modèles sans fichier ignorés, route `GET …/documents/templates/availability`, prérequis affichés dans le formulaire, liens créancier/trésorerie), `b61b7619` (choix de l'échéance couverte par un reçu), `280b9287` et `6a41afcc` (relecture de sécurité : échéance d'un reçu contrôlée dans l'agence et le bail, nom de fichier de modèle sans dossier). PR https://github.com/bkourouma/immotopia/pull/241 ouverte vers `main`, rien de déployé.
