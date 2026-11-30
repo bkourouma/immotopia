@@ -1,4 +1,27 @@
-# Vidéos démo — Matinales de l'Immobilier Digital (10/12/2026)
+# Démo des Matinales de l'Immobilier Digital (10/12/2026)
+
+Support retenu : une **présentation PowerPoint** (une diapositive par étape,
+capture réelle à gauche, processus et étape à droite), les processus de chaque
+module rangés dans l'ordre où l'agence les déroule. Les visuels « vidéo »
+ci-dessous restent régénérables.
+
+## Présentation PowerPoint
+
+| Fichier             | Rôle                                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------------- |
+| `presentation.json` | Modules, processus dans l'ordre du métier, étapes (capture, texte, URL affichée)              |
+| `presentation.cjs`  | Produit `visuels/ImmoTopia-Matinales-2026.pptx` (pptxgenjs)                                   |
+| `ppt-captures.cjs`  | Captures du début des processus (parc, fiche du bien, mandat de gestion, propriétaires, lots) |
+
+```bash
+NODE_PATH="<node_modules contenant playwright>" node docs/marketing/matinales-2026/ppt-captures.cjs
+node docs/marketing/matinales-2026/presentation.cjs
+```
+
+Une étape sans `texte` reprend celui de `plans.json` ; `hauteur` (0 à 1) rogne
+le bas d'une capture.
+
+## Visuels « vidéo »
 
 Visuels « écran partagé » des 12 vidéos (gestion locative et syndic) : à
 gauche une vraie capture de l'application, à droite le titre de la vidéo, une

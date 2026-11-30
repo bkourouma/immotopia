@@ -139,15 +139,19 @@ task('v04-penalite.png','gestionnaire',false,async p=>{
   await p.getByRole('button',{name:'Calculer les pénalités'}).click(); await settle(p,2500); await p.locator('.ant-message').first().waitFor({state:'detached',timeout:8000}).catch(()=>{}); await settle(p,500);
   await top(p,'[role=tablist]',70); await shot(p,'v04-penalite.png');
 });
+task('_lien-frais.png','gestionnaire',false,async p=>{
+  const id=await leaseId(p,'BAIL-2026-0006'); await leaseTab(p,id,'Échéances');
+  const resp=[]; p.on('response',async r=>{ if(r.request().method()==='POST') resp.push(r.url()+' '+(await r.text().catch(()=>'')).slice(0,400)); });
+  const b=p.getByRole('button',{name:'Envoyer un lien de paiement'}).first(); await b.scrollIntoViewIfNeeded(); await b.click(); await settle(p,1500);
+  await p.getByText('Copier le lien').click(); await p.getByRole('button',{name:'Créer le lien'}).click(); await p.waitForTimeout(3000);
+  const m=(resp.join(' ').match(/"url":"([^"]+)"/)||[])[1]; console.log('RESP',resp); if(m){ state.payUrl=m; fs.writeFileSync(path.join(L.SP,'payurl.txt'),m); }
+});
 task('v04-paiement-mobile.png','public',true,async p=>{
   const u=state.payUrl||fs.readFileSync(path.join(L.SP,'payurl.txt'),'utf8');
   await p.goto(u); await settle(p,2500);
   // le bandeau « Mode test / simulé » n'est pas montré à l'écran du tournage
   const hideTest=()=>p.evaluate(()=>document.querySelectorAll('.ant-alert').forEach(e=>{ if(/test|simul/i.test(e.innerText)) e.style.display='none'; }));
-  await hideTest(); await shot(p,'v04-paiement-mobile.png');
-  await p.getByRole('button',{name:'Payer maintenant'}).click(); await p.waitForTimeout(4000); await settle(p,1500); await hideTest();
-  await p.getByRole('button',{name:'Payer',exact:true}).click(); await p.waitForURL(/payer\/statut/,{timeout:15000}).catch(()=>{}); await p.waitForTimeout(4000); await settle(p,2000); await hideTest();
-  console.log('STATUT',p.url()); await shot(p,'v04-paiement-reussi.png');
+  await hideTest(); await shot(p,'v04-paiement-mobile.png'); // le paiement n'est pas validé ici
 });
 task('v04-echeance-payee.png','gestionnaire',false,async p=>{
   const id=await leaseId(p,'BAIL-2026-0006'); await leaseTab(p,id,'Échéances');
@@ -197,7 +201,15 @@ simple('v10-reversement.png','gestionnaire',false,`${SY}/paiements-en-ligne?tab=
 simple('v10-fonds.png','gestionnaire',false,`${SY}/finances?tab=fonds`);
 simple('v10-incident.png','gestionnaire',false,`${SY}/profils-incidents`);
 simple('v10-balance.png','gestionnaire',false,`${SY}/comptabilite?tab=balance`);
-simple('v10-grand-livre.png','gestionnaire',false,`${SY}/comptabilite?tab=grand-livre`);
+task('v10-grand-livre.png','gestionnaire',false,async p=>{
+  await go(p,`${SY}/comptabilite?tab=grand-livre`);
+  const sel=p.locator('.ant-select').first(); await sel.click(); await p.keyboard.type('521'); await p.waitForTimeout(1000);
+  console.log(await p.locator('.ant-select-dropdown:visible .ant-select-item-option').allInnerTexts());
+  await p.locator('.ant-select-dropdown:visible .ant-select-item-option').first().click(); await settle(p,2000);
+  await p.evaluate(()=>{document.body.style.zoom='0.68'}); await p.waitForTimeout(800);
+  await p.getByText("Solde d'ouverture").first().evaluate(e=>e.scrollIntoView({block:'start'})); await p.evaluate(()=>window.scrollBy(0,-140)); await p.waitForTimeout(500);
+  await shot(p,'v10-grand-livre.png');
+});
 // L'API limite à 1000 requêtes / 15 min (global) et 30 connexions / 15 min : on attend la réinitialisation si le crédit est bas.
 async function guard(min=90){
   for(let i=0;i<3;i++){
