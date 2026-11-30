@@ -1510,13 +1510,21 @@ messages sont conservés avec l'AG, sans purge automatique (même régime que R1
 
 Menace : un super-admin (ou le vol de sa session) lit des données d'agence sous l'identité
 d'un client, ou en écrit. Réponses : session en base relue à chaque requête (ouverte, non
-expirée, initiateur super-admin actif, cible active), jeton de 30 minutes en lecture seule
-(403 `IMPERSONATION_READ_ONLY` sur toute écriture, sauf `stop` et `logout`), aucun refresh
-token pour la cible, audit réservé à la plateforme (acteur forcé sur le super-admin, y
-compris quand un appelant passe `req.user.userId`). `/auth/refresh` ne remplace jamais un
-jeton support valide (409 `IMPERSONATION_ACTIVE`) : sans cela un autre onglet ferait écrire
-l'onglet « lecture seule » en super-admin. Un jeton support expiré clôt sa session au
-rafraîchissement, et `stop` refuse, avant toute rotation, le refresh token d'un tiers.
+expirée, initiateur super-admin actif, cible active et toujours compte client `USER`), jeton
+de 30 minutes en lecture seule (403 `IMPERSONATION_READ_ONLY` sur toute écriture, sauf
+`stop` et `logout`), aucun refresh token pour la cible, audit réservé à la plateforme (acteur
+forcé sur le super-admin, y compris quand un appelant passe `req.user.userId`). Sont tracés
+l'ouverture, la fermeture, les refus de démarrage, les téléchargements, et chaque requête
+faite pendant l'accès (`IMPERSONATION_REQUEST`, écrite à la fin de la réponse : méthode,
+chemin normalisé sans chaîne de requête ni corps, statut ; refus de lecture seule compris ;
+seuls les compteurs `GET …/unread-count` relus en boucle sont omis). Toute ligne écrite
+pendant l'accès porte `impersonationSessionId`. Le ménage des sessions échues, qui tourne
+pendant la requête d'un tiers, écrit ses fermetures sans IP, navigateur ni requestId, et une
+panne de fermeture n'empêche pas `logout` de révoquer le refresh token. `/auth/refresh` ne
+remplace jamais un jeton support valide (409 `IMPERSONATION_ACTIVE`) : sans cela un autre
+onglet ferait écrire l'onglet « lecture seule » en super-admin. Un jeton support expiré clôt
+sa session au rafraîchissement, et `stop` refuse, avant toute rotation, le refresh token d'un
+tiers.
 
 ## 13. Points ouverts
 

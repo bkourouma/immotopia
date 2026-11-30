@@ -43,10 +43,19 @@ interface Actor {
   email: string;
 }
 
+/** Absent : repris du contexte de la requête ; `null` : écrit vide. */
 interface RequestMeta {
   ip?: string | null;
   userAgent?: string | null;
+  requestId?: string | null;
 }
+
+/**
+ * Ménage des sessions échues : il tourne pendant la requête d'un tiers (le
+ * `/auth/refresh` de n'importe quel utilisateur, le démarrage d'un autre
+ * super-admin). Ni son IP, ni son navigateur, ni son requestId ne vont sur la trace.
+ */
+const SWEEP_META: RequestMeta = { ip: null, userAgent: null, requestId: null };
 
 /** Clients de portail : le type de client, sauf un compte ouvert au portail copropriétaire. */
 async function clientKind(clientType: ClientType, details: unknown): Promise<ImpersonationKind | null> {
@@ -183,7 +192,8 @@ function platformEntry(
     entityType: AUDIT_ENTITY,
     entityId,
     ...(meta.ip !== undefined ? { ipAddress: meta.ip } : {}),
-    ...(meta.userAgent !== undefined ? { userAgent: meta.userAgent } : {})
+    ...(meta.userAgent !== undefined ? { userAgent: meta.userAgent } : {}),
+    ...(meta.requestId !== undefined ? { requestId: meta.requestId } : {})
   };
 }
 
@@ -381,7 +391,10 @@ export async function endImpersonationSession(
   return session;
 }
 
-/** Clôt, avec la raison `EXPIRED`, les sessions ouvertes dont l'échéance est passée. */
+/**
+ * Clôt, avec la raison `EXPIRED`, les sessions ouvertes dont l'échéance est passée.
+ * Trace sans IP, navigateur ni requestId : la requête en cours est celle d'un tiers.
+ */
 export async function closeExpiredImpersonationSessions(limit = 50): Promise<number> {
   const stale = await prisma.impersonationSession.findMany({
     where: { endedAt: null, expiresAt: { lte: new Date() } },
@@ -389,7 +402,7 @@ export async function closeExpiredImpersonationSessions(limit = 50): Promise<num
     take: limit
   });
   for (const { id } of stale) {
-    await endImpersonationSession(id, 'EXPIRED');
+    await endImpersonationSession(id, 'EXPIRED', SWEEP_META);
   }
   return stale.length;
 }
@@ -403,8 +416,9 @@ export interface ImpersonationAccessCheck {
 /**
  * Le jeton d'accès support est-il encore valable ? Relit la session (ouverte, non
  * expirée, bien celle de ce couple initiateur/cible) et exige que l'initiateur
- * soit toujours un super-admin actif et la cible un compte actif. Sinon la
- * session est close (`EXPIRED` ou `REVOKED`).
+ * soit toujours un super-admin actif et la cible un compte client (`USER`)
+ * actif : une cible promue sur la plateforme pendant l'accès le révoque. Sinon
+ * la session est close (`EXPIRED` ou `REVOKED`).
  */
 export async function checkImpersonationAccess(claims: JWTPayload): Promise<ImpersonationAccessCheck> {
   const sessionId = claims.impersonationSessionId;
@@ -429,7 +443,13 @@ export async function checkImpersonationAccess(claims: JWTPayload): Promise<Impe
   });
   const impersonator = users.find(user => user.id === session.impersonatorUserId);
   const target = users.find(user => user.id === session.targetUserId);
-  if (!impersonator || impersonator.globalRole !== 'SUPER_ADMIN' || !impersonator.isActive || !target?.isActive) {
+  if (
+    !impersonator ||
+    impersonator.globalRole !== 'SUPER_ADMIN' ||
+    !impersonator.isActive ||
+    !target?.isActive ||
+    target.globalRole !== 'USER'
+  ) {
     await endImpersonationSession(session.id, 'REVOKED');
     return { ok: false };
   }

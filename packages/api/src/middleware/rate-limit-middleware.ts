@@ -1070,10 +1070,12 @@ export const impersonationStartRateLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   max: 10,
   keyGenerator: req => `impersonation-start:${req.user?.userId ?? 'anonyme'}`,
-  message: {
-    success: false,
-    code: 'RATE_LIMITED',
-    message: "Trop d'accès support démarrés en peu de temps. Réessayez dans quelques minutes."
+  handler: (_req, res) => {
+    res.status(429).json({
+      success: false,
+      code: 'RATE_LIMITED',
+      message: t("Trop d'accès support démarrés en peu de temps. Réessayez dans quelques minutes.")
+    });
   },
   standardHeaders: true,
   legacyHeaders: false

@@ -437,7 +437,8 @@ export const AUDIT_CATALOG: Record<AuditActionKey, AuditCatalogEntry> = {
   // Accès support (spec 050) : l'agence n'en voit jamais rien.
   [AuditActionKey.IMPERSONATION_STARTED]: internal('SECURITY', { critical: true }),
   [AuditActionKey.IMPERSONATION_ENDED]: internal('SECURITY'),
-  [AuditActionKey.IMPERSONATION_DENIED]: internal('SECURITY')
+  [AuditActionKey.IMPERSONATION_DENIED]: internal('SECURITY'),
+  [AuditActionKey.IMPERSONATION_REQUEST]: internal('SECURITY')
 };
 
 /** Entrée du catalogue pour une clé, ou `undefined` si la clé est libre (hors enum). */

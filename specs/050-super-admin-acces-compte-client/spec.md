@@ -45,24 +45,36 @@ impersonationSessionId, readOnly: true }`, 30 min. Le cookie `refreshToken` rest
   super-admin ; aucun refresh token n'est créé pour la cible ; `lastLoginAt` de la cible
   n'est pas modifié.
 - `authenticate` et `optionalAuthenticate` relisent la session à chaque requête : ouverte,
-  non expirée, initiateur toujours `SUPER_ADMIN` actif, cible active. Sinon 401 et clôture
-  (`EXPIRED` ou `REVOKED`).
+  non expirée, initiateur toujours `SUPER_ADMIN` actif, cible active et toujours compte
+  client (`globalRole` `USER` : une cible promue pendant l'accès le révoque). Sinon 401 et
+  clôture (`EXPIRED` ou `REVOKED`).
 - Écritures : 403 `IMPERSONATION_READ_ONLY`, sauf `POST /api/auth/impersonation/stop` et
-  `POST /api/auth/logout` (qui clôt la session en `LOGOUT`). Toute identité passe par ces
-  deux middlewares : portails, uploads, routes IA en SSE (POST) sont couverts.
+  `POST /api/auth/logout` (qui clôt la session en `LOGOUT` ; une panne de cette clôture
+  n'empêche jamais la révocation du refresh token du super-admin). Toute identité passe par
+  ces deux middlewares : portails, uploads, routes IA en SSE (POST) sont couverts.
 - Audit : `IMPERSONATION_STARTED` (critique, écrit dans la transaction de création),
-  `IMPERSONATION_ENDED`, `IMPERSONATION_DENIED` ; scope PLATFORM, visibilité PLATFORM_ONLY,
-  catégorie SECURITY. Pendant l'accès, l'acteur d'audit est le super-admin
-  (`"<email> (accès support : <email cible>)"`) et tout événement écrit est forcé en
-  `PLATFORM_ONLY` (`audit-entry-builder`), y compris les téléchargements.
-- Les sessions laissées ouvertes sont clôturées `EXPIRED` à chaque nouveau démarrage.
+  `IMPERSONATION_ENDED`, `IMPERSONATION_DENIED`, `IMPERSONATION_REQUEST` ; scope PLATFORM,
+  visibilité PLATFORM_ONLY, catégorie SECURITY. Pendant l'accès, l'acteur d'audit est le
+  super-admin (`"<email> (accès support : <email cible>)"`), tout événement écrit est forcé
+  en `PLATFORM_ONLY` (`audit-entry-builder`), y compris les téléchargements, et sa charge
+  utile porte `impersonationSessionId`.
+- Navigation : chaque requête authentifiée par un jeton support valide écrit, à la fin de la
+  réponse, une ligne `IMPERSONATION_REQUEST` (`entityId` = session ; charge utile : méthode,
+  chemin normalisé — identifiants remplacés par `:id`, sans chaîne de requête ni corps — et
+  statut HTTP ; `outcome` `DENIED` sur un 401/403, refus de lecture seule compris). File
+  asynchrone du journal : jamais d'échec ni d'attente de la requête. Seuls les compteurs de
+  badges relus en boucle (`GET …/unread-count`, toutes les 30 s) ne sont pas tracés.
+- Les sessions laissées ouvertes sont clôturées `EXPIRED` à chaque nouveau démarrage. Ce
+  ménage tourne pendant la requête d'un tiers : sa trace est écrite sans IP, navigateur ni
+  requestId.
 - `POST /api/auth/refresh` ne remplace jamais un accès support : si le cookie `accessToken`
   est un jeton support valide dont la session est encore ouverte, réponse 409
   `IMPERSONATION_ACTIVE` sans rotation ni écriture de cookie (autre onglet admin, minuteur).
   Si ce jeton est expiré ou illisible mais porte une session, celle-ci est close en
   `EXPIRED` seulement lorsque le refresh token présenté appartient à son initiateur, puis le
   rafraîchissement se déroule normalement. Les sessions échues sont aussi balayées à ce moment
-  (sans jamais faire échouer le rafraîchissement). Côté web, le 409 déclenche une relecture de
+  (sans jamais faire échouer le rafraîchissement, et sans reprendre l'IP, le navigateur ni le
+  requestId de l'utilisateur qui rafraîchit). Côté web, le 409 déclenche une relecture de
   `/auth/me` (bandeau « lecture seule ») : ni déconnexion ni boucle ; un 401 sur un flux SSE
   pendant l'accès support quitte l'accès sans rafraîchir.
 - `POST /api/auth/impersonation/stop` vérifie, dans `refreshAccessToken` (option

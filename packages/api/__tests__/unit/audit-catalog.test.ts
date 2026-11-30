@@ -257,7 +257,8 @@ describe('catalogue d’audit', () => {
       // Spec 050 : accès support du super-admin (jamais visible de l'agence).
       'IMPERSONATION_STARTED',
       'IMPERSONATION_ENDED',
-      'IMPERSONATION_DENIED'
+      'IMPERSONATION_DENIED',
+      'IMPERSONATION_REQUEST'
     ];
     const fromCatalog = Object.fromEntries(
       Object.entries(AUDIT_CATALOG)

@@ -216,13 +216,22 @@ export async function updateMyLanguage(req: Request, res: Response): Promise<voi
  */
 export async function logout(req: Request, res: Response): Promise<void> {
   try {
-    // Se déconnecter pendant un accès support clôt aussi cet accès (spec 050).
+    // Se déconnecter pendant un accès support clôt aussi cet accès (spec 050). Un échec
+    // de cette clôture n'empêche jamais la déconnexion : le jeton de rafraîchissement
+    // du super-admin doit être révoqué quoi qu'il arrive (la session support expirera).
     const accessToken = req.cookies?.accessToken ? verifyToken(req.cookies.accessToken) : null;
     if (accessToken?.impersonationSessionId) {
-      await endImpersonationSession(accessToken.impersonationSessionId, 'LOGOUT', {
-        ip: req.ip ?? null,
-        userAgent: req.get('user-agent') ?? null
-      });
+      try {
+        await endImpersonationSession(accessToken.impersonationSessionId, 'LOGOUT', {
+          ip: req.ip ?? null,
+          userAgent: req.get('user-agent') ?? null
+        });
+      } catch (error) {
+        logger.warn('Déconnexion : clôture de l’accès support impossible', {
+          sessionId: accessToken.impersonationSessionId,
+          error: error instanceof Error ? error.message : String(error)
+        });
+      }
     }
     const refreshToken = req.cookies?.refreshToken;
     if (refreshToken) {

@@ -85,9 +85,11 @@ describe('loginRateLimiter', () => {
   });
 });
 
-describe('limiteurs ImmoCopilot — message traduit', () => {
+describe('limiteurs ImmoCopilot et accès support — message traduit', () => {
   /** La langue de la requête vient de l'en-tête `x-lang` (le vrai middleware lit Accept-Language). */
-  function appIa(name: 'aiChatRateLimiter' | 'aiActionRateLimiter' | 'aiRejectRateLimiter') {
+  function appIa(
+    name: 'aiChatRateLimiter' | 'aiActionRateLimiter' | 'aiRejectRateLimiter' | 'impersonationStartRateLimiter'
+  ) {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const limiters = require('../../src/middleware/rate-limit-middleware');
     // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -105,7 +107,9 @@ describe('limiteurs ImmoCopilot — message traduit', () => {
   it.each([
     ['aiChatRateLimiter', 20, /assistant/],
     ['aiActionRateLimiter', 10, /confirmations/],
-    ['aiRejectRateLimiter', 30, /refus/]
+    ['aiRejectRateLimiter', 30, /refus/],
+    // Spec 050 : démarrage d'un accès support (super-admin).
+    ['impersonationStartRateLimiter', 10, /accès support/]
   ] as const)('%s : 429 RATE_LIMITED, message en français puis en anglais', async (name, max, fragment) => {
     const app = appIa(name);
     for (let i = 0; i < max; i += 1) {

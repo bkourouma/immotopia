@@ -372,6 +372,8 @@ export enum AuditActionKey {
   IMPERSONATION_STARTED = 'IMPERSONATION_STARTED',
   IMPERSONATION_ENDED = 'IMPERSONATION_ENDED',
   IMPERSONATION_DENIED = 'IMPERSONATION_DENIED',
+  /** Une requête faite pendant l'accès (méthode, chemin normalisé, statut), écrite à la fin de la réponse. */
+  IMPERSONATION_REQUEST = 'IMPERSONATION_REQUEST',
 
   // Divers
   LOT_REGISTRY_RECONCILED = 'LOT_REGISTRY_RECONCILED',

@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { setAuditActor, setSupportAuditActor } from '../utils/request-context';
 import { JWTPayload } from '../types/auth-types';
 import { checkImpersonationAccess, IMPERSONATION_READ_ONLY_CODE } from '../services/impersonation-service';
+import { traceSupportRequest } from './audit-access-middleware';
 
 /** Renseigne l'acteur du journal d'audit à partir du jeton vérifié. */
 function recordActor(user: { userId: string; email: string; globalRole: string }): void {
@@ -36,7 +37,8 @@ function isAllowedSupportWrite(req: Request): boolean {
  * Jeton d'accès support (spec 050) : la session est relue en base à chaque
  * requête (ouverte, non expirée, initiateur toujours super-admin actif), puis
  * toute écriture hors liste blanche est refusée. Répond lui-même en cas de refus
- * et renvoie `false` ; l'acteur d'audit désigne le super-admin.
+ * et renvoie `false` ; l'acteur d'audit désigne le super-admin, et la requête
+ * est tracée (`IMPERSONATION_REQUEST`) à la fin de la réponse, refus compris.
  */
 async function enforceSupportAccess(req: Request, res: Response, claims: JWTPayload): Promise<boolean> {
   const access = await checkImpersonationAccess(claims);
@@ -44,6 +46,14 @@ async function enforceSupportAccess(req: Request, res: Response, claims: JWTPayl
     res.status(401).json({ message: t('Jeton invalide ou expiré.') });
     return false;
   }
+  const sessionId = claims.impersonationSessionId as string;
+  // Posés AVANT le contrôle de lecture seule : le refus 403 est tracé lui aussi.
+  setSupportAuditActor(
+    { userId: claims.impersonatorId as string, email: access.impersonatorEmail as string },
+    access.targetEmail as string,
+    sessionId
+  );
+  traceSupportRequest(req, res, sessionId);
   if (!SAFE_METHODS.has(req.method.toUpperCase()) && !isAllowedSupportWrite(req)) {
     res.status(403).json({
       success: false,
@@ -53,10 +63,6 @@ async function enforceSupportAccess(req: Request, res: Response, claims: JWTPayl
     return false;
   }
   req.user = claims;
-  setSupportAuditActor(
-    { userId: claims.impersonatorId as string, email: access.impersonatorEmail as string },
-    access.targetEmail as string
-  );
   return true;
 }
 

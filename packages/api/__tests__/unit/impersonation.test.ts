@@ -19,6 +19,7 @@ const mockPrisma: any = {
 const logAuditEvent = jest.fn();
 const recordAuditEvent = jest.fn();
 const refreshAccessToken = jest.fn();
+const logoutUser = jest.fn();
 
 jest.mock('../../src/utils/database', () => ({ prisma: mockPrisma }));
 jest.mock('../../src/services/audit-service', () => ({
@@ -33,21 +34,24 @@ jest.mock('../../src/lib/syndics/coowner-portal', () => ({
 }));
 jest.mock('../../src/services/auth-service', () => ({
   refreshAccessToken: (...a: unknown[]) => refreshAccessToken(...a),
-  logoutUser: jest.fn(),
+  logoutUser: (...a: unknown[]) => logoutUser(...a),
   getCurrentUser: jest.fn()
 }));
 
+import { EventEmitter } from 'events';
 import { authenticate, optionalAuthenticate } from '../../src/middleware/auth-middleware';
+import { logger } from '../../src/utils/logger';
 import { requireSuperAdmin } from '../../src/middleware/super-admin-middleware';
 import { generateAccessToken, verifyToken } from '../../src/utils/jwt-utils';
 import {
   IMPERSONATION_DURATION_MS,
+  closeExpiredImpersonationSessions,
   getCurrentImpersonation,
   listImpersonationTargets,
   startImpersonation
 } from '../../src/services/impersonation-service';
 import { startImpersonationHandler, stopImpersonationHandler } from '../../src/controllers/impersonation-controller';
-import { refresh } from '../../src/controllers/auth-controller';
+import { logout, refresh } from '../../src/controllers/auth-controller';
 import { startImpersonationSchema } from '../../src/lib/impersonation/schemas';
 import { buildAuditRow } from '../../src/services/audit-entry-builder';
 import { getRequestContext, runWithRequestContext, setAuditActor } from '../../src/utils/request-context';
@@ -117,7 +121,15 @@ function usersLookup(admin: Record<string, unknown> = {}, target: Record<string,
 
 function http(method: string, url: string, token?: string) {
   const req: any = { method, originalUrl: url, url, headers: {}, cookies: token ? { accessToken: token } : {} };
-  const res: any = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+  // Vrai émetteur : la trace d'un accès support s'écrit sur `finish`.
+  const res: any = Object.assign(new EventEmitter(), {
+    statusCode: 200,
+    status: jest.fn(function (this: any, code: number) {
+      this.statusCode = code;
+      return this;
+    }),
+    json: jest.fn()
+  });
   return { req, res };
 }
 
@@ -304,7 +316,8 @@ describe('authenticate sous accès support', () => {
         userId: ADMIN.id,
         type: 'SUPER_ADMIN',
         label: `${ADMIN.email} (accès support : client@agence.test)`,
-        supportAccess: true
+        supportAccess: true,
+        impersonationSessionId: SESSION_ID
       });
     });
   });
@@ -375,7 +388,9 @@ describe('authenticate sous accès support', () => {
   it.each([
     ['super-admin rétrogradé', { globalRole: 'USER' }, {}],
     ['super-admin désactivé', { isActive: false }, {}],
-    ['cible désactivée', {}, { isActive: false }]
+    ['cible désactivée', {}, { isActive: false }],
+    // Audit F5 (C) : le rôle de la cible est relu à chaque requête.
+    ['cible promue super-admin pendant l’accès', {}, { globalRole: 'SUPER_ADMIN' }]
   ])('répond 401 et clôt en REVOKED : %s', async (_label, admin, target) => {
     usersLookup(admin, target);
     const { req, res } = http('GET', '/api/auth/me', supportToken());
@@ -383,6 +398,190 @@ describe('authenticate sous accès support', () => {
     expect(res.status).toHaveBeenCalledWith(401);
     expect(mockPrisma.impersonationSession.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ endReason: 'REVOKED' }) })
+    );
+  });
+});
+
+describe('journal des requêtes sous accès support (IMPERSONATION_REQUEST)', () => {
+  const rows: any[] = [];
+  const requestRows = () => rows.filter(row => row.actionKey === 'IMPERSONATION_REQUEST');
+
+  beforeEach(() => {
+    rows.length = 0;
+    mockPrisma.impersonationSession.findUnique.mockResolvedValue(openSession());
+    usersLookup();
+    // Ligne construite comme dans la vraie file : au moment de l'appel, dans le contexte courant.
+    logAuditEvent.mockImplementation((entry: any) => rows.push(buildAuditRow(entry)));
+  });
+  afterEach(() => logAuditEvent.mockReset());
+
+  /** Requête du super-admin, puis fin de la réponse HORS du contexte de requête (comme dans Express). */
+  async function serve(fn: typeof authenticate, method: string, url: string) {
+    const { req, res } = http(method, url, supportToken());
+    const { next } = await runWithRequestContext(
+      { ip: '10.9.9.9', userAgent: 'navigateur-admin', requestId: 'req-admin' },
+      () => runAuth(fn, req, res)
+    );
+    expect(getRequestContext()).toBeUndefined();
+    expect(requestRows()).toHaveLength(0); // Rien avant la fin de la réponse.
+    res.emit('finish');
+    return { req, res, next };
+  }
+
+  const traced = {
+    actionKey: 'IMPERSONATION_REQUEST',
+    entityType: 'ImpersonationSession',
+    entityId: SESSION_ID,
+    actorUserId: ADMIN.id,
+    actorType: 'SUPER_ADMIN',
+    actorLabel: `${ADMIN.email} (accès support : client@agence.test)`,
+    tenantId: null,
+    scope: 'PLATFORM',
+    visibility: 'PLATFORM_ONLY',
+    category: 'SECURITY',
+    ipAddress: '10.9.9.9',
+    userAgent: 'navigateur-admin',
+    requestId: 'req-admin'
+  };
+
+  it('trace une lecture : session, super-admin, plateforme seulement, sans chaîne de requête', async () => {
+    const { next } = await serve(authenticate, 'GET', `/api/tenants/${TENANT_ID}/crm/contacts?search=secret@x.test`);
+    expect(next).toHaveBeenCalledWith();
+    expect(requestRows()).toHaveLength(1);
+    expect(requestRows()[0]).toMatchObject({ ...traced, outcome: 'SUCCESS' });
+    expect(requestRows()[0].payload).toEqual({
+      method: 'GET',
+      path: '/api/tenants/:id/crm/contacts',
+      status: 200,
+      impersonationSessionId: SESSION_ID
+    });
+    expect(JSON.stringify(requestRows()[0])).not.toContain('secret');
+  });
+
+  it('trace une écriture refusée en lecture seule (403), sans son corps', async () => {
+    const { req, res } = http('POST', `/api/tenants/${TENANT_ID}/crm/contacts`, supportToken());
+    req.body = { email: 'secret@x.test' };
+    const { next } = await runWithRequestContext(
+      { ip: '10.9.9.9', userAgent: 'navigateur-admin', requestId: 'req-admin' },
+      () => runAuth(authenticate, req, res)
+    );
+    res.emit('finish');
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(requestRows()).toHaveLength(1);
+    expect(requestRows()[0]).toMatchObject({ ...traced, outcome: 'DENIED' });
+    expect(requestRows()[0].payload).toEqual({
+      method: 'POST',
+      path: '/api/tenants/:id/crm/contacts',
+      status: 403,
+      impersonationSessionId: SESSION_ID
+    });
+    expect(JSON.stringify(requestRows()[0])).not.toContain('secret');
+  });
+
+  it('une seule ligne quand la requête passe deux fois par l’authentification', async () => {
+    const { req, res } = http('GET', '/api/auth/me', supportToken());
+    await runWithRequestContext({ ip: null, userAgent: null }, async () => {
+      await runAuth(authenticate, req, res);
+      await runAuth(optionalAuthenticate, req, res);
+    });
+    res.emit('finish');
+    expect(requestRows()).toHaveLength(1);
+  });
+
+  it('ne trace pas les compteurs de badges relus en boucle (unread-count)', async () => {
+    await serve(authenticate, 'GET', '/api/portal/tenant/notifications/unread-count');
+    await serve(authenticate, 'GET', `/api/tenants/${TENANT_ID}/messages/unread-count`);
+    expect(requestRows()).toHaveLength(0);
+    // La liste elle-même reste tracée.
+    await serve(authenticate, 'GET', '/api/portal/tenant/notifications');
+    expect(requestRows()).toHaveLength(1);
+  });
+
+  it('une panne du journal ne casse ni la requête ni la fin de réponse', async () => {
+    logAuditEvent.mockImplementation(() => {
+      throw new Error('file du journal indisponible');
+    });
+    const { next, res } = await serve(authenticate, 'GET', '/api/auth/me');
+    expect(next).toHaveBeenCalledWith();
+    expect(res.status).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith('Accès support : requête non tracée', expect.any(Object));
+  });
+
+  it('hors accès support, rien n’est tracé', async () => {
+    const { req, res } = http(
+      'GET',
+      '/api/auth/me',
+      generateAccessToken({ userId: ADMIN.id, email: ADMIN.email, globalRole: 'SUPER_ADMIN' })
+    );
+    await runWithRequestContext({ ip: null, userAgent: null }, () => runAuth(authenticate, req, res));
+    res.emit('finish');
+    expect(requestRows()).toHaveLength(0);
+  });
+});
+
+describe('ménage des sessions échues (EXPIRED)', () => {
+  it('écrit la fermeture sans l’IP, le navigateur ni le requestId de la requête du tiers en cours', async () => {
+    mockPrisma.impersonationSession.findMany.mockResolvedValue([{ id: SESSION_ID }]);
+    mockPrisma.impersonationSession.findUnique.mockResolvedValue(
+      openSession({ expiresAt: new Date(Date.now() - 1000) })
+    );
+    usersLookup();
+    const rows: any[] = [];
+    logAuditEvent.mockImplementation((entry: any) => rows.push(buildAuditRow(entry)));
+    try {
+      // `/auth/refresh` d'un utilisateur quelconque : c'est son contexte qui est ambiant.
+      await runWithRequestContext({ ip: '203.0.113.7', userAgent: 'navigateur-tiers', requestId: 'req-tiers' }, () =>
+        closeExpiredImpersonationSessions()
+      );
+    } finally {
+      logAuditEvent.mockReset();
+    }
+    expect(mockPrisma.impersonationSession.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ endReason: 'EXPIRED' }) })
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      actionKey: 'IMPERSONATION_ENDED',
+      actorUserId: ADMIN.id,
+      ipAddress: null,
+      userAgent: null,
+      requestId: null,
+      payload: expect.objectContaining({ endReason: 'EXPIRED', sessionId: SESSION_ID })
+    });
+  });
+});
+
+describe('déconnexion pendant un accès support', () => {
+  const reply = () => ({ status: jest.fn().mockReturnThis(), json: jest.fn(), clearCookie: jest.fn() }) as any;
+  const logoutReq = (): any => ({
+    cookies: { accessToken: supportToken(), refreshToken: 'rt-admin' },
+    ip: '10.0.0.1',
+    get: () => 'jest'
+  });
+
+  it('clôt la session en LOGOUT puis révoque le jeton du super-admin', async () => {
+    mockPrisma.impersonationSession.findUnique.mockResolvedValue(openSession());
+    usersLookup();
+    const res = reply();
+    await logout(logoutReq(), res);
+    expect(mockPrisma.impersonationSession.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ endReason: 'LOGOUT' }) })
+    );
+    expect(logoutUser).toHaveBeenCalledWith('rt-admin');
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+
+  it('une panne de la clôture n’empêche pas la révocation du jeton de rafraîchissement', async () => {
+    mockPrisma.impersonationSession.findUnique.mockRejectedValue(new Error('base indisponible'));
+    const res = reply();
+    await logout(logoutReq(), res);
+    expect(logoutUser).toHaveBeenCalledWith('rt-admin');
+    expect(res.clearCookie).toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Déconnexion : clôture de l’accès support impossible',
+      expect.objectContaining({ sessionId: SESSION_ID, error: 'base indisponible' })
     );
   });
 });
@@ -551,7 +750,7 @@ describe('audit pendant un accès support', () => {
     setAuditActor({ userId: TARGET_ID, label: 'client@agence.test', type: 'USER' });
     // Posé comme le fait `authenticate` pour un accès support.
     const { setSupportAuditActor } = jest.requireActual('../../src/utils/request-context');
-    setSupportAuditActor({ userId: ADMIN.id, email: ADMIN.email }, 'client@agence.test');
+    setSupportAuditActor({ userId: ADMIN.id, email: ADMIN.email }, 'client@agence.test', SESSION_ID);
   };
 
   it('force PLATFORM_ONLY et désigne le super-admin, même sur un événement visible de l’agence', () => {
@@ -592,9 +791,30 @@ describe('audit pendant un accès support', () => {
       expect(row).toMatchObject({
         actorUserId: ADMIN.id,
         actorType: 'SUPER_ADMIN',
-        actorLabel: `${ADMIN.email} (accès support : client@agence.test)`,
-        payload: { a: 1, supportTargetUserId: TARGET_ID }
+        actorLabel: `${ADMIN.email} (accès support : client@agence.test)`
       });
+      expect(row.payload).toEqual({ a: 1, supportTargetUserId: TARGET_ID, impersonationSessionId: SESSION_ID });
+    });
+  });
+
+  it('toute ligne écrite pendant l’accès porte l’identifiant de la session, payload vide compris', () => {
+    runWithRequestContext({ ip: null, userAgent: null }, () => {
+      supportActor();
+      const row = buildAuditRow({ actionKey: AuditActionKey.AUDIT_VIEWED, entityType: 'AuditLog', entityId: 'x' });
+      expect(row.payload).toEqual({ impersonationSessionId: SESSION_ID });
+    });
+  });
+
+  it('hors accès support, aucun identifiant de session n’est ajouté', () => {
+    runWithRequestContext({ ip: null, userAgent: null }, () => {
+      setAuditActor({ userId: TARGET_ID, type: 'USER', tenantId: TENANT_ID });
+      const row = buildAuditRow({
+        actionKey: AuditActionKey.DOCUMENT_DOWNLOADED,
+        entityType: 'Document',
+        entityId: 'd1',
+        payload: { a: 1 }
+      });
+      expect(row.payload).toEqual({ a: 1 });
     });
   });
 
@@ -610,11 +830,12 @@ describe('audit pendant un accès support', () => {
     });
   });
 
-  it('les trois actions sont réservées à la plateforme (catégorie SECURITY)', () => {
+  it('les quatre actions sont réservées à la plateforme (catégorie SECURITY)', () => {
     for (const key of [
       AuditActionKey.IMPERSONATION_STARTED,
       AuditActionKey.IMPERSONATION_ENDED,
-      AuditActionKey.IMPERSONATION_DENIED
+      AuditActionKey.IMPERSONATION_DENIED,
+      AuditActionKey.IMPERSONATION_REQUEST
     ]) {
       expect(AUDIT_CATALOG[key]).toMatchObject({ visibility: 'PLATFORM_ONLY', category: 'SECURITY' });
     }

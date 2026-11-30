@@ -30,6 +30,7 @@ const BUSINESS_403_CODES = new Set([
   'QUOTA_EXCEEDED',
   'OWN_ASSETS_ONLY',
   // Accès support en lecture seule (spec 050) : choix de conception, pas un refus de droit.
+  // Tracé à part, en `IMPERSONATION_REQUEST` (`traceSupportRequest`).
   'IMPERSONATION_READ_ONLY'
 ]);
 
@@ -197,6 +198,66 @@ function record(req: Request, res: Response, ctx: RequestContextData, denialBody
   if (entry) {
     const toLog = entry;
     runWithRequestContext(ctx, () => logAuditEvent(toLog));
+  }
+}
+
+/**
+ * Accès support : compteurs de badges (`.../unread-count`) relus en boucle par le
+ * front toutes les 30 s tant que l'onglet est visible. Pure plomberie, sans
+ * contenu : les tracer noierait le journal de la session sous ces lignes.
+ */
+const SUPPORT_UNTRACED_GET = /\/unread-count$/;
+
+/** Réponses déjà suivies : un double passage d'authentification n'écrit qu'une ligne. */
+const supportTraced = new WeakSet<Response>();
+
+function supportRequestEntry(req: Request, res: Response, sessionId: string): AuditLogEntry {
+  const status = res.statusCode;
+  return {
+    actionKey: AuditActionKey.IMPERSONATION_REQUEST,
+    entityType: 'ImpersonationSession',
+    entityId: sessionId,
+    tenantId: null,
+    scope: 'PLATFORM',
+    visibility: 'PLATFORM_ONLY',
+    category: 'SECURITY',
+    // Refus (dont la lecture seule) : DENIED ; autre erreur : FAILURE.
+    outcome: status === 401 || status === 403 ? 'DENIED' : status >= 400 ? 'FAILURE' : 'SUCCESS',
+    // Ni chaîne de requête ni corps : méthode, chemin normalisé et statut seulement.
+    payload: { method: req.method, path: normalizeAuditPath(req.originalUrl || req.url || ''), status }
+  };
+}
+
+/**
+ * Accès support (spec 050) : une ligne `IMPERSONATION_REQUEST` par requête,
+ * écrite à la fin de la réponse (refus 403 de lecture seule compris), dans la
+ * file asynchrone du journal. Appelé par `authenticate` une fois la session
+ * validée et l'acteur posé ; le contexte de la requête est capturé ici et
+ * rétabli au `finish`. Ne fait jamais échouer ni attendre la requête.
+ */
+export function traceSupportRequest(req: Request, res: Response, sessionId: string): void {
+  try {
+    if (supportTraced.has(res)) return;
+    supportTraced.add(res);
+    if (req.method === 'GET' && SUPPORT_UNTRACED_GET.test(normalizeAuditPath(req.originalUrl || req.url || ''))) {
+      return;
+    }
+    const ctx = getRequestContext();
+    res.on('finish', () => {
+      try {
+        const entry = supportRequestEntry(req, res, sessionId);
+        if (ctx) runWithRequestContext(ctx, () => logAuditEvent(entry));
+        else logAuditEvent(entry);
+      } catch (error) {
+        logger.warn('Accès support : requête non tracée', {
+          error: error instanceof Error ? error.message : String(error)
+        });
+      }
+    });
+  } catch (error) {
+    logger.warn('Accès support : suivi de la requête impossible', {
+      error: error instanceof Error ? error.message : String(error)
+    });
   }
 }
 

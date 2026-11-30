@@ -112,10 +112,16 @@ export function buildAuditRow(
       ? explicitActor
       : (actor?.userId ?? null);
   const supportTargetUserId = support && explicitActor && explicitActor !== actor?.userId ? explicitActor : null;
+  // Toute ligne écrite pendant un accès support porte aussi l'identifiant de la session.
+  const supportSessionId = support ? (actor?.impersonationSessionId ?? null) : null;
+  const supportNotes = {
+    ...(supportSessionId ? { impersonationSessionId: supportSessionId } : {}),
+    ...(supportTargetUserId ? { supportTargetUserId } : {})
+  };
   const entryPayload =
-    supportTargetUserId &&
+    Object.keys(supportNotes).length > 0 &&
     (entry.payload == null || (typeof entry.payload === 'object' && !Array.isArray(entry.payload)))
-      ? { ...((entry.payload as Record<string, unknown> | null | undefined) ?? {}), supportTargetUserId }
+      ? { ...((entry.payload as Record<string, unknown> | null | undefined) ?? {}), ...supportNotes }
       : entry.payload;
   const tenantId = entry.tenantId !== undefined ? entry.tenantId : (actor?.tenantId ?? null);
 
