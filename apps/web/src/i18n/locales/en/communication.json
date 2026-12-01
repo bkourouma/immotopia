@@ -31,7 +31,7 @@
   "Envoyer": "Send",
   "Envoyer au groupe": "Send to group",
   "Envoyer ce message au groupe ?": "Send this message to the group?",
-  "Envoyez un message spontane au groupe configure dans": "Send an ad-hoc message to the group configured in",
+  "Envoyez un message spontané au groupe WhatsApp de la plateforme. Ce groupe n'est disponible que pour les agences autorisées par l'administrateur de la plateforme : si l'envoi est refusé, contactez-le.": "Send a spontaneous message to the platform's WhatsApp group. This group is only available to agencies authorized by the platform administrator: if sending is refused, contact them.",
   "Erreur": "Error",
   "Erreur lors de l'envoi": "Sending failed",
   "Erreur lors du chargement": "Loading failed",

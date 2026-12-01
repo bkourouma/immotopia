@@ -5188,8 +5188,8 @@
       "pathParams": ["dealId", "propertyId"],
       "module": "crm",
       "summary": "update match status (crm / deals / {dealId} / properties / {propertyId} / status)",
-      "permissions": ["CRM_MATCHING_VIEW"],
-      "anyOfPermissions": null,
+      "permissions": null,
+      "anyOfPermissions": [["CRM_DEALS_EDIT", "CRM_MATCHING_RUN"]],
       "sensitive": false
     },
     {
@@ -5199,8 +5199,8 @@
       "pathParams": ["dealId", "propertyId"],
       "module": "crm",
       "summary": "update property status (crm / deals / {dealId} / properties / {propertyId} / status / legacy)",
-      "permissions": ["CRM_MATCHING_VIEW"],
-      "anyOfPermissions": null,
+      "permissions": null,
+      "anyOfPermissions": [["CRM_DEALS_EDIT", "CRM_MATCHING_RUN"]],
       "sensitive": false
     },
     {
