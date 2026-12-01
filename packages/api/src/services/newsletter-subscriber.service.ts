@@ -150,16 +150,24 @@ export interface ImportResult {
   accepted: number;
   rejected: number;
   duplicateCount: number;
+  /** Les 100 premières erreurs seulement ; `errorCount` donne le total. */
   errors: string[];
+  errorCount?: number;
 }
+
+export const IMPORT_MAX_ROWS = 5000;
+export const IMPORT_MAX_ERRORS = 100;
 
 export async function importFromCsv(tenantId: string, listId: string, buffer: Buffer): Promise<ImportResult> {
   const list = await prisma.newsletterList.findFirst({ where: { id: listId, tenantId } });
   if (!list) throw new NotFoundError(t('Liste non trouvée.'));
   if (list.type !== 'MANUAL') throw new BadRequestError(t('Les listes dérivées ne peuvent pas être importées.'));
 
-  const result: ImportResult = { accepted: 0, rejected: 0, duplicateCount: 0, errors: [] };
+  const result: ImportResult = { accepted: 0, rejected: 0, duplicateCount: 0, errors: [], errorCount: 0 };
   const records = parseCsvBuffer(buffer);
+  if (records.length > IMPORT_MAX_ROWS) {
+    throw new BadRequestError(t('Le fichier dépasse la limite de {{max}} lignes.', { max: IMPORT_MAX_ROWS }));
+  }
 
   for (const row of records) {
     const email = (row.email ?? '').trim().toLowerCase();
@@ -169,7 +177,8 @@ export async function importFromCsv(tenantId: string, listId: string, buffer: Bu
     }
     if (!isValidEmail(email)) {
       result.rejected++;
-      result.errors.push(`Email invalide: ${email}`);
+      result.errorCount = (result.errorCount ?? 0) + 1;
+      if (result.errors.length < IMPORT_MAX_ERRORS) result.errors.push(`Email invalide: ${email}`);
       continue;
     }
 
@@ -320,6 +329,15 @@ export interface SubscribePublicResult {
   pendingConfirmation?: boolean;
 }
 
+/** Même corps dans tous les cas (adresse active, en attente ou nouvelle). */
+function neutralSubscribeResult(): SubscribePublicResult {
+  return {
+    success: true,
+    message: t('Si cette adresse est valide, un e-mail de confirmation vous a été envoyé.'),
+    pendingConfirmation: true
+  };
+}
+
 /**
  * Inscription publique à une newsletter (double opt-in).
  * Utilise listToken (public_subscribe_token) ou listId pour identifier la liste.
@@ -351,15 +369,9 @@ export async function subscribePublic(input: SubscribePublicInput): Promise<Subs
     where: { listId_email: { listId: list.id, email } }
   });
   if (existing) {
-    if (existing.status === 'ACTIVE') {
-      return { success: true, message: 'Vous êtes déjà inscrit à cette newsletter.' };
-    }
-    if (existing.status === 'PENDING_CONFIRMATION') {
-      return {
-        success: true,
-        message: 'Un email de confirmation vous a déjà été envoyé. Vérifiez votre boîte de réception.',
-        pendingConfirmation: true
-      };
+    // ACTIVE / PENDING : rien à envoyer, mais la réponse reste identique (pas d'oracle d'inscription).
+    if (existing.status === 'ACTIVE' || existing.status === 'PENDING_CONFIRMATION') {
+      return neutralSubscribeResult();
     }
     if (existing.status === 'UNSUBSCRIBED') {
       // Ré-inscription : on met à jour au lieu de créer
@@ -378,8 +390,8 @@ export async function subscribePublic(input: SubscribePublicInput): Promise<Subs
           name: input.name?.trim() || existing.name
         }
       });
-      await sendConfirmationEmail(email, token, input.name);
-      return { success: true, message: 'Un email de confirmation vous a été envoyé.', pendingConfirmation: true };
+      sendConfirmationEmailDetached(email, token, input.name);
+      return neutralSubscribeResult();
     }
   }
 
@@ -399,8 +411,28 @@ export async function subscribePublic(input: SubscribePublicInput): Promise<Subs
     }
   });
 
-  await sendConfirmationEmail(email, token, input.name);
-  return { success: true, message: 'Un email de confirmation vous a été envoyé.', pendingConfirmation: true };
+  sendConfirmationEmailDetached(email, token, input.name);
+  return neutralSubscribeResult();
+}
+
+/**
+ * Envoi détaché (même motif que `sendDetached` d'auth-service) : la réponse
+ * publique n'attend jamais le serveur d'e-mails, donc son délai ne distingue
+ * pas une adresse inconnue d'une adresse déjà inscrite. Un échec est journalisé
+ * sans l'adresse, jamais exposé.
+ */
+function sendConfirmationEmailDetached(to: string, token: string, name?: string): void {
+  let pending: Promise<unknown>;
+  try {
+    pending = Promise.resolve(sendConfirmationEmail(to, token, name));
+  } catch (error) {
+    pending = Promise.reject(error);
+  }
+  void pending.catch(error => {
+    logger.error('Newsletter confirmation email failed', {
+      errorName: error instanceof Error ? error.name : 'UnknownError'
+    });
+  });
 }
 
 async function sendConfirmationEmail(to: string, token: string, name?: string): Promise<boolean> {
@@ -445,10 +477,44 @@ export async function confirmSubscription(token: string) {
   return { success: true, alreadyActive: false };
 }
 
+type DerivedListType = 'FROM_OWNERS' | 'FROM_RENTERS' | 'FROM_CRM_CONTACTS';
+const DERIVED_LIST_TYPES: DerivedListType[] = ['FROM_OWNERS', 'FROM_RENTERS', 'FROM_CRM_CONTACTS'];
+
+/**
+ * Listes dérivées (CRM, propriétaires, locataires) : pas de NewsletterSubscriber, le
+ * consentement vit sur la fiche. On le retire par e-mail, dans l'agence du destinataire
+ * uniquement. Renvoie le nombre de fiches trouvées (consentement déjà retiré compris).
+ */
+async function withdrawDerivedConsent(
+  tx: Pick<typeof prisma, 'crmContact' | 'tenantClient'>,
+  tenantId: string,
+  email: string,
+  listTypes: DerivedListType[]
+): Promise<number> {
+  const emailFilter = { equals: email, mode: 'insensitive' as const };
+  let found = 0;
+  for (const listType of listTypes) {
+    if (listType === 'FROM_CRM_CONTACTS') {
+      const where = { tenantId, email: emailFilter };
+      found += await tx.crmContact.count({ where });
+      await tx.crmContact.updateMany({ where: { ...where, consentEmail: true }, data: { consentEmail: false } });
+    } else {
+      const clientType = listType === 'FROM_OWNERS' ? 'OWNER' : 'RENTER';
+      const where = { tenantId, clientType, user: { email: emailFilter } } as const;
+      found += await tx.tenantClient.count({ where });
+      await tx.tenantClient.updateMany({
+        where: { ...where, newsletterConsent: true },
+        data: { newsletterConsent: false }
+      });
+    }
+  }
+  return found;
+}
+
 export async function unsubscribeByToken(token: string, unsubscribeAll = false) {
   const recipient = await prisma.newsletterCampaignRecipient.findFirst({
     where: { unsubscribeToken: token },
-    include: { subscriber: true, campaign: true }
+    include: { subscriber: true, campaign: { select: { list: { select: { type: true } } } } }
   });
 
   if (!recipient) return { success: false };
@@ -468,6 +534,19 @@ export async function unsubscribeByToken(token: string, unsubscribeAll = false) 
         data: { status: 'UNSUBSCRIBED', unsubscribedAt: new Date() }
       });
     }
+    return { success: true };
+  }
+
+  // Destinataire d'une liste dérivée : retirer le consentement à la source, sinon la
+  // campagne suivante repartirait alors que la page annonce « désabonné ».
+  const listType = recipient.campaign?.list?.type as string | undefined;
+  const isDerived = (DERIVED_LIST_TYPES as string[]).includes(listType ?? '');
+  const listTypes = unsubscribeAll || !isDerived ? DERIVED_LIST_TYPES : [listType as DerivedListType];
+  const found = await prisma.$transaction(tx =>
+    withdrawDerivedConsent(tx, recipient.tenantId, recipient.email, listTypes)
+  );
+  if (found === 0) {
+    throw new NotFoundError(t("Aucun consentement n'a été trouvé pour cette adresse. Contactez l'agence."));
   }
   return { success: true };
 }

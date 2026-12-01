@@ -375,7 +375,7 @@ export async function seedWhatsappInvites(env: CommercialEnv): Promise<void> {
     log('commercial : invitations WhatsApp déjà présentes.');
     return;
   }
-  const link = 'https://chat.whatsapp.com/Kd3Pq7RtXe9LmN2vB5aYhC?mode=gi_t';
+  const link = 'https://chat.whatsapp.com/EXEMPLE-FACTICE';
   const hash = createHash('sha256').update(link).digest('hex');
   const contacts = await prisma.crmContact.findMany({
     where: {

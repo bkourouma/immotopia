@@ -35,7 +35,8 @@ jest.mock('../../src/utils/database', () => ({
   prisma: {
     newsletterCampaign: {
       findFirst: jest.fn(async () => campaign),
-      update: (...a: any[]) => (campaignUpdate as any)(...a)
+      update: (...a: any[]) => (campaignUpdate as any)(...a),
+      updateMany: jest.fn(async () => ({ count: 1 }))
     },
     newsletterList: { findFirst: jest.fn(async () => ({ id: 'l1', tenantId: 't1', type: 'MANUAL' })) },
     newsletterSubscriber: { findMany: jest.fn(async () => subscribers) },
