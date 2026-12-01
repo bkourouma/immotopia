@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { AxiosError } from 'axios';
 import { App as AntApp, Button } from 'antd';
 import { useAuth } from '../hooks/useAuth';
@@ -22,9 +22,17 @@ export function formatCountdown(remainingMs: number): string {
 }
 
 /**
- * `<ImpersonationBanner>` — bandeau d'alerte de l'accès support, monté dans la
- * coquille (`AppShell`) : visible sur l'espace agence, l'administration et les
- * trois portails. Non masquable. Absent hors accès support.
+ * Hauteur du bandeau, publiée sur `<html>` tant qu'il est affiché. La barre
+ * latérale, l'en-tête et le tiroir de navigation s'en servent pour se placer
+ * sous lui (`var(--impersonation-banner-h, 0px)` : 0 hors accès support).
+ */
+export const BANNER_HEIGHT_VAR = '--impersonation-banner-h';
+
+/**
+ * `<ImpersonationBanner>` — bandeau d'alerte de l'accès support, monté une
+ * seule fois au-dessus des routes (`SupportAccessBanner`, `App.tsx`) : visible
+ * sur l'espace agence, l'administration, les trois portails et les pages hors
+ * coquille, page de refus comprise. Non masquable. Absent hors accès support.
  *
  * Juste avant l'expiration du compte à rebours : fermeture automatique de
  * l'accès (`leaveImpersonation`) et retour à l'espace super-admin.
@@ -41,6 +49,23 @@ export const ImpersonationBanner: React.FC = () => {
   const [now, setNow] = useState(() => Date.now());
   const [leaving, setLeaving] = useState(false);
   const expiredHandled = useRef(false);
+  const bannerRef = useRef<HTMLDivElement>(null);
+
+  // Le bandeau peut passer sur deux lignes (écran étroit, texte arabe) : sa
+  // hauteur réelle est suivie, pas supposée.
+  useLayoutEffect(() => {
+    const node = bannerRef.current;
+    if (!node) return;
+    const root = document.documentElement;
+    const publish = () => root.style.setProperty(BANNER_HEIGHT_VAR, `${node.offsetHeight}px`);
+    publish();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(publish);
+    observer?.observe(node);
+    return () => {
+      observer?.disconnect();
+      root.style.removeProperty(BANNER_HEIGHT_VAR);
+    };
+  }, [impersonation]);
 
   useEffect(() => {
     if (!impersonation) return;
@@ -83,6 +108,7 @@ export const ImpersonationBanner: React.FC = () => {
 
   return (
     <div
+      ref={bannerRef}
       role="alert"
       data-testid="impersonation-banner"
       style={{

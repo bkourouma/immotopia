@@ -7,6 +7,7 @@ import {
   type PropertyOwnership
 } from '../../services/property-ownership-service';
 import { syncOwnerClients } from '../../services/tenant-service';
+import { isImpersonationActive } from '../../utils/impersonation-state';
 import { PropertyMandateCard } from './PropertyMandateCard';
 import { t } from '../../i18n/t';
 import { HelpSectionTitle } from '../../help';
@@ -94,14 +95,18 @@ export const PropertyOwnershipCard: React.FC<PropertyOwnershipCardProps> = ({ te
     // Rattrape les contacts convertis au rôle Propriétaire sans client (POST
     // explicite, jamais dans la lecture) ; la liste des propriétaires est
     // relue seulement si quelque chose a été créé. BUG-2026-09-28-019.
-    try {
-      const { created } = await syncOwnerClients(tenantId);
-      if (created > 0) {
-        courant = await getPropertyOwnership(tenantId, propertyId);
-        setDonnees(courant);
+    // Accès support (lecture seule) : rien n'est envoyé à la seule ouverture
+    // de la modale (BUG-2026-11-30-001).
+    if (!isImpersonationActive()) {
+      try {
+        const { created } = await syncOwnerClients(tenantId);
+        if (created > 0) {
+          courant = await getPropertyOwnership(tenantId, propertyId);
+          setDonnees(courant);
+        }
+      } catch {
+        // Le rattrapage est un plus : la modale s'ouvre avec la liste connue.
       }
-    } catch {
-      // Le rattrapage est un plus : la modale s'ouvre avec la liste connue.
     }
     if (courant.shares.length > 0) {
       setLignes(courant.shares.map(part => ({ ownerClientId: part.ownerClientId, sharePercent: part.sharePercent })));

@@ -10,6 +10,8 @@ import {
   type ImpersonationTarget,
   type ImpersonationTargetKind
 } from '../../../services/impersonation-service';
+import { listRoles, type Role } from '../../../services/role-service';
+import { getRoleLabelFr } from '../../../constants/permissions-labels';
 import { StateBlock } from '../../primitives';
 import { t } from '../../../i18n/t';
 
@@ -26,6 +28,23 @@ function kindLabel(kind: ImpersonationTargetKind): string {
     default:
       return kind;
   }
+}
+
+/**
+ * `roleLabel` de l'API : noms techniques des rôles, triés et joints par « , »
+ * (« Tenant Admin »). Chacun est affiché avec le libellé de l'onglet
+ * Collaborateurs (`getRoleLabelFr`) ; un nom inconnu reste tel quel
+ * (BUG-2026-11-30-004).
+ */
+function roleLabelFor(value: string | null, roles: Role[]): string {
+  if (!value) return '—';
+  return value
+    .split(', ')
+    .map(name => {
+      const role = roles.find(candidate => candidate.name === name);
+      return role ? getRoleLabelFr(role.key, role.name).name : name;
+    })
+    .join(', ');
 }
 
 /**
@@ -58,6 +77,21 @@ export const SupportAccessTab: React.FC<{ tenantId: string }> = ({ tenantId }) =
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Rôles d'agence, pour traduire la colonne Rôle comme l'onglet Collaborateurs ;
+  // un échec laisse les noms techniques.
+  const [roles, setRoles] = useState<Role[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    listRoles('TENANT')
+      .then(found => {
+        if (!cancelled) setRoles(found);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const openModal = (target: ImpersonationTarget) => {
     setSelected(target);
@@ -93,7 +127,12 @@ export const SupportAccessTab: React.FC<{ tenantId: string }> = ({ tenantId }) =
       key: 'kind',
       render: (kind: ImpersonationTargetKind) => kindLabel(kind)
     },
-    { title: t('Rôle'), dataIndex: 'roleLabel', key: 'roleLabel', render: (value: string | null) => value || '—' },
+    {
+      title: t('Rôle'),
+      dataIndex: 'roleLabel',
+      key: 'roleLabel',
+      render: (value: string | null) => roleLabelFor(value, roles)
+    },
     {
       title: t('Statut'),
       dataIndex: 'isActive',
