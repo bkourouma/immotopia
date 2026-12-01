@@ -7,6 +7,7 @@ import {
   requireMaintenanceAdminPermission
 } from '../middleware/maintenance-rbac-middleware';
 import { requireAnyPermission } from '../middleware/rbac-middleware';
+import { resolveMaintenanceRequesterScope } from '../middleware/maintenance-requester-scope-middleware';
 import {
   createTicketHandler,
   listTenantTicketsHandler,
@@ -66,6 +67,8 @@ tenantRouter.use(authenticate);
 tenantRouter.use(requireTenantAccess);
 tenantRouter.use(enforceTenantIsolation);
 tenantRouter.use(requireMaintenanceTenantPermission);
+// « Mes demandes » : un non-administrateur ne voit que ses tickets (périmètre résolu côté serveur).
+tenantRouter.use(resolveMaintenanceRequesterScope);
 // Identifiant de ticket qui n'est pas un UUID : 404, jamais un 500 de Prisma.
 tenantRouter.param('ticketId', uuidPathParam('Ticket introuvable'));
 
@@ -136,6 +139,7 @@ router.get(
   requireTenantAccess,
   enforceTenantIsolation,
   requireAnyPermission(['MAINTENANCE_ADMIN', 'MAINTENANCE_TENANT']),
+  resolveMaintenanceRequesterScope,
   downloadAttachmentHandler
 );
 

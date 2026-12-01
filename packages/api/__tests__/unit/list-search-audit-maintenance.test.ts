@@ -130,6 +130,7 @@ describe('contrôleur des tickets — validation', () => {
   app.use((req: any, _res, next) => {
     req.tenantContext = { tenantId: 't1' };
     req.user = { userId: 'u1' };
+    req.maintenanceRequester = { isAdmin: true, userId: 'u1', contactId: null };
     next();
   });
   app.get('/admin/tickets', ticketController.listAllTicketsHandler);

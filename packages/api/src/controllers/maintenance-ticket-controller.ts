@@ -10,7 +10,9 @@ import {
   updateTenantTicket,
   getAllTickets,
   updateTicket,
-  getPropertyMaintenanceHistory
+  getPropertyMaintenanceHistory,
+  assertTicketOwnedByRequester,
+  type MaintenanceRequester
 } from '../services/maintenance-ticket-service';
 import { addComment, addManagerComment } from '../services/maintenance-comment-service';
 import {
@@ -28,7 +30,8 @@ import {
 } from '@prisma/client';
 import { parsePagination } from '../utils/pagination-helper';
 import { parseEnumParam } from '../utils/query-params';
-import { BadRequestError } from '../middleware/error-middleware';
+import { BadRequestError, ForbiddenError } from '../middleware/error-middleware';
+import type { MaintenanceRequesterScope } from '../middleware/maintenance-requester-scope-middleware';
 import { t } from '../i18n';
 import { isOpenMaintenanceOverdue, startOfMaintenanceDay } from '../utils/maintenance-ticket-status';
 import { dayEnd, dayStart, zDay, zSearch } from '../utils/list-query-schemas';
@@ -109,12 +112,38 @@ function repondreErreurPortee(res: Response, error: unknown): boolean {
 }
 
 /**
+ * Périmètre du demandeur posé par `resolveMaintenanceRequesterScope`. Absent :
+ * refus, jamais de repli permissif (le routeur aurait perdu sa garde).
+ */
+function requesterScopeOf(req: Request): MaintenanceRequesterScope {
+  const scope = req.maintenanceRequester;
+  if (!scope) {
+    throw new ForbiddenError(t("Vous n'avez pas les droits nécessaires pour effectuer cette action."));
+  }
+  return scope;
+}
+
+/** Demandeur à imposer aux services : seulement pour un non-administrateur. */
+function serviceRequester(scope: MaintenanceRequesterScope): MaintenanceRequester | undefined {
+  return scope.isAdmin ? undefined : { userId: scope.userId, contactId: scope.contactId };
+}
+
+/**
+ * Contact annoncé par le client (corps ou query) : lu pour un administrateur
+ * seulement. Un non-administrateur n'a que le contact résolu côté serveur.
+ */
+function clientContactId(req: Request, scope: MaintenanceRequesterScope): string | undefined {
+  return scope.isAdmin ? req.body?.tenantContactId || (req.query.tenantContactId as string | undefined) : undefined;
+}
+
+/**
  * Create a new maintenance ticket
  * POST /tenants/:tenantId/maintenance/tenant/tickets
  */
 export async function createTicketHandler(req: Request, res: Response): Promise<void> {
   try {
     const tenantId = getTenantIdFromRequest(req);
+    const scope = requesterScopeOf(req);
     const actorUserId = req.user?.userId;
 
     // Get tenant contact ID from request (could be from body, params, or user context)
@@ -122,16 +151,19 @@ export async function createTicketHandler(req: Request, res: Response): Promise<
     // sur `req.tenantContext`). Lecture conservée à l'identique pour ne pas
     // changer le comportement ; à revoir séparément.
     const utilisateurAvecContexte = req.user as { userId: string; tenantContext?: { isClient?: boolean } } | undefined;
-    const actorContactId =
-      req.body.tenantContactId ||
-      req.params.tenantContactId ||
-      (utilisateurAvecContexte?.tenantContext?.isClient ? utilisateurAvecContexte.userId : undefined);
+    // Non-administrateur : le contact vient du serveur (fiche résolue par
+    // e-mail), jamais du client ; pas de bail exigé (écran web sans contact).
+    const actorContactId = scope.isAdmin
+      ? req.body.tenantContactId ||
+        req.params.tenantContactId ||
+        (utilisateurAvecContexte?.tenantContext?.isClient ? utilisateurAvecContexte.userId : undefined)
+      : (scope.contactId ?? undefined);
 
     // Validate request body
     const validatedData = createTicketSchema.parse(req.body);
 
     const ticket = await createTicket(tenantId, validatedData, actorUserId, actorContactId, {
-      requireActiveLease: Boolean(actorContactId)
+      requireActiveLease: scope.isAdmin ? Boolean(actorContactId) : false
     });
 
     res.status(201).json({
@@ -176,7 +208,8 @@ export async function createTicketHandler(req: Request, res: Response): Promise<
 export async function listTenantTicketsHandler(req: Request, res: Response): Promise<void> {
   try {
     const tenantId = getTenantIdFromRequest(req);
-    const actorContactId = req.query.tenantContactId as string | undefined;
+    const scope = requesterScopeOf(req);
+    const actorContactId = scope.isAdmin ? (req.query.tenantContactId as string | undefined) : undefined;
 
     const filters: any = {};
     const status = parseEnumParam(req.query.status, MaintenanceTicketStatus, 'status');
@@ -216,7 +249,7 @@ export async function listTenantTicketsHandler(req: Request, res: Response): Pro
 
     const { page, limit } = parsePagination(req.query, { defaultPage: 1, defaultLimit: 20 });
 
-    const result = await getTenantTickets(tenantId, filters, { page, limit });
+    const result = await getTenantTickets(tenantId, filters, { page, limit }, serviceRequester(scope));
 
     // Transform tickets from snake_case to camelCase
     const transformedTickets = result.tickets.map(transformTicketFields);
@@ -383,9 +416,10 @@ export async function getTenantTicketHandler(req: Request, res: Response): Promi
   try {
     const tenantId = getTenantIdFromRequest(req);
     const { ticketId } = req.params;
-    const actorContactId = req.query.tenantContactId as string | undefined;
+    const scope = requesterScopeOf(req);
+    const actorContactId = scope.isAdmin ? (req.query.tenantContactId as string | undefined) : undefined;
 
-    const ticket = await getTicketById(tenantId, ticketId, actorContactId);
+    const ticket = await getTicketById(tenantId, ticketId, actorContactId, serviceRequester(scope));
     const transformedTicket = transformTicket(ticket);
 
     res.status(200).json({
@@ -424,12 +458,13 @@ export async function cancelTicketHandler(req: Request, res: Response): Promise<
   try {
     const tenantId = getTenantIdFromRequest(req);
     const { ticketId } = req.params;
+    const scope = requesterScopeOf(req);
     const actorUserId = req.user?.userId;
-    const actorContactId = req.body.tenantContactId || (req.query.tenantContactId as string | undefined);
+    const actorContactId = clientContactId(req, scope);
 
     // If only status: CANCELED is provided, handle as cancellation
     if (req.body.status === 'CANCELED' && Object.keys(req.body).length === 1 + (req.body.tenantContactId ? 1 : 0)) {
-      const ticket = await cancelTicket(tenantId, ticketId, actorContactId, actorUserId);
+      const ticket = await cancelTicket(tenantId, ticketId, actorContactId, actorUserId, serviceRequester(scope));
 
       res.status(200).json({
         success: true,
@@ -448,7 +483,14 @@ export async function cancelTicketHandler(req: Request, res: Response): Promise<
     // Validate request body
     const validatedData = updateTenantTicketSchema.parse(updateData);
 
-    const ticket = await updateTenantTicket(tenantId, ticketId, validatedData, actorContactId, actorUserId);
+    const ticket = await updateTenantTicket(
+      tenantId,
+      ticketId,
+      validatedData,
+      actorContactId,
+      actorUserId,
+      serviceRequester(scope)
+    );
 
     res.status(200).json({
       success: true,
@@ -500,13 +542,21 @@ export async function updateTenantTicketHandler(req: Request, res: Response): Pr
   try {
     const tenantId = getTenantIdFromRequest(req);
     const { ticketId } = req.params;
+    const scope = requesterScopeOf(req);
     const actorUserId = req.user?.userId;
-    const actorContactId = req.body.tenantContactId || (req.query.tenantContactId as string | undefined);
+    const actorContactId = clientContactId(req, scope);
 
     // Validate request body
     const validatedData = updateTenantTicketSchema.parse(req.body);
 
-    const ticket = await updateTenantTicket(tenantId, ticketId, validatedData, actorContactId, actorUserId);
+    const ticket = await updateTenantTicket(
+      tenantId,
+      ticketId,
+      validatedData,
+      actorContactId,
+      actorUserId,
+      serviceRequester(scope)
+    );
 
     res.status(200).json({
       success: true,
@@ -555,10 +605,11 @@ export async function deleteTicketHandler(req: Request, res: Response): Promise<
   try {
     const tenantId = getTenantIdFromRequest(req);
     const { ticketId } = req.params;
+    const scope = requesterScopeOf(req);
     const actorUserId = req.user?.userId;
-    const actorContactId = req.body.tenantContactId || (req.query.tenantContactId as string | undefined);
+    const actorContactId = clientContactId(req, scope);
 
-    await deleteTicket(tenantId, ticketId, actorContactId, actorUserId);
+    await deleteTicket(tenantId, ticketId, actorContactId, actorUserId, serviceRequester(scope));
 
     res.status(200).json({
       success: true,
@@ -607,11 +658,24 @@ export async function addCommentHandler(req: Request, res: Response): Promise<vo
   try {
     const tenantId = getTenantIdFromRequest(req);
     const { ticketId } = req.params;
+    const scope = requesterScopeOf(req);
     const actorUserId = req.user?.userId;
-    let actorContactId = req.body.tenantContactId || (req.query.tenantContactId as string | undefined);
+    let actorContactId: string | undefined;
 
-    // If tenantContactId not provided, try to get it from the ticket or user
-    if (!actorContactId) {
+    if (!scope.isAdmin) {
+      // Non-administrateur : seulement ses propres tickets (404 sinon), et
+      // auteur = son contact résolu côté serveur, jamais celui du client.
+      await assertTicketOwnedByRequester(tenantId, ticketId, scope);
+      if (!scope.contactId) {
+        throw new ForbiddenError(t('Votre fiche contact est introuvable : impossible de commenter.'));
+      }
+      actorContactId = scope.contactId;
+    } else {
+      actorContactId = clientContactId(req, scope);
+    }
+
+    // Administrateur : sans contact fourni, le reprendre du ticket ou de l'utilisateur
+    if (scope.isAdmin && !actorContactId) {
       // Get ticket directly from Prisma to access tenant_contact_id
       const ticket = await prisma.maintenanceTicket.findFirst({
         where: {
