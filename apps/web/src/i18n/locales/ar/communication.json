@@ -31,7 +31,7 @@
   "Envoyer": "إرسال",
   "Envoyer au groupe": "إرسال إلى المجموعة",
   "Envoyer ce message au groupe ?": "هل تريد إرسال هذه الرسالة إلى المجموعة؟",
-  "Envoyez un message spontane au groupe configure dans": "أرسل رسالة فورية إلى المجموعة المضبوطة في",
+  "Envoyez un message spontané au groupe WhatsApp de la plateforme. Ce groupe n'est disponible que pour les agences autorisées par l'administrateur de la plateforme : si l'envoi est refusé, contactez-le.": "أرسل رسالة فورية إلى مجموعة واتساب الخاصة بالمنصة. هذه المجموعة متاحة فقط للوكالات التي يأذن لها مسؤول المنصة: إذا رُفض الإرسال، فتواصل معه.",
   "Erreur": "خطأ",
   "Erreur lors de l'envoi": "تعذّر الإرسال",
   "Erreur lors du chargement": "تعذّر التحميل",
