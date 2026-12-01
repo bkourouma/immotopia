@@ -1922,6 +1922,58 @@ Points d'exploitation, dans l'ordre (rien de ceci n'a été exécuté sur un ser
    tâche de réconciliation le revérifie pendant 48 heures. Valider la réponse
    réelle du prestataire avant d'ouvrir le paiement en ligne.
 
+### Correctifs de sécurité du 2026-11-30
+
+Bilan complet, décisions du propriétaire et actions :
+[AUDIT_SECURITE_2026-11-30.md](../governance/AUDIT_SECURITE_2026-11-30.md). Aucune
+migration Prisma. Rien de ceci n'a été exécuté sur un serveur. Dans l'ordre :
+
+1. **Inventaire des modèles de documents (lecture seule).** Un modèle importé par une agence qui
+   contiendrait une balise de XML brut `{{@…}}` devient inutilisable à la génération. Le script
+   n'affiche que l'identifiant d'agence, l'identifiant et le nom des modèles concernés, jamais de
+   contenu, et n'écrit rien. Il range à part, sous « illisibles », les modèles introuvables, corrompus ou dont la
+   balise brute est mal placée. Sur un serveur, dans le conteneur `api` (l'image d'exécution n'a
+   pas `ts-node`) :
+
+   ```bash
+   set -a; . infra/environments/staging.conf; set +a   # prod.conf pour la production
+   docker compose -p "$STACK_NAME" --env-file "$IMMOTOPIA_ENV_FILE" \
+     -f infra/compose/docker-compose.prod.yml exec api node dist/scripts/list-rawxml-document-templates.js
+   ```
+
+   Sur un poste de développement : `npm run ops:list-rawxml-templates -w @immotopia/api`. Tout
+   modèle listé doit être corrigé par l'agence ou remplacé avant la mise en service.
+   **Réserve** : le script est livré avec ce déploiement ; le fichier `dist/…` n'existe donc dans
+   l'image qu'une fois la pile déployée (sa présence dans l'image n'a pas été constatée par un
+   `docker build`). Déployer et contrôler le staging d'abord, puis lancer le script sur la
+   production dès son déploiement : un modèle listé ne casse qu'à la génération d'un document,
+   pas au démarrage.
+
+2. **`WHATSAPP_GROUP_ALLOWED_TENANT_IDS`.** À poser dans le fichier de secrets de chaque pile
+   (identifiants d'agence séparés par des virgules) pour toute agence qui utilise le groupe
+   WhatsApp de la plateforme. Vide ou absente, la fonction est coupée pour toutes les agences :
+   ni invitation automatique, ni diffusion à la publication d'un bien, 403 sur l'envoi manuel.
+   `WHATSAPP_GROUP_INVITE_LINK` et `WHATSAPP_GROUP_BROADCAST_TO` n'ont **plus de valeur par
+   défaut** (le lien codé en dur est supprimé) : sans eux, aucune invitation ne part. Régénérer
+   d'abord le lien d'invitation dans WhatsApp (l'ancien reste lisible dans l'historique git).
+   Modèle dans `infra/.env.example` et `infra/scripts/make-env.sh`. Après modification d'une
+   variable : « Modifier une variable d'environnement ».
+3. **Aucune migration.** Rien à lancer côté base.
+4. **Aucun accès support ouvert pendant le déploiement.** Un jeton d'accès support émis avant le
+   déploiement n'a pas d'agence : il est refusé à la première requête et sa session est fermée.
+   Il suffit de rouvrir un accès après le déploiement.
+5. **Contrôles après le déploiement de chaque pile** :
+   - accès support : ouvrir sur une agence, vérifier qu'une autre agence du même compte est
+     refusée, puis quitter ;
+   - maintenance « Mes demandes » avec un compte comptable : seuls ses propres tickets
+     apparaissent ;
+   - ajustement d'un dépôt de garantie par un gestionnaire (refusé), puis par l'administrateur
+     (note d'au moins 10 caractères obligatoire, plafond au montant prévu au bail) ;
+   - diffusion dans le groupe WhatsApp depuis une agence hors liste (refus 403) ;
+   - `bash infra/scripts/check-infra.sh` (contrôle `server_tokens off` dans `spa.conf`).
+6. **Nginx de l'hôte** : poser `server_tokens off;` (hors dépôt), puis
+   `sudo nginx -t && sudo systemctl reload nginx`.
+
 ## Sauvegarde et restauration
 
 ### Ce que produit `backup.sh` (non éprouvé)
