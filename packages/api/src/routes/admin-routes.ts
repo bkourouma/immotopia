@@ -111,6 +111,7 @@ router.post(
   '/tenants/:tenantId/invitation-link',
   invitationLinkRateLimiter,
   requirePermission('PLATFORM_TENANTS_EDIT'),
+  requireSuperAdmin,
   regenerateInvitationLinkHandler
 );
 

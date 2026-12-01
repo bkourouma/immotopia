@@ -25,6 +25,7 @@ import {
   guardRefreshAgainstImpersonation
 } from '../services/impersonation-service';
 import { verifyToken } from '../utils/jwt-utils';
+import { supportAccessTenantScope } from '../utils/support-access-scope';
 
 /**
  * Register a new user
@@ -171,7 +172,8 @@ export async function getMe(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const user = await getCurrentUser(req.user.userId);
+  // Accès support : seule l'agence de la session est listée (ni noms ni permissions des autres).
+  const user = await getCurrentUser(req.user.userId, supportAccessTenantScope(req.user));
   // Accès support (spec 050) : `user` est le compte pris en main ; `impersonation` dit qui agit.
   const impersonation = await getCurrentImpersonation(req.user);
   res.status(200).json({ success: true, user, impersonation });
