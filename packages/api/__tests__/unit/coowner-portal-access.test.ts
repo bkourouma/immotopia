@@ -205,6 +205,88 @@ describe('requireCoOwnerPortalAccess', () => {
     });
   });
 
+  describe('accès support (spec 050, A1-01) : seule l’agence de la session', () => {
+    // Agence B : la PLUS ANCIENNE, avec un lot encore ouvert ; la session est ouverte sur A.
+    beforeEach(() => {
+      const renter = mockPrisma.tenantClient.rows.find((row: any) => row.id === 'tc-renter');
+      if (!renter) throw new Error('tc-renter introuvable');
+      renter.details = { syndicCoOwnerContactIds: ['contact-b'] };
+      mockPrisma.crmContact.rows.push({ id: 'contact-b', tenantId: 'tenant-b' });
+      mockPrisma.syndicate.rows.push({ id: 'syndic-b', tenantId: 'tenant-b' });
+      mockPrisma.syndicateLot.rows.push({ id: 'lot-b', syndicateId: 'syndic-b' });
+      mockPrisma.lotOwnerProfile.rows.push({
+        id: 'p-b',
+        lotId: 'lot-b',
+        contactId: 'contact-b',
+        ownershipPercentage: 100,
+        ownedSince: new Date('2020-01-01'),
+        ownedUntil: null,
+        isActive: true,
+        portalAccessEnabled: true,
+        createdAt: new Date('2020-01-01')
+      });
+    });
+
+    const support = (tenantId?: string) => ({
+      userId: 'user-1',
+      impersonatorId: 'admin-1',
+      impersonationSessionId: 'session-1',
+      ...(tenantId ? { impersonationTenantId: tenantId } : {})
+    });
+
+    async function call(user: Record<string, unknown>, header?: string) {
+      const req: any = { user, headers: header ? { 'x-portal-tenant-id': header } : {} };
+      const next = jest.fn();
+      await requireCoOwnerPortalAccess(req, {} as any, next);
+      return { req, next };
+    }
+
+    it('session ordinaire inchangée : sans en-tête, l’agence la plus ancienne (B)', async () => {
+      const { req, next } = await call({ userId: 'user-1' });
+      expect(next).toHaveBeenCalledWith();
+      expect(req.coOwnerPortal.scope.tenantId).toBe('tenant-b');
+      expect(req.coOwnerPortal.availableTenantIds).toEqual(['tenant-b', 'tenant-a']);
+    });
+
+    it('sans en-tête : l’agence de la session (A), jamais B, même plus ancienne', async () => {
+      const { req, next } = await call(support('tenant-a'));
+      expect(next).toHaveBeenCalledWith();
+      expect(req.coOwnerPortal.scope.tenantId).toBe('tenant-a');
+      expect(req.coOwnerPortal.tenantClientId).toBe('tc-coowner');
+      expect(req.coOwnerPortal.availableTenantIds).toEqual(['tenant-a']);
+    });
+
+    it('en-tête de B : même refus qu’une agence où le compte n’est pas copropriétaire', async () => {
+      const other = await call(support('tenant-a'), 'tenant-b');
+      const foreign = await call({ userId: 'user-1' }, 'tenant-z');
+      const [otherError] = other.next.mock.calls[0];
+      const [foreignError] = foreign.next.mock.calls[0];
+      expect(other.req.coOwnerPortal).toBeUndefined();
+      expect(otherError).toMatchObject({ statusCode: 403 });
+      expect(otherError.message).toBe(foreignError.message);
+      expect(otherError.statusCode).toBe(foreignError.statusCode);
+      expect(otherError.constructor).toBe(foreignError.constructor);
+    });
+
+    it('en-tête de A : autorisé', async () => {
+      const { req, next } = await call(support('tenant-a'), 'tenant-a');
+      expect(next).toHaveBeenCalledWith();
+      expect(req.coOwnerPortal.scope.tenantId).toBe('tenant-a');
+    });
+
+    it('session sur une agence où le compte n’est pas copropriétaire : refus, aucun repli', async () => {
+      const { req, next } = await call(support('tenant-z'));
+      expect(req.coOwnerPortal).toBeUndefined();
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+    });
+
+    it('accès support sans agence sur l’identité : refus (fail-closed)', async () => {
+      const { req, next } = await call(support());
+      expect(req.coOwnerPortal).toBeUndefined();
+      expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
+    });
+  });
+
   it('compte désactivé ou introuvable : 403, même avec une session valide', async () => {
     mockPrisma.user.rows[0].isActive = false;
     const inactive = jest.fn();

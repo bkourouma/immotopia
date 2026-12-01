@@ -37,6 +37,11 @@ export interface JWTPayload {
   /** Accès support (spec 050) : le super-admin qui agit sous l'identité de `userId`. */
   impersonatorId?: string;
   impersonationSessionId?: string;
+  /**
+   * Accès support : agence de la session (`ImpersonationSession.originTenantId`). Relue et
+   * comparée à la base à chaque requête ; aucune autre agence n'est ouverte sous ce jeton.
+   */
+  impersonationTenantId?: string;
   /** Toujours vrai pour un accès support : toute écriture est refusée. */
   readOnly?: boolean;
   iat?: number;
