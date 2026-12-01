@@ -456,6 +456,7 @@ export async function approvePaymentDeclaration(
           portalUrl,
           allocatedInstallmentPeriod: allocatedPeriod,
           agencyName,
+          journal: { link: portalPath },
           templateOverrides:
             configTenant.subjectOverride || configTenant.bodyHtmlOverride
               ? {
@@ -710,6 +711,7 @@ export async function rejectPaymentDeclaration(
             leaseLabel,
             portalUrl,
             agencyName,
+            journal: { link: portalPath },
             templateOverrides:
               configTenant.subjectOverride || configTenant.bodyHtmlOverride
                 ? {

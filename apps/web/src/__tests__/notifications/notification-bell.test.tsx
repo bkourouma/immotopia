@@ -1,6 +1,8 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { LanguageProvider, LanguageContext, type LanguageContextValue } from '../../i18n/LanguageProvider';
+import { useLanguage } from '../../i18n/useLanguage';
 import { NotificationBell } from '../../components/notifications/NotificationBell';
 import { UNREAD_COUNTS_CHANGED_EVENT } from '../../utils/unread-counts-event';
 import { setImpersonationActive } from '../../utils/impersonation-state';
@@ -37,11 +39,22 @@ function item(over: Partial<NotificationItem>): NotificationItem {
   };
 }
 
-function renderBell() {
+/** Reprend le vrai fournisseur (français) et n'en change que le sens d'écriture. */
+const WithDirection: React.FC<{ rtl: boolean; children: React.ReactNode }> = ({ rtl, children }) => {
+  const real = useLanguage();
+  const value = { ...real, rtl, direction: rtl ? 'rtl' : 'ltr' } as LanguageContextValue;
+  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
+};
+
+function renderBell(rtl = false, bellScope: NotificationScope = scope) {
   return render(
-    <MemoryRouter>
-      <NotificationBell scope={scope} />
-    </MemoryRouter>
+    <LanguageProvider>
+      <WithDirection rtl={rtl}>
+        <MemoryRouter>
+          <NotificationBell scope={bellScope} />
+        </MemoryRouter>
+      </WithDirection>
+    </LanguageProvider>
   );
 }
 
@@ -148,13 +161,36 @@ describe('NotificationBell en portail', () => {
     Object.values(service).forEach(mock => mock.mockReset());
     service.getUnreadCount.mockResolvedValue(2);
     const portalScope: NotificationScope = { kind: 'portal', portal: 'tenant' };
-    render(
-      <MemoryRouter>
-        <NotificationBell scope={portalScope} />
-      </MemoryRouter>
-    );
+    renderBell(false, portalScope);
 
     expect(await screen.findByRole('button', { name: /2 non lues/ })).toBeInTheDocument();
     expect(service.getUnreadCount).toHaveBeenCalledWith(portalScope);
+  });
+});
+
+describe('NotificationBell : côté du tiroir', () => {
+  beforeEach(() => {
+    Object.values(service).forEach(mock => mock.mockReset());
+    service.getUnreadCount.mockResolvedValue(3);
+    service.listMyNotifications.mockResolvedValue({ items: [item({})], total: 1, page: 1, pageSize: 20 });
+  });
+
+  async function ouvrir(rtl: boolean): Promise<Element> {
+    renderBell(rtl);
+    fireEvent.click(await screen.findByRole('button', { name: /non lues/ }));
+    await waitFor(() => expect(document.querySelector('.ant-drawer')).not.toBeNull());
+    return document.querySelector('.ant-drawer') as Element;
+  }
+
+  it('s’ouvre à gauche, côté fin de ligne, quand la langue est RTL', async () => {
+    const drawer = await ouvrir(true);
+    expect(drawer).toHaveClass('ant-drawer-left');
+    expect(drawer).not.toHaveClass('ant-drawer-right');
+  });
+
+  it('s’ouvre à droite sinon', async () => {
+    const drawer = await ouvrir(false);
+    expect(drawer).toHaveClass('ant-drawer-right');
+    expect(drawer).not.toHaveClass('ant-drawer-left');
   });
 });

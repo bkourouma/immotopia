@@ -16,6 +16,7 @@ import { safeInternalLink } from './notification-labels';
 import { UNREAD_COUNTS_CHANGED_EVENT } from '../../utils/unread-counts-event';
 import { isImpersonationActive } from '../../utils/impersonation-state';
 import { t } from '../../i18n/t';
+import { useLanguage } from '../../i18n/useLanguage';
 import { HelpSectionTitle } from '../../help';
 
 /** Délai entre deux lectures du compteur (suspendu quand l'onglet est masqué). */
@@ -36,6 +37,7 @@ export interface NotificationBellProps {
 export const NotificationBell: React.FC<NotificationBellProps> = ({ scope, allHref = '/notifications' }) => {
   const navigate = useNavigate();
   const { message: toast } = App.useApp();
+  const { rtl } = useLanguage();
   const [count, setCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -124,6 +126,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ scope, allHr
       </Badge>
       <Drawer
         open={open}
+        placement={rtl ? 'left' : 'right'}
         onClose={() => setOpen(false)}
         title={<HelpSectionTitle title={t('Notifications')} helpId="communication.messagerie.cloche" />}
         width={400}

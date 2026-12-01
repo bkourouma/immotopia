@@ -901,6 +901,7 @@ export async function allocatePayment(
               leaseLabel,
               portalUrl,
               agencyName,
+              journal: { link: portalPath },
               templateOverrides:
                 configTenant.subjectOverride || configTenant.bodyHtmlOverride
                   ? {
