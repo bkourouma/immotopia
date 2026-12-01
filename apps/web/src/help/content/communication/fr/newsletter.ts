@@ -332,7 +332,7 @@ const entries: HelpEntry[] = [
     consequences: [
       "Le formulaire affiché dans la section est le vrai formulaire : l'utiliser inscrit réellement l'adresse saisie et lui envoie l'e-mail de confirmation.",
       "Le lien de confirmation est valable 7 jours. Tant qu'il n'est pas utilisé, la personne reste « En attente » et ne reçoit aucune campagne.",
-      'Une personne déjà inscrite ou déjà en attente reçoit un message en ce sens. Une personne désabonnée qui se réinscrit repasse « En attente » et reçoit un nouvel e-mail de confirmation.'
+      "La page répond toujours par le même message neutre, que l'adresse soit nouvelle, déjà inscrite ou en attente : elle ne révèle jamais si une adresse est connue. Seule une adresse nouvelle ou désabonnée reçoit un e-mail de confirmation ; une personne désabonnée qui se réinscrit repasse « En attente »."
     ],
     faq: [
       {
