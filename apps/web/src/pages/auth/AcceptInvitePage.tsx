@@ -112,7 +112,7 @@ export const AcceptInvitePage: React.FC = () => {
     }
   };
 
-  const loginRedirectUrl = `/login?redirect=${encodeURIComponent(`/auth/accept-invite?token=${token}`)}`;
+  const loginRedirectUrl = `/login?redirect=${encodeURIComponent(`/auth/accept-invite?token=${token}`)}&reauth=1`;
 
   // Deconnecte la session courante, puis revient a la meme page (meme jeton) :
   // sans session, les champs nom et mot de passe reapparaissent.
