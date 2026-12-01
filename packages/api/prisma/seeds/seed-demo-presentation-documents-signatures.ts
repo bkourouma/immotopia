@@ -97,6 +97,9 @@ import { getShippedTemplatesDir, getTemplatesWriteDir } from '../../src/utils/as
 import { prisma as appPrisma } from '../../src/utils/database';
 import { runWithTenantContext } from '../../src/utils/tenant-context';
 import { DOCX_MIME, saveRentalDocx } from './pack-history/agence-locatif-files';
+import { assertNotProduction } from './assert-not-production';
+
+assertNotProduction('seed-demo-presentation-documents-signatures.ts');
 
 const prisma = new PrismaClient({ log: [] });
 const TENANT_ID = process.env.DEMO_TENANT_ID || 'de9ee249-d2dd-45c7-a5c2-f55b15a03969';

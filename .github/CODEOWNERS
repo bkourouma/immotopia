@@ -16,3 +16,14 @@
 /packages/api/src/utils/*tenant*  @bkourouma
 /packages/api/src/middleware/*tenant* @bkourouma
 /packages/api/prisma/             @bkourouma
+
+# Outillage agent, dependances, paiement et authentification sensibles
+/.claude/                         @bkourouma
+/.lefthook.yml                    @bkourouma
+/package.json                     @bkourouma
+/package-lock.json                @bkourouma
+/.npmrc                           @bkourouma
+/scripts/                         @bkourouma
+/packages/api/src/lib/payment-gateway/ @bkourouma
+/packages/api/src/middleware/auth-middleware.ts @bkourouma
+/packages/api/src/services/impersonation-service.ts @bkourouma
