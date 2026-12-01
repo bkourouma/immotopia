@@ -1,13 +1,16 @@
 import { Request, Response } from 'express';
 import { getTenantIdFromRequest } from '../middleware/tenant-isolation-middleware';
-import { asyncHandler, BadRequestError, ForbiddenError } from '../middleware/error-middleware';
+import { asyncHandler, BadRequestError, ForbiddenError, NotFoundError } from '../middleware/error-middleware';
 import { uploadAttachment } from '../services/maintenance-attachment-service';
+import { assertTicketOwnedByRequester } from '../services/maintenance-ticket-service';
+import { prisma } from '../utils/database';
 import {
   getMaintenanceAttachmentFileForOwnerPortal,
   getMaintenanceAttachmentFileForTenant,
   getMaintenanceAttachmentFileForTenantPortal
 } from '../lib/maintenance/attachment-files';
 import { sendPrivateFile } from '../lib/files/private-files';
+import { t } from '../i18n';
 import { listPortalLeaseIds } from '../utils/tenant-portal-leases';
 
 /**
@@ -18,10 +21,23 @@ export const uploadAttachmentHandler = asyncHandler(async (req: Request, res: Re
   const tenantId = getTenantIdFromRequest(req);
   const { ticketId } = req.params;
   const actorUserId = req.user?.userId;
-  const actorContactId = req.body.tenantContactId || (req.query.tenantContactId as string | undefined);
+  const scope = req.maintenanceRequester;
+  if (!scope) {
+    throw new ForbiddenError(t("Vous n'avez pas les droits nécessaires pour effectuer cette action."));
+  }
 
   if (!req.file) {
     throw new BadRequestError('Aucun fichier fourni');
+  }
+
+  // Non-administrateur : seulement un ticket à lui (404 sinon) ; le contact
+  // est celui résolu côté serveur, jamais celui du client.
+  let actorContactId: string | undefined;
+  if (scope.isAdmin) {
+    actorContactId = req.body.tenantContactId || (req.query.tenantContactId as string | undefined);
+  } else {
+    await assertTicketOwnedByRequester(tenantId, ticketId, scope);
+    actorContactId = scope.contactId ?? undefined;
   }
 
   const attachment = await uploadAttachment(tenantId, ticketId, req.file, actorUserId, actorContactId);
@@ -42,6 +58,21 @@ export const uploadAttachmentHandler = asyncHandler(async (req: Request, res: Re
  */
 export const downloadAttachmentHandler = asyncHandler(async (req: Request, res: Response) => {
   const tenantId = getTenantIdFromRequest(req);
+  const scope = req.maintenanceRequester;
+  if (!scope) {
+    throw new ForbiddenError(t("Vous n'avez pas les droits nécessaires pour effectuer cette action."));
+  }
+  if (!scope.isAdmin) {
+    // Non-administrateur : seulement les pièces d'un ticket à lui.
+    const attachment = await prisma.maintenanceTicketAttachment.findFirst({
+      where: { id: req.params.attachmentId, tenant_id: tenantId },
+      select: { ticket_id: true }
+    });
+    if (!attachment) {
+      throw new NotFoundError(t('Pièce jointe introuvable.'));
+    }
+    await assertTicketOwnedByRequester(tenantId, attachment.ticket_id, scope);
+  }
   const file = await getMaintenanceAttachmentFileForTenant(tenantId, req.params.attachmentId);
   sendPrivateFile(res, file);
 });
