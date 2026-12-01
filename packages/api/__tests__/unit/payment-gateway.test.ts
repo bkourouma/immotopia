@@ -181,6 +181,8 @@ const mockPrisma: Row = {
   treasuryAccount: delegate(() => store.treasuryAccounts, 'treasury'),
   tenantClient: delegate(() => store.tenantClients, 'client'),
   crmContact: delegate(() => store.crmContacts, 'contact'),
+  // Verrou consultatif de `startCheckout` (A4-02) : sans effet sur le magasin en mémoire.
+  $executeRaw: jest.fn(async () => 1),
   $transaction: jest.fn(async (arg: unknown) => {
     if (typeof arg === 'function') return (arg as (tx: Row) => Promise<unknown>)(mockPrisma);
     return Promise.all(arg as Promise<unknown>[]);
