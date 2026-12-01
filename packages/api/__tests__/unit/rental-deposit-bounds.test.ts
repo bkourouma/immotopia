@@ -63,7 +63,7 @@ jest.mock('../../src/services/rental-installment-service', () => ({
 
 import { RentalDepositMovementType as T } from '@prisma/client';
 import { createDepositMovement } from '../../src/services/rental-deposit-service';
-import { BadRequestError } from '../../src/middleware/error-middleware';
+import { BadRequestError, ForbiddenError } from '../../src/middleware/error-middleware';
 
 const TENANT = 'tenant-A';
 
@@ -114,8 +114,11 @@ describe('createDepositMovement — bornes du disponible', () => {
     expect(store.movements).toHaveLength(0);
   });
 
-  it('un ajustement n’est pas borné (comportement inchangé, spécification muette)', async () => {
-    await createDepositMovement(TENANT, 'dep-1', T.ADJUSTMENT, 1000);
-    expect(Number(store.deposit!.collected_amount)).toBe(501000);
+  // A4-01 : l'ajustement n'est plus libre (rôle, note, plafond). Le détail des
+  // règles est dans rental-deposit-adjustment.test.ts ; ici, la borne du disponible.
+  it('un ajustement sans administrateur est refusé et ne change pas le détenu (A4-01)', async () => {
+    await expect(createDepositMovement(TENANT, 'dep-1', T.ADJUSTMENT, 1000)).rejects.toBeInstanceOf(ForbiddenError);
+    expect(Number(store.deposit!.collected_amount)).toBe(500000);
+    expect(store.movements).toHaveLength(0);
   });
 });
