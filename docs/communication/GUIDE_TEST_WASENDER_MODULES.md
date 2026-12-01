@@ -15,7 +15,8 @@ Ce document liste les zones de l'application ou WhatsApp est implemente et ce qu
   - `WHATSAPP_DEFAULT_COUNTRY_CODE=225`
   - `WHATSAPP_GROUP_AUTO_INVITE_ON_CONTACT_CREATE=1`
   - `WHATSAPP_GROUP_NOTIFY_ON_PROPERTY_PUBLISH=1`
-  - `WHATSAPP_GROUP_INVITE_LINK=https://chat.whatsapp.com/FigaM5mUQaqDHRk6YAaS0l?mode=gi_t`
+  - `WHATSAPP_GROUP_INVITE_LINK=https://chat.whatsapp.com/EXEMPLE-FACTICE`
+  - Le groupe WhatsApp n'est utilisé que par les agences listées dans `WHATSAPP_GROUP_ALLOWED_TENANT_IDS` (vide = fonction coupée).
   - `WHATSAPP_GROUP_BROADCAST_TO=...` (ID destination groupe WaSender)
   - `WHATSAPP_GROUP_PROPERTY_URL_TEMPLATE=https://.../properties/{{propertyId}}` (optionnel)
   - `NEWSLETTER_WHATSAPP_ENABLED=1`

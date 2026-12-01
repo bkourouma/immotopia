@@ -109,3 +109,60 @@ describe('fournisseurs WhatsApp (Twilio, WaSender)', () => {
     expect(errors).toContain('WASENDER_TIMEOUT_MS');
   });
 });
+
+describe('groupe WhatsApp de la plateforme (WHATSAPP_GROUP_*)', () => {
+  const GROUP_KEYS = [
+    'WHATSAPP_GROUP_ALLOWED_TENANT_IDS',
+    'WHATSAPP_GROUP_BROADCAST_TO',
+    'WHATSAPP_GROUP_INVITE_LINK',
+    'WHATSAPP_GROUP_PROPERTY_URL_TEMPLATE',
+    'WHATSAPP_GROUP_AUTO_INVITE_ON_CONTACT_CREATE',
+    'WHATSAPP_GROUP_NOTIFY_ON_PROPERTY_PUBLISH',
+    'WHATSAPP_GROUP_INVITE_APPEND_LINK_MESSAGE',
+    'WHATSAPP_GROUP_PROPERTY_APPEND_LINK_MESSAGE'
+  ];
+  const load = (vars: Record<string, string | undefined>) => {
+    const blank = Object.fromEntries(GROUP_KEYS.map(key => [key, undefined]));
+    return loadWith({ ...blank, ...vars });
+  };
+
+  it('par défaut : liste vide, aucune destination ni lien, booléens à true', () => {
+    const { env } = load({});
+    expect(env?.WHATSAPP_GROUP_ALLOWED_TENANT_IDS).toEqual([]);
+    expect(env?.WHATSAPP_GROUP_BROADCAST_TO).toBeUndefined();
+    expect(env?.WHATSAPP_GROUP_INVITE_LINK).toBeUndefined();
+    expect(env?.WHATSAPP_GROUP_PROPERTY_URL_TEMPLATE).toBeUndefined();
+    expect(env?.WHATSAPP_GROUP_AUTO_INVITE_ON_CONTACT_CREATE).toBe(true);
+    expect(env?.WHATSAPP_GROUP_NOTIFY_ON_PROPERTY_PUBLISH).toBe(true);
+    expect(env?.WHATSAPP_GROUP_INVITE_APPEND_LINK_MESSAGE).toBe(true);
+    expect(env?.WHATSAPP_GROUP_PROPERTY_APPEND_LINK_MESSAGE).toBe(true);
+  });
+
+  it('WHATSAPP_GROUP_ALLOWED_TENANT_IDS : vide => [], espaces et entrées vides ignorés', () => {
+    expect(load({ WHATSAPP_GROUP_ALLOWED_TENANT_IDS: '' }).env?.WHATSAPP_GROUP_ALLOWED_TENANT_IDS).toEqual([]);
+    expect(load({ WHATSAPP_GROUP_ALLOWED_TENANT_IDS: 'a, b ,, c' }).env?.WHATSAPP_GROUP_ALLOWED_TENANT_IDS).toEqual([
+      'a',
+      'b',
+      'c'
+    ]);
+  });
+
+  it('booléens : vide => true ; 1/true/yes/on (casse libre) => true ; autre => false', () => {
+    const read = (value: string) =>
+      load({ WHATSAPP_GROUP_AUTO_INVITE_ON_CONTACT_CREATE: value }).env?.WHATSAPP_GROUP_AUTO_INVITE_ON_CONTACT_CREATE;
+    expect(read('')).toBe(true);
+    for (const yes of ['1', 'true', 'YES', 'On']) expect(read(yes)).toBe(true);
+    for (const no of ['0', 'false', 'non', 'off']) expect(read(no)).toBe(false);
+  });
+
+  it('destination, lien et modèle d URL : lus tels quels, vides => undefined', () => {
+    const { env } = load({
+      WHATSAPP_GROUP_BROADCAST_TO: 'group-1',
+      WHATSAPP_GROUP_INVITE_LINK: 'https://chat.whatsapp.com/EXEMPLE-FACTICE',
+      WHATSAPP_GROUP_PROPERTY_URL_TEMPLATE: ''
+    });
+    expect(env?.WHATSAPP_GROUP_BROADCAST_TO).toBe('group-1');
+    expect(env?.WHATSAPP_GROUP_INVITE_LINK).toBe('https://chat.whatsapp.com/EXEMPLE-FACTICE');
+    expect(env?.WHATSAPP_GROUP_PROPERTY_URL_TEMPLATE).toBeUndefined();
+  });
+});
