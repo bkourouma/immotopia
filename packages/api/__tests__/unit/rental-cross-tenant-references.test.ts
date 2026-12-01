@@ -242,7 +242,7 @@ describe('rental-deposit-service — createDepositMovement : paymentId/installme
     const deposit = seedDeposit();
 
     await expect(
-      createDepositMovement(TENANT_A, deposit.id, 'ADJUSTMENT' as any, 1_000, 'payment-from-tenant-b', undefined)
+      createDepositMovement(TENANT_A, deposit.id, 'HOLD' as any, 1_000, 'payment-from-tenant-b', undefined)
     ).rejects.toThrow('Paiement introuvable');
 
     expect(store.depositMovements).toHaveLength(0);
@@ -252,7 +252,7 @@ describe('rental-deposit-service — createDepositMovement : paymentId/installme
     const deposit = seedDeposit();
 
     await expect(
-      createDepositMovement(TENANT_A, deposit.id, 'ADJUSTMENT' as any, 1_000, undefined, 'installment-from-tenant-b')
+      createDepositMovement(TENANT_A, deposit.id, 'HOLD' as any, 1_000, undefined, 'installment-from-tenant-b')
     ).rejects.toThrow('Échéance introuvable');
 
     expect(store.depositMovements).toHaveLength(0);
