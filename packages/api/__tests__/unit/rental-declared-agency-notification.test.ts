@@ -28,6 +28,7 @@ jest.mock('../../src/utils/database', () => ({
 jest.mock('../../src/utils/logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }
 }));
+jest.mock('../../src/config/env', () => ({ env: { FRONTEND_URL: 'https://app.example.test' } }));
 jest.mock('../../src/services/email-notification-config-service', () => ({
   getEmailNotificationConfig: (...a: any[]) => getConfig(...a)
 }));
@@ -69,6 +70,20 @@ describe('notifyAgencyOfDeclaration', () => {
     expect(sendToAgency.mock.calls[1][0]).toBe('proprio@example.com');
     expect(sendToAgency.mock.calls[1][4].transactionPhone).toMatch(/0001$/);
     expect(sendToAgency.mock.calls[1][4].transactionPhone).not.toBe('0700000001');
+  });
+
+  it("lien du journal : chemin interne pour l'administrateur, aucun pour le propriétaire", async () => {
+    await notifyAgencyOfDeclaration(params);
+    const path = '/tenant/tenant-a/rental/leases/lease-1';
+    const url = `https://app.example.test/login?redirect=${encodeURIComponent(path)}`;
+
+    const adminOptions = sendToAgency.mock.calls[0][5];
+    expect(adminOptions.validationUrl).toBe(url);
+    expect(adminOptions.journal).toEqual({ link: path });
+
+    const ownerOptions = sendToAgency.mock.calls[1][5];
+    expect(ownerOptions.validationUrl).toBe(url);
+    expect(ownerOptions.journal?.link).toBeUndefined();
   });
 
   it('notification désactivée : aucun envoi', async () => {
