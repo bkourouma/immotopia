@@ -57,6 +57,9 @@ import { createDeposit, createDepositMovement } from '../../src/services/rental-
 import { calculatePenaltiesForOverdueInstallments } from '../../src/services/rental-penalty-service';
 import { ensureOperationalJournalTx } from '../../src/lib/finance/accounting';
 import { getUploadsRoot } from '../../src/utils/project-root';
+import { assertNotProduction } from './assert-not-production';
+
+assertNotProduction('seed-demo-presentation-locative.ts');
 
 const prisma = new PrismaClient();
 
