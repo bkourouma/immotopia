@@ -1,4 +1,4 @@
-import { z, ZodIssueCode } from 'zod';
+import { z } from 'zod';
 
 /**
  * Lien web saisi par un utilisateur (logo, photo, document, justificatif).
@@ -28,7 +28,7 @@ export function isHttpUrl(value: string): boolean {
 export function httpUrl(message?: string) {
   return z.string().superRefine((value, ctx) => {
     if (!isHttpUrl(value)) {
-      ctx.addIssue({ code: ZodIssueCode.invalid_string, validation: 'url', ...(message ? { message } : {}) });
+      ctx.addIssue({ code: 'invalid_format', format: 'url', input: value, ...(message ? { message } : {}) });
     }
   });
 }

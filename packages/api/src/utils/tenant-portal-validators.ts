@@ -4,6 +4,7 @@
  */
 
 import { z } from 'zod';
+import { typeErrors } from '../lib/zod-compat';
 import { detectMandateScanKind } from '../lib/direct-debit/mandate-files';
 import { auPlusDeuxDecimales } from './montant';
 
@@ -30,30 +31,22 @@ const MSG_CONTENU_FICHIER = 'Le contenu du fichier ne correspond pas à son type
 export const declarePaymentSchema = z
   .object({
     amount: z
-      .number({
-        required_error: 'Le montant est requis.',
-        invalid_type_error: 'Le montant doit être un nombre.'
-      })
+      .number({ error: typeErrors({ required: 'Le montant est requis.', invalid: 'Le montant doit être un nombre.' }) })
       .positive(MSG_MONTANT_POSITIF)
       .finite(MSG_MONTANT_NOMBRE)
       .max(MAX_DECLARED_AMOUNT, MSG_MONTANT_TROP_ELEVE)
       .refine(auPlusDeuxDecimales, MSG_MONTANT_DECIMALES),
-    paymentDate: z
-      .string({
-        required_error: 'La date de paiement est requise.'
-      })
-      .refine(
-        date => {
-          const paymentDate = new Date(date);
-          const today = new Date();
-          today.setHours(23, 59, 59, 999); // End of today
-          return paymentDate <= today;
-        },
-        { message: 'La date de paiement ne peut pas être dans le futur.' }
-      ),
+    paymentDate: z.string({ error: typeErrors({ required: 'La date de paiement est requise.' }) }).refine(
+      date => {
+        const paymentDate = new Date(date);
+        const today = new Date();
+        today.setHours(23, 59, 59, 999); // End of today
+        return paymentDate <= today;
+      },
+      { message: 'La date de paiement ne peut pas être dans le futur.' }
+    ),
     paymentMethod: z.enum(['CASH', 'BANK_TRANSFER', 'CHECK', 'MOBILE_MONEY', 'CARD', 'OTHER'], {
-      required_error: 'La méthode de paiement est requise.',
-      invalid_type_error: 'Méthode de paiement invalide.'
+      error: typeErrors({ required: 'La méthode de paiement est requise.', invalid: 'Méthode de paiement invalide.' })
     }),
     transactionPhone: z
       .string()
@@ -62,11 +55,11 @@ export const declarePaymentSchema = z
       .transform(v => (v === '' || v == null ? undefined : v)),
     mobileOperator: z
       .enum(['ORANGE', 'MTN', 'MOOV', 'WAVE', 'OTHER'], {
-        invalid_type_error: 'Opérateur mobile invalide.'
+        error: typeErrors({ invalid: 'Opérateur mobile invalide.' })
       })
       .optional(),
     reference: z.string().max(255, 'La référence ne peut pas dépasser 255 caractères.').optional(),
-    installmentId: z.string().uuid("ID d'échéance invalide.").optional(),
+    installmentId: z.string().guid("ID d'échéance invalide.").optional(),
     notes: z.string().max(1000, 'Les notes ne peuvent pas dépasser 1000 caractères.').optional()
   })
   .refine(
@@ -155,23 +148,23 @@ export const validatePaymentProofFile = (file: Express.Multer.File | undefined):
 export const createMaintenanceTicketSchema = z.object({
   // Les catégories de l'enum Prisma : une autre valeur est un 400, pas une erreur de base (500).
   category: z.enum(['PLUMBING', 'ELECTRICITY', 'AC', 'OTHER'], {
-    required_error: 'La catégorie est requise.',
-    invalid_type_error: 'Catégorie invalide. Valeurs autorisées: PLUMBING, ELECTRICITY, AC, OTHER.'
+    error: typeErrors({
+      required: 'La catégorie est requise.',
+      invalid: 'Catégorie invalide. Valeurs autorisées: PLUMBING, ELECTRICITY, AC, OTHER.'
+    })
   }),
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'], {
-    required_error: 'La priorité est requise.',
-    invalid_type_error: 'Priorité invalide. Valeurs autorisées: LOW, MEDIUM, HIGH, URGENT.'
+    error: typeErrors({
+      required: 'La priorité est requise.',
+      invalid: 'Priorité invalide. Valeurs autorisées: LOW, MEDIUM, HIGH, URGENT.'
+    })
   }),
   title: z
-    .string({
-      required_error: 'Le titre est requis.'
-    })
+    .string({ error: typeErrors({ required: 'Le titre est requis.' }) })
     .min(1, 'Le titre est requis.')
     .max(200, 'Le titre ne peut pas dépasser 200 caractères.'),
   description: z
-    .string({
-      required_error: 'La description est requise.'
-    })
+    .string({ error: typeErrors({ required: 'La description est requise.' }) })
     .min(1, 'La description est requise.')
     .max(5000, 'La description ne peut pas dépasser 5000 caractères.'),
   locationDetails: z.string().max(500, 'Les détails de localisation ne peuvent pas dépasser 500 caractères.').optional()
@@ -188,9 +181,7 @@ export const validateMaintenanceAttachment = (file: Express.Multer.File | undefi
 // Add Comment Validation
 export const addCommentSchema = z.object({
   comment: z
-    .string({
-      required_error: 'Le commentaire est requis.'
-    })
+    .string({ error: typeErrors({ required: 'Le commentaire est requis.' }) })
     .min(1, 'Le commentaire est requis.')
     .max(2000, 'Le commentaire ne peut pas dépasser 2000 caractères.')
 });

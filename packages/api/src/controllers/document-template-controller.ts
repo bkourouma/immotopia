@@ -248,7 +248,7 @@ const availabilityQuerySchema = z
   .object({
     docType: z.enum(['LEASE_CONTRACT', 'LEASE_HABITATION', 'LEASE_COMMERCIAL', 'RENT_RECEIPT', 'RENT_STATEMENT']),
     // Bail dont le type de modele (habitation ou commercial) est deduit pour LEASE_CONTRACT.
-    sourceKey: z.string().uuid().optional()
+    sourceKey: z.string().guid().optional()
   })
   .strict();
 

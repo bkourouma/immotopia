@@ -43,8 +43,8 @@ const isoDay = z
 export const listStockAlertsQuerySchema = z.object({
   status: z.enum(['OPEN', 'ACKNOWLEDGED']).optional(),
   kind: z.enum(ALERT_KINDS).optional(),
-  siteId: z.string().uuid().optional(),
-  locationId: z.string().uuid().optional(),
+  siteId: z.string().guid().optional(),
+  locationId: z.string().guid().optional(),
   from: isoDay.optional(),
   to: isoDay.optional(),
   /** Recherche libre (lieu, chantier), insensible à la casse. Vide = ignorée. */
@@ -71,7 +71,7 @@ const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 export const stockIndicatorsQuerySchema = z.object({
   from: z.string().regex(monthPattern, 'Le mois doit avoir la forme AAAA-MM.'),
   to: z.string().regex(monthPattern, 'Le mois doit avoir la forme AAAA-MM.'),
-  locationId: z.string().uuid().optional()
+  locationId: z.string().guid().optional()
 });
 
 /**
@@ -92,7 +92,7 @@ export const updateStockControlsSchema = z
     countVarianceAlertAmount: amount.optional(),
     countVarianceAlertPercent: z.number().finite().positive(THRESHOLD_POSITIVE_MESSAGE).max(100).nullable().optional(),
     cashMaterialAlertAmount: amount.optional(),
-    materialCostCategoryIds: z.array(z.string().uuid()).max(100).optional()
+    materialCostCategoryIds: z.array(z.string().guid()).max(100).optional()
   })
   .strict()
   .refine(value => Object.values(value).some(entry => entry !== undefined), {

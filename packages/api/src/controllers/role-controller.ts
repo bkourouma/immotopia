@@ -4,6 +4,7 @@ import { prisma } from '../utils/database';
 import { RoleScope } from '@prisma/client';
 import { userHasTenantAccess } from '../utils/tenant-access';
 import { z } from 'zod';
+import { typeErrors } from '../lib/zod-compat';
 import {
   asyncHandler,
   BadRequestError,
@@ -11,6 +12,7 @@ import {
   NotFoundError,
   UnauthorizedError
 } from '../middleware/error-middleware';
+import { visibleIssues } from '../lib/zod-compat';
 
 /**
  * List roles
@@ -382,8 +384,10 @@ const MAX_MENU_KEY_LENGTH = 200;
 const updateMenuAccessBodySchema = z.object({
   menus: z
     .record(z.string().min(1).max(MAX_MENU_KEY_LENGTH), z.boolean(), {
-      invalid_type_error: 'menus doit être un objet { clé de menu: booléen }.',
-      required_error: 'menus doit être un objet { clé de menu: booléen }.'
+      error: typeErrors({
+        invalid: 'menus doit être un objet { clé de menu: booléen }.',
+        required: 'menus doit être un objet { clé de menu: booléen }.'
+      })
     })
     .refine(menus => Object.keys(menus).length <= MAX_MENU_ENTRIES, {
       message: `menus ne peut pas dépasser ${MAX_MENU_ENTRIES} entrées.`
@@ -412,8 +416,11 @@ export const updateMenuAccessHandler = asyncHandler(async (req: Request, res: Re
   const body = updateMenuAccessBodySchema.safeParse(req.body ?? {});
   if (!body.success) {
     throw new BadRequestError(
-      body.error.issues[0]?.message ?? 'menus doit être un objet { clé de menu: booléen }.',
-      body.error.issues.map(issue => ({ field: issue.path.join('.') || 'menus', message: issue.message }))
+      visibleIssues(body.error.issues)[0]?.message ?? 'menus doit être un objet { clé de menu: booléen }.',
+      visibleIssues(body.error.issues).map(issue => ({
+        field: issue.path.join('.') || 'menus',
+        message: issue.message
+      }))
     );
   }
   const { menus } = body.data;

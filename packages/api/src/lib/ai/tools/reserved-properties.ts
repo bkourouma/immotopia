@@ -7,7 +7,7 @@ import { COPILOT_ARTIFACT_MAX_ROWS, type AnalysisTable, type CopilotToolDefiniti
 import { assertToolPermission, outcome } from './tool-utils';
 
 const permission = 'PROPERTIES_VIEW';
-const inputSchema = z.object({ programId: z.string().uuid().optional() }).strict();
+const inputSchema = z.object({ programId: z.string().guid().optional() }).strict();
 
 export const reservedPropertiesTool: CopilotToolDefinition<typeof inputSchema> = {
   name: 'reserved_sale_properties',

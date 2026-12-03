@@ -75,8 +75,8 @@ export type CreateEmployeeInput = z.infer<typeof createEmployeeSchema>;
 
 export const listSalaryNotesQuerySchema = z
   .object({
-    employeeId: z.string().uuid('Identifiant d’employé invalide.').optional(),
-    siteId: z.string().uuid('Identifiant de chantier invalide.').optional(),
+    employeeId: z.string().guid('Identifiant d’employé invalide.').optional(),
+    siteId: z.string().guid('Identifiant de chantier invalide.').optional(),
     periodYear: z.coerce.number().int('L’année de période doit être un entier.').min(2000).max(2100).optional(),
     periodMonth: z.coerce.number().int('Le mois de période doit être un entier.').min(1).max(12).optional()
   })
@@ -95,8 +95,8 @@ export const createSalaryNoteSchema = z
     periodYear: z.number().int('L’année de période doit être un entier.').min(2000).max(2100),
     periodMonth: z.number().int('Le mois de période doit être un entier.').min(1).max(12),
     amount: z.number().positive('Le montant de la note de salaire doit être positif.'),
-    siteId: z.string().uuid('Identifiant de chantier invalide.').nullable().optional(),
-    costCategoryId: z.string().uuid('Identifiant de poste de dépense invalide.').nullable().optional()
+    siteId: z.string().guid('Identifiant de chantier invalide.').nullable().optional(),
+    costCategoryId: z.string().guid('Identifiant de poste de dépense invalide.').nullable().optional()
   })
   .strict()
   // Vérification de forme, redondante avec le domaine (`createSalaryNoteTx`)
@@ -134,9 +134,9 @@ export type CreateSalaryNoteInput = z.infer<typeof createSalaryNoteSchema>;
 
 export const createSalaryPaymentSchema = z
   .object({
-    paymentDate: z.coerce.date({ errorMap: () => ({ message: 'Date de règlement invalide.' }) }),
+    paymentDate: z.coerce.date({ error: () => ({ message: 'Date de règlement invalide.' }) }),
     amount: z.number().positive('Le montant du règlement doit être positif.'),
-    treasuryAccountId: z.string().uuid('Identifiant de compte de trésorerie invalide.').nullish()
+    treasuryAccountId: z.string().guid('Identifiant de compte de trésorerie invalide.').nullish()
   })
   .strict();
 

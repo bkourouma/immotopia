@@ -14,6 +14,7 @@ import {
   renderPlatformInvoicePdf,
   serializePlatformInvoice
 } from '../services/platform-invoice-service';
+import { visibleIssues } from '../lib/zod-compat';
 
 /**
  * Factures PLATFORM des abonnements (vague 3, lot A) : routes super-admin
@@ -34,7 +35,7 @@ function parse<T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> {
   if (!result.success) {
     throw new BadRequestError(
       'Données invalides',
-      result.error.errors.map(e => ({ field: e.path.join('.') || '(racine)', message: e.message }))
+      visibleIssues(result.error.issues).map(e => ({ field: e.path.join('.') || '(racine)', message: e.message }))
     );
   }
   return result.data;

@@ -19,7 +19,7 @@ import type {
  * Un envoi `FAILED` ou un lot reste un 200 ; les erreurs des services passent telles quelles.
  */
 
-const idSchema = z.string().uuid();
+const idSchema = z.string().guid();
 const channelSchema = z.enum(['EMAIL', 'WHATSAPP']);
 const channelsSchema = z
   .array(channelSchema)
@@ -44,7 +44,7 @@ const previewQuerySchema = z
     eligibleOnly: z
       .enum(['true', 'false'])
       .transform(v => v === 'true')
-      .default('false')
+      .default(false)
   })
   .strict();
 

@@ -29,7 +29,7 @@ function ctxOf(req: Request) {
   return { tenantId, userId };
 }
 
-const idSchema = z.string().uuid();
+const idSchema = z.string().guid();
 const fileQuerySchema = z.object({ variant: z.enum(['source', 'signed', 'evidence']).default('source') });
 
 export const createSignatureHandler = asyncHandler(async (req: Request, res: Response) => {

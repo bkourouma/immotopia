@@ -18,7 +18,7 @@ import {
  * `controllers/patrimoine-assets-controller.ts` (`asyncHandler` + erreurs typées).
  */
 
-const uuid = z.string().uuid();
+const uuid = z.string().guid();
 const runBodySchema = z.object({ compareScenarios: z.boolean().optional() }).strict();
 
 function requireTenantId(req: Request): string {

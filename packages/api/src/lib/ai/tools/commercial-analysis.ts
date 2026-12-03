@@ -35,7 +35,7 @@ async function assertActiveMember(tenantId: string, userId?: string): Promise<vo
 
 const crmSchema = z
   .object({
-    assignedToUserId: z.string().uuid().optional(),
+    assignedToUserId: z.string().guid().optional(),
     stages: z.array(z.enum(OPEN_CRM_STAGES)).min(1).max(4).optional()
   })
   .strict();
@@ -111,8 +111,8 @@ const mandateSchema = z
   .object({
     start: date.optional(),
     end: date.optional(),
-    propertyId: z.string().uuid().optional(),
-    agentUserId: z.string().uuid().optional()
+    propertyId: z.string().guid().optional(),
+    agentUserId: z.string().guid().optional()
   })
   .strict();
 
@@ -201,7 +201,7 @@ export const saleMandatesTool: CopilotToolDefinition<typeof mandateSchema> = {
 
 const siteSchema = z
   .object({
-    siteId: z.string().uuid().optional(),
+    siteId: z.string().guid().optional(),
     status: z.nativeEnum(ConstructionSiteStatus).optional(),
     onlyOverBudget: z.boolean().optional()
   })

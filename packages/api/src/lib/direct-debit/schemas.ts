@@ -10,6 +10,15 @@ import { zDay, zSearch } from '../../utils/list-query-schemas';
 
 const emptyToNull = (value: unknown) => (typeof value === 'string' && value.trim() === '' ? null : value);
 
+/**
+ * Zod 4 rend requises, dans le type de sortie, les clés dont le schéma finit par
+ * `undefined` (`.optional().transform(...)`, `zSearch()`...). Pour un paramètre de
+ * service construit à la main, une clé qui accepte `undefined` reste omissible.
+ */
+export type OmissibleWhenUndefined<T> = { [K in keyof T as undefined extends T[K] ? K : never]?: T[K] } & {
+  [K in keyof T as undefined extends T[K] ? never : K]: T[K];
+};
+
 /** Caractères de contrôle : retour à la ligne, tabulation, séparateurs de ligne Unicode… */
 // eslint-disable-next-line no-control-regex -- c'est précisément l'objet : refuser les caractères de contrôle
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\p{Zl}\p{Zp}]/u; // Zl, Zp : séparateurs de ligne et de paragraphe Unicode (U+2028, U+2029)
@@ -20,9 +29,9 @@ const label = z
   .trim()
   .min(1)
   .max(120)
-  .refine(noControlCharacters, () => ({
-    message: t('Ce champ ne doit contenir ni retour à la ligne ni caractère de contrôle.')
-  }));
+  .refine(noControlCharacters, {
+    error: () => t('Ce champ ne doit contenir ni retour à la ligne ni caractère de contrôle.')
+  });
 const creditorIdentifier = z.preprocess(emptyToNull, z.string().trim().min(1).max(32).nullable());
 const collectionDay = z.number().int().min(1).max(28);
 const prenotificationBusinessDays = z.number().int().min(0).max(30);
@@ -30,7 +39,7 @@ const rejectFeeAmount = z.number().min(0).max(100_000_000);
 const maxConsecutiveRejects = z.number().int().min(1).max(10);
 
 export const createCreditorSchema = z.object({
-  treasuryAccountId: z.string().uuid(),
+  treasuryAccountId: z.string().guid(),
   label,
   creditorIdentifier: creditorIdentifier.optional(),
   collectionDay: collectionDay.optional(),
@@ -59,8 +68,8 @@ const maxAmount = z.number().positive().max(100_000_000_000);
 const notes = z.preprocess(emptyToNull, z.string().trim().max(2000).nullable());
 
 export const createMandateSchema = z.object({
-  creditorId: z.string().uuid(),
-  leaseId: z.string().uuid(),
+  creditorId: z.string().guid(),
+  leaseId: z.string().guid(),
   debtorClientId: z.string().trim().min(1).max(64),
   iban: z.string().max(80),
   holderName: z
@@ -68,9 +77,9 @@ export const createMandateSchema = z.object({
     .trim()
     .min(1)
     .max(120)
-    .refine(noControlCharacters, () => ({
-      message: t('Ce champ ne doit contenir ni retour à la ligne ni caractère de contrôle.')
-    })),
+    .refine(noControlCharacters, {
+      error: () => t('Ce champ ne doit contenir ni retour à la ligne ni caractère de contrôle.')
+    }),
   maxAmount: maxAmount.nullable().optional(),
   collectionDay: collectionDay.nullable().optional(),
   notes: notes.optional()
@@ -116,9 +125,9 @@ export type RevokeMandateInput = z.infer<typeof revokeMandateSchema>;
 export const MANDATE_STATUSES = ['DRAFT', 'ACTIVE', 'SUSPENDED', 'REVOKED'] as const;
 
 export const listMandatesQuerySchema = z.object({
-  leaseId: z.string().uuid().optional(),
+  leaseId: z.string().guid().optional(),
   debtorClientId: z.string().trim().min(1).max(64).optional(),
-  creditorId: z.string().uuid().optional(),
+  creditorId: z.string().guid().optional(),
   status: z.enum(MANDATE_STATUSES).optional(),
   search: zSearch(100),
   /** Période de signature (jours réels aaaa-mm-jj, bornes incluses). */
@@ -127,7 +136,7 @@ export const listMandatesQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20)
 });
-export type ListMandatesQuery = z.infer<typeof listMandatesQuerySchema>;
+export type ListMandatesQuery = OmissibleWhenUndefined<z.infer<typeof listMandatesQuerySchema>>;
 
 // ---------------------------------------------------------------------------
 // Copropriété (SYNDIC_LOT), spec 042 P4, data-model §9.3 et §9.4
@@ -141,9 +150,9 @@ const optionalText = (max: number) =>
       .trim()
       .min(1)
       .max(max)
-      .refine(noControlCharacters, () => ({
-        message: t('Ce champ ne doit contenir ni retour à la ligne ni caractère de contrôle.')
-      }))
+      .refine(noControlCharacters, {
+        error: () => t('Ce champ ne doit contenir ni retour à la ligne ni caractère de contrôle.')
+      })
       .nullable()
   );
 
@@ -172,7 +181,7 @@ export type UpsertSyndicCreditorInput = z.infer<typeof upsertSyndicCreditorSchem
 
 export const createSyndicMandateSchema = z
   .object({
-    lotId: z.string().uuid(),
+    lotId: z.string().guid(),
     debtorContactId: z.string().trim().min(1).max(64),
     iban: z.string().max(80),
     holderName: z
@@ -180,9 +189,9 @@ export const createSyndicMandateSchema = z
       .trim()
       .min(1)
       .max(120)
-      .refine(noControlCharacters, () => ({
-        message: t('Ce champ ne doit contenir ni retour à la ligne ni caractère de contrôle.')
-      })),
+      .refine(noControlCharacters, {
+        error: () => t('Ce champ ne doit contenir ni retour à la ligne ni caractère de contrôle.')
+      }),
     maxAmount: maxAmount.nullable().optional(),
     collectionDay: collectionDay.nullable().optional(),
     notes: notes.optional()
@@ -203,10 +212,10 @@ export const activateSyndicMandateSchema = z
 export type ActivateSyndicMandateInput = z.infer<typeof activateSyndicMandateSchema>;
 
 export const listSyndicMandatesQuerySchema = z.object({
-  lotId: z.string().uuid().optional(),
+  lotId: z.string().guid().optional(),
   status: z.enum(MANDATE_STATUSES).optional(),
   search: z.string().trim().min(1).max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20)
 });
-export type ListSyndicMandatesQuery = z.infer<typeof listSyndicMandatesQuerySchema>;
+export type ListSyndicMandatesQuery = OmissibleWhenUndefined<z.infer<typeof listSyndicMandatesQuerySchema>>;

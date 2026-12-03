@@ -4,19 +4,18 @@
  */
 
 import { z } from 'zod';
+import { typeErrors } from '../lib/zod-compat';
 
 // Property Filters
 export const propertyFiltersSchema = z.object({
   status: z
     .enum(['DRAFT', 'UNDER_REVIEW', 'AVAILABLE', 'RESERVED', 'UNDER_OFFER', 'RENTED', 'SOLD', 'ARCHIVED'], {
-      invalid_type_error: 'Statut de propriété invalide.'
+      error: typeErrors({ invalid: 'Statut de propriété invalide.' })
     })
     .optional(),
   propertyType: z.string().optional(),
   transactionMode: z
-    .enum(['SALE', 'RENTAL', 'SHORT_TERM'], {
-      invalid_type_error: 'Mode de transaction invalide.'
-    })
+    .enum(['SALE', 'RENTAL', 'SHORT_TERM'], { error: typeErrors({ invalid: 'Mode de transaction invalide.' }) })
     .optional()
 });
 
@@ -24,37 +23,29 @@ export const propertyFiltersSchema = z.object({
 export const leaseFiltersSchema = z.object({
   status: z
     .enum(['DRAFT', 'ACTIVE', 'SUSPENDED', 'ENDED', 'CANCELED'], {
-      invalid_type_error: 'Statut de bail invalide.'
+      error: typeErrors({ invalid: 'Statut de bail invalide.' })
     })
     .optional(),
-  propertyId: z.string().uuid('ID de propriété invalide.').optional()
+  propertyId: z.string().guid('ID de propriété invalide.').optional()
 });
 
 // Date Range Filters
 export const dateRangeSchema = z
   .object({
-    startDate: z
-      .string({
-        required_error: 'La date de début est requise.'
-      })
-      .refine(
-        date => {
-          const parsedDate = new Date(date);
-          return !isNaN(parsedDate.getTime());
-        },
-        { message: 'Date de début invalide.' }
-      ),
-    endDate: z
-      .string({
-        required_error: 'La date de fin est requise.'
-      })
-      .refine(
-        date => {
-          const parsedDate = new Date(date);
-          return !isNaN(parsedDate.getTime());
-        },
-        { message: 'Date de fin invalide.' }
-      )
+    startDate: z.string({ error: typeErrors({ required: 'La date de début est requise.' }) }).refine(
+      date => {
+        const parsedDate = new Date(date);
+        return !isNaN(parsedDate.getTime());
+      },
+      { message: 'Date de début invalide.' }
+    ),
+    endDate: z.string({ error: typeErrors({ required: 'La date de fin est requise.' }) }).refine(
+      date => {
+        const parsedDate = new Date(date);
+        return !isNaN(parsedDate.getTime());
+      },
+      { message: 'Date de fin invalide.' }
+    )
   })
   .refine(
     data => {
@@ -69,10 +60,10 @@ export const dateRangeSchema = z
 export const revenueFiltersSchema = z.object({
   startDate: z.string().optional(),
   endDate: z.string().optional(),
-  propertyId: z.string().uuid('ID de propriété invalide.').optional(),
+  propertyId: z.string().guid('ID de propriété invalide.').optional(),
   groupBy: z
     .enum(['month', 'year', 'property'], {
-      invalid_type_error: 'Groupement invalide. Valeurs autorisées: month, year, property.'
+      error: typeErrors({ invalid: 'Groupement invalide. Valeurs autorisées: month, year, property.' })
     })
     .optional()
 });
@@ -81,10 +72,10 @@ export const revenueFiltersSchema = z.object({
 export const installmentFiltersSchema = z.object({
   status: z
     .enum(['DRAFT', 'DUE', 'PARTIAL', 'PAID', 'OVERDUE', 'CANCELED'], {
-      invalid_type_error: "Statut d'échéance invalide."
+      error: typeErrors({ invalid: "Statut d'échéance invalide." })
     })
     .optional(),
-  propertyId: z.string().uuid('ID de propriété invalide.').optional(),
+  propertyId: z.string().guid('ID de propriété invalide.').optional(),
   startDate: z.string().optional(),
   endDate: z.string().optional()
 });
@@ -93,10 +84,10 @@ export const installmentFiltersSchema = z.object({
 export const paymentFiltersSchema = z.object({
   startDate: z.string().optional(),
   endDate: z.string().optional(),
-  propertyId: z.string().uuid('ID de propriété invalide.').optional(),
+  propertyId: z.string().guid('ID de propriété invalide.').optional(),
   method: z
     .enum(['CASH', 'BANK_TRANSFER', 'CHECK', 'MOBILE_MONEY', 'CARD', 'OTHER'], {
-      invalid_type_error: 'Méthode de paiement invalide.'
+      error: typeErrors({ invalid: 'Méthode de paiement invalide.' })
     })
     .optional()
 });
@@ -105,60 +96,60 @@ export const paymentFiltersSchema = z.object({
 export const maintenanceFiltersSchema = z.object({
   status: z
     .enum(['DECLARED', 'IN_PROGRESS', 'ASSIGNED', 'RESOLVED', 'CANCELED'], {
-      invalid_type_error: 'Statut de ticket invalide.'
+      error: typeErrors({ invalid: 'Statut de ticket invalide.' })
     })
     .optional(),
-  propertyId: z.string().uuid('ID de propriété invalide.').optional(),
+  propertyId: z.string().guid('ID de propriété invalide.').optional(),
   category: z.string().optional(),
   priority: z
-    .enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'], {
-      invalid_type_error: 'Priorité invalide.'
-    })
+    .enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'], { error: typeErrors({ invalid: 'Priorité invalide.' }) })
     .optional()
 });
 
 // Document Filters
 export const documentFiltersSchema = z.object({
   documentType: z.string().optional(),
-  propertyId: z.string().uuid('ID de propriété invalide.').optional(),
-  leaseId: z.string().uuid('ID de bail invalide.').optional()
+  propertyId: z.string().guid('ID de propriété invalide.').optional(),
+  leaseId: z.string().guid('ID de bail invalide.').optional()
 });
 
 // Report Generation Params
 export const revenueReportParamsSchema = z.object({
-  startDate: z.string({
-    required_error: 'La date de début est requise.'
-  }),
-  endDate: z.string({
-    required_error: 'La date de fin est requise.'
-  }),
-  propertyId: z.string().uuid('ID de propriété invalide.').optional(),
+  startDate: z.string({ error: typeErrors({ required: 'La date de début est requise.' }) }),
+  endDate: z.string({ error: typeErrors({ required: 'La date de fin est requise.' }) }),
+  propertyId: z.string().guid('ID de propriété invalide.').optional(),
   format: z.enum(['pdf', 'csv', 'excel'], {
-    required_error: 'Le format est requis.',
-    invalid_type_error: 'Format invalide. Valeurs autorisées: pdf, csv, excel.'
+    error: typeErrors({
+      required: 'Le format est requis.',
+      invalid: 'Format invalide. Valeurs autorisées: pdf, csv, excel.'
+    })
   })
 });
 
 export const occupancyReportParamsSchema = z.object({
-  asOfDate: z.string({
-    required_error: 'La date est requise.'
-  }),
+  asOfDate: z.string({ error: typeErrors({ required: 'La date est requise.' }) }),
   format: z.enum(['pdf', 'csv', 'excel'], {
-    required_error: 'Le format est requis.',
-    invalid_type_error: 'Format invalide. Valeurs autorisées: pdf, csv, excel.'
+    error: typeErrors({
+      required: 'Le format est requis.',
+      invalid: 'Format invalide. Valeurs autorisées: pdf, csv, excel.'
+    })
   })
 });
 
 export const exportDataParamsSchema = z.object({
   entityType: z.enum(['payments', 'installments', 'leases'], {
-    required_error: "Le type d'entité est requis.",
-    invalid_type_error: "Type d'entité invalide. Valeurs autorisées: payments, installments, leases."
+    error: typeErrors({
+      required: "Le type d'entité est requis.",
+      invalid: "Type d'entité invalide. Valeurs autorisées: payments, installments, leases."
+    })
   }),
   startDate: z.string().optional(),
   endDate: z.string().optional(),
-  propertyId: z.string().uuid('ID de propriété invalide.').optional(),
+  propertyId: z.string().guid('ID de propriété invalide.').optional(),
   format: z.enum(['csv', 'excel'], {
-    required_error: 'Le format est requis.',
-    invalid_type_error: 'Format invalide. Valeurs autorisées: csv, excel.'
+    error: typeErrors({
+      required: 'Le format est requis.',
+      invalid: 'Format invalide. Valeurs autorisées: csv, excel.'
+    })
   })
 });

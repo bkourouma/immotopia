@@ -15,6 +15,7 @@ import { parsePagination } from '../utils/pagination-helper';
 import { zSearch, zCsvEnum, zId } from '../utils/list-query-schemas';
 import { asyncHandler, BadRequestError, UnauthorizedError } from '../middleware/error-middleware';
 import { t } from '../i18n';
+import { visibleIssues } from '../lib/zod-compat';
 
 /**
  * Membres assignables (id, nom d'affichage, roles ; ACTIFS seulement).
@@ -27,7 +28,7 @@ export const listAssignableMembersHandler = asyncHandler(async (req: Request, re
 
 // Validation schemas
 const updateMemberRolesSchema = z.object({
-  roleIds: z.array(z.string().uuid()).min(1)
+  roleIds: z.array(z.string().guid()).min(1)
 });
 
 const resetPasswordSchema = z.object({
@@ -52,7 +53,7 @@ export function parseListMembersQuery(query: Request['query']) {
   if (!parsed.success) {
     throw new BadRequestError(
       t('Paramètres de recherche invalides.'),
-      parsed.error.issues.map(issue => ({ field: issue.path.join('.'), message: issue.message }))
+      visibleIssues(parsed.error.issues).map(issue => ({ field: issue.path.join('.'), message: issue.message }))
     );
   }
   return parsed.data;
@@ -137,7 +138,7 @@ export const updateMemberHandler = asyncHandler(async (req: Request, res: Respon
     res.status(400).json({
       success: false,
       message: 'Données invalides',
-      errors: validationResult.error.errors
+      errors: visibleIssues(validationResult.error.issues)
     });
     return;
   }
@@ -207,7 +208,7 @@ export const resetPasswordHandler = asyncHandler(async (req: Request, res: Respo
     res.status(400).json({
       success: false,
       message: 'Données invalides',
-      errors: validationResult.error.errors
+      errors: visibleIssues(validationResult.error.issues)
     });
     return;
   }

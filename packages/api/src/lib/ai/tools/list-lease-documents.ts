@@ -8,7 +8,7 @@ const PERMISSION = 'RENTAL_DOCUMENTS_VIEW';
 
 const inputSchema = z
   .object({
-    leaseId: z.string().uuid(),
+    leaseId: z.string().guid(),
     type: z.nativeEnum(RentalDocumentType).optional(),
     limit: z.number().int().min(1).max(MAX_TOOL_ITEMS).optional()
   })

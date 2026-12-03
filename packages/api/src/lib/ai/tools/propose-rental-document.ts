@@ -22,7 +22,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const inputSchema = z
   .object({
     docType: z.enum(['RENT_RECEIPT', 'RENT_STATEMENT']),
-    leaseId: z.string().uuid(),
+    leaseId: z.string().guid(),
     period: z.string().regex(PERIOD).optional(),
     startDate: z.string().regex(DAY).optional(),
     endDate: z.string().regex(DAY).optional()

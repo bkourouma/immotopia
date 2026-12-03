@@ -46,7 +46,7 @@ import {
  * `controllers/property-media-controller.ts` (`asyncHandler` + erreurs typées).
  */
 
-const uuid = z.string().uuid();
+const uuid = z.string().guid();
 
 function requireTenantId(req: Request): string {
   const tenantId = req.propertyTenantId || req.tenantContext?.tenantId;

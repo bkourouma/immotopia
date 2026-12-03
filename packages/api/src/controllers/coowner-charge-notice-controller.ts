@@ -13,7 +13,7 @@ import { getChargeCallNoticeForCoOwner } from '../lib/syndics/charge-call-notice
  * l'intérieur de ce périmètre, 404 au-dehors.
  */
 
-const chargeParamsSchema = z.object({ chargeId: z.string().uuid() });
+const chargeParamsSchema = z.object({ chargeId: z.string().guid() });
 
 export const downloadCoOwnerChargeCallNoticeHandler = asyncHandler(async (req: Request, res: Response) => {
   if (!req.coOwnerPortal) throw new ForbiddenError('Accès portail copropriétaire refusé.');

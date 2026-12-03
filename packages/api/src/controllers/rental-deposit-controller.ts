@@ -14,11 +14,11 @@ import { RentalDepositMovementType } from '@prisma/client';
 const createDepositMovementSchema = z.object({
   type: z.enum(['COLLECT', 'HOLD', 'RELEASE', 'REFUND', 'FORFEIT', 'ADJUSTMENT']),
   amount: z.coerce.number().finite().positive(),
-  paymentId: z.string().uuid().optional().nullable(),
-  installmentId: z.string().uuid().optional().nullable(),
+  paymentId: z.string().guid().optional().nullable(),
+  installmentId: z.string().guid().optional().nullable(),
   note: z.string().optional().nullable(),
   /** Lot 10 : compte de tresorerie d'un remboursement. Absent : caisse par defaut. */
-  treasuryAccountId: z.string().uuid().optional().nullable(),
+  treasuryAccountId: z.string().guid().optional().nullable(),
   /** Moyen de paiement du mouvement, pour valider `treasuryAccountId`. */
   method: z.enum(['MOBILE_MONEY', 'BANK_TRANSFER', 'CASH', 'CHECK', 'CARD', 'OTHER']).optional().nullable()
 });

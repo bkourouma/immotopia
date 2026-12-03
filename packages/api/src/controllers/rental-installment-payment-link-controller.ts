@@ -27,7 +27,7 @@ const createPaymentLinkSchema = z
   })
   .strict();
 
-const installmentIdSchema = z.string().uuid();
+const installmentIdSchema = z.string().guid();
 const linkIdSchema = z.string().min(1).max(64);
 
 function resolveTenantId(req: Request): string {

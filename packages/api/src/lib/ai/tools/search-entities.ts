@@ -11,13 +11,13 @@ import { assertToolPermission, clampLimit, MAX_TOOL_ITEMS, outcome } from './too
 const searchText = z.string().trim().max(100);
 const fields = { q: searchText.min(2), limit: z.number().int().min(1).max(MAX_TOOL_ITEMS).optional() };
 const searchSchema = z.object(fields).strict();
-const lotsSchema = z.object({ ...fields, q: searchText.min(1), syndicateId: z.string().uuid().optional() }).strict();
+const lotsSchema = z.object({ ...fields, q: searchText.min(1), syndicateId: z.string().guid().optional() }).strict();
 const query = {
   q: { type: 'string', minLength: 2, maxLength: 100 },
   limit: { type: 'integer', minimum: 1, maximum: MAX_TOOL_ITEMS }
 };
 const searchJsonSchema = { type: 'object', additionalProperties: false, required: ['q'], properties: query };
-const uuid = z.string().uuid();
+const uuid = z.string().guid();
 const contains = (q: string) => ({ contains: escapeLike(q), mode: 'insensitive' as const });
 const tenantPath = (ctx: CopilotToolContext) => '/tenant/' + encodeURIComponent(ctx.tenantId);
 

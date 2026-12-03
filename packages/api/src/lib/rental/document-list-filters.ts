@@ -10,6 +10,7 @@ import { BadRequestError } from '../../middleware/error-middleware';
 import { dayOrderRefinement, dayRange, zDay, zSearch } from '../../utils/list-query-schemas';
 import { t } from '../../i18n';
 import { escapeLike } from '../../utils/like-escape';
+import { visibleIssues } from '../zod-compat';
 
 export interface DocumentListExtras {
   search?: string;
@@ -31,7 +32,7 @@ export function parseDocumentListExtras(query: Request['query']): DocumentListEx
   if (!parsed.success) {
     throw new BadRequestError(
       t('Paramètres de recherche invalides.'),
-      parsed.error.issues.map(issue => ({ field: issue.path.join('.'), message: issue.message }))
+      visibleIssues(parsed.error.issues).map(issue => ({ field: issue.path.join('.'), message: issue.message }))
     );
   }
   const { search, from, to } = parsed.data;

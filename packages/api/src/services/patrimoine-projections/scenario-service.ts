@@ -19,6 +19,7 @@ import { PATRIMOINE_SCENARIO_AUDIT as AUDIT, auditScenario, changedFields } from
 import { isUuid } from './load-input';
 import { computeProjection } from './projection-service';
 import type { ProjectionResponse } from './projection-service';
+import { visibleIssues } from '../../lib/zod-compat';
 
 /**
  * Scénarios de projection enregistrés (lot 3, spec 025). TOUT `where` porte
@@ -248,7 +249,7 @@ export async function createScenario(
 }
 
 function yearIssues(error: z.ZodError): { field: string; message: string }[] {
-  return error.errors.map(issue => ({ field: issue.path.join('.'), message: issue.message }));
+  return visibleIssues(error.issues).map(issue => ({ field: issue.path.join('.'), message: issue.message }));
 }
 
 /**
@@ -341,6 +342,6 @@ export async function runScenario(
     operations: row.operations,
     compareScenarios: options.compareScenarios
   });
-  if (!parsed.success) throw invalidScenario(parsed.error.errors);
+  if (!parsed.success) throw invalidScenario(visibleIssues(parsed.error.issues));
   return computeProjection(tenantId, parsed.data, { lenientReferences: true });
 }

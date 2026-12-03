@@ -8,7 +8,7 @@ import { optionalBooleanQuery, searchQuery } from './payment-list-filters';
  * bornes répond 400 (ZodError).
  */
 
-const optionalUuid = z.string().uuid().optional();
+const optionalUuid = z.string().guid().optional();
 // Identifiant de contact CRM (texte libre en base) : borné, sans séparateur de chemin.
 const optionalContactId = z
   .string()

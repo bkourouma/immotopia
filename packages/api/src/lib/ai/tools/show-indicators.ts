@@ -24,7 +24,7 @@ const card = z
   .strict();
 const schema = z
   .object({
-    sourceId: z.string().uuid(),
+    sourceId: z.string().guid(),
     title: z.string().trim().min(1).max(120),
     cards: z.array(card).min(1).max(12)
   })

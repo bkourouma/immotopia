@@ -297,7 +297,7 @@ const openSchema = z.object({
     .nullish()
     .transform(v => v || null),
   /** Caisse physique tenue par cette session. Absente : la caisse par défaut de l'agence. */
-  treasuryAccountId: z.string().uuid().nullish()
+  treasuryAccountId: z.string().guid().nullish()
 });
 
 export async function openSession(tenantId: string, userId: string, body: unknown) {
@@ -529,7 +529,7 @@ const listSessionsFilterSchema = z
   .object({
     status: z.preprocess(emptyToUndefined, z.nativeEnum(CashSessionStatus).optional()),
     cashierUserId: z.preprocess(emptyToUndefined, z.string().trim().min(1).optional()),
-    treasuryAccountId: z.preprocess(emptyToUndefined, z.string().trim().uuid().optional()),
+    treasuryAccountId: z.preprocess(emptyToUndefined, z.string().trim().guid().optional()),
     from: z.preprocess(emptyToUndefined, ymdDate.optional()),
     to: z.preprocess(emptyToUndefined, ymdDate.optional()),
     search: zSearch(),

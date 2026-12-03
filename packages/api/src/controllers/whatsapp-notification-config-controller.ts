@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
+import { typeErrors } from '../lib/zod-compat';
 import { logger } from '../utils/logger';
 import { asyncHandler, BadRequestError } from '../middleware/error-middleware';
 import { t } from '../i18n';
@@ -26,7 +27,7 @@ import { env } from '../config/env';
  * fournisseur WhatsApp reste dans les journaux.
  */
 const updateConfigSchema = z.object({
-  enabled: z.boolean({ invalid_type_error: t('Valeur invalide.') }).optional(),
+  enabled: z.boolean({ error: typeErrors({ invalid: t('Valeur invalide.') }) }).optional(),
   bodyOverride: z.string().max(4000, t('Message trop long (max 4000 caracteres)')).nullable().optional(),
   contentSid: z.string().max(200, t('Valeur invalide.')).nullable().optional(),
   contentVariablesJson: z.string().max(10000, t('Valeur invalide.')).nullable().optional()

@@ -28,6 +28,7 @@ import { isAbortError, LlmProviderError } from './providers';
 import { redactSecrets } from './gateway/sanitize';
 import { buildSystemPrompt } from './system-prompt';
 import { ALL_TOOLS, findTool, toLlmToolSpecs, type ToolFeature } from './tools/registry';
+import { visibleIssues } from '../zod-compat';
 
 /**
  * Orchestrateur du chat ImmoCopilot (docs/architecture/PLAN_IMMOCOPILOT.md,
@@ -427,10 +428,12 @@ async function runToolCall(
   if (!parsed.success) {
     emit({ type: 'tool_status', tool: tool.name, status: 'failed' });
     audit(AuditActionKey.AI_TOOL_CALLED, { status: 'invalid_input', durationMs: Date.now() - startedAt });
-    const issues = parsed.error.issues.slice(0, MAX_ISSUES_REPORTED).map(issue => ({
-      path: issue.path.join('.'),
-      message: issue.message.slice(0, 200)
-    }));
+    const issues = visibleIssues(parsed.error.issues)
+      .slice(0, MAX_ISSUES_REPORTED)
+      .map(issue => ({
+        path: issue.path.join('.'),
+        message: issue.message.slice(0, 200)
+      }));
     return errorResult(call.id, 'INVALID_INPUT', "Les paramètres de l'outil sont invalides.", { issues });
   }
 

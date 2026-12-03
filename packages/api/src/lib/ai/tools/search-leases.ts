@@ -14,7 +14,7 @@ const inputSchema = z
   .object({
     leaseNumber: z.string().trim().min(1).max(60).optional(),
     renterName: z.string().trim().min(1).max(100).optional(),
-    propertyId: z.string().uuid().optional(),
+    propertyId: z.string().guid().optional(),
     status: z.nativeEnum(RentalLeaseStatus).optional(),
     limit: z.number().int().min(1).max(MAX_TOOL_ITEMS).optional()
   })

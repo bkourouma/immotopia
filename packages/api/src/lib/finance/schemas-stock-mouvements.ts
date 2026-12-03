@@ -1,5 +1,6 @@
 import { StockReasonCode } from '@prisma/client';
 import { z } from 'zod';
+import { typeErrors } from '../zod-compat';
 import { uuidPathParamSchema as sharedUuidPathParamSchema } from './schemas';
 
 /**
@@ -40,22 +41,22 @@ const booleanQueryParam = z
 export const stockMovementTypeSchema = z.enum(
   ['RECEIPT', 'ISSUE', 'TRANSFER', 'ADJUSTMENT', 'SUPPLIER_RETURN', 'SCRAP'],
   {
-    errorMap: () => ({ message: 'Nature de mouvement de stock invalide.' })
+    error: () => ({ message: 'Nature de mouvement de stock invalide.' })
   }
 );
 
 /** Une quantité : strictement positive, quatre décimales admises. */
 export const stockQuantitySchema = z
-  .number({ invalid_type_error: 'La quantité doit être un nombre.' })
+  .number({ error: typeErrors({ invalid: 'La quantité doit être un nombre.' }) })
   .finite('La quantité doit être un nombre fini.')
   .gt(0, 'La quantité doit être strictement positive.');
 
 /** Clé d'idempotence tirée par l'appareil (B3-R2). */
-export const clientRequestIdSchema = z.string().uuid('Identifiant de requête invalide.').optional();
+export const clientRequestIdSchema = z.string().guid('Identifiant de requête invalide.').optional();
 
 /** Un motif de la liste fermée ; son adéquation au contexte est vérifiée par le service. */
 export const stockReasonCodeSchema = z
-  .nativeEnum(StockReasonCode, { errorMap: () => ({ message: 'Motif invalide.' }) })
+  .nativeEnum(StockReasonCode, { error: () => ({ message: 'Motif invalide.' }) })
   .optional();
 
 /** La précision libre d'un motif. */
@@ -67,7 +68,7 @@ export const stockReasonTextSchema = z
 
 /** Preneur du carnet ou demandeur en texte (B2-R3) : au moins l'un des deux, vérifié par le service. */
 export const requesterFieldsSchema = {
-  takerId: z.string().uuid('Identifiant de preneur invalide.').optional(),
+  takerId: z.string().guid('Identifiant de preneur invalide.').optional(),
   requestedBy: z
     .string()
     .trim()
@@ -77,7 +78,7 @@ export const requesterFieldsSchema = {
 };
 
 function movementDate(message: string) {
-  return z.coerce.date({ errorMap: () => ({ message }) });
+  return z.coerce.date({ error: () => ({ message }) });
 }
 
 // ---------------------------------------------------------------------------
@@ -86,24 +87,24 @@ function movementDate(message: string) {
 
 export const stockReceiptLineSchema = z
   .object({
-    itemId: z.string().uuid('Identifiant d’article invalide.'),
+    itemId: z.string().guid('Identifiant d’article invalide.'),
     quantity: stockQuantitySchema,
     // Facultatif (A8-R3) : absent, la chaîne de repli s'applique (ligne de
     // facture, coût moyen du lieu, dernier prix, zéro). Le zéro reste permis :
     // un don entre en stock à valeur nulle.
     unitCost: z
-      .number({ invalid_type_error: 'Le prix unitaire doit être un nombre.' })
+      .number({ error: typeErrors({ invalid: 'Le prix unitaire doit être un nombre.' }) })
       .finite('Le prix unitaire doit être un nombre fini.')
       .min(0, 'Le prix unitaire ne peut pas être négatif.')
       .optional(),
-    supplierInvoiceLineId: z.string().uuid('Identifiant de ligne de facture invalide.').optional()
+    supplierInvoiceLineId: z.string().guid('Identifiant de ligne de facture invalide.').optional()
   })
   .strict();
 
 export const createStockReceiptSchema = z
   .object({
-    locationId: z.string().uuid('Identifiant de lieu de stockage invalide.'),
-    supplierInvoiceId: z.string().uuid('Identifiant de facture fournisseur invalide.'),
+    locationId: z.string().guid('Identifiant de lieu de stockage invalide.'),
+    supplierInvoiceId: z.string().guid('Identifiant de facture fournisseur invalide.'),
     receiptDate: movementDate('Date de réception invalide.'),
     lines: z
       .array(stockReceiptLineSchema)
@@ -121,17 +122,17 @@ export type CreateStockReceiptInput = z.infer<typeof createStockReceiptSchema>;
 
 export const stockIssueLineSchema = z
   .object({
-    itemId: z.string().uuid('Identifiant d’article invalide.'),
+    itemId: z.string().guid('Identifiant d’article invalide.'),
     quantity: stockQuantitySchema,
     // EXIGÉ, jamais deviné depuis l'article.
-    costCategoryId: z.string().uuid('Identifiant de poste de dépense invalide.')
+    costCategoryId: z.string().guid('Identifiant de poste de dépense invalide.')
   })
   .strict();
 
 export const createStockIssueSchema = z
   .object({
-    locationId: z.string().uuid('Identifiant de lieu de stockage invalide.'),
-    siteId: z.string().uuid('Identifiant de chantier invalide.'),
+    locationId: z.string().guid('Identifiant de lieu de stockage invalide.'),
+    siteId: z.string().guid('Identifiant de chantier invalide.'),
     issueDate: movementDate('Date de sortie invalide.'),
     lines: z
       .array(stockIssueLineSchema)
@@ -145,11 +146,11 @@ export const createStockIssueSchema = z
 /** Forme à un article, acceptée et convertie en une ligne. */
 export const createStockIssueSingleSchema = z
   .object({
-    locationId: z.string().uuid('Identifiant de lieu de stockage invalide.'),
-    itemId: z.string().uuid('Identifiant d’article invalide.'),
+    locationId: z.string().guid('Identifiant de lieu de stockage invalide.'),
+    itemId: z.string().guid('Identifiant d’article invalide.'),
     quantity: stockQuantitySchema,
-    siteId: z.string().uuid('Identifiant de chantier invalide.'),
-    costCategoryId: z.string().uuid('Identifiant de poste de dépense invalide.'),
+    siteId: z.string().guid('Identifiant de chantier invalide.'),
+    costCategoryId: z.string().guid('Identifiant de poste de dépense invalide.'),
     issueDate: movementDate('Date de sortie invalide.'),
     ...requesterFieldsSchema,
     clientRequestId: clientRequestIdSchema
@@ -178,10 +179,10 @@ export function parseStockIssueBody(body: unknown): CreateStockIssueInput {
 
 export const createStockSupplierReturnSchema = z
   .object({
-    locationId: z.string().uuid('Identifiant de lieu de stockage invalide.'),
-    supplierInvoiceId: z.string().uuid('Identifiant de facture fournisseur invalide.'),
-    supplierInvoiceLineId: z.string().uuid('Identifiant de ligne de facture invalide.').optional(),
-    itemId: z.string().uuid('Identifiant d’article invalide.'),
+    locationId: z.string().guid('Identifiant de lieu de stockage invalide.'),
+    supplierInvoiceId: z.string().guid('Identifiant de facture fournisseur invalide.'),
+    supplierInvoiceLineId: z.string().guid('Identifiant de ligne de facture invalide.').optional(),
+    itemId: z.string().guid('Identifiant d’article invalide.'),
     quantity: stockQuantitySchema,
     returnDate: movementDate('Date de retour invalide.'),
     reasonCode: stockReasonCodeSchema,
@@ -198,8 +199,8 @@ export type CreateStockSupplierReturnInput = z.infer<typeof createStockSupplierR
 
 export const createStockScrapSchema = z
   .object({
-    locationId: z.string().uuid('Identifiant de lieu de stockage invalide.'),
-    itemId: z.string().uuid('Identifiant d’article invalide.'),
+    locationId: z.string().guid('Identifiant de lieu de stockage invalide.'),
+    itemId: z.string().guid('Identifiant d’article invalide.'),
     quantity: stockQuantitySchema,
     scrapDate: movementDate('Date de rebut invalide.'),
     reasonCode: stockReasonCodeSchema,
@@ -216,8 +217,8 @@ export type CreateStockScrapInput = z.infer<typeof createStockScrapSchema>;
 
 export const listStockBalancesQuerySchema = z
   .object({
-    locationId: z.string().uuid('Identifiant de lieu de stockage invalide.').optional(),
-    itemId: z.string().uuid('Identifiant d’article invalide.').optional(),
+    locationId: z.string().guid('Identifiant de lieu de stockage invalide.').optional(),
+    itemId: z.string().guid('Identifiant d’article invalide.').optional(),
     onlyInStock: booleanQueryParam
   })
   .strict();

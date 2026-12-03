@@ -45,10 +45,10 @@ export const createLandLeaseSchema = z
     annualAmount: z.number().positive('Le montant annuel du bail doit être positif.'),
     // Demandé, jamais deviné : voir `CreateLandLeaseTx.costCategoryId`
     // (types-lot4.ts) et `land-leases.ts`, `createLandLeaseTx`.
-    costCategoryId: z.string().uuid('Identifiant de poste de dépense invalide.'),
-    startDate: z.coerce.date({ errorMap: () => ({ message: 'Date de début de bail invalide.' }) }),
+    costCategoryId: z.string().guid('Identifiant de poste de dépense invalide.'),
+    startDate: z.coerce.date({ error: () => ({ message: 'Date de début de bail invalide.' }) }),
     endDate: z.coerce
-      .date({ errorMap: () => ({ message: 'Date de fin de bail invalide.' }) })
+      .date({ error: () => ({ message: 'Date de fin de bail invalide.' }) })
       .nullable()
       .optional()
   })
@@ -69,7 +69,7 @@ export type CreateLandLeaseInput = z.infer<typeof createLandLeaseSchema>;
  * §5, note sous le tableau des routes).
  */
 export const attachSiteToLandLeaseSchema = z.object({
-  landLeaseId: z.string().uuid('Identifiant de bail invalide.').nullable()
+  landLeaseId: z.string().guid('Identifiant de bail invalide.').nullable()
 });
 
 export type AttachSiteToLandLeaseInput = z.infer<typeof attachSiteToLandLeaseSchema>;
@@ -80,10 +80,10 @@ export type AttachSiteToLandLeaseInput = z.infer<typeof attachSiteToLandLeaseSch
 
 export const createLandLeasePaymentSchema = z
   .object({
-    paymentDate: z.coerce.date({ errorMap: () => ({ message: 'Date de paiement invalide.' }) }),
+    paymentDate: z.coerce.date({ error: () => ({ message: 'Date de paiement invalide.' }) }),
     amount: z.number().positive('Le montant du paiement doit être positif.'),
-    coverageStartDate: z.coerce.date({ errorMap: () => ({ message: 'Date de début de période couverte invalide.' }) }),
-    coverageEndDate: z.coerce.date({ errorMap: () => ({ message: 'Date de fin de période couverte invalide.' }) })
+    coverageStartDate: z.coerce.date({ error: () => ({ message: 'Date de début de période couverte invalide.' }) }),
+    coverageEndDate: z.coerce.date({ error: () => ({ message: 'Date de fin de période couverte invalide.' }) })
   })
   // `.strict()` AVANT `.refine()` : `refine` rend un `ZodEffects`, qui ne
   // porte plus `.strict()`. Durci a l'integration du lot 4 — sans cela, un

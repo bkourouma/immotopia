@@ -38,6 +38,7 @@ import { t } from '../i18n';
 import { httpUrl } from '../lib/safe-url';
 import { parsePagination } from '../utils/pagination-helper';
 import { syncOwnerClients } from '../services/owner-client-service';
+import { visibleIssues } from '../lib/zod-compat';
 
 /**
  * Fiche publique reduite d'une agence (vitrine + contact), pour tout
@@ -191,7 +192,10 @@ export const provisionTenantHandler = asyncHandler(async (req: Request, res: Res
   if (!validationResult.success) {
     throw new BadRequestError(
       'Données invalides',
-      validationResult.error.errors.map(e => ({ field: e.path.join('.') || '(racine)', message: e.message }))
+      visibleIssues(validationResult.error.issues).map(e => ({
+        field: e.path.join('.') || '(racine)',
+        message: e.message
+      }))
     );
   }
 
@@ -211,7 +215,7 @@ export const provisionTenantHandler = asyncHandler(async (req: Request, res: Res
   res.status(replay ? 200 : 201).json({ success: true, data: result });
 });
 
-const invitationLinkBodySchema = z.object({ invitationId: z.string().uuid().optional() }).strict();
+const invitationLinkBodySchema = z.object({ invitationId: z.string().guid().optional() }).strict();
 
 /**
  * Regenere le lien d'invitation en attente d'une agence (super-admin) : aucun
@@ -266,7 +270,7 @@ export async function updateTenantHandler(req: Request, res: Response): Promise<
       res.status(400).json({
         success: false,
         message: 'Données invalides',
-        errors: validationResult.error.errors
+        errors: visibleIssues(validationResult.error.issues)
       });
       return;
     }
@@ -309,7 +313,7 @@ export async function updateTenantSelfHandler(req: Request, res: Response): Prom
       res.status(400).json({
         success: false,
         message: 'Données invalides',
-        errors: validationResult.error.errors
+        errors: visibleIssues(validationResult.error.issues)
       });
       return;
     }
@@ -372,7 +376,7 @@ export async function listTenantsHandler(req: Request, res: Response): Promise<v
       res.status(400).json({
         success: false,
         message: t('Données invalides'),
-        errors: parsed.error.errors.map(entry => ({
+        errors: visibleIssues(parsed.error.issues).map(entry => ({
           field: entry.path.join('.') || '(racine)',
           message: entry.message
         }))
@@ -574,7 +578,7 @@ export async function updateTenantModulesHandler(req: Request, res: Response): P
       res.status(400).json({
         success: false,
         message: 'Données invalides',
-        errors: validationResult.error.errors
+        errors: visibleIssues(validationResult.error.issues)
       });
       return;
     }

@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { typeErrors } from '../zod-compat';
 import { dayEnd, dayStart, zDay } from '../../utils/list-query-schemas';
 import { DEFAULT_MAX_PAGE } from '../../utils/pagination-helper';
 import { prisma } from '../../utils/database';
@@ -48,7 +49,7 @@ const searchQuery = optionalQuery(z.string().trim().min(1).max(100));
 // `to` = fin du jour INCLUSIVE (23:59:59.999), cf. utils/list-query-schemas.
 const fromDayQuery = z.preprocess(queryText, zDay).transform(day => (day ? dayStart(day) : undefined));
 const toDayQuery = z.preprocess(queryText, zDay).transform(day => (day ? dayEnd(day) : undefined));
-const uuidQuery = optionalQuery(z.string().uuid());
+const uuidQuery = optionalQuery(z.string().guid());
 // Borne haute alignée sur la pagination commune : page=100001 → 400, jamais un OFFSET géant.
 const pageQuery = optionalQuery(z.coerce.number().int().positive().max(DEFAULT_MAX_PAGE)).transform(
   value => value ?? 1
@@ -66,7 +67,7 @@ const accountClassQuery = optionalQuery(
         .map(part => part.trim())
         .filter(Boolean)
     )
-    .pipe(z.array(z.coerce.number().int().min(1).max(9)).min(1).max(9))
+    .pipe(z.array(z.coerce.number<string>().int().min(1).max(9)).min(1).max(9))
 ).transform(values => (values ? Array.from(new Set(values)) : undefined));
 
 const booleanQuery = optionalQuery(z.enum(['true', 'false']).transform(value => value === 'true'));
@@ -97,7 +98,7 @@ export const accountingEntriesPageQuerySchema = z
 
 export const accountLedgerQuerySchema = z
   .object({
-    accountId: z.preprocess(queryText, z.string({ required_error: ACCOUNT_REQUIRED_MESSAGE }).uuid()),
+    accountId: z.preprocess(queryText, z.string({ error: typeErrors({ required: ACCOUNT_REQUIRED_MESSAGE }) }).guid()),
     from: fromDayQuery,
     to: toDayQuery,
     search: searchQuery,
@@ -118,7 +119,10 @@ export const trialBalanceQuerySchema = z
 
 export const chartOfAccountsSearchQuerySchema = z.object({
   // Meme lecture que le handler historique : tout sauf « false » vaut « actifs seulement ».
-  onlyActive: z.unknown().transform(raw => queryText(raw) !== 'false'),
+  onlyActive: z
+    .unknown()
+    .optional()
+    .transform(raw => queryText(raw) !== 'false'),
   search: searchQuery,
   accountClass: accountClassQuery,
   // Absent : pas de plafond (le plan entier, comportement historique).

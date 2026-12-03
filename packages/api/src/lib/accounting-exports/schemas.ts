@@ -79,7 +79,7 @@ export const trialBalanceQuerySchema = z
   })
   .strict();
 
-const owner = z.union([z.literal(UNASSIGNED_OWNER), z.string().uuid()]);
+const owner = z.union([z.literal(UNASSIGNED_OWNER), z.string().guid()]);
 
 export const mandantSubledgerQuerySchema = z
   .object({

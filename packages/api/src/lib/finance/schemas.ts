@@ -23,7 +23,7 @@ import { z } from 'zod';
  * modifier de fichier hors du périmètre de cet agent.
  */
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.string().guid();
 
 /** Identifiant de ressource dans un paramètre de chemin (compte, campagne). */
 export const uuidPathParamSchema = uuidSchema;

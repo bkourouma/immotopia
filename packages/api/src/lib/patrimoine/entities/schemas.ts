@@ -47,7 +47,7 @@ export const createHoldingEntitySchema = z
     rccm: z.string().trim().max(60).nullish(),
     taxId: z.string().trim().max(60).nullish(),
     contactId: z.string().trim().min(1).nullish(),
-    parentEntityId: z.string().uuid().nullish(),
+    parentEntityId: z.string().guid().nullish(),
     fiscalOwnerKind: z.enum(FISCAL_OWNER_KINDS).nullish(),
     notes: z.string().trim().max(2000).nullish()
   })
@@ -61,7 +61,7 @@ export const updateHoldingEntitySchema = z
     rccm: z.string().trim().max(60).nullish(),
     taxId: z.string().trim().max(60).nullish(),
     contactId: z.string().trim().min(1).nullish(),
-    parentEntityId: z.string().uuid().nullish(),
+    parentEntityId: z.string().guid().nullish(),
     fiscalOwnerKind: z.enum(FISCAL_OWNER_KINDS).nullish(),
     notes: z.string().trim().max(2000).nullish(),
     isActive: z.boolean().optional()
@@ -87,7 +87,7 @@ export const updateEntityHoldingSchema = z
 
 const propertyHoldingInputSchema = z
   .object({
-    entityId: z.string().uuid("Identifiant d'entité invalide."),
+    entityId: z.string().guid("Identifiant d'entité invalide."),
     sharePercent: sharePercentSchema,
     effectiveFrom: dateOnlySchema.nullish(),
     notes: z.string().trim().max(2000).nullish()

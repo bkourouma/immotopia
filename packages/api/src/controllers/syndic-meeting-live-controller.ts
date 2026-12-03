@@ -32,8 +32,8 @@ function scopeOf(req: Request) {
   };
 }
 
-const lotParamSchema = z.string().uuid();
-const resolutionParamSchema = z.string().uuid();
+const lotParamSchema = z.string().guid();
+const resolutionParamSchema = z.string().guid();
 
 export const getLiveMeetingHandler = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, syndicateId, meetingId } = scopeOf(req);

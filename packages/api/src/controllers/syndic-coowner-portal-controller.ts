@@ -11,8 +11,8 @@ import { inviteCoOwnerToPortal, revokeCoOwnerPortalAccess } from '../services/sy
  */
 
 const paramsSchema = z.object({
-  syndicId: z.string().uuid(),
-  ownerProfileId: z.string().uuid()
+  syndicId: z.string().guid(),
+  ownerProfileId: z.string().guid()
 });
 
 function tenantIdOf(req: Request): string {

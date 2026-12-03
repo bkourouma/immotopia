@@ -57,7 +57,7 @@ export const createGrantSchema = z
     ownerClientId: idString.nullish(),
     propertyIds: uniqueIds(MAX_PROPERTIES_PER_GRANT).default([]),
     entityIds: z
-      .array(z.string().uuid())
+      .array(z.string().guid())
       .max(MAX_ENTITIES_PER_GRANT)
       .transform(ids => Array.from(new Set(ids)))
       .default([]),
@@ -78,7 +78,7 @@ export const updateGrantSchema = z
     recipientEmail: recipientEmailSchema.optional(),
     propertyIds: uniqueIds(MAX_PROPERTIES_PER_GRANT).optional(),
     entityIds: z
-      .array(z.string().uuid())
+      .array(z.string().guid())
       .max(MAX_ENTITIES_PER_GRANT)
       .transform(ids => Array.from(new Set(ids)))
       .optional(),

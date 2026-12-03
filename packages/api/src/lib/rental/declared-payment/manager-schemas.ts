@@ -10,7 +10,7 @@ import { RENTAL_DECLARATION_PAYMENT_METHODS, RENTAL_DECLARATION_REJECT_REASONS }
  * Tous les schémas sont `.strict()` : un champ inconnu donne 400 `VALIDATION_ERROR`.
  */
 
-const uuid = z.string().uuid();
+const uuid = z.string().guid();
 
 /** Validation : `reviewNotes` est l'ancien nom de `note`. */
 export const approveDeclarationBodySchema = z
