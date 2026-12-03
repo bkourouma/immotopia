@@ -233,7 +233,7 @@ Branche `orch/2026-11-03-ux-recherche-lot-perf` @ `58ca023e`. Elle part de `e316
 - Mesurer, à charge comparable, les mêmes tests avant (intégration) et après (branche), et produire un tableau par test.
 - Passer **tous** les tests des primitives et un échantillon d'écrans de chaque module (finance, rental, syndics, crm, portails) : ces primitives servent à tout le chantier.
 - Si le gain n'est pas démontré ou si une régression apparaît : abandonner la branche, rien n'en dépend.
-- Ne pas relever `testTimeout` dans `vite.config.ts`.
+- Ne pas relever `testTimeout` dans `vite.config.mts`.
 
 ### 6.3 JOK — les jokers `%` et `_` cherchés tels quels
 

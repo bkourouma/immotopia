@@ -271,7 +271,7 @@ describe('<CreateTenantDrawer> — champs obligatoires', () => {
 
 describe('<CreateTenantDrawer> — exclusivité de l’Intégré', () => {
   // Quatre clics, chacun suivi d'un waitFor(5000) : le budget de 40 s (global,
-  // `vite.config.ts`) est déjà consommé par le rendu seul dans cet
+  // `vite.config.mts`) est déjà consommé par le rendu seul dans cet
   // environnement partagé (les autres tests du fichier, exécutés SEULS,
   // prennent 20 à 38 s chacun pour un seul aller-retour). Un timeout ici n'est
   // pas un bug de l'exclusivité (vérifiée pas à pas ci-dessous) : c'est cette

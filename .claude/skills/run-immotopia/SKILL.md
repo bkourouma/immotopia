@@ -96,7 +96,7 @@ bénéfique ni nuisible. Ne laisse personne croire que c'est lui qui bloque.
 
 ### 2. Le port du front est imposé, pas suggéré
 
-`apps/web/vite.config.ts` pose `strictPort: true` et lit `PORT` (non préfixé
+`apps/web/vite.config.mts` pose `strictPort: true` et lit `PORT` (non préfixé
 `VITE_`, donc hors du bundle navigateur), avec 3000 par défaut.
 
 Trois choses doivent rester alignées, sinon le CORS casse silencieusement :

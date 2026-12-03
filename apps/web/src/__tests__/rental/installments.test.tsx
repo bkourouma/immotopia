@@ -14,7 +14,7 @@ import { Installments } from '../../pages/rental/Installments';
  * Testing Library est d'une seconde, ce qui suffit isolément mais pas sous la
  * charge parallèle de la suite complète : l'échec était intermittent et ne
  * signalait rien du code. Le même constat avait déjà conduit à relever
- * `testTimeout` dans `vite.config.ts` pour les suites qui montent la coquille.
+ * `testTimeout` dans `vite.config.mts` pour les suites qui montent la coquille.
  *
  * Trois défauts de l'ancienne version ont ici un test qui échoue s'ils
  * reviennent. Le premier est de loin le plus grave : il ne se voit pas à
