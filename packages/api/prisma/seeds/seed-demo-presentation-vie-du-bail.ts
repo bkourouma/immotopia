@@ -74,6 +74,9 @@ import {
   terminateLease,
   getFinalSettlement
 } from '../../src/lib/lease-lifecycle/service';
+import { assertNotProduction } from './assert-not-production';
+
+assertNotProduction('seed-demo-presentation-vie-du-bail.ts');
 
 const prisma = new PrismaClient({ log: [] });
 const TENANT_ID = process.env.DEMO_TENANT_ID || 'de9ee249-d2dd-45c7-a5c2-f55b15a03969';

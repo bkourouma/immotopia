@@ -14,7 +14,8 @@ const mockPrisma: any = {
   userRole: { findMany: jest.fn() },
   refreshToken: { findFirst: jest.fn() },
   impersonationSession: { create: jest.fn(), findUnique: jest.fn(), findMany: jest.fn(), updateMany: jest.fn() },
-  $transaction: jest.fn()
+  $transaction: jest.fn(),
+  $executeRaw: jest.fn().mockResolvedValue(1)
 };
 const logAuditEvent = jest.fn();
 const recordAuditEvent = jest.fn();
@@ -92,6 +93,8 @@ function supportToken(over: Record<string, unknown> = {}) {
       globalRole: 'USER',
       impersonatorId: ADMIN.id,
       impersonationSessionId: SESSION_ID,
+      // A1-01 : le jeton porte l'agence de la session (`originTenantId` d'`openSession`).
+      impersonationTenantId: TENANT_ID,
       readOnly: true,
       ...over
     } as any,
@@ -163,6 +166,8 @@ beforeEach(() => {
   });
   mockPrisma.impersonationSession.findMany.mockResolvedValue([]);
   mockPrisma.impersonationSession.updateMany.mockResolvedValue({ count: 1 });
+  // A1-V1 : aucun rôle de plateforme par défaut (lecture de la cible).
+  mockPrisma.userRole.findMany.mockResolvedValue([]);
   mockPrisma.membership.findFirst.mockResolvedValue({ id: 'm1' });
   mockPrisma.tenantClient.findFirst.mockResolvedValue(null);
   mockPrisma.user.findUnique.mockResolvedValue(targetUser());
@@ -226,6 +231,7 @@ describe('démarrage : succès', () => {
       globalRole: 'USER',
       impersonatorId: ADMIN.id,
       impersonationSessionId: SESSION_ID,
+      impersonationTenantId: TENANT_ID,
       readOnly: true
     });
     expect(claims.exp! - claims.iat!).toBe(1800);

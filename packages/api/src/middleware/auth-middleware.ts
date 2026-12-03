@@ -62,7 +62,9 @@ async function enforceSupportAccess(req: Request, res: Response, claims: JWTPayl
     });
     return false;
   }
-  req.user = claims;
+  // L'agence de la session, relue en base, reste sur l'identité : `requireTenantAccess`
+  // et les gardes de portail n'ouvrent qu'elle (constat A1-01).
+  req.user = { ...claims, impersonationTenantId: access.tenantId };
   return true;
 }
 

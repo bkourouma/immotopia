@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authenticate } from '../middleware/auth-middleware';
 import { requireTenantAccess } from '../middleware/tenant-middleware';
 import { enforceTenantIsolation } from '../middleware/tenant-isolation-middleware';
+import { requireAnyPermission } from '../middleware/rbac-middleware';
 import {
   requireContactsView,
   requireContactsCreate,
@@ -61,6 +62,12 @@ import {
   createActivitySchema,
   convertContactSchema
 } from '../types/crm-types';
+
+/**
+ * Changer le statut d'un bien présélectionné modifie l'affaire : le lancement du
+ * matching OU l'édition des affaires suffit (la lecture seule ne suffit pas).
+ */
+const requireMatchingStatusUpdate = requireAnyPermission(['CRM_MATCHING_RUN', 'CRM_DEALS_EDIT']);
 
 const router = Router();
 
@@ -147,7 +154,7 @@ router.post('/:tenantId/crm/deals/:dealId/properties', requireMatchingRun, addTo
 
 router.post(
   '/:tenantId/crm/deals/:dealId/properties/:propertyId/status',
-  requireMatchingView,
+  requireMatchingStatusUpdate,
   updateMatchStatusHandler
 );
 
@@ -156,7 +163,7 @@ router.post('/:tenantId/crm/deals/:dealId/properties/legacy', requireMatchingRun
 
 router.post(
   '/:tenantId/crm/deals/:dealId/properties/:propertyId/status/legacy',
-  requireMatchingView,
+  requireMatchingStatusUpdate,
   updatePropertyStatusHandler
 );
 

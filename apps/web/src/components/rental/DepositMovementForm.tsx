@@ -258,8 +258,39 @@ export const DepositMovementForm: React.FC<DepositMovementFormProps> = ({
         )}
 
         <Col xs={24}>
-          <Form.Item label={t('Note')} name="note">
-            <TextArea rows={3} placeholder={t('Note optionnelle sur le mouvement...')} />
+          <Form.Item
+            label={t('Note')}
+            name="note"
+            rules={
+              movementType === RentalDepositMovementType.ADJUSTMENT
+                ? [
+                    {
+                      validator: (_rule, value) =>
+                        String(value ?? '').trim().length >= 10
+                          ? Promise.resolve()
+                          : Promise.reject(
+                              new Error(t("Une note d'au moins 10 caractères est obligatoire pour un ajustement"))
+                            )
+                    }
+                  ]
+                : undefined
+            }
+            extra={
+              movementType === RentalDepositMovementType.ADJUSTMENT
+                ? t(
+                    "Réservé aux administrateurs de l'agence. Le montant détenu ne peut pas dépasser le montant prévu du dépôt."
+                  )
+                : undefined
+            }
+          >
+            <TextArea
+              rows={3}
+              placeholder={
+                movementType === RentalDepositMovementType.ADJUSTMENT
+                  ? t("Motif de l'ajustement (10 caractères minimum)")
+                  : t('Note optionnelle sur le mouvement...')
+              }
+            />
           </Form.Item>
         </Col>
       </Row>

@@ -44,7 +44,6 @@ export interface SendWhatsappGroupBroadcastPayload {
 
 export interface SendWhatsappGroupBroadcastResult {
   provider?: string | null;
-  target?: string;
   messageId?: string | null;
   mediaUrl?: string | null;
   usedFallbackTextOnly?: boolean;

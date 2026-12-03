@@ -294,6 +294,52 @@ export async function createTicket(
 }
 
 /**
+ * Demandeur non administrateur d'un écran « Mes demandes » : il ne voit et ne
+ * touche que ses propres tickets. Un ticket est « à lui » s'il l'a créé
+ * (`created_by_user_id`) ou s'il porte sa fiche contact (`tenant_contact_id`,
+ * résolue côté serveur par le middleware `resolveMaintenanceRequesterScope`).
+ */
+export interface MaintenanceRequester {
+  userId: string;
+  contactId: string | null;
+}
+
+function requesterOwnershipClause(requester: MaintenanceRequester) {
+  return {
+    OR: [
+      { created_by_user_id: requester.userId },
+      ...(requester.contactId ? [{ tenant_contact_id: requester.contactId }] : [])
+    ]
+  };
+}
+
+/** Filtre `where` d'accès à un ticket : propriété du demandeur, sinon contact facultatif. */
+function ticketAccessScope(requester?: MaintenanceRequester, tenantContactId?: string) {
+  if (requester) {
+    return { AND: [requesterOwnershipClause(requester)] };
+  }
+  return tenantContactId ? { tenant_contact_id: tenantContactId } : {};
+}
+
+/**
+ * Refuse (404, comme un ticket inexistant ou d'une autre agence) un ticket qui
+ * n'est pas celui du demandeur.
+ */
+export async function assertTicketOwnedByRequester(
+  tenantId: string,
+  ticketId: string,
+  requester: MaintenanceRequester
+): Promise<void> {
+  const ticket = await prisma.maintenanceTicket.findFirst({
+    where: { id: ticketId, tenant_id: tenantId, AND: [requesterOwnershipClause(requester)] },
+    select: { id: true }
+  });
+  if (!ticket) {
+    throw notFound('Ticket introuvable');
+  }
+}
+
+/**
  * Get tickets for a tenant (filtered by contact/lease)
  * @param tenantId - Tenant ID
  * @param filters - Filter options (status, propertyId, tenantContactId, leaseId)
@@ -332,7 +378,8 @@ export async function getTenantTickets(
   pagination?: {
     page?: number;
     limit?: number;
-  }
+  },
+  requester?: MaintenanceRequester
 ) {
   const page = pagination?.page || 1;
   const limit = Math.min(pagination?.limit || 20, 100); // Max 100 per page
@@ -350,7 +397,11 @@ export async function getTenantTickets(
     where.property_id = filters.propertyId;
   }
 
-  if (filters?.tenantContactId) {
+  if (requester) {
+    // Demandeur non administrateur : la propriété s'impose, le filtre
+    // `tenantContactId` du client n'est plus lu. `AND` : `OR` sert à la recherche.
+    where.AND = [requesterOwnershipClause(requester)];
+  } else if (filters?.tenantContactId) {
     where.tenant_contact_id = filters.tenantContactId;
   }
 
@@ -423,13 +474,18 @@ export async function getTenantTickets(
  * @param tenantContactId - Tenant contact ID (for access validation)
  * @returns Ticket with attachments, comments, and status history
  */
-export async function getTicketById(tenantId: string, ticketId: string, tenantContactId?: string) {
+export async function getTicketById(
+  tenantId: string,
+  ticketId: string,
+  tenantContactId?: string,
+  requester?: MaintenanceRequester
+) {
   const ticket = await prisma.maintenanceTicket.findFirst({
     where: {
       id: ticketId,
       tenant_id: tenantId,
-      // If tenantContactId provided, ensure ticket belongs to this contact
-      ...(tenantContactId ? { tenant_contact_id: tenantContactId } : {})
+      // Demandeur fourni : propriété imposée ; sinon, contact facultatif
+      ...ticketAccessScope(requester, tenantContactId)
     },
     include: {
       property: {
@@ -529,14 +585,20 @@ export async function getTicketById(tenantId: string, ticketId: string, tenantCo
  * @param actorUserId - User canceling (optional)
  * @returns Updated ticket
  */
-export async function cancelTicket(tenantId: string, ticketId: string, tenantContactId?: string, actorUserId?: string) {
+export async function cancelTicket(
+  tenantId: string,
+  ticketId: string,
+  tenantContactId?: string,
+  actorUserId?: string,
+  requester?: MaintenanceRequester
+) {
   // Get existing ticket
   const existingTicket = await prisma.maintenanceTicket.findFirst({
     where: {
       id: ticketId,
       tenant_id: tenantId,
-      // If tenantContactId provided, ensure ticket belongs to this contact
-      ...(tenantContactId ? { tenant_contact_id: tenantContactId } : {})
+      // Demandeur fourni : propriété imposée ; sinon, contact facultatif
+      ...ticketAccessScope(requester, tenantContactId)
     }
   });
 
@@ -633,15 +695,16 @@ export async function deleteTicket(
   tenantId: string,
   ticketId: string,
   tenantContactId?: string,
-  _actorUserId?: string
+  _actorUserId?: string,
+  requester?: MaintenanceRequester
 ): Promise<void> {
   // Get existing ticket
   const existingTicket = await prisma.maintenanceTicket.findFirst({
     where: {
       id: ticketId,
       tenant_id: tenantId,
-      // If tenantContactId provided, ensure ticket belongs to this contact
-      ...(tenantContactId ? { tenant_contact_id: tenantContactId } : {})
+      // Demandeur fourni : propriété imposée ; sinon, contact facultatif
+      ...ticketAccessScope(requester, tenantContactId)
     },
     include: {
       attachments: true
@@ -749,15 +812,16 @@ export async function updateTenantTicket(
   ticketId: string,
   data: UpdateTenantTicketRequest,
   tenantContactId?: string,
-  actorUserId?: string
+  actorUserId?: string,
+  requester?: MaintenanceRequester
 ) {
   // Get existing ticket
   const existingTicket = await prisma.maintenanceTicket.findFirst({
     where: {
       id: ticketId,
       tenant_id: tenantId,
-      // If tenantContactId provided, ensure ticket belongs to this contact
-      ...(tenantContactId ? { tenant_contact_id: tenantContactId } : {})
+      // Demandeur fourni : propriété imposée ; sinon, contact facultatif
+      ...ticketAccessScope(requester, tenantContactId)
     }
   });
 

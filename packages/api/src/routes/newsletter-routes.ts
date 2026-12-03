@@ -8,7 +8,9 @@ import { requireCommunicationByMethod } from '../middleware/communication-rbac-m
 import * as controller from '../controllers/newsletter-controller';
 
 const router = Router({ mergeParams: true });
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } }); // 2MB for CSV
+// CSV : un seul fichier de 2 Mo, quelques champs texte au plus (l'écran n'envoie que `file`).
+export const csvUploadLimits = { fileSize: 2 * 1024 * 1024, files: 1, fields: 10 };
+const upload = multer({ storage: multer.memoryStorage(), limits: csvUploadLimits });
 
 router.use(authenticate);
 router.use(requireTenantAccess);

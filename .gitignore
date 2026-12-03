@@ -80,3 +80,6 @@ CLAUDE.local.md
 /backups-serveur/
 # Documentation du fournisseur de paiement : coordonnees personnelles, conservee hors du depot
 docs/documentation payhubsecure.docx
+
+# Documents Word commerciaux a la racine : jamais suivis.
+/*.docx

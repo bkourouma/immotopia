@@ -82,6 +82,21 @@ function syncDocumentReference(data: Record<string, any>): Record<string, any> {
   return typeof receiptNumber === 'string' && receiptNumber ? { ...data, REFERENCE_DOCUMENT: receiptNumber } : data;
 }
 
+/**
+ * Vrai si le modèle compilé contient une balise de XML brut (`{{@VAR}}`) : docxtemplater
+ * l'insère telle quelle dans word/document.xml, sans échappement.
+ */
+export function hasRawXmlTag(compiled: Record<string, any>): boolean {
+  const seen = new Set<unknown>();
+  const walk = (node: unknown): boolean => {
+    if (!node || typeof node !== 'object' || seen.has(node)) return false;
+    seen.add(node);
+    if ((node as { module?: unknown }).module === 'rawxml') return true;
+    return Object.values(node as object).some(walk);
+  };
+  return Object.values(compiled).some(file => walk((file as { postparsed?: unknown }).postparsed));
+}
+
 export interface RenderDocxBufferOptions {
   /** Remplace une donnée vide par `{{NOM}}` (modèles locatifs). Vrai par défaut. */
   sanitize?: boolean;
@@ -112,6 +127,10 @@ export function renderDocxBuffer(
       return `{{${varName}}}`;
     }
   });
+  // Un modèle importé ne peut pas insérer de XML brut dans le document généré.
+  if (hasRawXmlTag((doc as any).compiled ?? {})) {
+    throw new BadRequestError(t("Ce modèle contient une balise de XML brut ({{@…}}), qui n'est pas autorisée."));
+  }
   doc.setData(values);
 
   try {

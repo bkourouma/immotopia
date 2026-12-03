@@ -380,7 +380,27 @@ async function materializeWithholdings(
   if (rows.length > 0) await prisma.rentWithholding.createMany({ data: rows, skipDuplicates: true });
 }
 
-export async function syncOwnerAccount(tenantId: string, ownerClientId: string, options: { skipFees?: boolean } = {}) {
+/**
+ * Deux synchronisations simultanées du même compte (deux lectures du portail)
+ * peuvent se heurter sur une contrainte d'unicité (compte tiers, mouvement
+ * unique par origine/pièce/nature). L'autre synchronisation a alors déjà posé
+ * ce qui manquait : on relit une seule fois, la synchronisation étant
+ * idempotente. Toute autre erreur, ou un second conflit, remonte inchangée.
+ */
+export async function retryOnUniqueConflict<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return run();
+    throw error;
+  }
+}
+
+export function syncOwnerAccount(tenantId: string, ownerClientId: string, options: { skipFees?: boolean } = {}) {
+  return retryOnUniqueConflict(() => syncOwnerAccountOnce(tenantId, ownerClientId, options));
+}
+
+async function syncOwnerAccountOnce(tenantId: string, ownerClientId: string, options: { skipFees?: boolean }) {
   const owner = await prisma.tenantClient.findFirst({
     where: { id: ownerClientId, tenantId },
     select: { id: true, userId: true, ownerTaxStatus: true, user: { select: { fullName: true, email: true } } }

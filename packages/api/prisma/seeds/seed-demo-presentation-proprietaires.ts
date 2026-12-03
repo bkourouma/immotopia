@@ -112,6 +112,8 @@ import { resolveOwnerPortalPropertyIds } from '../../src/lib/owner-portal-scope'
 import { getOwnerPortalPatrimoine } from '../../src/lib/patrimoine/owner-portal-view';
 import { flushAuditEvents } from '../../src/services/audit-service';
 
+assertNotProduction('seed-demo-presentation-proprietaires.ts');
+
 const prisma = new PrismaClient({ log: [] });
 
 const TENANT_ID = process.env.DEMO_TENANT_ID || 'de9ee249-d2dd-45c7-a5c2-f55b15a03969';
@@ -1126,7 +1128,6 @@ async function etapeControles(): Promise<number> {
 }
 
 async function main() {
-  assertNotProduction('seed-demo-presentation-proprietaires.ts');
   const tenant = await prisma.tenant.findUnique({ where: { id: TENANT_ID }, select: { name: true } });
   if (!tenant) throw new Error(`Agence ${TENANT_ID} introuvable`);
   console.log(`Agence : ${tenant.name}`);

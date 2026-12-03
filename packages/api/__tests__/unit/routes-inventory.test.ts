@@ -426,6 +426,11 @@ describe('Inventaire des routes — chaque route est cloisonnee ou explicitement
     }
   });
 
+  it('invitation-link admin exige le super-admin en plus de PLATFORM_TENANTS_EDIT (A1-V2)', () => {
+    const route = routes.find(r => r.method === 'POST' && r.path === '/api/admin/tenants/:tenantId/invitation-link');
+    expect(route!.middlewares).toContain(requireSuperAdmin);
+  });
+
   it('assistant’assistant ImmoCopilot avec les gardes d’agence et de collaborateur', () => {
     const expected: Array<[string, string]> = [
       ['GET', '/api/tenants/:tenantId/ai/status'],
