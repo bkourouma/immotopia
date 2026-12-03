@@ -287,6 +287,11 @@ jest.mock('../../src/lib/owner-account/accounts', () => ({
   ensureRentalAccountsTx: (...args: any[]) => ensureRentalAccountsTxMock(...args)
 }));
 
+const ensureTemplatesMock = jest.fn(async (..._args: any[]) => ({ created: [], skipped: [], errors: [] }));
+jest.mock('../../src/services/default-document-templates-seeding', () => ({
+  ensureTenantDefaultDocumentTemplates: (...args: any[]) => ensureTemplatesMock(...args)
+}));
+
 const sendInviteEmailMock = jest.fn(async (..._args: any[]) => {});
 jest.mock('../../src/services/email-service', () => ({
   emailService: { sendInviteEmail: (...args: any[]) => sendInviteEmailMock(...args) }
@@ -337,6 +342,8 @@ beforeEach(() => {
   sendInviteEmailMock.mockReset();
   sendInviteEmailMock.mockResolvedValue(undefined);
   ensureRentalAccountsTxMock.mockClear();
+  ensureTemplatesMock.mockReset();
+  ensureTemplatesMock.mockResolvedValue({ created: [], skipped: [], errors: [] });
 });
 
 describe('provisionTenant — chemin nominal', () => {
@@ -726,5 +733,29 @@ describe('espace PARTICULIER (lot 4A) : coeur transactionnel reutilisable', () =
       'super-admin-1'
     );
     expect(ok.result.subscription.items.map(i => i.code)).toEqual(['PARTICULIER_PLUS']);
+  });
+});
+
+describe('provisionTenant — modeles de documents par defaut', () => {
+  it("appelle l'ensure apres le commit, pour l'agence creee, avec le super-admin acteur", async () => {
+    const { result } = await provisionTenant(baseInput, 'super-admin-1');
+
+    expect(ensureTemplatesMock).toHaveBeenCalledTimes(1);
+    expect(ensureTemplatesMock).toHaveBeenCalledWith(result.tenant.id, { creatorUserId: 'super-admin-1' });
+  });
+
+  it("reussit meme si l'ensure leve", async () => {
+    ensureTemplatesMock.mockRejectedValueOnce(new Error('stockage indisponible'));
+
+    const { result } = await provisionTenant(baseInput, 'super-admin-1');
+
+    expect(result.tenant.id).toBeTruthy();
+    expect(store.tenants).toHaveLength(1);
+  });
+
+  it('ne rappelle pas l ensure sur un rejeu idempotent', async () => {
+    await provisionTenant(baseInput, 'super-admin-1', 'clic-tpl');
+    await provisionTenant(baseInput, 'super-admin-1', 'clic-tpl');
+    expect(ensureTemplatesMock).toHaveBeenCalledTimes(1);
   });
 });

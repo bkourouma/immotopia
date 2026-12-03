@@ -45,6 +45,49 @@ const SECTION_ROOT_TARGETS: Record<string, string> = {
   '/admin': '/admin/tenants'
 };
 
+/**
+ * Même défaut côté agence, chemin relatif à `/tenant/:tenantId` : ces
+ * segments intermédiaires ne sont pas routés (voir `App.tsx`), et le lien
+ * « Gestion locative » d'une fiche de bail ouvrait « Cette page n'existe pas »
+ * (HTTP-404 · /tenant/<id>/rental).
+ *
+ *   - une chaîne : l'écran d'ouverture de la section, celui du menu ;
+ *   - `null` : pas d'écran naturel (section éclatée dans le menu, liste
+ *     portée par un onglet du parent) — le libellé reste, sans lien.
+ *
+ * Les identifiants sont notés `:id`. Le test `breadcrumbs-routes.test.ts`
+ * confronte chaque lien du fil aux routes déclarées dans `App.tsx`.
+ */
+const TENANT_SECTION_TARGETS: Record<string, string | null> = {
+  '/rental': '/rental/leases',
+  '/crm': '/crm/dashboard',
+  '/communication': '/communication/email-notifications',
+  '/newsletter': '/newsletter/campaigns',
+  '/documents': '/documents/templates',
+  '/admin': null,
+  '/finance': null,
+  '/finance/comptes': null,
+  '/admin/maintenance': null,
+  '/properties/visits': null,
+  '/sales/agreements': null,
+  '/syndics/:id/prelevements/remises': null
+};
+
+/** Cible du lien d'un segment intermédiaire, `undefined` s'il n'en a pas. */
+function crumbTarget(acc: string): string | undefined {
+  if (SECTION_ROOT_TARGETS[acc]) return SECTION_ROOT_TARGETS[acc];
+  const match = /^(\/tenant\/[^/]+)(\/.*)$/.exec(acc);
+  if (!match || !isIdSegment(match[1].slice('/tenant/'.length))) return acc;
+  const [, prefix, rest] = match;
+  const pattern = rest
+    .split('/')
+    .map(s => (isIdSegment(s) ? ':id' : s))
+    .join('/');
+  if (!(pattern in TENANT_SECTION_TARGETS)) return acc;
+  const target = TENANT_SECTION_TARGETS[pattern];
+  return target === null ? undefined : `${prefix}${target}`;
+}
+
 /** Découpe un chemin en fil d'Ariane, en absorbant les identifiants. */
 export function buildCrumbs(pathname: string): Crumb[] {
   const segments = pathname.split('/').filter(Boolean);
@@ -85,7 +128,7 @@ export function buildCrumbs(pathname: string): Crumb[] {
       return;
     }
     if (segment === 'facturation' && segments[index - 1] === 'settings') {
-      crumbs.push({ label: t('Facturation'), to: isLast ? undefined : acc });
+      crumbs.push({ label: t('Facturation'), to: isLast ? undefined : crumbTarget(acc) });
       return;
     }
 
@@ -95,13 +138,13 @@ export function buildCrumbs(pathname: string): Crumb[] {
     // (`/finance/commissions`, lot 2) : sous `/sales`, c'est le lot 9 des
     // commissions de vente, un libellé différent pour le même segment.
     if (segment === 'commissions' && segments[index - 1] === 'sales') {
-      crumbs.push({ label: t('Commissions de vente'), to: isLast ? undefined : acc });
+      crumbs.push({ label: t('Commissions de vente'), to: isLast ? undefined : crumbTarget(acc) });
       return;
     }
 
     crumbs.push({
       label: labelForSegment(segment, segments[index - 1]),
-      to: isLast ? undefined : (SECTION_ROOT_TARGETS[acc] ?? acc)
+      to: isLast ? undefined : crumbTarget(acc)
     });
   });
 
@@ -131,7 +174,7 @@ export const Breadcrumbs: React.FC = () => {
         size="small"
         icon={<LeftOutlined />}
         onClick={() => (parent.to ? navigate(parent.to) : navigate(-1))}
-        style={{ paddingInline: 0, color: 'var(--text-secondary)' }}
+        style={{ paddingInline: 0, minHeight: 44, maxWidth: '100%', color: 'var(--text-secondary)' }}
       >
         {t('Retour à {{label}}', { label: parent.label })}
       </Button>
@@ -142,7 +185,7 @@ export const Breadcrumbs: React.FC = () => {
     <nav aria-label={t("Fil d'Ariane")}>
       <Breadcrumb
         items={crumbs.map(c => ({
-          title: c.to ? <Link to={c.to}>{c.label}</Link> : c.label
+          title: c.to ? <Link to={c.to}>{c.label}</Link> : <span aria-current="page">{c.label}</span>
         }))}
       />
     </nav>

@@ -30,6 +30,7 @@ const AppShell = lazy(() =>
 import { useBreakpoint } from './hooks/useBreakpoint';
 import { AuthProvider } from './context/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { SupportAccessBanner } from './components/SupportAccessBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { TenantRedirect } from './components/TenantRedirect';
 import { t } from './i18n/t';
@@ -903,6 +904,9 @@ function App() {
                 <Router>
                   {/* Every page below is code-split; this boundary covers chunk loading. */}
                   <LocalizedScreens>
+                    {/* Accès support (lecture seule) : bandeau au-dessus de toute page,
+                    page de refus et pages hors coquille comprises. */}
+                    <SupportAccessBanner />
                     <Suspense fallback={<RouteFallback />}>
                       {/* Le `key` remonte les ecrans a chaque changement de langue.
                     `t()` est une fonction de module, pas un hook : elle ne

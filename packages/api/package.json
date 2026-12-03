@@ -42,6 +42,7 @@
     "ops:provision-subscription": "ts-node -T src/scripts/provision-subscription.ts",
     "ops:backfill-management-fees": "ts-node -T src/scripts/backfill-management-fees.ts",
     "db:seed:document-templates": "ts-node -T prisma/seeds/document-templates-seed.ts",
+    "db:seed:demo-tournage": "ts-node -T prisma/seeds/seed-demo-tournage.ts",
     "db:seed:maintenance": "ts-node prisma/seeds/maintenance-seed.ts",
     "db:seed:maintenance-permissions": "ts-node prisma/seeds/maintenance-permissions-seed.ts",
     "db:seed:communication-permissions": "ts-node prisma/seeds/communication-permissions-seed.ts",

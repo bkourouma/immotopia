@@ -735,6 +735,25 @@ Ajouter `--refresh` pour remplacer le fichier d'un ancien modèle livré non
 personnalisé (`--refresh --force` remplace aussi un global d'empreinte inconnue ;
 `--force` seul est refusé). Un modèle d'agence n'est jamais touché.
 
+### Modèles de documents par défaut des agences
+
+Une agence créée reçoit automatiquement, dans SA liste de modèles, un modèle
+par défaut actif pour chacun des 4 documents locatifs (bail habitation, bail
+commercial, reçu de loyer, relevé) ; un filet de sécurité de la génération
+fait de même au premier usage. Pour **rattraper les agences existantes**, depuis
+le conteneur de l'API :
+
+```bash
+# simulation (par défaut) : affiche ce qui serait créé, n'écrit rien
+docker exec immotopia-prod-api node dist/scripts/backfill-tenant-default-document-templates.js
+# écriture ; --tenant <id> limite à une agence
+docker exec immotopia-prod-api node dist/scripts/backfill-tenant-default-document-templates.js --apply [--tenant <id>]
+```
+
+Rejouable : un type pour lequel l'agence a déjà un modèle (même supprimé) n'est
+jamais touché. Le créateur est le plus ancien SUPER_ADMIN (échec par type, journalisé,
+sinon). Code de sortie non nul si un type est en erreur.
+
 ### Étape 6 — Première connexion et première agence
 
 Ouvrir https://clients.immotopia.cloud et se connecter avec le SUPER_ADMIN.

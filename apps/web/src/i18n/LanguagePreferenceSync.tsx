@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { useLanguage } from './useLanguage';
 import { updatePreferredLanguage } from '../services/auth-service';
+import { isImpersonationActive } from '../utils/impersonation-state';
 import { isLanguage, LANGUAGE_STORAGE_KEY } from './config';
 
 /**
@@ -31,6 +32,9 @@ import { isLanguage, LANGUAGE_STORAGE_KEY } from './config';
  *
  * Monté **sous** `<AuthProvider>` : `<LanguageProvider>` est plus haut dans
  * l'arbre et n'a pas accès à la session.
+ *
+ * Pendant un accès support (lecture seule), rien ne remonte au compte : la
+ * langue choisie reste locale au navigateur (BUG-2026-11-30-003).
  */
 export function LanguagePreferenceSync(): null {
   const { user, isAuthenticated } = useAuth();
@@ -118,7 +122,7 @@ export function LanguagePreferenceSync(): null {
           // Choix explicite fait PENDANT cette bascule : l'effet 2 l'a ignoré
           // (référence encore `undefined`) et ne se rejouera pas seul.
           const current = languageRef.current;
-          if (hasExplicitLanguageChoice?.() && current !== preferred) {
+          if (hasExplicitLanguageChoice?.() && current !== preferred && !isImpersonationActive()) {
             savedLanguage.current = current;
             updatePreferredLanguage(current).catch(() => {
               savedLanguage.current = undefined;
@@ -183,7 +187,7 @@ export function LanguagePreferenceSync(): null {
 
   // 2. Changement de langue en session : le remonter au compte, une fois.
   useEffect(() => {
-    if (!isAuthenticated || !user) return;
+    if (!isAuthenticated || !user || isImpersonationActive()) return;
     if (savedLanguage.current === undefined) return;
     if (savedLanguage.current === language) return;
 

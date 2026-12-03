@@ -41,7 +41,8 @@ jest.mock('../../src/controllers/document-template-controller', () => ({
   listTemplatesHandler: (_req: any, res: any) => res.status(200).json({ reached: true }),
   updateTemplateHandler: (_req: any, res: any) => res.status(200).json({ reached: true }),
   setDefaultTemplateHandler: (_req: any, res: any) => res.status(200).json({ reached: true }),
-  deleteTemplateHandler: (_req: any, res: any) => res.status(200).json({ reached: true })
+  deleteTemplateHandler: (_req: any, res: any) => res.status(200).json({ reached: true }),
+  getTemplateAvailabilityHandler: (_req: any, res: any) => res.status(200).json({ reached: true })
 }));
 jest.mock('../../src/controllers/document-generation-controller', () => ({
   generateDocumentHandler: (_req: any, res: any) => res.status(200).json({ reached: true }),

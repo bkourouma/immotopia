@@ -206,6 +206,7 @@ export async function notifyAgencyOfDeclaration(params: AgencyDeclarationNotific
                 leaseLabel,
                 validationUrl,
                 agencyName,
+                journal: { link: targetPath },
                 templateOverrides:
                   notifConfig.subjectOverride || notifConfig.bodyHtmlOverride
                     ? {
@@ -241,6 +242,7 @@ export async function notifyAgencyOfDeclaration(params: AgencyDeclarationNotific
             leaseNumber,
             // H34 : au propriétaire, le téléphone Mobile Money est masqué.
             { ...declarationDetails, transactionPhone: maskPhoneTail(declarationDetails.transactionPhone) },
+            // Pas de `journal.link` : un propriétaire de portail ne peut pas ouvrir la page d'administration du bail.
             {
               leaseLabel,
               validationUrl,

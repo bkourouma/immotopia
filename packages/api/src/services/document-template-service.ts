@@ -3,13 +3,15 @@ import { logger } from '../utils/logger';
 import { badRequest, notFound } from '../lib/errors';
 import { BadRequestError } from '../middleware/error-middleware';
 import { logAuditEvent, recordAuditEvent } from './audit-service';
-import { DocumentTemplateStatus, DocumentType } from '@prisma/client';
+import { DocumentTemplate, DocumentTemplateStatus, DocumentType, Prisma } from '@prisma/client';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { createHash } from 'crypto';
 import PizZip from 'pizzip';
 import { getTemplatesWriteDir } from '../utils/assets-paths';
 import { assertDocxUpload, assertDocxWithinLimits } from '../utils/docx-limits';
+import { findReadableTemplatePath } from '../utils/template-file-paths';
+import { t } from '../i18n';
 
 /**
  * Dossier d'ecriture des modeles importes (volume sous UPLOADS_DIR, sinon
@@ -506,99 +508,110 @@ export async function deleteTemplate(tenantId: string | null, templateId: string
   return updated;
 }
 
-/**
- * Resolve template based on priority rules
- */
-export async function resolveTemplate(tenantId: string | null, docType: DocumentType, templateId?: string) {
-  // 1. If templateId provided, use it (if it belongs to tenant, matches docType, and is ACTIVE)
-  if (templateId) {
-    const template = await prisma.documentTemplate.findFirst({
-      where: {
-        id: templateId,
-        tenant_id: tenantId,
-        doc_type: docType,
-        status: DocumentTemplateStatus.ACTIVE
-      }
-    });
+type ActiveTemplate = DocumentTemplate;
 
-    if (template) {
+/**
+ * Premier modele repondant a `where` dont le fichier est lisible. Un modele
+ * dont le fichier manque (fiche en base, .docx absent du disque) est saute et
+ * journalise : le suivant prend le relais. Les chemins restent dans les
+ * journaux, jamais dans un message HTTP.
+ */
+async function firstUsable(
+  where: Prisma.DocumentTemplateWhereInput,
+  orderBy?: Prisma.DocumentTemplateOrderByWithRelationInput
+): Promise<ActiveTemplate | null> {
+  const rejected: string[] = [];
+  for (;;) {
+    const template = await prisma.documentTemplate.findFirst({
+      where: rejected.length ? { ...where, id: { notIn: rejected } } : where,
+      ...(orderBy ? { orderBy } : {})
+    });
+    if (!template || rejected.includes(template.id)) {
+      return null;
+    }
+    if (await findReadableTemplatePath(template)) {
       return template;
     }
+    logger.warn('Modele de document ignore : fichier introuvable sur le disque', {
+      templateId: template.id,
+      tenantId: template.tenant_id,
+      docType: template.doc_type
+    });
+    rejected.push(template.id);
+  }
+}
+
+/** Modele utilisable selon les regles de priorite, ou null si aucun ne l'est. */
+async function findUsableTemplate(tenantId: string | null, docType: DocumentType, templateId?: string) {
+  const active = { doc_type: docType, status: DocumentTemplateStatus.ACTIVE };
+
+  // 1. Modele demande (de l'agence, du bon type, actif)
+  if (templateId) {
+    const requested = await firstUsable({ ...active, id: templateId, tenant_id: tenantId });
+    if (requested) return requested;
   }
 
-  // 2. Use default template for tenant
   if (tenantId) {
-    const defaultTemplate = await prisma.documentTemplate.findFirst({
-      where: {
-        tenant_id: tenantId,
-        doc_type: docType,
-        is_default: true,
-        status: DocumentTemplateStatus.ACTIVE
-      }
-    });
-
-    if (defaultTemplate) {
-      return defaultTemplate;
-    }
-
-    // 3. Use last active template for tenant
-    const lastActive = await prisma.documentTemplate.findFirst({
-      where: {
-        tenant_id: tenantId,
-        doc_type: docType,
-        status: DocumentTemplateStatus.ACTIVE
-      },
-      orderBy: { created_at: 'desc' }
-    });
-
-    if (lastActive) {
-      return lastActive;
-    }
+    // 2. Defaut de l'agence, 3. dernier modele actif de l'agence
+    const own = { ...active, tenant_id: tenantId };
+    const tenantTemplate =
+      (await firstUsable({ ...own, is_default: true })) || (await firstUsable(own, { created_at: 'desc' }));
+    if (tenantTemplate) return tenantTemplate;
   }
 
-  // 4. Fallback to global default
-  const globalDefault = await prisma.documentTemplate.findFirst({
-    where: {
-      tenant_id: null,
-      doc_type: docType,
-      is_default: true,
-      status: DocumentTemplateStatus.ACTIVE
+  // 4. Defaut global, 5. dernier modele global actif
+  const global = { ...active, tenant_id: null };
+  return (await firstUsable({ ...global, is_default: true })) || (await firstUsable(global, { created_at: 'desc' }));
+}
+
+/**
+ * Resolve template based on priority rules. Un modele dont le fichier manque
+ * est saute ; si aucun n'est utilisable, une BadRequestError explique le prealable.
+ */
+export async function resolveTemplate(
+  tenantId: string | null,
+  docType: DocumentType,
+  templateId?: string,
+  allowEnsure = true
+): Promise<DocumentTemplate> {
+  const template = await findUsableTemplate(tenantId, docType, templateId);
+  if (template) {
+    return template;
+  }
+
+  // 6. Filet de securite : une agence qui n'a JAMAIS eu de modele de ce
+  // type (meme supprime : la suppression est un choix) recoit les modeles livres,
+  // puis la resolution est relancee une seule fois.
+  if (tenantId && allowEnsure) {
+    const everHad = await prisma.documentTemplate.count({ where: { tenant_id: tenantId, doc_type: docType } });
+    if (everHad === 0) {
+      const { ensureTenantDefaultDocumentTemplates } = await import('./default-document-templates-seeding');
+      await ensureTenantDefaultDocumentTemplates(tenantId);
+      return resolveTemplate(tenantId, docType, templateId, false);
     }
-  });
-
-  if (globalDefault) {
-    return globalDefault;
   }
-
-  // 5. Fallback to last global active
-  const lastGlobal = await prisma.documentTemplate.findFirst({
-    where: {
-      tenant_id: null,
-      doc_type: docType,
-      status: DocumentTemplateStatus.ACTIVE
-    },
-    orderBy: { created_at: 'desc' }
-  });
-
-  if (lastGlobal) {
-    return lastGlobal;
-  }
-
-  // 6. No template found
-  const docTypeName =
-    docType === 'LEASE_HABITATION'
-      ? 'bail habitation'
-      : docType === 'LEASE_COMMERCIAL'
-        ? 'bail commercial'
-        : docType === 'RENT_RECEIPT'
-          ? 'reçu de loyer'
-          : docType === 'RENT_STATEMENT'
-            ? 'relevé de compte'
-            : docType;
 
   throw new BadRequestError(
-    `Aucun template disponible pour le type de document "${docTypeName}". ` +
-      `Veuillez d'abord uploader un template DOCX via l'interface de gestion des templates ` +
-      `(POST /api/tenants/:tenantId/documents/templates/upload)`
+    t(
+      "Aucun modèle utilisable pour ce document. Importez un modèle dans Documents → Modèles de documents, ou demandez à l'administrateur de la plateforme de restaurer les modèles par défaut."
+    )
   );
+}
+
+export interface TemplateAvailability {
+  available: boolean;
+  source: 'TENANT' | 'GLOBAL' | null;
+  templateName: string | null;
+  docType: DocumentType;
+}
+
+/** Un modele utilisable existe-t-il pour ce type ? Jamais de chemin disque. */
+export async function getTemplateAvailability(tenantId: string, docType: DocumentType): Promise<TemplateAvailability> {
+  const template = await findUsableTemplate(tenantId, docType);
+  return {
+    available: Boolean(template),
+    source: template ? (template.tenant_id ? 'TENANT' : 'GLOBAL') : null,
+    templateName: template?.name ?? null,
+    docType
+  };
 }

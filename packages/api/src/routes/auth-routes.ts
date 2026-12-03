@@ -34,6 +34,7 @@ import {
 } from '../middleware/rate-limit-middleware';
 import { authenticate, optionalAuthenticate } from '../middleware/auth-middleware';
 import { asyncHandler } from '../middleware/error-middleware';
+import { stopImpersonationHandler } from '../controllers/impersonation-controller';
 import { setAuthCookies } from '../utils/auth-cookies';
 import { frontendUrl, isProduction } from '../config/env';
 import { isGoogleOAuthEnabled, GoogleUser } from '../config/passport';
@@ -61,6 +62,8 @@ router.post(
 // Token Management
 router.post('/refresh', refreshRateLimiter, asyncHandler(refresh));
 router.post('/logout', logout);
+// Fin d'un accès support (spec 050) : authentifié, seule écriture permise avec la déconnexion.
+router.post('/impersonation/stop', authenticate, stopImpersonationHandler);
 
 // Password Management
 router.post('/forgot-password', forgotPasswordRateLimiter, validate(forgotPasswordSchema), forgotPasswordHandler);

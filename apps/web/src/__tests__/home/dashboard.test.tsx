@@ -473,3 +473,48 @@ describe("Tableau de bord — selon les fonctionnalités de l'abonnement", () =>
     expect(screen.queryByText('Appels de charges')).toBeNull();
   });
 });
+
+describe('Tableau de bord — pluriels des libellés (rendu français)', () => {
+  it('accorde les sous-titres des tuiles au pluriel', async () => {
+    monter(
+      tableau({
+        transactions: { total: 14, deals: 9, leases: 5 },
+        properties: {
+          total: 42,
+          published: 30,
+          occupancyRate: null,
+          byStatus: [],
+          byType: []
+        }
+      })
+    );
+
+    expect(await screen.findByText('14 transactions suivies')).toBeInTheDocument();
+    expect(screen.getByText('4 échéances en retard')).toBeInTheDocument();
+    expect(screen.getByText('7 échéances')).toBeInTheDocument();
+    expect(screen.getByText('2 déclarations à valider')).toBeInTheDocument();
+    expect(screen.getByText('30 publiés')).toBeInTheDocument();
+  });
+
+  it('accorde les sous-titres des tuiles au singulier', async () => {
+    const base = tableau().rental as NonNullable<TenantDashboard['rental']>;
+    monter(
+      tableau({
+        transactions: { total: 1, deals: 1, leases: 0 },
+        properties: { total: 1, published: 1, occupancyRate: null, byStatus: [], byType: [] },
+        rental: {
+          ...base,
+          overdue: { count: 1, amount: 100_000 },
+          dueThisWeek: { count: 1, amount: 100_000 },
+          pendingDeclarations: 1
+        }
+      })
+    );
+
+    expect(await screen.findByText('1 transaction suivie')).toBeInTheDocument();
+    expect(screen.getByText('1 échéance en retard')).toBeInTheDocument();
+    expect(screen.getByText('1 échéance')).toBeInTheDocument();
+    expect(screen.getByText('1 déclaration à valider')).toBeInTheDocument();
+    expect(screen.getByText('1 publié')).toBeInTheDocument();
+  });
+});

@@ -541,6 +541,20 @@ export const CompteProprietaire: React.FC = () => {
         <StatCard label={t('TVA')} value={<MoneyValue value={data.totals.vat} />} />
         <StatCard label={t('Dépenses')} value={<MoneyValue value={data.totals.expenses} />} />
         <StatCard label={t('Reversements')} value={<MoneyValue value={data.totals.payouts} />} />
+        {/* Ces trois lignes pèsent sur le solde : sans elles, les indicateurs
+            ci-dessus n'expliquent pas le solde dû affiché. */}
+        {(data.totals.withholdingTax ?? 0) !== 0 && (
+          <StatCard label={t('Retenue à la source')} value={<MoneyValue value={data.totals.withholdingTax} />} />
+        )}
+        {(data.totals.depositRetained ?? 0) !== 0 && (
+          <StatCard
+            label={t('Dépôt de garantie conservé')}
+            value={<MoneyValue value={data.totals.depositRetained} />}
+          />
+        )}
+        {(data.totals.otherMovements ?? 0) !== 0 && (
+          <StatCard label={t('Autres mouvements')} value={<MoneyValue value={data.totals.otherMovements} signed />} />
+        )}
       </div>
 
       {/* Deux sections, une seule requête (`getOwnerAccount`) : seul l'onglet
@@ -592,7 +606,7 @@ export const CompteProprietaire: React.FC = () => {
         open={modalOuverte}
         onCancel={() => setModalOuverte(false)}
         onOk={enregistrerReversement}
-        okText={t('Enregistrer')}
+        okText={t('Enregistrer le reversement')}
         okButtonProps={{ loading: enregistrementEnCours, disabled: !montant || montant <= 0 }}
         cancelText={t('Renoncer')}
         destroyOnHidden
@@ -605,6 +619,7 @@ export const CompteProprietaire: React.FC = () => {
           <label htmlFor="reversement-montant">{t('Montant')}</label>
           <InputNumber
             id="reversement-montant"
+            autoFocus
             style={{ width: '100%' }}
             // Pas de min=1 : le champ ramenait 0 et -5 à 1 sans rien dire.
             // Le plancher est 0 (jamais de négatif) et un montant nul affiche l'erreur ci-dessous.
@@ -699,6 +714,7 @@ export const CompteProprietaire: React.FC = () => {
           <label htmlFor="motif-annulation-reversement">{t("Motif de l'annulation")}</label>
           <TextArea
             id="motif-annulation-reversement"
+            autoFocus
             rows={3}
             value={motifAnnulation}
             onChange={event => setMotifAnnulation(event.target.value)}

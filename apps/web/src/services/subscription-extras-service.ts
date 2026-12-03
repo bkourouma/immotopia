@@ -53,6 +53,8 @@ export interface SubscriptionSummary {
   packs: string[];
   capacities: Record<CapacityKeyCode, { limit: number; used: number }>;
   lotsUsagePercent: number | null;
+  /** Capacité qui caractérise le pack : lots, biens détenus ou actifs. */
+  mainUsage: { key: 'LOTS' | 'BIENS_DETENUS' | 'ACTIFS'; used: number; limit: number; percent: number | null } | null;
   nearLimit: boolean;
   nextDueAt: string | null;
   openExtensionRequests: number;

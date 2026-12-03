@@ -3,6 +3,7 @@ import { logAuditEvent } from '../services/audit-service';
 import { AuditActionKey, AuditLogEntry } from '../types/audit-types';
 import { getRequestContext, RequestContextData, runWithRequestContext } from '../utils/request-context';
 import { logger } from '../utils/logger';
+import { maskSensitivePath } from '../utils/sensitive-path';
 
 /**
  * Événements d'accès du journal d'audit (ADR-006, phase 3), posés à partir de
@@ -28,7 +29,10 @@ const BUSINESS_403_CODES = new Set([
   'MODULE_NOT_INCLUDED',
   'MODULE_READ_ONLY',
   'QUOTA_EXCEEDED',
-  'OWN_ASSETS_ONLY'
+  'OWN_ASSETS_ONLY',
+  // Accès support en lecture seule (spec 050) : choix de conception, pas un refus de droit.
+  // Tracé à part, en `IMPERSONATION_REQUEST` (`traceSupportRequest`).
+  'IMPERSONATION_READ_ONLY'
 ]);
 
 /** Déjà audités par leurs propres événements (`TENANT_DATA_EXPORT_DOWNLOADED`, `AUDIT_EXPORTED`). */
@@ -195,6 +199,99 @@ function record(req: Request, res: Response, ctx: RequestContextData, denialBody
   if (entry) {
     const toLog = entry;
     runWithRequestContext(ctx, () => logAuditEvent(toLog));
+  }
+}
+
+/**
+ * Accès support : compteurs de badges (`.../unread-count`) relus en boucle par le
+ * front toutes les 30 s tant que l'onglet est visible. Pure plomberie, sans
+ * contenu : les tracer noierait le journal de la session sous ces lignes.
+ */
+const SUPPORT_UNTRACED_GET = /\/unread-count$/;
+
+/** Réponses déjà suivies : un double passage d'authentification n'écrit qu'une ligne. */
+const supportTraced = new WeakSet<Response>();
+
+/** Au plus autant d'identifiants retenus par requête tracée. */
+const MAX_SUPPORT_IDS = 5;
+const UUID_SEGMENT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * UUID du chemin (déjà masqué, sans chaîne de requête), dans l'ordre, au plus cinq : QUEL
+ * objet a été consulté. Seul un segment qui EST un UUID entre ; rien d'autre ne sort.
+ */
+export function supportPathIds(path: string): string[] {
+  return path
+    .split('?')[0]
+    .split('/')
+    .filter(segment => UUID_SEGMENT.test(segment))
+    .slice(0, MAX_SUPPORT_IDS)
+    .map(id => id.toLowerCase());
+}
+
+function supportRequestEntry(req: Request, res: Response, sessionId: string): AuditLogEntry {
+  const status = res.statusCode;
+  // Jeton d'un chemin sensible masqué AVANT tout le reste (défense en profondeur).
+  const maskedPath = maskSensitivePath(req.originalUrl || req.url || '');
+  return {
+    actionKey: AuditActionKey.IMPERSONATION_REQUEST,
+    entityType: 'ImpersonationSession',
+    entityId: sessionId,
+    tenantId: null,
+    scope: 'PLATFORM',
+    visibility: 'PLATFORM_ONLY',
+    category: 'SECURITY',
+    // Refus (dont la lecture seule) : DENIED ; autre erreur : FAILURE.
+    outcome: status === 401 || status === 403 ? 'DENIED' : status >= 400 ? 'FAILURE' : 'SUCCESS',
+    // Ni chaîne de requête ni corps : méthode, chemin normalisé, UUID du chemin, statut, et
+    // `aborted` quand la réponse n'est pas allée au bout (client parti, connexion coupée).
+    payload: {
+      method: req.method,
+      path: normalizeAuditPath(maskedPath),
+      ids: supportPathIds(maskedPath),
+      status,
+      ...(res.writableFinished ? {} : { aborted: true })
+    }
+  };
+}
+
+/**
+ * Accès support (spec 050) : une ligne `IMPERSONATION_REQUEST` par requête,
+ * écrite à la fin de la réponse (refus 403 de lecture seule compris), dans la
+ * file asynchrone du journal. Appelé par `authenticate` une fois la session
+ * validée et l'acteur posé ; le contexte de la requête est capturé ici et
+ * rétabli à l'écriture. Écrite sur `finish` (réponse complète) OU sur `close`
+ * (réponse interrompue, `aborted: true`), une seule fois. Ne fait jamais
+ * échouer ni attendre la requête.
+ */
+export function traceSupportRequest(req: Request, res: Response, sessionId: string): void {
+  try {
+    if (supportTraced.has(res)) return;
+    supportTraced.add(res);
+    if (req.method === 'GET' && SUPPORT_UNTRACED_GET.test(normalizeAuditPath(req.originalUrl || req.url || ''))) {
+      return;
+    }
+    const ctx = getRequestContext();
+    let written = false;
+    const write = () => {
+      if (written) return;
+      written = true;
+      try {
+        const entry = supportRequestEntry(req, res, sessionId);
+        if (ctx) runWithRequestContext(ctx, () => logAuditEvent(entry));
+        else logAuditEvent(entry);
+      } catch (error) {
+        logger.warn('Accès support : requête non tracée', {
+          error: error instanceof Error ? error.message : String(error)
+        });
+      }
+    };
+    res.on('finish', write);
+    res.on('close', write);
+  } catch (error) {
+    logger.warn('Accès support : suivi de la requête impossible', {
+      error: error instanceof Error ? error.message : String(error)
+    });
   }
 }
 

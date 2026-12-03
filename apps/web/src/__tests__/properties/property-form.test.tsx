@@ -211,4 +211,27 @@ describe('Fiche d’un bien — barrière « détenu en propre » (pack Patrimoi
       expect(optionsVisibles()).toEqual(["Propriété de l'agence", 'Propriété privée', 'Mandat de gestion'])
     );
   });
+
+  it('en modification, masque le champ « Propriétaire » quand ownAssetsOnly est vrai', async () => {
+    const bienAgence: Property = { ...BIEN_PRIVE, ownershipType: PropertyOwnershipType.TENANT, ownerUserId: undefined };
+    getMenuEntitlements.mockResolvedValue({
+      moduleAccess: { MODULE_PATRIMOINE: 'FULL' },
+      readOnly: false,
+      phase: 'ACTIVE',
+      enforcement: 'enforce',
+      ownAssetsOnly: true
+    });
+    monter(bienAgence);
+
+    await waitFor(() => expect(getMenuEntitlements).toHaveBeenCalledWith('agence-1'));
+    await screen.findByDisplayValue('Appartement Cocody');
+    await waitFor(() => expect(screen.queryByLabelText('Propriétaire')).toBeNull());
+    expect(screen.queryByText("Ce bien appartient à l'agence : il n'a pas de propriétaire distinct.")).toBeNull();
+  });
+
+  it('en modification, garde le champ « Propriétaire » pour un compte normal', async () => {
+    monter(BIEN_PRIVE);
+    await waitFor(() => expect(getMenuEntitlements).toHaveBeenCalledWith('agence-1'));
+    expect(await screen.findByLabelText('Propriétaire')).toBeInTheDocument();
+  });
 });

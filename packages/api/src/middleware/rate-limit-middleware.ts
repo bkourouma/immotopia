@@ -1065,6 +1065,22 @@ export const invitationLinkRateLimiter = rateLimit({
   legacyHeaders: false
 });
 
+/** Démarrage d'un accès support au compte d'un client (spec 050, super-admin) : 10 par 10 minutes et par utilisateur. */
+export const impersonationStartRateLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 10,
+  keyGenerator: req => `impersonation-start:${req.user?.userId ?? 'anonyme'}`,
+  handler: (_req, res) => {
+    res.status(429).json({
+      success: false,
+      code: 'RATE_LIMITED',
+      message: t("Trop d'accès support démarrés en peu de temps. Réessayez dans quelques minutes.")
+    });
+  },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
 /** Vérification d'intégrité du journal d'audit (ADR-006, phase 5) : relit des journées entières. 10 par 10 minutes. */
 export const auditIntegrityRateLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,

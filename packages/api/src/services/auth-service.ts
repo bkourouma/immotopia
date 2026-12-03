@@ -657,7 +657,11 @@ async function toleratedRefresh(tokenRecord: RefreshTokenRecord, revokedAt: Date
  * @returns New access token and the new refresh token to set as a cookie
  *   (`null` : doublon toléré, ne pas modifier le cookie de rafraîchissement)
  */
-export async function refreshAccessToken(refreshToken: string, deviceInfo?: string) {
+export async function refreshAccessToken(
+  refreshToken: string,
+  deviceInfo?: string,
+  options: { expectedUserId?: string } = {}
+) {
   if (!refreshToken) {
     throw new UnauthorizedError('Refresh token manquant.');
   }
@@ -682,6 +686,12 @@ export async function refreshAccessToken(refreshToken: string, deviceInfo?: stri
 
   if (!tokenRecord) {
     throw new UnauthorizedError('Refresh token invalide ou expiré. Veuillez vous reconnecter.');
+  }
+
+  // Propriétaire attendu (fin d'un accès support) : refusé AVANT toute écriture, pour ne
+  // jamais faire tourner le jeton d'un tiers.
+  if (options.expectedUserId && tokenRecord.userId !== options.expectedUserId) {
+    throw new UnauthorizedError('Session invalide. Veuillez vous reconnecter.');
   }
 
   // Reuse of an already-rotated token means the token leaked: revoke the whole

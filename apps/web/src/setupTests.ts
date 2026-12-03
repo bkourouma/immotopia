@@ -1,6 +1,8 @@
 // Jest setup file for frontend tests
 import '@testing-library/jest-dom';
 import { afterEach } from 'vitest';
+import dayjs from 'dayjs';
+import 'dayjs/locale/fr';
 import { LANGUAGE_STORAGE_KEY } from './i18n/config';
 import { resetCopilotStatusCache } from './utils/copilot-status-cache';
 
@@ -14,6 +16,10 @@ afterEach(() => resetCopilotStatusCache());
 // echouaient sur des libelles traduits. Pose AVANT que les tests n'importent
 // quoi que ce soit, puisque la detection a lieu au chargement du module i18n.
 window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'fr');
+
+// Les tests ne chargent pas `index.tsx`, qui pose la locale dayjs au démarrage : on la pose ici pour
+// que les mois restent français, comme le reste de la suite.
+dayjs.locale('fr');
 
 // Mock window.matchMedia
 Object.defineProperty(window, 'matchMedia', {

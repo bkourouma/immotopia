@@ -17,6 +17,7 @@ import {
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { PlusOutlined } from '@ant-design/icons';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   createCreditor,
@@ -276,6 +277,15 @@ export const DirectDebitCreditorsCard: React.FC<DirectDebitCreditorsCardProps> =
         forceRender
       >
         <Form form={form} layout="vertical" autoComplete="off">
+          {!editing && !accountsLoading && accountOptions.length === 0 && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message={t("Aucun compte bancaire libre : créez d'abord un compte de trésorerie de type Banque.")}
+              description={<Link to={`/tenant/${tenantId}/finance/tresorerie`}>{t('Ouvrir la trésorerie')}</Link>}
+            />
+          )}
           {!editing && (
             <Form.Item
               name="treasuryAccountId"
@@ -287,6 +297,7 @@ export const DirectDebitCreditorsCard: React.FC<DirectDebitCreditorsCardProps> =
                 loading={accountsLoading}
                 options={accountOptions}
                 placeholder={t('Choisir un compte bancaire')}
+                notFoundContent={t('Aucun compte bancaire libre')}
               />
             </Form.Item>
           )}

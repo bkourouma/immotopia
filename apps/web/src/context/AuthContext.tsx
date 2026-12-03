@@ -6,7 +6,8 @@ import {
   AuthContextType,
   TenantMembership,
   TenantClient,
-  AvailableTenant
+  AvailableTenant,
+  ImpersonationInfo
 } from '../types/auth-types';
 import apiClient, { refreshSession } from '../utils/api-client';
 import { getStoredActiveTenantId, setStoredActiveTenantId } from '../utils/active-tenant';
@@ -15,6 +16,7 @@ import { userHasPermission } from '../utils/permissions';
 import { t } from '../i18n/t';
 import { LANGUAGE_STORAGE_KEY } from '../i18n/config';
 import { getSafeRedirectPath } from '../utils/safe-redirect';
+import { setImpersonationActive } from '../utils/impersonation-state';
 import { purgeIfAccountChanged, purgePersonalLocalData } from '../utils/personal-local-data';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -68,6 +70,21 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    */
   const [membershipResolvedFor, setMembershipResolvedFor] = useState<string | null>(null);
   const [availableTenants, setAvailableTenants] = useState<AvailableTenant[]>([]);
+  /** Accès support en cours, lu sur `/auth/me` (jamais déduit côté client). */
+  const [impersonation, setImpersonation] = useState<ImpersonationInfo | null>(null);
+
+  /**
+   * Pose l'état d'accès support d'une réponse `/auth/me`. L'agence consultée
+   * devient l'agence active : le changement de compte vient de purger la
+   * mémorisée, et un client ou membre de plusieurs agences doit tomber sur
+   * celle que le super-admin a choisie (en-tête `X-Portal-Tenant-Id` compris).
+   */
+  const applyImpersonation = (me: any): void => {
+    const info: ImpersonationInfo | null = me?.impersonation ?? me?.user?.impersonation ?? null;
+    setImpersonationActive(Boolean(info));
+    setImpersonation(info);
+    if (info?.tenantId) setStoredActiveTenantId(info.tenantId);
+  };
 
   /**
    * Copie brute de la dernière réponse `/tenants/my-memberships`, gardée pour
@@ -233,6 +250,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           // Avant `setUser` : l'agence active mémorisée d'un autre compte doit
           // être effacée avant que `refreshMembership` ne la relise.
           purgeIfAccountChanged(response.user.id);
+          applyImpersonation(response);
           setUser(response.user);
           setIsAuthenticated(true);
           return;
@@ -307,9 +325,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   }, [user, isAuthenticated]);
 
+  // Un autre onglet a ouvert un accès support (409 IMPERSONATION_ACTIVE sur /auth/refresh) :
+  // `refreshSession` (api-client) recharge alors la page, et `checkAuth` ci-dessus relit
+  // `/auth/me` en mode support. Le minuteur ci-dessous s'arrête dès que `impersonation` est posé.
+
   // Auto-refresh token before expiry
   useEffect(() => {
-    if (!isAuthenticated) return;
+    // Pas de renouvellement pendant un accès support : la session a sa propre
+    // durée, et un refus ici ne doit pas déconnecter le super-admin.
+    if (!isAuthenticated || impersonation) return;
 
     const interval = setInterval(
       async () => {
@@ -328,7 +352,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     ); // Refresh every 14 minutes (before 15 min expiry)
 
     return () => clearInterval(interval);
-  }, [isAuthenticated]);
+  }, [isAuthenticated, impersonation]);
 
   const login = async (credentials: LoginCredentials): Promise<void> => {
     setIsLoading(true);
@@ -354,6 +378,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         // pour celui-ci (contre-audit A4). Avant `setUser`, pour que
         // `refreshMembership` ne relise pas l'agence active du précédent.
         purgeIfAccountChanged(loggedUser.id);
+        setImpersonationActive(false);
+        setImpersonation(null);
         setLoadError(false);
         setUser(loggedUser);
         setIsAuthenticated(true);
@@ -439,6 +465,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     isAuthenticated,
     isLoading,
     error,
+    impersonation,
     tenantMembership,
     tenantClient,
     isLoadingMembership: isLoadingMembership || membershipPending,

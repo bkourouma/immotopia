@@ -5,6 +5,7 @@ import { t } from '../i18n/t';
 import { getStoredActiveTenantId } from './active-tenant';
 import { purgePersonalLocalData } from './personal-local-data';
 import { TENANT_SUSPENDED_EVENT } from './tenant-events';
+import { isImpersonationActive } from './impersonation-state';
 
 /**
  * Délai maximal d'une requête JSON (REFONTE_UI_UX.md §8.4).
@@ -113,6 +114,25 @@ apiClient.interceptors.request.use(
  */
 let refreshPromise: Promise<void> | null = null;
 
+/** Horodatage du dernier rechargement sur 409 `IMPERSONATION_ACTIVE`, par onglet. */
+const IMPERSONATION_RELOAD_KEY = 'immotopia.impersonationReload';
+
+/**
+ * Recharge la page, au plus une fois par tranche de 30 s et par onglet. Le
+ * serveur ne devrait jamais redonner 409 après le rechargement (voir
+ * `refreshSession`) ; ce verrou garantit qu'une incohérence côté serveur ne
+ * se transforme pas en boucle de rechargements. Stockage refusé : on recharge.
+ */
+function reloadForImpersonation(): void {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(IMPERSONATION_RELOAD_KEY)) < 30_000) return;
+    sessionStorage.setItem(IMPERSONATION_RELOAD_KEY, String(Date.now()));
+  } catch {
+    // Stockage indisponible : pas de verrou possible, le rechargement reste le bon geste.
+  }
+  window.location.reload();
+}
+
 /**
  * EXPORTÉE, et c'est le seul rafraîchissement que l'application doit appeler.
  *
@@ -129,6 +149,20 @@ export function refreshSession(): Promise<void> {
     refreshPromise = apiClient
       .post('/auth/refresh')
       .then(() => undefined)
+      .catch((error: AxiosError<{ code?: string }>) => {
+        // Accès support ouvert dans un autre onglet (cookies partagés) : ce n'est PAS une session
+        // perdue. On recharge la page : `/auth/me` la remonte en mode support (bandeau, lecture
+        // seule), et l'état mémoire du compte précédent (caches, agence) part avec le rechargement.
+        // L'erreur 409 est propagée : ni l'intercepteur ni le minuteur n'y voient un échec
+        // d'authentification. Pas de boucle : le serveur ne répond 409 que si le jeton support est
+        // valide et la session ouverte, cas où `/auth/me` répond 200 ; en mode support, plus aucun
+        // rafraîchissement ne part (minuteur coupé, 401 traité par `leaveImpersonation`). Et le
+        // rechargement est de toute façon borné (`reloadForImpersonation`).
+        if (error?.response?.status === 409 && error.response.data?.code === 'IMPERSONATION_ACTIVE') {
+          reloadForImpersonation();
+        }
+        throw error;
+      })
       .finally(() => {
         refreshPromise = null;
       });
@@ -149,7 +183,8 @@ export function redirectToLogin(): void {
     return;
   }
   const redirect = `${window.location.pathname}${window.location.search}`;
-  window.location.href = `/login?redirect=${encodeURIComponent(redirect)}`;
+  // `reauth=1` : session refusée par le serveur, la page de connexion ne doit pas rebondir.
+  window.location.href = `/login?redirect=${encodeURIComponent(redirect)}&reauth=1`;
 }
 
 /**
@@ -201,8 +236,23 @@ apiClient.interceptors.response.use(
       originalRequest._retry = true;
 
       // Don't retry these endpoints - they should fail gracefully
-      const skipRefreshEndpoints = ['/auth/refresh', '/auth/me', '/auth/login', '/auth/register'];
+      const skipRefreshEndpoints = [
+        '/auth/refresh',
+        '/auth/me',
+        '/auth/login',
+        '/auth/register',
+        '/auth/impersonation/stop'
+      ];
       const shouldSkipRefresh = skipRefreshEndpoints.some(endpoint => originalRequest.url?.includes(endpoint));
+
+      // Accès support : un 401 veut dire session close ou expirée. Pas de
+      // rafraîchissement (le cookie de la cible n'est pas à renouveler) : on
+      // ferme proprement et on revient à l'espace super-admin, ou `/login`.
+      if (isImpersonationActive() && !shouldSkipRefresh && typeof window !== 'undefined') {
+        const { leaveImpersonation } = await import('./impersonation');
+        void leaveImpersonation();
+        return Promise.reject(error);
+      }
 
       if (shouldSkipRefresh) {
         // Just reject the error without redirecting
@@ -347,5 +397,10 @@ apiClient.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+// Accès support en lecture seule : le 403 `IMPERSONATION_READ_ONLY` est traité
+// par un intercepteur que `<ImpersonationBanner>` (chunk de la coquille) pose
+// sur cette instance tant que l'accès dure, et non ici : le chunk d'entrée n'a
+// pas la marge (budget §8.1), comme pour `subscription-denial-notice.ts`.
 
 export default apiClient;
