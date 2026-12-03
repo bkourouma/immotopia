@@ -318,7 +318,7 @@ const entries: HelpEntry[] = [
     consequences: [
       'The form shown in the section is the real form: using it actually subscribes the address entered and sends it the confirmation email.',
       'The confirmation link is valid for 7 days. Until it is used, the person stays "Pending" and receives no campaign.',
-      'A person who is already subscribed or already pending gets a message saying so. An unsubscribed person who subscribes again goes back to "Pending" and receives a new confirmation email.'
+      'The page always shows the same neutral message, whether the address is new, already subscribed or pending: it never reveals whether an address is known. Only a new or unsubscribed address receives a confirmation email; an unsubscribed person who subscribes again goes back to "Pending" and receives a new confirmation email.'
     ],
     faq: [
       {

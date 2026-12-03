@@ -1,14 +1,14 @@
 # PRD — Gestion financière opérationnelle et suivi des chantiers
 
-|                     |                                                                                                         |
-| ------------------- | ------------------------------------------------------------------------------------------------------- |
-| **Produit**         | ImmoTopia                                                                                               |
-| **Module**          | Gestion financière opérationnelle (clients, fournisseurs, chantiers, stock)                             |
-| **Version**         | 0.1 — proposition initiale                                                                              |
-| **Date**            | 18 septembre 2026                                                                                       |
-| **Auteur**          | Baba Kourouma                                                                                           |
-| **Statut**          | À valider                                                                                               |
-| **Document source** | _Compte rendu — Besoin comptable exprimé par la SCI PTC_ (besoins B1–B11, propositions S1–S7 et P1–P18) |
+|                     |                                                                                                          |
+| ------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Produit**         | ImmoTopia                                                                                                |
+| **Module**          | Gestion financière opérationnelle (clients, fournisseurs, chantiers, stock)                              |
+| **Version**         | 0.1 — proposition initiale                                                                               |
+| **Date**            | 18 septembre 2026                                                                                        |
+| **Auteur**          | Baba Kourouma                                                                                            |
+| **Statut**          | À valider                                                                                                |
+| **Document source** | _Compte rendu — Besoin comptable exprimé par un prospect_ (besoins B1–B11, propositions S1–S7 et P1–P18) |
 
 ---
 

@@ -349,7 +349,7 @@ async function ensureWaSenderGroupParticipantsSynced(groupJid: string): Promise<
   const userResponse = await getJson(`${baseUrl}/user`, { Authorization: `Bearer ${apiKey}` }, getWasenderTimeoutMs());
   const sessionJid = extractSessionJid(userResponse.data);
   if (!sessionJid) {
-    logger.warn('WaSender session user JID unavailable during group preflight', { groupJid });
+    logger.warn('WaSender session user JID unavailable during group preflight', { hasGroupJid: Boolean(groupJid) });
     return;
   }
 
@@ -359,16 +359,14 @@ async function ensureWaSenderGroupParticipantsSynced(groupJid: string): Promise<
 
   if (!selfParticipant) {
     logger.warn('WaSender session user not found in group metadata participants; skipping strict admin check', {
-      groupJid,
-      sessionJid
+      hasGroupJid: Boolean(groupJid)
     });
     return;
   }
 
   if (!participantHasAdminHints(selfParticipant)) {
     logger.warn('WaSender group participant metadata has no admin flags; skipping strict admin check', {
-      groupJid,
-      sessionJid
+      hasGroupJid: Boolean(groupJid)
     });
     return;
   }

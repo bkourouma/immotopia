@@ -4,6 +4,7 @@ import { MembershipStatus, TenantStatus, TenantType } from '@prisma/client';
 import { t } from '../i18n';
 import { getTenantAccessInfo } from '../utils/tenant-access';
 import { runWithTenantContext } from '../utils/tenant-context';
+import { supportAccessTenantScope } from '../utils/support-access-scope';
 
 /**
  * Publie le tenant résolu comme contexte ambiant (AsyncLocalStorage) pour le
@@ -81,6 +82,16 @@ export const requireTenantAccess = async (req: Request, res: Response, next: Nex
 
     if (!tenantId) {
       res.status(400).json({ success: false, message: 'Tenant ID requis.' });
+      return;
+    }
+
+    // Accès support (spec 050, constat A1-01) : seule l'agence de la session est
+    // ouverte, même si la cible est membre ou cliente d'une autre. Contrôlé AVANT
+    // le raccourci « déjà résolu » et toute lecture d'adhésion, avec le refus
+    // uniforme d'une agence étrangère (aucun oracle). Agence absente : tout refuser.
+    const supportTenantId = supportAccessTenantScope(req.user);
+    if (supportTenantId !== undefined && (typeof tenantId !== 'string' || tenantId !== supportTenantId)) {
+      denyTenantAccess(res);
       return;
     }
 

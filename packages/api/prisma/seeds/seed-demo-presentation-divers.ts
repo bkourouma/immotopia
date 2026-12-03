@@ -59,6 +59,9 @@ import { updateTenant } from '../../src/services/tenant-service';
 import { recordAmendment, reviseRent } from '../../src/lib/lease-lifecycle/service';
 import { createPayment, allocatePayment } from '../../src/services/rental-payment-service';
 import { getShippedTemplatesDir, getTemplatesWriteDir } from '../../src/utils/assets-paths';
+import { assertNotProduction } from './assert-not-production';
+
+assertNotProduction('seed-demo-presentation-divers.ts');
 
 const prisma = new PrismaClient({ log: [] });
 

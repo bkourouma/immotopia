@@ -11,14 +11,14 @@ describe('passerelle IA : chemins sensibles du paiement déclaré', () => {
   it.each([
     `${base}/numeros-reception`,
     `${base}/numeros-reception/:numberId`,
-    `${base}/paiements-declares/:declarationId/preuve`
+    `${base}/paiements-declares/:declarationId/preuve`,
+    `${base}/paiements-declares/reglages`
   ])('%s est sensible', path => {
     expect(isSensitivePath(path)).toBe(true);
   });
 
   it('les autres routes du paiement déclaré restent des chemins ordinaires', () => {
     expect(isSensitivePath(`${base}/paiements-declares`)).toBe(false);
-    expect(isSensitivePath(`${base}/paiements-declares/reglages`)).toBe(false);
   });
 
   it('le catalogue commité marque comme sensibles les routes de numéros et de preuve qu’il contient', () => {

@@ -261,6 +261,20 @@ l'écriture (`utils/sanitize-html`) ; la lecture reste ouverte aux
 collaborateurs. Un gestionnaire sans ce droit ne peut donc plus modifier ces
 gabarits.
 
+**Maintenance, « Mes demandes » (A2-01).** `MAINTENANCE_TENANT` est donnée à tous les rôles
+d'agence, alors que seuls l'administrateur et le gestionnaire ont `MAINTENANCE_ADMIN` : le
+périmètre « mes tickets » ne peut donc pas venir d'un paramètre du client. Le middleware
+`middleware/maintenance-requester-scope-middleware.ts`, posé après `requireTenantAccess` et la
+garde de permission, le résout côté serveur (`req.maintenanceRequester`). Avec
+`MAINTENANCE_ADMIN`, comportement inchangé ; sans lui, l'appelant n'atteint que les tickets
+qu'il a créés et ceux de sa fiche contact, qui est la fiche CRM de **cette** agence portant son
+e-mail (insensible à la casse) si elle est unique (zéro ou plusieurs fiches : aucun contact,
+option la plus restrictive). Le `tenantContactId` envoyé par le client est ignoré ; le ticket
+d'autrui répond 404 pour toutes les opérations, téléchargement de pièce compris ; sans périmètre
+résolu, l'écriture est refusée (403, par exemple « Votre fiche contact est introuvable :
+impossible de commenter. »). Non vérifié ici : la liste, route par route, des handlers qui lisent
+`req.maintenanceRequester` (bilan de chantier : tous les handlers « demandeur »).
+
 ## 5. Fichiers privés
 
 `middleware/uploads-access-middleware.ts` s'exécute avant
@@ -401,6 +415,66 @@ même échéance est sérialisée par un verrou consultatif PostgreSQL, qui reli
   (`pages/newsletter/NewsletterCampaignsPage.tsx`).
 - `uploadsAccessGuard` rejette explicitement les tentatives de traversée
   de chemin (`..`, octet nul) avant toute résolution de fichier.
+
+### Modèles de documents : XML brut refusé
+
+Le moteur de modèles (docxtemplater 3.71, `services/docx-renderer.ts`) rend une balise
+`{{@VARIABLE}}` en **XML brut, sans échappement** : un modèle importé par une agence pouvait
+donc injecter du XML dans le document généré. `renderDocxBuffer` refuse désormais tout modèle
+qui en contient (détection `hasRawXmlTag`, nœud `rawxml` des modèles compilés), à la
+génération. Les 12 modèles livrés n'en contiennent pas ; un modèle d'agence déjà importé qui en
+contiendrait devient inutilisable. Le script en lecture seule
+`npm run ops:list-rawxml-templates -w @immotopia/api` (serveur :
+`node dist/scripts/list-rawxml-document-templates.js`) les inventorie sans rien afficher du
+contenu (identifiant d'agence, identifiant et nom du modèle ; les modèles introuvables, corrompus ou à balise mal placée sont rangés à part, « illisibles ») : à lancer au déploiement
+([DEPLOIEMENT.md](../workflows/DEPLOIEMENT.md)). Le `templateId` de la régénération d'un
+document est validé en UUID par un schéma strict (un objet de filtre Prisma n'est plus accepté).
+
+### Groupe WhatsApp de la plateforme
+
+La destination (`WHATSAPP_GROUP_BROADCAST_TO`) et le lien d'invitation
+(`WHATSAPP_GROUP_INVITE_LINK`) du groupe sont **globaux à la plateforme** : partagés, ils
+mélangeraient les contacts de plusieurs agences. Depuis l'audit du 2026-11-30 (A5-01, décision
+H2), l'unique point d'entrée est `services/whatsapp-group-access.ts` :
+
+- seules les agences listées dans `WHATSAPP_GROUP_ALLOWED_TENANT_IDS` (identifiants séparés par
+  des virgules, `config/env.ts`) peuvent s'en servir ; **liste vide, fonction coupée pour
+  toutes** ;
+- pour une agence hors liste : pas d'invitation automatique à la création d'un contact, pas de
+  diffusion à la publication d'un bien (sauts silencieux, journalisés sans donnée personnelle), et
+  403 (`ForbiddenError`) sur l'envoi manuel et l'invitation en masse ;
+- **aucun lien par défaut** : le lien codé en dur est supprimé, sans `WHATSAPP_GROUP_INVITE_LINK`
+  aucune invitation ne part ; les huit variables `WHATSAPP_GROUP_*` passent par `config/env.ts`
+  (optionnelles) ;
+- l'identifiant du groupe n'est plus renvoyé dans les réponses ni écrit dans les journaux.
+
+Le lien d'invitation qui était codé en dur reste lisible dans l'historique git du dépôt
+public : le régénérer dans WhatsApp (§13).
+
+### Newsletter
+
+- **Désinscription effective.** Pour les listes issues des contacts, propriétaires ou locataires
+  (sans abonné dédié), la désinscription par jeton retire réellement le consentement
+  (`consentEmail` du contact CRM, `newsletterConsent` du client) par l'e-mail du destinataire,
+  **dans son agence**, dans une transaction ; elle ne répond succès que si un consentement a été
+  retiré ou l'était déjà (`services/newsletter-subscriber.service.ts`).
+- **Réponse neutre à l'inscription.** `POST /api/newsletter/subscribe` répond la même chose que
+  l'adresse soit active, en attente ou inconnue (« Si cette adresse est valide, un e-mail de
+  confirmation vous a été envoyé. »), sans attendre l'envoi de l'e-mail. Un oracle de temps
+  résiduel subsiste (un e-mail ne part que pour une adresse nouvelle), inhérent au double
+  opt-in (§13).
+- **Envoi d'une campagne.** Bascule atomique du statut vers `SENDING` : un second envoi
+  simultané reçoit 409, et le job planifié ignore ce conflit.
+- **Import CSV.** Un fichier, 5 000 lignes au plus, 100 erreurs détaillées et un total.
+
+### Dépôt de garantie : ajustement
+
+Un mouvement `ADJUSTMENT` modifie le montant détenu sans paiement ni écriture comptable. Règle
+H1 (audit du 2026-11-30, `services/rental-deposit-service.ts`) : réservé à un administrateur
+ACTIF de l'agence ou au super-admin (`actorMayTouchAdmin`, 403 sinon), note d'au moins
+10 caractères (400 sinon), et plafonné : après ajustement, le montant détenu ne dépasse pas le
+montant prévu au bail, contrôlé sous verrou de ligne. Le formulaire web impose la note. Le
+scénario « ajustement de 1 000 000 puis remboursement » sur un dépôt à zéro échoue donc.
 
 ## 8. Secrets et configuration
 
@@ -766,9 +840,24 @@ de poser la clé ; ce n'est pas un réglage technique.
   l'agence, permission de l'outil correspondant) et réduit à une référence
   assainie : jamais le titre ni un texte libre. Un chemin d'une autre agence est
   ignoré.
-- Aucune conversation n'est persistée ni conservée dans le navigateur. Les
-  journaux d'audit ne contiennent ni le texte des messages ni celui des
-  réponses.
+- **Les conversations sont conservées en base.** Questions, réponses, artefacts
+  (versions), fichiers importés (octets compris, `AssistantAttachment.bytes`),
+  avis et analyses enregistrées sont persistés (`lib/ai/conversations.ts`,
+  modèles `Assistant*` du schéma). Chaque ligne est isolée par agence et par
+  utilisateur (`tenantId`, `ownerId` dans toutes les requêtes ; une
+  conversation d'un autre utilisateur répond 404). **Aucune purge
+  automatique** : seul l'utilisateur supprime une conversation
+  (`deleteConversation`, avec ses tours, pièces et versions en cascade), et la
+  suppression de l'agence ou du compte emporte ses lignes. Le super-admin lit,
+  dans les réglages de la plateforme, les avis donnés aux réponses, toutes
+  agences confondues : commentaire (1 000 caractères au plus) et extrait de la
+  réponse évaluée (300 caractères au plus) avec le nom de l'agence
+  (`controllers/platform-ai-settings-controller.ts`,
+  `listAssistantFeedbackHandler`). Ne pas écrire dans l'assistant de donnée que
+  l'agence ne veut pas voir conservée. La purge automatique est un **point
+  ouvert** : décision du 2026-11-30 (H4) de ne pas en mettre en place (§13).
+  Les journaux d'audit, eux, ne contiennent ni le texte des messages ni celui
+  des réponses. Rien n'est conservé dans le navigateur.
 - Les journaux de `generateDocument` et du contrôleur de génération n'écrivent
   plus de numéro de téléphone ni de `filePath` en clair : des booléens
   (`hasX`) disent seulement si la valeur existe.
@@ -835,6 +924,22 @@ permet de consulter sans un outil par route.
   `hash`, `credential`, `cookie` est remplacée par `[masqué]` à toute profondeur, ainsi
   qu'un JWT ou un `Bearer …` égaré dans une valeur ; `iban` et `rib` restent visibles
   (données métier). C'est un filet : les `select` explicites des services restent la règle.
+- **Chemins français de paiement et d'export** (audit du 2026-11-30, A5-02). La liste des
+  segments sensibles étant en anglais, les routes françaises de paiement restaient
+  proposables à l'assistant en écriture (la confirmation humaine était alors la seule
+  barrière). `SENSITIVE_SEGMENT_PAIRS` et `SENSITIVE_EXACT_SEGMENTS`
+  (`lib/ai/gateway/path-rules.ts`) interdisent désormais, en lecture comme en écriture :
+  `paiement-en-ligne/configuration` (identifiant marchand et clé API du compte de paiement
+  d'une copropriété ; couvre `configuration/test`), `paiement-en-ligne/reversements`,
+  `paiement-en-ligne/solde` (interroge le prestataire avec la clé de la copropriété),
+  `paiements-declares/reglages`, `receiving-accounts` (comptes de réception, agence et
+  copropriété, comme `numeros-reception`) et `contacts-search/export` (export CSV de
+  contacts en masse : minimisation des données personnelles envoyées au fournisseur).
+  `treasury/accounts` **reste accessible** : décision technique du 2026-11-30, parce que
+  la référence bancaire qu'il porte n'alimente aucun paiement sortant de l'application.
+  Le catalogue (824 entrées) a été régénéré ; des tests dédiés
+  (`__tests__/unit/ai.path-rules-*.test.ts`) vérifient ces chemins. Une nouvelle route de
+  paiement qui ne reprend aucun de ces mots reste à marquer à la main dans `path-rules.ts`.
 - **Plafonds.** Délai 10 s, abandon avec la connexion du chat, redirections non suivies,
   JSON seulement (sinon « contenu non textuel, non affiché »), 2 Mio lus au plus
   (au-delà : 413 renvoyé au modèle, qui doit filtrer ou paginer). Avant retour au
@@ -1534,13 +1639,69 @@ onglet ferait écrire l'onglet « lecture seule » en super-admin. Un jeton supp
 sa session au rafraîchissement, et `stop` refuse, avant toute rotation, le refresh token d'un
 tiers.
 
+**Borne d'agence (audit du 2026-11-30, A1-01).** Un accès support ouvert sur l'agence X ne
+laisse voir que X, même si la cible est membre ou cliente d'une autre agence Y. Mécanisme :
+
+- le jeton porte l'agence de la session (`impersonationTenantId`) ; `checkImpersonationAccess`
+  (`services/impersonation-service.ts`) relit `originTenantId` en base à chaque requête et
+  exige l'égalité avec la revendication ; `enforceSupportAccess`
+  (`middleware/auth-middleware.ts`) pose l'agence relue sur `req.user` ;
+- `supportAccessTenantScope` (`utils/support-access-scope.ts`) rend `undefined` hors accès
+  support, l'agence de la session, ou `null` si elle manque (tout est alors refusé, échec
+  fermé) ;
+- `requireTenantAccess` compare l'agence demandée à cette portée **avant** toute lecture
+  d'adhésion, y compris avant le raccourci « contexte déjà résolu » ; une autre agence reçoit
+  le refus uniforme d'une agence étrangère (aucun oracle d'appartenance) ;
+- les trois gardes de portail (locataire, propriétaire, copropriétaire) filtrent les comptes
+  de portail sur l'agence de la session avant tout choix : l'agence par défaut, l'en-tête de
+  portail et le sélecteur n'en voient aucune autre ;
+- les routes « mon compte » sont bornées de la même façon : `GET /api/tenants/my-memberships`
+  (`restrictToSupportTenant`) et `GET /api/auth/me` ne renvoient que l'agence de la session,
+  `menu-access/me` refuse une agence étrangère et, sans `?tenantId=`, prend celle de la
+  session ; la résolution de l'agence d'une signature (`signature-tenant-middleware.ts`)
+  retient aussi l'agence de la session ;
+- le portail propriétaire n'écrit plus rien pendant un accès support (l'ancien
+  `UPDATE tenant_clients SET updated_at` est sauté) : la lecture seule est réelle.
+
+**Une session ouverte par initiateur.** Ouvrir un accès ferme d'abord, dans la même transaction
+et sous un verrou consultatif par initiateur (`pg_advisory_xact_lock`), les accès encore
+ouverts du même initiateur (`endReason: 'REVOKED'`, avec leur trace `IMPERSONATION_ENDED`) : un
+jeton capturé ne survit plus à l'ouverture d'un nouvel accès. Le verrou sérialise aussi deux
+ouvertures simultanées. Non éprouvé sur une vraie base PostgreSQL (§13).
+
+**Cibles à rôle plateforme.** Un compte dont le `globalRole` n'est pas `USER`, ou qui porte un
+`UserRole` de portée PLATFORM (dont `services/permission-service.ts` accorde les droits
+`PLATFORM_*` à un compte `USER`), ne peut pas être pris : refus 403 « Compte de la plateforme »
+au démarrage, absence de la liste des cibles d'une agence, et révocation de la session en cours
+si le rôle est attribué pendant l'accès.
+
+**Trace durable.** Les événements `IMPERSONATION_*` ne passent plus par la file mémoire « au
+mieux » : `logAuditEvent` les écrit directement (`writeDurableRow`, `services/audit-service.ts`),
+avec un identifiant fixé d'avance, de sorte que le rejeu depuis la file de repli (`createMany`
+avec `skipDuplicates`) n'écrit pas la ligne deux fois. En cas d'échec de l'écriture directe, la
+ligne retourne dans la file de repli, et en cas de débordement de celle-ci les lignes ordinaires
+sont sacrifiées avant les lignes `IMPERSONATION_*`. **Limite** : l'écriture directe n'est pas
+attendue par la requête ; un arrêt brutal du processus pendant une écriture en vol perd cette
+ligne. `IMPERSONATION_STARTED` et la fermeture par ouverture d'un nouvel accès restent, eux,
+transactionnels.
+
+**Jeton émis avant le déploiement.** Un jeton d'accès support sans revendication d'agence est
+refusé (401) **et** sa session est fermée (`REVOKED`) : sans cette fermeture, `/auth/refresh`
+(409) bloquerait le super-admin jusqu'à l'échéance de 30 minutes. Il lui suffit de rouvrir un
+accès. Éviter d'avoir un accès ouvert pendant un déploiement (DEPLOIEMENT.md).
+
 ## 13. Points ouverts
 
 Ce qui suit n'a pas pu être vérifié comme couvert dans le code au moment
 de la rédaction, ou est un point explicitement documenté comme non traité
 ailleurs dans le dépôt — à ne pas présenter comme résolu. Les points corrigés
 par l'audit du 2026-11-09 sont décrits dans les sections 3, 4, 5, 8 et 9, et leur
-bilan dans [AUDIT_SECURITE_2026-11-09.md](AUDIT_SECURITE_2026-11-09.md).
+bilan dans [AUDIT_SECURITE_2026-11-09.md](AUDIT_SECURITE_2026-11-09.md). Ceux de
+l'audit du 2026-11-30 (accès support borné à l'agence, « Mes demandes », groupe
+WhatsApp, newsletter, dépôt de garantie, XML brut, chemins de l'assistant) sont
+décrits en §7, §12 et §12 quinquies, et leur bilan dans
+[AUDIT_SECURITE_2026-11-30.md](AUDIT_SECURITE_2026-11-30.md) ; ce qui reste ouvert
+après ce second audit est dans la sous-section « Audit du 2026-11-30 » ci-dessous.
 
 ### Authentification et sessions
 
@@ -1701,7 +1862,12 @@ bilan dans [AUDIT_SECURITE_2026-11-09.md](AUDIT_SECURITE_2026-11-09.md).
   montées majeures non faites. La critique (`tar`, tiré par `@mapbox/node-pre-gyp`
   via `bcrypt` 5) ne joue qu'à l'installation : bcrypt 6 la retirerait, à
   recompiler et tester sous Alpine. Restent `nodemailer`, `zod`, `exceljs`,
-  `uuid`, `react-router`. À relancer avant toute mise en production.
+  `uuid`, `react-router`. À relancer avant toute mise en production. Relevé du
+  chantier du 2026-11-30 (`npm audit --omit=dev`, d'après son bilan) : 0 critique
+  et 4 élevées, toutes en montée majeure déjà différée (nodemailer 10, zod 4) ou
+  sur un chemin non emprunté (`pptxgenjs` → `image-size`) ; modérées : react-router 7,
+  exceljs/uuid, i18next ; en développement seulement : vitest 2 (critique), vite 6,
+  minimatch. Chiffres non rejoués pour cette documentation.
 - **Comptes de démonstration d'agence** : `dev-accounts.ts` liste encore les
   comptes d'agence de démonstration, visibles dans le bundle du staging : trois
   adresses Gmail d'apparence réelle (dont un `TENANT_ADMIN`) et douze agences de
@@ -1721,6 +1887,55 @@ bilan dans [AUDIT_SECURITE_2026-11-09.md](AUDIT_SECURITE_2026-11-09.md).
   `infra/compose/docker-compose.prod.yml` ; `cap_drop`, limites mémoire/CPU et
   image nginx non privilégiée ne le sont pas.
 
+### Audit du 2026-11-30
+
+Rapport : [AUDIT_SECURITE_2026-11-30.md](AUDIT_SECURITE_2026-11-30.md).
+
+- **Conversations de l'assistant conservées sans durée limite (A5-06).** Questions, réponses,
+  artefacts et fichiers importés restent en base tant que l'utilisateur ne supprime pas la
+  conversation (§12) ; le super-admin lit des extraits (300 caractères au plus) et les
+  commentaires des avis. Décision du 2026-11-30 (H4) : pas de purge automatique. À rouvrir si
+  une durée de rétention est fixée (voir aussi « Organisation »).
+- **Historique git du dépôt public.** Y restent, malgré leur retrait de l'arbre : une
+  proposition commerciale adressée à un prospect, le lien d'invitation du groupe WhatsApp, et
+  un hash et un mot de passe de test (ancien `create-tenant-user.sql`, script de la spec 009).
+  Purge par réécriture de l'historique et poussée forcée : action du propriétaire. Régénérer le
+  lien d'invitation du groupe dans WhatsApp est plus sûr que de compter sur la purge.
+- **Comptes de démonstration à mot de passe connu**, rattachés à des adresses d'apparence réelle
+  dans des scripts suivis (`apps/web/src/dev/dev-accounts.ts`,
+  `packages/api/scripts/fix-demo-login-account.cjs`, `seed-quick-login-users.ts`) : changer
+  ces mots de passe sur le staging et la production s'ils y existent (voir aussi « Comptes de
+  démonstration d'agence » ci-dessus).
+- **Groupe WhatsApp : configuration à poser.** Sans `WHATSAPP_GROUP_ALLOWED_TENANT_IDS`, la
+  fonction est coupée pour toutes les agences (§7). Le lien et la destination du groupe restent
+  globaux à la plateforme, partagés par les agences listées : ne lister que des agences qui
+  acceptent de partager ce groupe.
+- **Modèles de documents à XML brut.** Un modèle d'agence qui contiendrait `{{@…}}` est refusé à
+  la génération : lancer `ops:list-rawxml-templates` au déploiement (§7).
+- **Points à arbitrer par le produit** : alerte de stock marquée traitée avec la seule permission
+  de lecture (`finance-stock-pilotage-routes.ts:40-44`) ; signature et cachet des agences
+  mandantes lisibles avec `SYNDIC_VIEW` (`document-branding-routes.ts:68-70`) ; accès du
+  locataire à ses documents sans limite de durée après la fin du bail.
+- **Points à surveiller** : notifications internes relues par la passerelle de l'assistant
+  (contenu rédigé par un collègue lu comme donnée ; la confirmation humaine reste la barrière) ;
+  webhook WhatsApp non-Twilio sans signature (le handler ne fait que journaliser) ; campagne de
+  newsletter restant en `SENDING` si la boucle d'envoi échoue en cours de route (préexistant) ;
+  oracle de temps résiduel de l'inscription à la newsletter (inhérent au double opt-in) ;
+  détection du XML brut des modèles de documents, qui dépend de la structure interne de
+  docxtemplater (nœud `rawxml` du modèle compilé) : la revérifier à chaque montée de version
+  (un test balaie les 12 modèles livrés).
+- **Trace de l'accès support : une ligne en vol peut se perdre.** Les événements
+  `IMPERSONATION_*` sont écrits directement, hors de la file mémoire ; un arrêt brutal du
+  processus pendant une écriture en vol perd cette ligne (§12 quinquies).
+- **`server_tokens off` à poser dans le nginx de l'hôte** : posé et contrôlé dans le nginx
+  embarqué (`spa.conf`, `check-infra.sh`), pas dans les vhosts de l'hôte, hors dépôt.
+- **Tests non exécutés** pour ce chantier : `npm run test:isolation` (base réelle), courses sur
+  PostgreSQL réel (verrous consultatifs de l'ouverture d'un accès support et du paiement en
+  ligne du portail), et tout parcours dans un navigateur (en particulier le parcours à l'écran
+  d'une cible d'accès support cliente d'une agence et membre d'une autre).
+- **Déjà différés par l'audit du 2026-11-09 et inchangés** : MFA, refonte de l'inscription
+  (AUTH-09), CSP bloquante, HSTS à l'hôte, signature des IPN, `TENANT_GUARD_MODE=enforce`.
+
 ### Organisation
 
 - **Procédure formelle de réponse à incident** (astreinte, notification
@@ -1728,5 +1943,6 @@ bilan dans [AUDIT_SECURITE_2026-11-09.md](AUDIT_SECURITE_2026-11-09.md).
   trouvé dans le dépôt ; la section 11 ci-dessus est une conduite par
   défaut, pas une procédure validée.
 - **Politique de conservation / suppression des données personnelles**
-  (droit à l'oubli, durée de rétention des pièces jointes de portail) —
-  aucun mécanisme dédié trouvé dans le code à la date de rédaction.
+  (droit à l'oubli, durée de rétention des pièces jointes de portail et des
+  conversations de l'assistant, §12) — aucun mécanisme dédié trouvé dans le
+  code à la date de rédaction.

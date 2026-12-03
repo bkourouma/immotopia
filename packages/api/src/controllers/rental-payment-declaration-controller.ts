@@ -50,11 +50,14 @@ export const approvePaymentDeclarationHandler = asyncHandler(async (req: Request
   // Contrat 1.6 `ApproveDeclarationResponse` ; la ligne snake_case reste dans `declaration`
   // et `payment` garde ses champs historiques (additif).
   const declaration = await loadDeclarationDto(tenantId, declarationId);
+  // `proof_file_url` est l'identifiant `/uploads/...` d'un fichier privé : jamais dans une réponse
+  // (le DTO expose `hasProof` ; la preuve se lit par la route authentifiée dédiée).
+  const { proof_file_url: _privateProofUrl, ...declarationRow } = result.declaration;
   res.json({
     success: true,
     message: 'Déclaration approuvée et paiement créé avec succès',
     data: {
-      declaration: { ...result.declaration, ...declaration },
+      declaration: { ...declarationRow, ...declaration },
       payment: {
         ...result.payment,
         amount: Number(result.payment.amount),

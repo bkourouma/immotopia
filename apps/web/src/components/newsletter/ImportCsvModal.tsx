@@ -19,6 +19,8 @@ export function ImportCsvModal({ open, onClose, onImport }: ImportCsvModalProps)
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
+  // `errors` est plafonné par l'API : le total réel vient de `errorCount` quand il est présent.
+  const totalErrors = result?.errorCount ?? result?.errors.length ?? 0;
 
   const handleOk = async () => {
     if (!file) {
@@ -93,12 +95,12 @@ export function ImportCsvModal({ open, onClose, onImport }: ImportCsvModalProps)
         <div style={{ marginTop: 16, padding: 12, background: '#f5f5f5', borderRadius: 8 }}>
           <strong>{t('Résultat :')}</strong> {result.accepted} {t('accepté(s),')} {result.rejected} {t('rejeté(s),')}{' '}
           {result.duplicateCount} doublon(s)
-          {result.errors.length > 0 && (
+          {totalErrors > 0 && (
             <ul style={{ marginTop: 8, marginBottom: 0 }}>
               {result.errors.slice(0, 5).map((e, i) => (
                 <li key={i}>{e}</li>
               ))}
-              {result.errors.length > 5 && <li>... et {result.errors.length - 5} autres</li>}
+              {totalErrors > 5 && <li>... et {totalErrors - 5} autres</li>}
             </ul>
           )}
         </div>

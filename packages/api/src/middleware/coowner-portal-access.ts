@@ -5,6 +5,7 @@ import { runWithTenantContext } from '../utils/tenant-context';
 import { setAuditActor } from '../utils/request-context';
 import { AppError, ForbiddenError, UnauthorizedError } from './error-middleware';
 import { readCoOwnerContactIds, resolveCoOwnerScope, type CoOwnerPortalScope } from '../lib/syndics/coowner-portal';
+import { supportAccessTenantScope } from '../utils/support-access-scope';
 
 /** En-tête par lequel un client de plusieurs agences désigne la sienne (B3 b). */
 const PORTAL_TENANT_HEADER = 'x-portal-tenant-id';
@@ -70,7 +71,13 @@ export const requireCoOwnerPortalAccess = async (req: Request, _res: Response, n
       next(new ForbiddenError('Accès portail copropriétaire refusé.'));
       return;
     }
+    // Accès support (A1-01) : seuls les comptes de l'agence de la session comptent,
+    // AVANT tout choix — l'agence par défaut, l'en-tête, les essais successifs et le
+    // sélecteur n'en voient aucune autre ; une autre agence reçoit le refus d'une
+    // agence où le compte n'est pas copropriétaire.
+    const supportTenantId = supportAccessTenantScope(req.user);
     const candidates = clients
+      .filter(client => supportTenantId === undefined || client.tenantId === supportTenantId)
       .map(client => ({ ...client, contactIds: readCoOwnerContactIds(client.details) }))
       .filter(client => client.contactIds.length > 0);
 

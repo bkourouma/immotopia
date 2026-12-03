@@ -8,6 +8,7 @@ import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
 import { withJobLock } from '../utils/job-lock';
 import { sendCampaign } from '../services/newsletter-campaign.service';
+import { ConflictError } from '../middleware/error-middleware';
 import { runWithTenantContext } from '../utils/tenant-context';
 
 let job: cron.ScheduledTask | null = null;
@@ -44,6 +45,15 @@ export async function runNewsletterCampaignScheduler(): Promise<{ sent: number; 
         sent++;
         logger.info('Newsletter campaign sent', { campaignId: campaign.id, tenantId: campaign.tenantId });
       } catch (error) {
+        if (error instanceof ConflictError) {
+          // Un envoi manuel a gagné la course (campagne déjà en cours d'envoi ou envoyée) :
+          // le statut n'est pas touché, on passe à la campagne suivante.
+          logger.info('Newsletter campaign already sending or sent, skipped', {
+            campaignId: campaign.id,
+            tenantId: campaign.tenantId
+          });
+          return;
+        }
         failed++;
         logger.error('Newsletter campaign send failed', {
           campaignId: campaign.id,

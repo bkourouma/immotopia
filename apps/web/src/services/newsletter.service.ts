@@ -65,6 +65,8 @@ export interface ImportResult {
   rejected: number;
   duplicateCount: number;
   errors: string[];
+  /** Total réel des erreurs : `errors` est plafonné à 100 par l'API. */
+  errorCount?: number;
 }
 
 /** Filtres de la liste des campagnes (tous traités par l'API). `status` : un ou plusieurs statuts séparés par des virgules. */

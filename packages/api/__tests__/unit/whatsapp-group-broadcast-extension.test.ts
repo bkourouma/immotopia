@@ -8,6 +8,9 @@ jest.mock('fs/promises', () => ({
   writeFile: (...a: unknown[]) => writeFile(...a),
   mkdir: (...a: unknown[]) => mkdir(...a)
 }));
+jest.mock('../../src/config/env', () => ({
+  env: { WHATSAPP_GROUP_ALLOWED_TENANT_IDS: ['t1'], WHATSAPP_GROUP_BROADCAST_TO: 'group-1', PORT: 8001 }
+}));
 jest.mock('../../src/utils/project-root', () => ({ getProjectRoot: () => '/tmp/root' }));
 jest.mock('../../src/utils/logger', () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 jest.mock('../../src/services/providers/whatsapp.provider', () => ({
@@ -25,7 +28,6 @@ const file = (buffer: Buffer, mimetype: string, originalname: string) =>
 
 describe('whatsapp group broadcast : extension stockée', () => {
   beforeEach(() => {
-    process.env.WHATSAPP_GROUP_BROADCAST_TO = 'group-1';
     writeFile.mockClear();
   });
 

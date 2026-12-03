@@ -4,6 +4,7 @@ import { prisma } from '../utils/database';
 import { RoleScope } from '@prisma/client';
 import { userHasTenantAccess } from '../utils/tenant-access';
 import { z } from 'zod';
+import { supportAccessTenantScope } from '../utils/support-access-scope';
 import {
   asyncHandler,
   BadRequestError,
@@ -352,14 +353,26 @@ export const getMyMenuAccessHandler = asyncHandler(async (req: Request, res: Res
   // s'il en fournit un, on vérifie ici qu'il y appartient réellement, sinon
   // n'importe quel utilisateur authentifié pourrait lire les menus coupés
   // d'une autre agence.
+  // Accès support : `undefined` hors accès support, l'agence de la session sinon,
+  // `null` si l'accès support n'a pas d'agence valide.
+  const supportTenantId = supportAccessTenantScope(req.user);
+
   if (queryTenantId) {
-    const hasAccess = await userHasTenantAccess(req.user.userId, queryTenantId, req.user.globalRole);
+    // Accès support : la session n'a droit qu'à l'agence qu'elle a ouverte ; une autre
+    // reçoit le même refus qu'une agence étrangère.
+    const hasAccess =
+      (supportTenantId === undefined || supportTenantId === queryTenantId) &&
+      (await userHasTenantAccess(req.user.userId, queryTenantId, req.user.globalRole));
     if (!hasAccess) {
       throw new ForbiddenError('Accès refusé à cette agence.');
     }
+  } else if (supportTenantId === null) {
+    // Accès support sans agence valide : pas de repli sur les agences de la cible.
+    throw new ForbiddenError('Accès refusé à cette agence.');
   }
 
-  const tenantId = queryTenantId ?? req.tenantContext?.tenantId;
+  // Pendant un accès support, l'agence par défaut est celle de la session.
+  const tenantId = queryTenantId ?? supportTenantId ?? req.tenantContext?.tenantId;
 
   const { getMenuDecisionsForUser, getMenuPermissionKeysForUser } = await import('../services/role-menu-service');
   const { disabledMenuKeys, enabledMenuKeys } = await getMenuDecisionsForUser(req.user.userId, tenantId);

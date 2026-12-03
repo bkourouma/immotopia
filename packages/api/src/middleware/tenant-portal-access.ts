@@ -5,6 +5,7 @@ import { t } from '../i18n';
 import { runWithTenantContext } from '../utils/tenant-context';
 import { setAuditActor } from '../utils/request-context';
 import { READ_ONLY_LEASE_STATUSES } from '../utils/tenant-portal-leases';
+import { supportAccessTenantScope } from '../utils/support-access-scope';
 
 export const PORTAL_READ_ONLY_CODE = 'PORTAL_READ_ONLY';
 
@@ -96,7 +97,7 @@ export const requireTenantPortalAccess = async (req: Request, res: Response, nex
     }
 
     // Every TenantClient this user has, oldest first (deterministic default).
-    const clients = await prisma.tenantClient.findMany({
+    const allClients = await prisma.tenantClient.findMany({
       where: { userId: req.user.userId },
       orderBy: { createdAt: 'asc' },
       select: {
@@ -106,6 +107,12 @@ export const requireTenantPortalAccess = async (req: Request, res: Response, nex
         tenant: { select: { status: true } }
       }
     });
+    // Accès support (A1-01) : seuls les comptes de l'agence de la session comptent,
+    // AVANT tout choix — l'agence par défaut, l'en-tête et le sélecteur n'en voient
+    // aucune autre ; une autre agence reçoit le refus d'une agence sans compte.
+    const supportTenantId = supportAccessTenantScope(req.user);
+    const clients =
+      supportTenantId === undefined ? allClients : allClients.filter(client => client.tenantId === supportTenantId);
 
     if (clients.length === 0) {
       res.status(403).json({ success: false, message: 'Accès portail locataire refusé.' });

@@ -18,7 +18,7 @@ Ce document fournit un guide complet pour tester toutes les fonctionnalités du 
 ### Identifiants de connexion
 
 **Email** : `owner@test.com`  
-**Mot de passe** : `Test@123456`
+**Mot de passe** : celui que vous choisissez (mot de passe de test) ; seul son hash bcrypt est passé au script SQL, voir « Note importante sur le hash du mot de passe ».
 
 Ce compte est disponible dans la page de connexion pour une connexion rapide.
 
@@ -28,7 +28,7 @@ Ce compte est disponible dans la page de connexion pour une connexion rapide.
 
 ### Script SQL complet
 
-Exécutez le script SQL suivant pour créer toutes les données de test nécessaires :
+Exécutez le script SQL suivant (copie de `seed-owner-portal-test-data.sql`) pour créer toutes les données de test nécessaires. Le hash bcrypt du mot de passe n'est pas écrit dans le script : il se passe à psql par `-v owner_password_hash='<hash bcrypt>'` (voir la note sur le hash plus bas). Fichier source : `psql -U postgres -d immotopia -v owner_password_hash='<hash bcrypt>' -f specs/009-owner-portal/seed-owner-portal-test-data.sql` (psql 13 ou plus).
 
 ```sql
 -- ============================================
@@ -50,12 +50,12 @@ VALUES (
 ON CONFLICT (id) DO NOTHING;
 
 -- 2. Créer un utilisateur propriétaire
--- Note: Le hash du mot de passe "Test@123456" avec bcrypt (12 rounds)
+-- Note: le hash bcrypt (12 rounds) est fourni par la variable psql owner_password_hash
 INSERT INTO users (id, email, password_hash, full_name, phone_primary, global_role, email_verified, is_active, created_at, updated_at)
 VALUES (
   'test-owner-user-id',
   'owner@test.com',
-  '$2b$12$6PGvbfNzyJZ5uZajG4QApOMcztc3CEU8WxoUwkH0.pgLFrcPMbDd.',
+  :'owner_password_hash',
   'Ibrahim Sanogo',
   '+221771234567',
   'USER',
@@ -618,19 +618,17 @@ ON CONFLICT (id) DO NOTHING;
 
 ### Note importante sur le hash du mot de passe
 
-Le hash dans le script SQL est déjà généré pour le mot de passe "Test@123456". Si vous devez régénérer le hash, utilisez :
+Le script SQL ne contient aucun hash ni mot de passe. Choisissez un mot de passe de test, générez vous-même son hash bcrypt (12 rounds), puis passez-le au script par `-v owner_password_hash=…` (sans cette variable, le script s'arrête avant toute écriture). Exemple :
 
 ```bash
-# Dans Node.js (depuis packages/api)
-node -e "const bcrypt = require('bcrypt'); bcrypt.hash('Test@123456', 12).then(hash => console.log(hash));"
+# Dans Node.js (depuis packages/api) ; remplacer <mot de passe de test> par le mot de passe choisi
+node -e "const bcrypt = require('bcrypt'); bcrypt.hash(process.argv[1], 12).then(hash => console.log(hash));" '<mot de passe de test>'
 ```
 
-Ou utilisez un script TypeScript :
+Puis :
 
-```typescript
-import bcrypt from 'bcrypt';
-const hash = await bcrypt.hash('Test@123456', 12);
-console.log(hash);
+```bash
+psql -U postgres -d immotopia -v owner_password_hash='<hash bcrypt généré>' -f specs/009-owner-portal/seed-owner-portal-test-data.sql
 ```
 
 ---
@@ -663,13 +661,15 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
 **URL** : `/login`
 
 **Test** :
+
 1. Vérifier que le compte "Ibrahim Sanogo - PROPRIÉTAIRE (Owner)" est visible dans la section "Clients"
 2. Cliquer sur le bouton de connexion rapide
 3. Vérifier la redirection vers `/owner` (tableau de bord)
 
 **Données attendues** :
+
 - Email : `owner@test.com`
-- Mot de passe : `Test@123456`
+- Mot de passe : le mot de passe de test choisi
 - Badge : "Owner Client"
 
 ---
@@ -710,6 +710,7 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
    - Vérifier que le bouton rafraîchit les données
 
 **Tests à effectuer** :
+
 - [ ] Vérifier l'affichage correct de toutes les cartes
 - [ ] Vérifier les calculs de revenus
 - [ ] Vérifier le taux d'occupation
@@ -746,6 +747,7 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
    - Cliquer sur une propriété pour voir les détails
 
 **Tests à effectuer** :
+
 - [ ] Vérifier l'affichage de toutes les propriétés
 - [ ] Tester les filtres par statut
 - [ ] Tester les filtres par type
@@ -781,6 +783,7 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
    - Échéances en attente
 
 **Tests à effectuer** :
+
 - [ ] Vérifier toutes les informations de la propriété
 - [ ] Vérifier les détails du bail actif
 - [ ] Vérifier les statistiques financières
@@ -810,6 +813,7 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
    - Cliquer sur un bail pour voir les détails
 
 **Tests à effectuer** :
+
 - [ ] Vérifier l'affichage de tous les baux
 - [ ] Tester les filtres par statut
 - [ ] Vérifier la navigation vers les détails d'un bail
@@ -839,6 +843,7 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
    - Liste des paiements avec dates et montants
 
 **Tests à effectuer** :
+
 - [ ] Vérifier toutes les informations du bail
 - [ ] Vérifier le calendrier des échéances
 - [ ] Vérifier l'historique des paiements
@@ -871,6 +876,7 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
    - Liste détaillée des revenus par période
 
 **Tests à effectuer** :
+
 - [ ] Vérifier les cartes de résumé
 - [ ] Vérifier les graphiques (revenus par mois, par propriété)
 - [ ] Tester les filtres de période
@@ -907,6 +913,7 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
    - Statut
 
 **Tests à effectuer** :
+
 - [ ] Vérifier les cartes de résumé
 - [ ] Vérifier le tableau des échéances
 - [ ] Tester les filtres par statut
@@ -948,6 +955,7 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
    - Allocations aux échéances
 
 **Tests à effectuer** :
+
 - [ ] Vérifier les cartes de résumé
 - [ ] Vérifier le tableau des paiements
 - [ ] Tester les filtres par propriété
@@ -984,6 +992,7 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
    - Liste des mouvements (Collecte, Retenue, Remboursement, Forfaiture)
 
 **Tests à effectuer** :
+
 - [ ] Vérifier les cartes de résumé
 - [ ] Vérifier le tableau des dépôts
 - [ ] Ouvrir le modal d'historique d'un dépôt
@@ -1026,6 +1035,7 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
    - Historique des statuts
 
 **Tests à effectuer** :
+
 - [ ] Vérifier les cartes de résumé
 - [ ] Vérifier le tableau des tickets
 - [ ] Tester les filtres par statut
@@ -1060,6 +1070,7 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
    - Télécharger un document
 
 **Tests à effectuer** :
+
 - [ ] Vérifier l'affichage des documents groupés par type
 - [ ] Tester les filtres par type
 - [ ] Tester les filtres par propriété
@@ -1096,6 +1107,7 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
    - Bouton "Exporter et télécharger"
 
 **Tests à effectuer** :
+
 - [ ] Générer un rapport de revenus en PDF
 - [ ] Générer un rapport de revenus en CSV
 - [ ] Générer un rapport de revenus en Excel
@@ -1158,11 +1170,13 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
 ## Checklist de Test Complète
 
 ### Navigation
+
 - [ ] Tous les menus du sidebar sont présents
 - [ ] La navigation entre les pages fonctionne correctement
 - [ ] Les routes de détail (propriété, bail) sont accessibles depuis les listes
 
 ### Tableau de bord
+
 - [ ] Toutes les cartes de résumé s'affichent correctement
 - [ ] Les métriques de revenus sont correctes
 - [ ] Le taux d'occupation est correct
@@ -1172,18 +1186,21 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
 - [ ] Le bouton de rafraîchissement fonctionne
 
 ### Propriétés
+
 - [ ] La liste des propriétés s'affiche
 - [ ] Les filtres fonctionnent
 - [ ] Les détails d'une propriété s'affichent
 - [ ] Le bouton de rafraîchissement fonctionne
 
 ### Baux
+
 - [ ] La liste des baux s'affiche
 - [ ] Les filtres fonctionnent
 - [ ] Les détails d'un bail s'affichent
 - [ ] Le bouton de rafraîchissement fonctionne
 
 ### Revenus
+
 - [ ] Les cartes de résumé s'affichent
 - [ ] Les graphiques s'affichent
 - [ ] Les filtres fonctionnent
@@ -1191,12 +1208,14 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
 - [ ] Le bouton de rafraîchissement fonctionne
 
 ### Échéances
+
 - [ ] Les cartes de résumé s'affichent
 - [ ] Le tableau des échéances s'affiche
 - [ ] Les filtres fonctionnent
 - [ ] Le bouton de rafraîchissement fonctionne
 
 ### Paiements
+
 - [ ] Les cartes de résumé s'affichent
 - [ ] Le tableau des paiements s'affiche
 - [ ] Les filtres fonctionnent
@@ -1204,12 +1223,14 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
 - [ ] Le bouton de rafraîchissement fonctionne
 
 ### Dépôts
+
 - [ ] Les cartes de résumé s'affichent
 - [ ] Le tableau des dépôts s'affiche
 - [ ] Le modal d'historique s'ouvre
 - [ ] Le bouton de rafraîchissement fonctionne
 
 ### Maintenance
+
 - [ ] Les cartes de résumé s'affichent
 - [ ] Le tableau des tickets s'affiche
 - [ ] Les filtres fonctionnent
@@ -1217,27 +1238,32 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
 - [ ] Le bouton de rafraîchissement fonctionne
 
 ### Documents
+
 - [ ] Les documents groupés par type s'affichent
 - [ ] Les filtres fonctionnent
 - [ ] Le téléchargement fonctionne
 - [ ] Le bouton de rafraîchissement fonctionne
 
 ### Rapports
+
 - [ ] Le rapport de revenus se génère (PDF, CSV, Excel)
 - [ ] Le rapport d'occupation se génère (PDF, CSV, Excel)
 - [ ] L'export de données fonctionne (CSV, Excel)
 - [ ] Les fichiers générés contiennent les bonnes données
 
 ### Sécurité
+
 - [ ] L'accès non autorisé est bloqué
 - [ ] L'isolation des données est respectée
 - [ ] Les validations de propriété fonctionnent
 
 ### Performance
+
 - [ ] Les temps de chargement sont acceptables
 - [ ] Le rafraîchissement fonctionne correctement
 
 ### Accessibilité
+
 - [ ] La navigation au clavier fonctionne
 - [ ] Les labels ARIA sont présents
 
@@ -1248,6 +1274,7 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
 ### Problème : Le compte owner n'apparaît pas dans la page de connexion
 
 **Solution** :
+
 1. Vérifier que le script SQL a été exécuté correctement
 2. Vérifier que l'utilisateur existe dans la table `users`
 3. Vérifier que le `TenantClient` existe avec `client_type = 'OWNER'`
@@ -1256,6 +1283,7 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
 ### Problème : Erreur 403 lors de l'accès au portail
 
 **Solution** :
+
 1. Vérifier que le `TenantClient` a `client_type = 'PROPRIETAIRE'`
 2. Vérifier que le `TenantClient` a `owner_portal_enabled = true`
 3. Vérifier que le propriétaire a au moins une propriété (via `Property.ownerUserId` ou `RentalLease.ownerClientId`)
@@ -1263,6 +1291,7 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
 ### Problème : Aucune donnée n'apparaît dans le tableau de bord
 
 **Solution** :
+
 1. Vérifier que les propriétés sont liées au propriétaire
 2. Vérifier que les baux sont liés aux propriétés
 3. Vérifier que les paiements sont liés aux baux
@@ -1271,6 +1300,7 @@ Le sidebar du portail propriétaire doit contenir les menus suivants (dans l'ord
 ### Problème : Les rapports ne se génèrent pas
 
 **Solution** :
+
 1. Vérifier que les dépendances sont installées (`pdf-lib`, `exceljs`, `csv-writer`)
 2. Vérifier les logs du serveur pour les erreurs
 3. Vérifier que les données existent pour la période sélectionnée

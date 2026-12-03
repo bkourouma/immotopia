@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { prisma } from '../utils/database';
 import { AuditLogEntry, AuditActionKey } from '../types/audit-types';
 import { logger } from '../utils/logger';
@@ -19,17 +20,81 @@ const QUEUE_FLUSH_INTERVAL_MS = 5000; // 5 seconds
 // bound and take the process down with it. Oldest rows are dropped first.
 export const AUDIT_QUEUE_MAX = 10_000;
 
+/**
+ * Support-access trail (spec 050, constat A1-02): these rows must not be lost to
+ * the best-effort queue (overflow drop, hard crash within the flush window).
+ */
+const DURABLE_ACTION_PREFIX = 'IMPERSONATION_';
+
+function isDurableRow(row: AuditRow): boolean {
+  return typeof row.actionKey === 'string' && row.actionKey.startsWith(DURABLE_ACTION_PREFIX);
+}
+
 function capQueue(): void {
   const overflow = auditQueue.length - AUDIT_QUEUE_MAX;
-  if (overflow > 0) {
-    auditQueue.splice(0, overflow);
-    logger.error('Audit queue overflow: oldest events dropped', { dropped: overflow, max: AUDIT_QUEUE_MAX });
+  if (overflow <= 0) {
+    return;
+  }
+  // Drop the oldest ordinary rows first; durable rows go only if nothing else is left.
+  const drop = new Set<number>();
+  for (let i = 0; i < auditQueue.length && drop.size < overflow; i++) {
+    if (!isDurableRow(auditQueue[i])) drop.add(i);
+  }
+  for (let i = 0; i < auditQueue.length && drop.size < overflow; i++) {
+    if (!drop.has(i)) drop.add(i);
+  }
+  // Compact in place (no spread of a large array into splice arguments).
+  let write = 0;
+  for (let read = 0; read < auditQueue.length; read++) {
+    if (!drop.has(read)) auditQueue[write++] = auditQueue[read];
+  }
+  auditQueue.length = write;
+  logger.error('Audit queue overflow: oldest events dropped', { dropped: overflow, max: AUDIT_QUEUE_MAX });
+}
+
+/**
+ * Direct write for a durable row, without blocking the caller. On failure the
+ * row goes back to the fallback queue (flushed later, protected by `capQueue`).
+ */
+const pendingDurableWrites = new Set<Promise<void>>();
+
+function writeDurableRow(input: AuditRow): void {
+  // Identifier fixed before the direct write: if it commits but still reports an
+  // error, the fallback replay (`createMany` + `skipDuplicates`) hits the same
+  // primary key and is absorbed instead of writing the row twice.
+  const row: AuditRow = { ...input, id: input.id ?? randomUUID() };
+  const write: Promise<void> = Promise.resolve()
+    .then(() => prisma.auditLog.create({ data: row }))
+    .then(() => undefined)
+    .catch(error => {
+      logger.error('Audit durable write failed, row moved to fallback queue', {
+        error,
+        actionKey: row.actionKey
+      });
+      auditQueue.push(row);
+      capQueue();
+      ensureFlushTimer();
+    })
+    .then(() => {
+      pendingDurableWrites.delete(write);
+    });
+  pendingDurableWrites.add(write);
+}
+
+function ensureFlushTimer(): void {
+  if (!flushInterval) {
+    flushInterval = setInterval(() => {
+      flushAuditQueue().catch(error => {
+        logger.error('Error flushing audit queue (interval)', { error });
+      });
+    }, QUEUE_FLUSH_INTERVAL_MS);
   }
 }
 
 /**
  * Add audit log entry (non-blocking, best effort: up to a few seconds of events
- * can be lost on a hard crash). Use `recordAuditEvent` inside the business
+ * can be lost on a hard crash). `IMPERSONATION_*` rows are the exception: written
+ * directly, never dropped from the queue before ordinary rows. Use `recordAuditEvent` inside the business
  * transaction for actions that must never go unrecorded.
  *
  * Actor, agency, request id, IP and User-Agent are filled from the current
@@ -37,7 +102,13 @@ function capQueue(): void {
  * @param entry - Audit log entry
  */
 export function logAuditEvent(entry: AuditLogEntry): void {
-  auditQueue.push(buildAuditRow(entry));
+  // Built now, inside the request, so the context (actor, tenant, IP) is kept.
+  const row = buildAuditRow(entry);
+  if (isDurableRow(row)) {
+    writeDurableRow(row);
+    return;
+  }
+  auditQueue.push(row);
   capQueue();
 
   // Auto-flush if queue reaches threshold
@@ -45,13 +116,9 @@ export function logAuditEvent(entry: AuditLogEntry): void {
     flushAuditQueue().catch(error => {
       logger.error('Error flushing audit queue (threshold)', { error });
     });
-  } else if (!flushInterval) {
+  } else {
     // Start periodic flush if not already running
-    flushInterval = setInterval(() => {
-      flushAuditQueue().catch(error => {
-        logger.error('Error flushing audit queue (interval)', { error });
-      });
-    }, QUEUE_FLUSH_INTERVAL_MS);
+    ensureFlushTimer();
   }
 }
 
@@ -115,6 +182,7 @@ async function flushAuditQueue(): Promise<void> {
  * juste avant la fin ne partiraient jamais (le flush periodique est a 5 s).
  */
 export async function flushAuditEvents(): Promise<number> {
+  await Promise.allSettled([...pendingDurableWrites]);
   await flushAuditQueue();
   return auditQueue.length;
 }
@@ -386,6 +454,8 @@ registerShutdownHook('audit-queue', async () => {
     clearInterval(flushInterval);
     flushInterval = null;
   }
+  // In-flight direct writes first: a failure re-queues the row, flushed just below.
+  await Promise.allSettled([...pendingDurableWrites]);
   await flushAuditQueue();
 });
 

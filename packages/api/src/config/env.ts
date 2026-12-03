@@ -89,6 +89,16 @@ function blankToUndefined<T extends z.ZodTypeAny>(schema: T) {
 /** Texte libre facultatif : '' => undefined, sinon la chaîne telle quelle (aucun défaut). */
 const optionalText = blankToUndefined(z.string().optional());
 
+/** Booléen vrai par défaut : '' ou absent => true ; '1'/'true'/'yes'/'on' (casse libre) => true ; autre => false. */
+const booleanDefaultTrue = z
+  .string()
+  .optional()
+  .transform(value => {
+    const trimmed = (value ?? '').trim().toLowerCase();
+    if (!trimmed) return true;
+    return ['1', 'true', 'yes', 'on'].includes(trimmed);
+  });
+
 /** Hôtes qui désignent la machine locale : interdits dans les URL publiques en production. */
 function isLocalHostname(hostname: string): boolean {
   const host = hostname.toLowerCase();
@@ -355,6 +365,26 @@ const envSchema = z
         if (!trimmed) return true;
         return ['1', 'true', 'yes', 'on'].includes(trimmed);
       }),
+
+    // Groupe WhatsApp de la plateforme (A5-01, A5-05). Destination et lien d'invitation sont
+    // globaux : aucune valeur par défaut. Fonction coupée pour toute agence absente de
+    // WHATSAPP_GROUP_ALLOWED_TENANT_IDS (identifiants séparés par des virgules ; vide => aucune).
+    WHATSAPP_GROUP_ALLOWED_TENANT_IDS: z
+      .string()
+      .optional()
+      .transform(value =>
+        (value ?? '')
+          .split(',')
+          .map(entry => entry.trim())
+          .filter(Boolean)
+      ),
+    WHATSAPP_GROUP_BROADCAST_TO: optionalText.transform(value => value?.trim() || undefined),
+    WHATSAPP_GROUP_INVITE_LINK: optionalText.transform(value => value?.trim() || undefined),
+    WHATSAPP_GROUP_PROPERTY_URL_TEMPLATE: optionalText.transform(value => value?.trim() || undefined),
+    WHATSAPP_GROUP_AUTO_INVITE_ON_CONTACT_CREATE: booleanDefaultTrue,
+    WHATSAPP_GROUP_NOTIFY_ON_PROPERTY_PUBLISH: booleanDefaultTrue,
+    WHATSAPP_GROUP_INVITE_APPEND_LINK_MESSAGE: booleanDefaultTrue,
+    WHATSAPP_GROUP_PROPERTY_APPEND_LINK_MESSAGE: booleanDefaultTrue,
 
     // Where user-uploaded files live. Defaults to <repo>/uploads (resolved in
     // index.ts) when unset, so existing installs keep working.

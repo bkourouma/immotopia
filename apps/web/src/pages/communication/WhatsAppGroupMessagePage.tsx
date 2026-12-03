@@ -187,7 +187,9 @@ export function WhatsAppGroupMessagePage() {
           </Title>
         </Space>
         <Text type="secondary">
-          {t('Envoyez un message spontane au groupe configure dans')} <code>WHATSAPP_GROUP_BROADCAST_TO</code>.
+          {t(
+            "Envoyez un message spontané au groupe WhatsApp de la plateforme. Ce groupe n'est disponible que pour les agences autorisées par l'administrateur de la plateforme : si l'envoi est refusé, contactez-le."
+          )}
         </Text>
         <Alert
           showIcon
