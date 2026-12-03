@@ -8,10 +8,29 @@ import { AuditActionKey } from '../../src/types/audit-types';
 const createMany = jest.fn();
 const create = jest.fn();
 
+/**
+ * Panne de base à levée synchrone, SANS passer par `createMany` (un `jest.fn`).
+ *
+ * Tant que la base est en panne, chaque `logAuditEvent` au-delà du seuil tente
+ * une vidange qui échoue et remet toute la file en place : pour dépasser le
+ * plafond il faut ~10 000 vidanges ratées, chacune recevant la file entière.
+ * Un `jest.fn` garde les arguments de chaque appel dans `mock.calls`, soit
+ * ~50 millions de références de lignes (≈ 400 Mo) par cas, plus 10 000 `Error`.
+ * Dans un worker dont le tas porte déjà ts-jest, cela menait le ramasse-miettes
+ * près de la limite et le cas (f) au-delà du délai de 10 s en CI. La panne est
+ * donc simulée ici, sans rien enregistrer ; `createMany` ne voit que les
+ * écritures faites base revenue, celles que les cas vérifient.
+ */
+let databaseDown = false;
+const databaseDownError = new Error('base indisponible');
+
 jest.mock('../../src/utils/database', () => ({
   prisma: {
     auditLog: {
-      createMany: (...args: unknown[]) => createMany(...args),
+      createMany: (...args: unknown[]) => {
+        if (databaseDown) throw databaseDownError;
+        return createMany(...args);
+      },
       create: (...args: unknown[]) => create(...args)
     }
   }
@@ -27,6 +46,7 @@ const imp = (actionKey: AuditActionKey, entityId = 'i1') => ({ actionKey, entity
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
 beforeEach(() => {
+  databaseDown = false;
   createMany.mockReset();
   create.mockReset();
   createMany.mockResolvedValue({ count: 0 });
@@ -34,6 +54,8 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  // Base rétablie même si le cas a échoué en pleine panne : la file doit se vider.
+  databaseDown = false;
   createMany.mockResolvedValue({ count: 0 });
   create.mockResolvedValue({});
   await flushAuditEvents();
@@ -64,9 +86,7 @@ describe('IMPERSONATION_* : écriture durable', () => {
   it('(c) échec de l’écriture directe : la ligne reste en file de secours et survit au plafond', async () => {
     create.mockRejectedValueOnce(new Error('base indisponible'));
     // Levée synchrone : la remise en file et le plafonnement se font pendant la boucle ci-dessous.
-    createMany.mockImplementation(() => {
-      throw new Error('base indisponible');
-    });
+    databaseDown = true;
     logAuditEvent(imp(AuditActionKey.IMPERSONATION_DENIED, 'denied-1'));
     await tick();
 
@@ -74,7 +94,7 @@ describe('IMPERSONATION_* : écriture durable', () => {
     await tick();
 
     // La base revient : la ligne protégée est bien écrite par la vidange.
-    createMany.mockReset();
+    databaseDown = false;
     createMany.mockResolvedValue({ count: 1 });
     await flushAuditEvents();
     const written = createMany.mock.calls.flatMap(c => c[0].data as Array<{ actionKey: string; entityId: string }>);
@@ -102,16 +122,14 @@ describe('IMPERSONATION_* : écriture durable', () => {
   });
 
   it('(f) N4 : le plafond garde les lignes IMPERSONATION_* et jette les plus anciennes ordinaires', async () => {
-    createMany.mockImplementation(() => {
-      throw new Error('base indisponible');
-    });
+    databaseDown = true;
     create.mockRejectedValueOnce(new Error('base indisponible'));
     logAuditEvent(imp(AuditActionKey.IMPERSONATION_DENIED, 'keep-me'));
     await tick();
     for (let i = 0; i < AUDIT_QUEUE_MAX + 5; i++) logAuditEvent({ ...ordinary, entityId: `o-${i}` });
     await tick();
 
-    createMany.mockReset();
+    databaseDown = false;
     createMany.mockResolvedValue({ count: 1 });
     await flushAuditEvents();
     const written = createMany.mock.calls.flatMap(c => c[0].data as Array<{ actionKey: string; entityId: string }>);
