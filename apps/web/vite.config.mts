@@ -1,7 +1,7 @@
 /// <reference types="vitest/config" />
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
-import path from 'path';
+import { fileURLToPath } from 'node:url';
 
 export default defineConfig(({ mode }) => {
   // `PORT` (not VITE_-prefixed, so it stays out of the browser bundle) keeps
@@ -16,7 +16,7 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         // Mirrors the `baseUrl: "src"` + `@/*` paths of tsconfig.json.
-        '@': path.resolve(__dirname, 'src')
+        '@': fileURLToPath(new URL('./src', import.meta.url))
       }
     },
 
@@ -91,7 +91,6 @@ export default defineConfig(({ mode }) => {
       // Quatre workers rendent le resultat independant de ce qui tourne a
       // cote — serveur de developpement, build, autre session.
       maxWorkers: 4,
-      minWorkers: 1,
       setupFiles: './src/setupTests.ts',
       css: false,
       include: ['src/**/*.{test,spec}.{ts,tsx}']

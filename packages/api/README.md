@@ -17,11 +17,13 @@ Backend API pour le module d'authentification et de connexion du template Standa
 ## Installation
 
 1. Installer les dépendances :
+
 ```bash
 npm install
 ```
 
 2. Configurer les variables d'environnement :
+
 ```bash
 cp env.example .env
 # Éditer .env avec vos valeurs
@@ -33,6 +35,7 @@ cp env.example .env
    - Configurer `DATABASE_URL` dans `.env`
 
 4. Configurer la base de données :
+
 ```bash
 # Générer le client Prisma
 npm run prisma:generate
@@ -78,9 +81,9 @@ packages/api/
 Voir `env.example` pour la liste complète des variables d'environnement requises.
 
 **Variables principales** :
+
 - `DATABASE_URL` - URL de connexion PostgreSQL (format: `postgresql://user:password@localhost:5432/immotopia?schema=public`)
 - `JWT_SECRET` - Secret pour signer les access tokens (minimum 32 caractères, générer avec `openssl rand -base64 32`)
-- `REFRESH_TOKEN_SECRET` - Secret pour signer les refresh tokens (minimum 32 caractères)
 - `EMAIL_SERVICE_TYPE` - Type de service email : `smtp`, `sendgrid`, ou `ses`
 - `EMAIL_SERVICE_API_KEY` - Clé API du service d'email (si SendGrid ou SES)
 - `EMAIL_SMTP_HOST` - Hôte SMTP (si type `smtp`)
@@ -97,6 +100,7 @@ Voir `env.example` pour la liste complète des variables d'environnement requise
 ## Tests
 
 Les tests sont organisés en trois catégories :
+
 - **Unit tests** : Tests unitaires des services et utilitaires
 - **Integration tests** : Tests d'intégration des endpoints API
 - **E2E tests** : Tests end-to-end des flux complets
@@ -119,11 +123,13 @@ Objectif de couverture : **80% minimum**
 ### Production
 
 1. Construire le projet :
+
 ```bash
 npm run build
 ```
 
 2. Démarrer le serveur :
+
 ```bash
 npm start
 ```
@@ -135,6 +141,7 @@ Les Dockerfiles seront ajoutés dans une phase ultérieure.
 ### Logs
 
 Les logs sont écrits dans :
+
 - **Console** : Tous les environnements
 - **Production** : `logs/error.log` (erreurs uniquement) et `logs/combined.log` (tous les logs)
 - Rotation automatique : 5MB par fichier, maximum 5 fichiers
@@ -148,6 +155,7 @@ curl http://localhost:8000/health
 ```
 
 Réponse :
+
 ```json
 {
   "status": "ok",
@@ -172,4 +180,3 @@ Réponse :
 - Protection contre les attaques par force brute
 - Rate limiting sur les endpoints sensibles
 - Validation stricte des entrées avec Zod
-

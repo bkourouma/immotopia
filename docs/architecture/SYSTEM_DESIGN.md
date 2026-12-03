@@ -39,11 +39,11 @@ Versions lues dans les `package.json` du dépôt (racine, `packages/api`,
 | Frontend        | Vitest                               | `^2.1.8`                                                                                                                                                         |
 | Base de données | PostgreSQL                           | `16-alpine` en local (`docker-compose.yml`) ; `>=14` visé en production (à vérifier : aucune contrainte de version dans le code, seulement dans la doc archivée) |
 
-Le frontend est bâti avec Vite (`apps/web/vite.config.ts`), pas Create React
+Le frontend est bâti avec Vite (`apps/web/vite.config.mts`), pas Create React
 App : plusieurs documents archivés (`docs/setup/getting-started.md`,
 `apps/web/env.example`) décrivent encore CRA (`REACT_APP_*`, `npm start`,
 dossier `build/`) — le dossier de sortie `build/` a été conservé par le
-`vite.config.ts` pour ne pas casser les scripts de déploiement, mais les
+`vite.config.mts` pour ne pas casser les scripts de déploiement, mais les
 variables d'environnement exposées au bundle sont désormais préfixées
 `VITE_` (voir « Frontend » plus bas). **À vérifier** : `getting-started.md`
 et `apps/web/env.example` n'ont pas été mis à jour depuis la migration vers

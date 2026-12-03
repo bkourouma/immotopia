@@ -79,7 +79,6 @@ node -e "
 const fs=require('fs'), c=require('crypto'), p='packages/api/.env';
 let s=fs.readFileSync(p,'utf8');
 s=s.replace(/^JWT_SECRET=.*\$/m,'JWT_SECRET=\"'+c.randomBytes(48).toString('base64')+'\"');
-s=s.replace(/^REFRESH_TOKEN_SECRET=.*\$/m,'REFRESH_TOKEN_SECRET=\"'+c.randomBytes(48).toString('base64')+'\"');
 fs.writeFileSync(p,s);
 "
 ```
@@ -87,16 +86,15 @@ fs.writeFileSync(p,s);
 Sauvegarde le fichier avant de le réécrire — il contient des identifiants SMTP
 et OAuth que l'utilisateur ne veut pas perdre.
 
-Seul `JWT_SECRET` est validé par le schéma Zod, et c'est donc le seul qui
-bloque le démarrage. `REFRESH_TOKEN_SECRET` traîne dans `env.example`, la
-documentation et le setup des tests, mais aucun code d'exécution ne le lit :
-les refresh tokens sont des valeurs opaques hachées en SHA-256 et stockées en
-base (`auth-service.ts`), pas des JWT signés. Le régénérer est sans effet — ni
-bénéfique ni nuisible. Ne laisse personne croire que c'est lui qui bloque.
+Seul `JWT_SECRET` existe, et c'est lui qui bloque le démarrage (schéma Zod).
+Il n'y a pas de secret pour les refresh tokens : ce sont des valeurs opaques,
+hachées en SHA-256 et stockées en base (`auth-service.ts`), pas des JWT signés.
+Un ancien `.env` peut encore porter une ligne `REFRESH_TOKEN_SECRET` : elle est
+ignorée.
 
 ### 2. Le port du front est imposé, pas suggéré
 
-`apps/web/vite.config.ts` pose `strictPort: true` et lit `PORT` (non préfixé
+`apps/web/vite.config.mts` pose `strictPort: true` et lit `PORT` (non préfixé
 `VITE_`, donc hors du bundle navigateur), avec 3000 par défaut.
 
 Trois choses doivent rester alignées, sinon le CORS casse silencieusement :

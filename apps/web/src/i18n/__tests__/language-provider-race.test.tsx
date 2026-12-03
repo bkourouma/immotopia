@@ -1,6 +1,6 @@
 import React from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { LanguageProvider } from '../LanguageProvider';
 import { useLanguage } from '../useLanguage';
 import { LANGUAGE_STORAGE_KEY } from '../config';
@@ -20,7 +20,7 @@ import { LANGUAGE_STORAGE_KEY } from '../config';
  */
 
 const changeLanguageMock = vi.fn().mockResolvedValue(undefined);
-let loadLanguageMock: ReturnType<typeof vi.fn>;
+let loadLanguageMock: Mock<(lang: string) => Promise<void>>;
 
 vi.mock('../index', () => ({
   i18next: {
@@ -29,7 +29,7 @@ vi.mock('../index', () => ({
     },
     changeLanguage: (...args: unknown[]) => changeLanguageMock(...args)
   },
-  loadLanguage: (...args: unknown[]) => loadLanguageMock(...args)
+  loadLanguage: (lang: string) => loadLanguageMock(lang)
 }));
 
 function deferred<T = void>() {

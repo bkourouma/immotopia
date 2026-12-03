@@ -9,7 +9,7 @@
 # script `postinstall` (`prisma generate`) apres avoir retire `prisma` (devDependency) et
 # echoue en `prisma: not found` (code 127), ce qui bloque le deploiement. Le passage a
 # Node 26 (PR Dependabot) est a refaire avec `--ignore-scripts` sur le prune, apres essai.
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /repo
 
 # OpenSSL is required by Prisma's query engine on Alpine.
@@ -83,7 +83,7 @@ FROM build AS prod-deps
 RUN npm prune --omit=dev
 
 
-FROM node:22-alpine AS runtime
+FROM node:25-alpine AS runtime
 WORKDIR /app
 
 # LibreOffice (Writer seul) convertit les DOCX en PDF pour la signature
