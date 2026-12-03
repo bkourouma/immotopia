@@ -35,7 +35,7 @@ const generateDocumentSchema = z.object({
 });
 
 /** Corps de la régénération : `templateId` UUID ou absent (jamais un objet de filtre Prisma). */
-const regenerateDocumentSchema = z.object({ templateId: z.string().uuid().nullish() }).strict();
+const regenerateDocumentSchema = z.object({ templateId: z.string().guid().nullish() }).strict();
 
 /** Période d'un relevé : deux dates valides, fin >= début. */
 function parseStatementPeriod(startDate?: string, endDate?: string): { startDate: Date; endDate: Date } {
