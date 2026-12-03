@@ -86,7 +86,7 @@ avec un seul `package-lock.json`. Une installation séparée dans
   etc.). Ne pas contourner cette validation : elle est volontaire.
 - Frontend : copier (facultatif) `apps/web/env.example` vers `apps/web/.env`.
   Il liste les variables réellement lues : `PORT` (port de dev/preview via
-  `vite.config.ts`, défaut 3000, doit correspondre à `FRONTEND_URL` de
+  `vite.config.mts`, défaut 3000, doit correspondre à `FRONTEND_URL` de
   l'API — le CORS n'autorise qu'une seule origine), `VITE_API_ORIGIN` /
   `VITE_API_URL` (lues par `apps/web/src/config/api.ts` via
   `import.meta.env`, jamais `process.env`), et
@@ -97,10 +97,10 @@ avec un seul `package-lock.json`. Une installation séparée dans
 
 ## Ports
 
-| Service    | Port par défaut | Source                                                                                                                                                      |
-| ---------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| API        | `8001`          | `PORT` dans `packages/api/.env`, défaut `8001` dans `config/env.ts` (`z.coerce.number()...default(8001)`)                                                   |
-| Web (Vite) | `3000`          | `PORT` dans `apps/web/.env` (non préfixé `VITE_`, volontairement — voir commentaire dans `vite.config.ts` : reste hors du bundle) ; défaut `3000` si absent |
+| Service    | Port par défaut | Source                                                                                                                                                       |
+| ---------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| API        | `8001`          | `PORT` dans `packages/api/.env`, défaut `8001` dans `config/env.ts` (`z.coerce.number()...default(8001)`)                                                    |
+| Web (Vite) | `3000`          | `PORT` dans `apps/web/.env` (non préfixé `VITE_`, volontairement — voir commentaire dans `vite.config.mts` : reste hors du bundle) ; défaut `3000` si absent |
 
 **Jamais 8000 ni 5000** malgré ce qu'affichent certains documents archivés
 (`docs/README.md` le signale explicitement pour le dossier `archive/`, et
@@ -799,7 +799,7 @@ module par module).
 ### Tests frontend lents / timeouts
 
 Un échec par timeout seul, sans assertion fausse, ne prouve rien tant que
-le test n'a pas été relancé isolément : `vite.config.ts` documente que
+le test n'a pas été relancé isolément : `vite.config.mts` documente que
 plusieurs tests montent une vraie coquille Ant Design (`Modal`, `Drawer`)
 et prennent 3 à 13 s isolés, mais peuvent dépasser `testTimeout` sous charge
 parallèle. `maxWorkers: 4` borne volontairement le parallélisme pour rendre
