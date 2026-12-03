@@ -59,6 +59,9 @@ import {
   createPropertyWorkProgram
 } from '../../src/lib/patrimoine/queries';
 import { getUploadsRoot } from '../../src/utils/project-root';
+import { assertNotProduction } from './assert-not-production';
+
+assertNotProduction('seed-demo-presentation-annexes.ts');
 
 const prisma = new PrismaClient({ log: [] });
 

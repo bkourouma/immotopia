@@ -12,6 +12,7 @@ import {
   type WhatsAppProviderKind
 } from './providers/whatsapp.provider';
 import { env } from '../config/env';
+import { assertWhatsappGroupAllowedForTenant } from './whatsapp-group-access';
 
 const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png']);
 
@@ -23,7 +24,6 @@ export interface SendManualGroupBroadcastInput {
 
 export interface SendManualGroupBroadcastResult {
   provider: WhatsAppProviderKind;
-  target: string;
   messageId?: string;
   mediaUrl?: string | null;
   usedFallbackTextOnly?: boolean;
@@ -34,7 +34,7 @@ function getApiBaseUrl(): string {
 }
 
 function getGroupBroadcastTarget(): string {
-  const target = process.env.WHATSAPP_GROUP_BROADCAST_TO?.trim();
+  const target = env.WHATSAPP_GROUP_BROADCAST_TO?.trim();
   if (!target) {
     throw new Error('WHATSAPP_GROUP_BROADCAST_TO non configure');
   }
@@ -78,6 +78,8 @@ async function saveBroadcastImage(
 export async function sendManualGroupBroadcast(
   input: SendManualGroupBroadcastInput
 ): Promise<SendManualGroupBroadcastResult> {
+  assertWhatsappGroupAllowedForTenant(input.tenantId);
+
   const message = normalizeMessage(input.message);
   const hasImage = Boolean(input.imageFile);
 
@@ -116,13 +118,11 @@ export async function sendManualGroupBroadcast(
 
       logger.info('WhatsApp group broadcast sent with image', {
         tenantId: input.tenantId,
-        provider,
-        target
+        provider
       });
 
       return {
         provider,
-        target,
         messageId: result.messageId,
         mediaUrl: relativeMediaUrl
       };
@@ -134,14 +134,12 @@ export async function sendManualGroupBroadcast(
       logger.warn('WhatsApp group image broadcast failed, fallback to text', {
         tenantId: input.tenantId,
         provider,
-        target,
         error: error instanceof Error ? error.message : String(error)
       });
 
       const result = await sendText({ to: target, body: message });
       return {
         provider,
-        target,
         messageId: result.messageId,
         mediaUrl: relativeMediaUrl,
         usedFallbackTextOnly: true
@@ -152,13 +150,11 @@ export async function sendManualGroupBroadcast(
   const result = await sendText({ to: target, body: message });
   logger.info('WhatsApp group broadcast sent', {
     tenantId: input.tenantId,
-    provider,
-    target
+    provider
   });
 
   return {
     provider,
-    target,
     messageId: result.messageId,
     mediaUrl: null
   };

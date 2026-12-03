@@ -75,6 +75,13 @@ if [[ -f "$SPA_CONF" ]]; then
       ko "spa.conf : niveau server ou location introuvable pour le controle des en-tetes (analyse : $checked_blocks bloc(s))"
     fi
   fi
+  # Version de nginx masquee : la directive doit figurer hors ligne de commentaire.
+  # awk seul (pas de pipe vers grep -q, qui sous pipefail peut faire echouer a tort).
+  if awk '/^[[:space:]]*#/ { next } /^[[:space:]]*server_tokens[[:space:]]+off;/ { found = 1 } END { exit !found }' "$SPA_CONF"; then
+    ok "spa.conf : server_tokens off"
+  else
+    ko "spa.conf : server_tokens off; absent"
+  fi
 else
   ko "$SPA_CONF introuvable"
 fi

@@ -423,6 +423,15 @@ async function requestProviderCheckout(
 }
 
 /**
+ * Verrou consultatif (libéré au COMMIT) sérialisant les créations de checkout
+ * pour un même jeu d'échéances ; partagé par le portail et le lien de paiement.
+ */
+async function lockCheckoutInstallmentsTx(tx: PrismaTransactionClient, tenantId: string, uniqueIds: string[]) {
+  const lockKey = `${tenantId}:${[...uniqueIds].sort().join(',')}`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+}
+
+/**
  * Démarre un paiement en ligne pour le locataire connecté — contrat §3.3.
  *
  * `leaseId` et `tenantClientId` viennent du contexte du portail
@@ -437,35 +446,12 @@ export async function startCheckout(
   actorUserId: string | undefined
 ): Promise<OnlineCheckoutDto> {
   // Jamais de repli : config inutilisable, simulateur interdit ou droit RENTAL absent => 400.
-  await assertRentalOnlinePaymentUsable(tenantId);
-  const prepared = await prepareCheckout(tenantId, leaseId, installmentIds, prisma, undefined, { refuseDraft: true });
-  const { uniqueIds } = prepared;
+  // Configuration chargée AVANT la transaction : aucune requête hors `tx` pendant qu'elle tient une connexion.
+  const availability = await assertRentalOnlinePaymentUsable(tenantId);
+  const config = availability.config;
+  const uniqueIds = [...new Set(installmentIds)];
   // Une déclaration de paiement en attente couvre l'échéance : pas de double paiement.
   await assertNoPendingDeclaration(tenantId, leaseId, uniqueIds);
-
-  const fifteenMinutesAgo = new Date(Date.now() - PENDING_REUSE_WINDOW_MS);
-  const overlapping = await prisma.onlinePaymentCheckout.findFirst({
-    where: {
-      tenantId,
-      leaseId,
-      status: 'PENDING',
-      createdAt: { gte: fifteenMinutesAgo },
-      installmentIds: { hasSome: uniqueIds }
-    },
-    select: { codePaiement: true, checkoutUrl: true }
-  });
-  if (overlapping) {
-    throw new AppError(
-      'Un paiement en ligne est déjà en cours pour ces échéances.',
-      409,
-      ErrorCode.CONFLICT,
-      undefined,
-      {
-        codePaiement: overlapping.codePaiement,
-        checkoutUrl: overlapping.checkoutUrl
-      }
-    );
-  }
 
   const codePaiement = generateCodePaiement();
   const input: CheckoutCreationInput = {
@@ -476,7 +462,40 @@ export async function startCheckout(
     secureLinkId: null
   };
 
-  const rows = await prisma.$transaction(tx => createCheckoutRowsTx(tx, input, prepared, codePaiement));
+  // Chevauchement relu et lignes créées sous le même verrou consultatif (A4-02) :
+  // deux requêtes parallèles ne créent plus deux paiements PENDING pour les mêmes échéances.
+  const { prepared, rows } = await prisma.$transaction(async tx => {
+    await lockCheckoutInstallmentsTx(tx, tenantId, uniqueIds);
+
+    // Chevauchement lu D'ABORD, puis échéances et reste dû (comme startCheckoutForInstallments).
+    const fifteenMinutesAgo = new Date(Date.now() - PENDING_REUSE_WINDOW_MS);
+    const overlapping = await tx.onlinePaymentCheckout.findFirst({
+      where: {
+        tenantId,
+        leaseId,
+        status: 'PENDING',
+        createdAt: { gte: fifteenMinutesAgo },
+        installmentIds: { hasSome: uniqueIds }
+      },
+      select: { codePaiement: true, checkoutUrl: true }
+    });
+
+    const preparedInTx = await prepareCheckout(tenantId, leaseId, uniqueIds, tx, config, { refuseDraft: true });
+    if (overlapping) {
+      throw new AppError(
+        'Un paiement en ligne est déjà en cours pour ces échéances.',
+        409,
+        ErrorCode.CONFLICT,
+        undefined,
+        {
+          codePaiement: overlapping.codePaiement,
+          checkoutUrl: overlapping.checkoutUrl
+        }
+      );
+    }
+    return { prepared: preparedInTx, rows: await createCheckoutRowsTx(tx, input, preparedInTx, codePaiement) };
+  });
+
   return requestProviderCheckout(input, prepared, rows, codePaiement, checkoutReturnUrl({ codePaiement }));
 }
 
@@ -525,11 +544,10 @@ export async function startCheckoutForInstallments(
   await assertNoPendingDeclaration(tenantId, leaseId, uniqueIds);
 
   const codePaiement = generateCodePaiement();
-  const lockKey = `${tenantId}:${[...uniqueIds].sort().join(',')}`;
 
   const outcome = await prisma.$transaction(async tx => {
     // Verrou libéré au COMMIT : sérialise les créations concurrentes pour ces échéances.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+    await lockCheckoutInstallmentsTx(tx, tenantId, uniqueIds);
 
     // Ordre de lecture sous verrou : checkouts chevauchants D'ABORD, puis
     // échéances et reste dû. Une réconciliation SUCCESS entre les deux lectures

@@ -77,11 +77,30 @@ async function clientKind(clientType: ClientType, details: unknown): Promise<Imp
 }
 
 /** Raison pour laquelle un compte ne peut pas être pris en main, ou `undefined` s'il le peut. */
-function refusalReason(user: { globalRole: string; isActive: boolean }, membershipActive: boolean): string | undefined {
-  if (user.globalRole !== 'USER') return t('Compte de la plateforme : accès support impossible.');
+function refusalReason(
+  user: { globalRole: string; isActive: boolean },
+  membershipActive: boolean,
+  hasPlatformRole = false
+): string | undefined {
+  if (user.globalRole !== 'USER' || hasPlatformRole) return t('Compte de la plateforme : accès support impossible.');
   if (!user.isActive) return t('Compte désactivé.');
   if (!membershipActive) return t("Membre dont l'accès à l'agence n'est pas actif.");
   return undefined;
+}
+
+/**
+ * Parmi ces comptes, ceux qui portent un rôle de portée PLATEFORME (A1-V1). Le
+ * service de permissions accorde les droits `PLATFORM_*` d'un tel rôle à un compte
+ * `USER` : il est de la plateforme même si `globalRole` n'en dit rien. Le filtre
+ * de portée est refait ici sur les lignes lues, par prudence.
+ */
+async function platformRoleUserIds(userIds: string[]): Promise<Set<string>> {
+  if (userIds.length === 0) return new Set();
+  const rows = await prisma.userRole.findMany({
+    where: { userId: { in: userIds }, role: { scope: 'PLATFORM' } },
+    select: { userId: true, role: { select: { scope: true } } }
+  });
+  return new Set(rows.filter(row => row.role?.scope === 'PLATFORM').map(row => row.userId));
 }
 
 /**
@@ -110,6 +129,9 @@ export async function listImpersonationTargets(tenantId: string): Promise<Impers
     })
   ]);
 
+  const platformUsers = await platformRoleUserIds([
+    ...new Set([...memberships.map(m => m.user.id), ...clients.map(c => c.user.id)])
+  ]);
   const rolesByUser = new Map<string, string[]>();
   for (const row of userRoles) {
     rolesByUser.set(row.userId, [...(rolesByUser.get(row.userId) ?? []), row.role.name]);
@@ -117,7 +139,11 @@ export async function listImpersonationTargets(tenantId: string): Promise<Impers
 
   const targets = new Map<string, ImpersonationTarget>();
   for (const member of memberships) {
-    const reason = refusalReason(member.user, member.status === MembershipStatus.ACTIVE);
+    const reason = refusalReason(
+      member.user,
+      member.status === MembershipStatus.ACTIVE,
+      platformUsers.has(member.user.id)
+    );
     targets.set(member.user.id, {
       userId: member.user.id,
       email: member.user.email,
@@ -134,7 +160,7 @@ export async function listImpersonationTargets(tenantId: string): Promise<Impers
     if (targets.has(client.user.id)) continue;
     const kind = await clientKind(client.clientType, client.details);
     if (!kind) continue;
-    const reason = refusalReason(client.user, true);
+    const reason = refusalReason(client.user, true, platformUsers.has(client.user.id));
     targets.set(client.user.id, {
       userId: client.user.id,
       email: client.user.email,
@@ -242,7 +268,7 @@ export async function startImpersonation(input: StartImpersonationInput): Promis
   if (!target) {
     deny(actor, meta, 'TARGET_NOT_FOUND', base, new NotFoundError(t('Utilisateur introuvable.')));
   }
-  if (target.globalRole !== 'USER') {
+  if (target.globalRole !== 'USER' || (await platformRoleUserIds([target.id])).has(target.id)) {
     deny(
       actor,
       meta,
@@ -281,6 +307,13 @@ export async function startImpersonation(input: StartImpersonationInput): Promis
 
   const expiresAt = new Date(Date.now() + IMPERSONATION_DURATION_MS);
   const session = await prisma.$transaction(async tx => {
+    // Un verrou consultatif par initiateur sérialise les démarrages simultanés : sans lui,
+    // deux transactions ne voient aucune session ouverte et en laissent deux.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`impersonation:start:${actor.userId}`}, 0))`;
+    // A1-03 : un seul accès support ouvert par initiateur. Les précédents sont
+    // fermés (REVOKED) dans la même transaction que l'ouverture du nouveau : leur
+    // jeton, encore non expiré, est refusé dès maintenant.
+    await revokeOpenSessionsOf(tx, actor.userId, meta);
     const created = await tx.impersonationSession.create({
       data: {
         impersonatorUserId: actor.userId,
@@ -315,6 +348,8 @@ export async function startImpersonation(input: StartImpersonationInput): Promis
       globalRole: target.globalRole,
       impersonatorId: actor.userId,
       impersonationSessionId: session.id,
+      // Agence de la session : les gardes d'agence et de portail n'en ouvrent aucune autre.
+      impersonationTenantId: tenantId,
       readOnly: true
     },
     { expiresInSeconds: Math.floor(IMPERSONATION_DURATION_MS / 1000) }
@@ -326,6 +361,51 @@ export async function startImpersonation(input: StartImpersonationInput): Promis
     accessToken,
     target: { id: target.id, email: target.email, fullName: target.fullName, kind }
   };
+}
+
+/**
+ * Ferme, dans la transaction `tx`, les sessions encore ouvertes de l'initiateur et
+ * trace chaque fermeture comme `endImpersonationSession` (journal de plateforme,
+ * personnel anonymisé). Trace transactionnelle : pas de fermeture sans sa trace.
+ */
+async function revokeOpenSessionsOf(
+  tx: Pick<typeof prisma, 'impersonationSession' | 'user' | 'auditLog'>,
+  impersonatorUserId: string,
+  meta: RequestMeta
+): Promise<void> {
+  const open = await tx.impersonationSession.findMany({
+    where: { impersonatorUserId, endedAt: null },
+    select: { id: true, targetUserId: true, originTenantId: true, startedAt: true }
+  });
+  if (open.length === 0) return;
+  await tx.impersonationSession.updateMany({
+    where: { id: { in: open.map(row => row.id) }, endedAt: null },
+    data: { endedAt: new Date(), endReason: 'REVOKED' satisfies ImpersonationEndReason }
+  });
+  const users = await tx.user.findMany({
+    where: { id: { in: [impersonatorUserId, ...open.map(row => row.targetUserId)] } },
+    select: { id: true, email: true }
+  });
+  const emailOf = (id: string) => users.find(user => user.id === id)?.email ?? id;
+  for (const row of open) {
+    await recordAuditEvent(tx, {
+      ...platformEntry(
+        impersonatorUserId,
+        `${emailOf(impersonatorUserId)} (accès support : ${emailOf(row.targetUserId)})`,
+        AuditActionKey.IMPERSONATION_ENDED,
+        row.id,
+        meta
+      ),
+      payload: {
+        targetUserId: row.targetUserId,
+        targetEmail: emailOf(row.targetUserId),
+        tenantId: row.originTenantId,
+        sessionId: row.id,
+        endReason: 'REVOKED',
+        durationSeconds: Math.round((Date.now() - row.startedAt.getTime()) / 1000)
+      }
+    });
+  }
 }
 
 interface EndedSession {
@@ -411,14 +491,20 @@ export interface ImpersonationAccessCheck {
   ok: boolean;
   impersonatorEmail?: string;
   targetEmail?: string;
+  /** Agence de la session (relue en base), seule ouverte sous ce jeton. */
+  tenantId?: string;
 }
 
 /**
  * Le jeton d'accès support est-il encore valable ? Relit la session (ouverte, non
- * expirée, bien celle de ce couple initiateur/cible) et exige que l'initiateur
- * soit toujours un super-admin actif et la cible un compte client (`USER`)
- * actif : une cible promue sur la plateforme pendant l'accès le révoque. Sinon
- * la session est close (`EXPIRED` ou `REVOKED`).
+ * expirée, bien celle de ce couple initiateur/cible ET de cette agence) et exige
+ * que l'initiateur soit toujours un super-admin actif et la cible un compte client
+ * (`USER`) actif : une cible promue sur la plateforme pendant l'accès le révoque.
+ * Sinon la session est close (`EXPIRED` ou `REVOKED`).
+ *
+ * Agence (constat A1-01) : la revendication `impersonationTenantId` doit être
+ * présente et égale à `originTenantId` ; un jeton sans agence, une agence qui
+ * diffère, ou une session sans agence en base sont refusés (fail-closed).
  */
 export async function checkImpersonationAccess(claims: JWTPayload): Promise<ImpersonationAccessCheck> {
   const sessionId = claims.impersonationSessionId;
@@ -426,10 +512,27 @@ export async function checkImpersonationAccess(claims: JWTPayload): Promise<Impe
 
   const session = await prisma.impersonationSession.findUnique({
     where: { id: sessionId },
-    select: { id: true, impersonatorUserId: true, targetUserId: true, endedAt: true, expiresAt: true }
+    select: {
+      id: true,
+      impersonatorUserId: true,
+      targetUserId: true,
+      originTenantId: true,
+      endedAt: true,
+      expiresAt: true
+    }
   });
   if (!session || session.endedAt) return { ok: false };
   if (session.impersonatorUserId !== claims.impersonatorId || session.targetUserId !== claims.userId) {
+    return { ok: false };
+  }
+  const tenantId = session.originTenantId;
+  if (!tenantId || typeof claims.impersonationTenantId !== 'string' || claims.impersonationTenantId !== tenantId) {
+    // Jeton sans agence (émis avant ce contrôle) ou d'une autre agence : refusé, et la session
+    // est close, sinon elle resterait ouverte et `/auth/refresh` (409) bloquerait le
+    // super-admin jusqu'à son échéance.
+    if (session.expiresAt.getTime() > Date.now()) {
+      await endImpersonationSession(session.id, 'REVOKED');
+    }
     return { ok: false };
   }
   if (session.expiresAt.getTime() <= Date.now()) {
@@ -453,7 +556,12 @@ export async function checkImpersonationAccess(claims: JWTPayload): Promise<Impe
     await endImpersonationSession(session.id, 'REVOKED');
     return { ok: false };
   }
-  return { ok: true, impersonatorEmail: impersonator.email, targetEmail: target.email };
+  // A1-V1 : une cible promue à un rôle de plateforme pendant l'accès le révoque aussi.
+  if ((await platformRoleUserIds([target.id])).has(target.id)) {
+    await endImpersonationSession(session.id, 'REVOKED');
+    return { ok: false };
+  }
+  return { ok: true, impersonatorEmail: impersonator.email, targetEmail: target.email, tenantId };
 }
 
 export interface CurrentImpersonation {

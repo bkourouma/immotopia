@@ -7,11 +7,20 @@
 -- 
 -- Compte de test:
 -- Email: owner@test.com
--- Mot de passe: Test@123456
+-- Mot de passe : celui dont le hash est fourni a l'execution (aucun mot de passe dans ce fichier)
 --
--- Exécution:
--- psql -U postgres -d immotopia -f seed-owner-portal-test-data.sql
+-- Execution : le hash bcrypt n'est PAS ecrit dans ce fichier, il est passe en variable psql :
+-- psql -U postgres -d immotopia -v owner_password_hash='<hash bcrypt a generer>' -f seed-owner-portal-test-data.sql
+-- Le hash (bcrypt, 12 rounds) se genere hors de ce fichier, a partir du mot de passe de test choisi.
+-- Sans cette variable, le script s'arrete avant toute ecriture en base.
+-- La syntaxe \if :{?variable} exige psql 13 ou plus.
 -- ============================================
+
+\if :{?owner_password_hash}
+\else
+\echo ERREUR : variable owner_password_hash manquante. Relancer avec -v owner_password_hash=<hash bcrypt>.
+\quit
+\endif
 
 -- 1. Créer un Tenant (Agence)
 INSERT INTO tenants (id, name, slug, type, status, created_at, updated_at)
@@ -27,12 +36,12 @@ VALUES (
 ON CONFLICT (id) DO NOTHING;
 
 -- 2. Créer un utilisateur propriétaire
--- Hash du mot de passe "Test@123456" avec bcrypt (12 rounds)
+-- Hash bcrypt (12 rounds) du mot de passe de test, fourni par la variable psql owner_password_hash
 INSERT INTO users (id, email, password_hash, full_name, phone_primary, global_role, email_verified, is_active, created_at, updated_at)
 VALUES (
   'test-owner-user-id',
   'owner@test.com',
-  '$2b$12$6PGvbfNzyJZ5uZajG4QApOMcztc3CEU8WxoUwkH0.pgLFrcPMbDd.',
+  :'owner_password_hash',
   'Ibrahim Sanogo',
   '+221771234567',
   'USER',

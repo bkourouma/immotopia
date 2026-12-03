@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { z } from 'zod';
 import { typeErrors } from '../lib/zod-compat';
 import { logger } from '../utils/logger';
-import { asyncHandler, BadRequestError } from '../middleware/error-middleware';
+import { AppError, asyncHandler, BadRequestError } from '../middleware/error-middleware';
 import { t } from '../i18n';
 import {
   listWhatsappNotificationConfigs,
@@ -19,6 +19,7 @@ import { filterNotificationItems } from '../lib/subscription/notification-featur
 import { sendGroupInviteToEligibleContacts } from '../services/whatsapp-group-automation-service';
 import { sendManualGroupBroadcast } from '../services/whatsapp-group-broadcast-service';
 import { env } from '../config/env';
+import { assertWhatsappGroupAllowedForTenant } from '../services/whatsapp-group-access';
 
 /**
  * Chaque handler passe par `asyncHandler` : une erreur inattendue part vers
@@ -86,6 +87,7 @@ export const resetHandler = asyncHandler(async (req: Request, res: Response) => 
 export const sendGroupInviteToAllHandler = asyncHandler(async (req: Request, res: Response) => {
   const tenantId = requireTenantParam(req);
   const limitRaw = Number(req.body?.limit);
+  assertWhatsappGroupAllowedForTenant(tenantId);
   const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(Math.trunc(limitRaw), 1), 1000) : 300;
   const force = parseBoolean(req.body?.force, false);
   const result = await sendGroupInviteToEligibleContacts(tenantId, limit, { force });
@@ -109,6 +111,8 @@ export const sendGroupBroadcastHandler = asyncHandler(async (req: Request, res: 
   try {
     result = await sendManualGroupBroadcast({ tenantId, message: messageText, imageFile: imageFile ?? undefined });
   } catch (error: unknown) {
+    // Erreur typée (ex. 403 agence non autorisée) : elle remonte telle quelle.
+    if (error instanceof AppError) throw error;
     const err = error instanceof Error ? error : new Error(String(error));
     logger.error('WhatsApp group broadcast failed', { error: err.message });
     if (/provider http/i.test(err.message)) {
@@ -126,7 +130,6 @@ export const sendGroupBroadcastHandler = asyncHandler(async (req: Request, res: 
     message: t('Message groupe WhatsApp envoye'),
     data: {
       provider: result.provider,
-      target: result.target,
       messageId: result.messageId ?? null,
       mediaUrl: result.mediaUrl ?? null,
       usedFallbackTextOnly: Boolean(result.usedFallbackTextOnly)

@@ -34,6 +34,9 @@ const generateDocumentSchema = z.object({
   description: z.string().trim().max(2000).optional()
 });
 
+/** Corps de la régénération : `templateId` UUID ou absent (jamais un objet de filtre Prisma). */
+const regenerateDocumentSchema = z.object({ templateId: z.string().uuid().nullish() }).strict();
+
 /** Période d'un relevé : deux dates valides, fin >= début. */
 function parseStatementPeriod(startDate?: string, endDate?: string): { startDate: Date; endDate: Date } {
   if (!startDate || !endDate) {
@@ -150,11 +153,11 @@ export const regenerateDocumentHandler = asyncHandler(async (req: Request, res: 
     throw new UnauthorizedError('Non authentifié');
   }
 
-  const { templateId } = req.body;
+  const { templateId } = regenerateDocumentSchema.parse(req.body ?? {});
 
   // Une erreur non typee (ENOENT/EACCES citant un chemin absolu) part vers
   // `errorHandler`, qui renvoie un message generique et journalise le detail.
-  const document = await regenerateDocument(tenantId, id, templateId, actorUserId);
+  const document = await regenerateDocument(tenantId, id, templateId ?? undefined, actorUserId);
 
   res.json({
     success: true,

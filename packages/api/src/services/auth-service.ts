@@ -826,11 +826,19 @@ const PERMISSION_CONCURRENCY = 5;
  * accessible, une SUSPENDED non) et `suspendTenant`, qui pose aussi
  * `isActive: false`.
  */
-export async function getActiveMembershipsWithPermissions(userId: string): Promise<CurrentUserMembership[]> {
+export async function getActiveMembershipsWithPermissions(
+  userId: string,
+  /** Accès support : `string` borne à cette agence, `null` n'en laisse aucune ; `undefined` : toutes. */
+  tenantScope?: string | null
+): Promise<CurrentUserMembership[]> {
+  if (tenantScope === null) {
+    return [];
+  }
   const memberships = await prisma.membership.findMany({
     where: {
       userId,
       status: MembershipStatus.ACTIVE,
+      ...(tenantScope === undefined ? {} : { tenantId: tenantScope }),
       tenant: { isActive: true, status: { not: TenantStatus.SUSPENDED } }
     },
     select: {
@@ -902,7 +910,7 @@ export async function getActiveMembershipsWithPermissions(userId: string): Promi
  * @returns User public data (sans `passwordHash`) et ses appartenances actives
  *   avec leurs permissions effectives (`memberships`, voir `getActiveMembershipsWithPermissions`).
  */
-export async function getCurrentUser(userId: string) {
+export async function getCurrentUser(userId: string, tenantScope?: string | null) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: USER_PUBLIC_SELECT
@@ -915,7 +923,7 @@ export async function getCurrentUser(userId: string) {
   // Le `select` exclut déjà `passwordHash` ; retrait défensif au cas où la lecture changerait.
   const { passwordHash: removedPasswordHash, ...userPublic } = user as typeof user & { passwordHash?: string | null };
   void removedPasswordHash;
-  const memberships = await getActiveMembershipsWithPermissions(user.id);
+  const memberships = await getActiveMembershipsWithPermissions(user.id, tenantScope);
   return { ...userPublic, memberships };
 }
 
