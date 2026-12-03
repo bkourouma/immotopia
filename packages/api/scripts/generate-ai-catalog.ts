@@ -18,7 +18,6 @@ import { join } from 'node:path';
 
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-jwt-secret-for-testing-only';
-process.env.REFRESH_TOKEN_SECRET = 'test-refresh-token-secret-for-testing-only';
 process.env.DATABASE_URL = 'postgresql://test:test@localhost:5432/test_db';
 
 import { buildCatalog, serializeCatalog } from '../src/lib/ai/gateway/catalog-builder';

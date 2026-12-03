@@ -24,6 +24,7 @@ npm install
 ```
 
 Cette commande installera automatiquement les dépendances pour :
+
 - Le backend (`packages/api`)
 - Le frontend (`apps/web`)
 
@@ -65,9 +66,8 @@ copy env.example .env
 # Base de données (OBLIGATOIRE)
 DATABASE_URL="postgresql://user:password@localhost:5432/immotopia?schema=public"
 
-# Secrets JWT (OBLIGATOIRE - générer avec: openssl rand -base64 32)
+# Secret JWT (OBLIGATOIRE - générer avec: openssl rand -base64 32)
 JWT_SECRET="votre-secret-jwt-minimum-256-bits"
-REFRESH_TOKEN_SECRET="votre-secret-refresh-token-minimum-256-bits"
 
 # URLs de l'application
 FRONTEND_URL="http://localhost:3000"
@@ -115,12 +115,14 @@ setup-database.bat
 ```
 
 Ce script va :
+
 1. Vérifier que Node.js est installé
 2. Générer le client Prisma
 3. Exécuter les migrations de base de données
 4. Remplir la base avec des données de test (seeds)
 
 **Comptes de test créés** :
+
 - `visitor@immobillier.com` / `Test@123456`
 - `admin1@agence-mali.com` / `Test@123456`
 - `admin2@bamako-immo.com` / `Test@123456`
@@ -139,6 +141,7 @@ Ce script va :
 ```
 
 Ce script va :
+
 1. Fermer les processus existants sur les ports 3000 et 8001
 2. Démarrer le backend sur le port 8001
 3. Démarrer le frontend sur le port 3000
