@@ -53,6 +53,7 @@ describe('contrôleur de tickets : requête illisible', () => {
     query: {},
     body: {},
     user: { userId: 'u1' },
+    maintenanceRequester: { isAdmin: true, userId: 'u1', contactId: null },
     crmTenantId: TENANT,
     ...over
   });

@@ -5,6 +5,7 @@ import { t } from '../i18n';
 import { runWithTenantContext } from '../utils/tenant-context';
 import { setAuditActor } from '../utils/request-context';
 import { resolveOwnerPortalPropertyIds } from '../lib/owner-portal-scope';
+import { supportAccessTenantScope } from '../utils/support-access-scope';
 
 /** Header a client can send to pick which agency's portal it wants (B3 b). */
 const PORTAL_TENANT_HEADER = 'x-portal-tenant-id';
@@ -72,7 +73,7 @@ export const requireOwnerPortalAccess = async (req: Request, res: Response, next
     }
 
     // Every TenantClient this user is OWNER for, oldest first.
-    const clients = await prisma.tenantClient.findMany({
+    const allClients = await prisma.tenantClient.findMany({
       where: { userId: req.user.userId, clientType: ClientType.OWNER },
       orderBy: { createdAt: 'asc' },
       select: {
@@ -83,6 +84,12 @@ export const requireOwnerPortalAccess = async (req: Request, res: Response, next
         tenant: { select: { status: true } }
       }
     });
+    // Accès support (A1-01) : seuls les comptes de l'agence de la session comptent,
+    // AVANT tout choix — l'agence par défaut, l'en-tête et le sélecteur n'en voient
+    // aucune autre ; une autre agence reçoit le refus d'une agence sans compte.
+    const supportTenantId = supportAccessTenantScope(req.user);
+    const clients =
+      supportTenantId === undefined ? allClients : allClients.filter(client => client.tenantId === supportTenantId);
 
     if (clients.length === 0) {
       res.status(403).json({
@@ -128,14 +135,17 @@ export const requireOwnerPortalAccess = async (req: Request, res: Response, next
 
     // Keep the access check resilient on environments where optional owner-portal
     // columns are not present yet. We don't block access for telemetry updates.
-    try {
-      await prisma.$executeRaw`
-        UPDATE tenant_clients
-        SET updated_at = NOW()
-        WHERE id = ${tenantClient.id}
-      `;
-    } catch (_error) {
-      // no-op: portal access must continue even if tracking fields are unavailable
+    // Pas d'écriture pendant un accès support : il est en lecture seule.
+    if (supportTenantId === undefined) {
+      try {
+        await prisma.$executeRaw`
+          UPDATE tenant_clients
+          SET updated_at = NOW()
+          WHERE id = ${tenantClient.id}
+        `;
+      } catch (_error) {
+        // no-op: portal access must continue even if tracking fields are unavailable
+      }
     }
 
     // Store portal context in request

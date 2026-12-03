@@ -11,7 +11,8 @@ import {
 import { t } from '../i18n';
 import { syncDirectDepositMovementEntryTx, syncDirectRentPaymentEntryTx } from '../lib/finance/rental-direct-ledger';
 import { annulerPieceTx, compteLocataireDuBailTx, compteLocataireTx } from './rental-installment-service';
-import { NotFoundError, ConflictError, BadRequestError } from '../middleware/error-middleware';
+import { NotFoundError, ConflictError, BadRequestError, ForbiddenError } from '../middleware/error-middleware';
+import { actorMayTouchAdmin } from './tenant-admin-guard';
 import { montantDisponibleTx } from './rental-payment-service';
 import { hasForbiddenDecimals } from '../lib/rental/payment-schemas';
 import { env } from '../config/env';
@@ -406,6 +407,20 @@ async function assertDepositMovementAllowedTx(
     }
   }
 
+  // Un ajustement augmente le montant détenu sans paiement : il ne peut jamais
+  // porter le détenu au-delà du montant prévu du dépôt.
+  if (type === RentalDepositMovementType.ADJUSTMENT) {
+    const maxAdjustable = Math.max(0, roundCents(Number(deposit.target_amount) - computeDepositBalance(deposit)));
+    if (roundCents(amount) > maxAdjustable) {
+      throw new BadRequestError(
+        t(
+          "L'ajustement ferait dépasser le montant prévu du dépôt (maximum ajustable : {{max}}, demandé : {{requested}})",
+          { max: String(maxAdjustable), requested: String(amount) }
+        )
+      );
+    }
+  }
+
   // Un remboursement ne touche pas la part bloquée (HOLD) : il faut d'abord la
   // libérer. Sans cela, `held_amount` dépasserait le solde détenu.
   if (type === RentalDepositMovementType.REFUND && Number(deposit.held_amount) > 0) {
@@ -544,6 +559,20 @@ export async function createDepositMovement(
   method?: PaymentMethodLike
 ) {
   assertMovementAmount(amount);
+
+  // Un ajustement modifie le détenu sans paiement : réservé à un administrateur
+  // actif de l'agence (ou au super-admin), avec une note qui l'explique. Contrôlé
+  // avant toute lecture ou écriture.
+  if (type === RentalDepositMovementType.ADJUSTMENT) {
+    if (!(await actorMayTouchAdmin(actorUserId, tenantId))) {
+      throw new ForbiddenError(t("Seul un administrateur de l'agence peut ajuster un dépôt de garantie"));
+    }
+    if ((note ?? '').trim().length < 10) {
+      throw new BadRequestError(
+        t("Une note d'au moins 10 caractères est obligatoire pour un ajustement du dépôt de garantie")
+      );
+    }
+  }
 
   // Get deposit with tenant isolation
   const deposit = await prisma.rentalSecurityDeposit.findFirst({

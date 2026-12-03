@@ -38,7 +38,7 @@ WASENDER_SKIP_STATUS_CHECK=0
 WHATSAPP_GROUP_BROADCAST_TO=
 
 # lien d'invitation groupe
-WHATSAPP_GROUP_INVITE_LINK=https://chat.whatsapp.com/FigaM5mUQaqDHRk6YAaS0l?mode=gi_t
+WHATSAPP_GROUP_INVITE_LINK=https://chat.whatsapp.com/EXEMPLE-FACTICE
 
 # toggles d'automatisation
 WHATSAPP_GROUP_AUTO_INVITE_ON_CONTACT_CREATE=1
@@ -52,6 +52,8 @@ WHATSAPP_GROUP_PROPERTY_URL_TEMPLATE=
 # newsletters via WhatsApp
 NEWSLETTER_WHATSAPP_ENABLED=1
 ```
+
+Le groupe WhatsApp n'est utilisé que par les agences listées dans `WHATSAPP_GROUP_ALLOWED_TENANT_IDS` (vide = fonction coupée).
 
 ## 2) Logique de sélection du provider
 
@@ -132,12 +134,14 @@ Content-Type: application/json
 ## 4) Normalisation des numéros (important pour intégration)
 
 Le code normalise en E.164:
+
 - `+...` => conservé
 - `00...` => converti en `+...`
 - numéro local commençant par `0` => préfixé avec `WHATSAPP_DEFAULT_COUNTRY_CODE`
 - numéro numérique sans `+` => préfixé avec `WHATSAPP_DEFAULT_COUNTRY_CODE`
 
 Exemple avec `WHATSAPP_DEFAULT_COUNTRY_CODE=225`:
+
 - `0700000001` => `+225700000001`
 
 ## 5) Endpoints backend ImmoTopia liés à cette config

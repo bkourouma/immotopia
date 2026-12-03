@@ -2951,6 +2951,21 @@ export async function linkMaintenanceContractBySyndicate(
     throw notFound('MaintenanceContract introuvable ou inaccessible');
   }
 
+  // La ligne de budget doit appartenir a cette copropriete et a cette agence :
+  // meme erreur qu'un identifiant inexistant, sans rien reveler.
+  if (data.budgetLineItemId != null) {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.budgetLineItemId);
+    const line = isUuid
+      ? await prisma.budgetLineItem.findFirst({
+          where: { id: data.budgetLineItemId, budget: { syndicateId, syndicate: { tenantId } } },
+          select: { id: true }
+        })
+      : null;
+    if (!line) {
+      throw notFound('Ligne de budget introuvable ou inaccessible');
+    }
+  }
+
   return prisma.syndicateContractLink.create({
     data: {
       syndicateId,

@@ -32,6 +32,9 @@ const SENSITIVE_EXACT_SEGMENTS = new Set([
   'oauth',
   'numeros-reception',
   'preuve',
+  // `receiving-accounts` : comptes de réception (pendant anglais de `numeros-reception`, côté agence et
+  // copropriété) ; en changer un détourne les paiements, comme pour les numéros de réception.
+  'receiving-accounts',
   // Locatif (contrat 049) : numéros qui reçoivent les loyers, compte d'encaissement et reversements,
   // réglages du paiement déclaré et relances (envois aux locataires). La capture d'un paiement déclaré
   // est le segment `proof` d'une `payment-declarations/:id/proof`.
@@ -53,6 +56,17 @@ const SENSITIVE_EXACT_SEGMENTS = new Set([
  *   retirée, exclusion d'un participant ; `visio/enregistrement` (démarrer, arrêter) et le fichier d'un
  *   enregistrement (`enregistrements/:id/...`, flux vidéo de l'assemblée). Jamais proposés à l'assistant
  *   comme actions ordinaires.
+ * - `paiement-en-ligne/configuration` (copropriété) : identifiant marchand et clé API du compte PaySecureHub,
+ *   pendant français de `payment-gateway` : SECURITY.md §12 interdit la passerelle de paiement à l'assistant,
+ *   en lecture comme en écriture ; le couple couvre aussi `configuration/test`.
+ * - `paiements-declares/reglages` : réglages du paiement déclaré d'une copropriété (comptes et consignes de
+ *   paiement présentés aux copropriétaires), pendant de `declared-payment` côté locatif.
+ * - `paiement-en-ligne/reversements` : reversements du compte marchand vers la copropriété, pendant de
+ *   `payouts` côté locatif.
+ * - `paiement-en-ligne/solde` : interroge le fournisseur de paiement avec la clé de la copropriété ; même
+ *   doctrine que la configuration (SECURITY.md §12, rien de la passerelle de paiement pour l'assistant).
+ * - `contacts-search/export` : export CSV de contacts (e-mails et téléphones en masse) ; minimisation des
+ *   données personnelles envoyées au fournisseur du modèle.
  * - `visio/discussion` (spec 046) : messages saisis par des copropriétaires (risque d'injection d'instructions
  *   pour l'assistant qui les lirait) ; et l'assistant n'écrit jamais dans une salle en direct.
  */
@@ -64,7 +78,12 @@ const SENSITIVE_SEGMENT_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ['visio', 'media'],
   ['visio', 'discussion'],
   ['visio', 'enregistrement'],
-  ['enregistrements', ':recordingid']
+  ['enregistrements', ':recordingid'],
+  ['paiement-en-ligne', 'configuration'],
+  ['paiements-declares', 'reglages'],
+  ['paiement-en-ligne', 'reversements'],
+  ['paiement-en-ligne', 'solde'],
+  ['contacts-search', 'export']
 ];
 
 export function isSensitivePath(path: string): boolean {

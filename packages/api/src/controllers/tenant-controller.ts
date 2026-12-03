@@ -26,6 +26,7 @@ import { getTenantModules, updateTenantModules } from '../services/module-servic
 import { provisionTenant } from '../services/tenant-provisioning-service';
 import { IDEMPOTENCY_KEY_MAX_LENGTH } from '../utils/idempotency';
 import { timeZoneSchema } from '../utils/time-zone';
+import { restrictToSupportTenant } from '../utils/support-access-scope';
 import {
   AppError,
   asyncHandler,
@@ -635,7 +636,14 @@ export async function getMyMemberships(req: Request, res: Response): Promise<voi
     }
 
     const memberships = await getUserTenantMemberships(req.user.userId);
-    res.status(200).json({ success: true, data: memberships });
+    // Accès support : seule l'agence de la session est visible (ni nom, ni slug des autres).
+    res.status(200).json({
+      success: true,
+      data: {
+        asClient: restrictToSupportTenant(memberships.asClient, req.user, m => m.tenant?.id),
+        asMember: restrictToSupportTenant(memberships.asMember, req.user, m => m.tenant?.id)
+      }
+    });
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Une erreur est survenue.';
     res.status(400).json({ success: false, message: errorMessage });

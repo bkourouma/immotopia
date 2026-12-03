@@ -1,4 +1,7 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
+import rateLimit from 'express-rate-limit';
+import { t } from '../i18n';
+import { clientIpKey } from '../middleware/rate-limit-middleware';
 import { authenticate } from '../middleware/auth-middleware';
 import { requireTenantAccess } from '../middleware/tenant-middleware';
 import { requirePermission } from '../middleware/rbac-middleware';
@@ -19,6 +22,22 @@ import {
  * monté sur `/api` tout entier.
  */
 import { requireThirdPartyAllowed } from '../services/own-assets-barrier-service';
+
+/**
+ * Lecture du compte par le propriétaire : chaque lecture relance une
+ * synchronisation complète. Budget par utilisateur (repli sur l'IP), posé
+ * après `authenticate`.
+ */
+export const ownerAccountPortalReadLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  keyGenerator: (req: Request) => `owner-account-read:${req.user?.userId ?? clientIpKey(req)}`,
+  handler: (_req: Request, res: Response) => {
+    res.status(429).json({ success: false, message: t('Trop de requêtes. Veuillez réessayer dans une minute.') });
+  },
+  standardHeaders: true,
+  legacyHeaders: false
+});
 
 const router = Router();
 
@@ -51,4 +70,10 @@ export default router;
  * toute requête `/api/*` qui l'atteint — et répondait « Tenant ID requis. ».
  */
 export const ownerAccountPortalRouter = Router();
-ownerAccountPortalRouter.get('/account', authenticate, requireOwnerPortalAccess, getMyOwnerAccountHandler);
+ownerAccountPortalRouter.get(
+  '/account',
+  authenticate,
+  ownerAccountPortalReadLimiter,
+  requireOwnerPortalAccess,
+  getMyOwnerAccountHandler
+);

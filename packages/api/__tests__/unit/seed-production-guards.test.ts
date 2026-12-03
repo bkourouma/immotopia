@@ -4,7 +4,7 @@
  * l'import : on ne peut pas les importer sans base) + exécution réelle du script .cjs.
  */
 import { spawnSync } from 'child_process';
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import path from 'path';
 import { assertNotProduction, isLocalDatabaseUrl } from '../../prisma/seeds/assert-not-production';
 
@@ -33,6 +33,32 @@ describe('gardes de production des seeds de démonstration', () => {
     const firstUse = source.search(/\bprisma\.\w+/);
     expect(firstUse).toBeGreaterThan(-1);
     expect(callIndex).toBeLessThan(firstUse);
+  });
+});
+
+const SEEDS_DIR = path.join(API_ROOT, 'prisma/seeds');
+// Balayage du dossier : un seed de présentation ajouté sans garde fait échouer le test.
+const PRESENTATION_SEEDS = readdirSync(SEEDS_DIR)
+  .filter(file => /^seed-demo-presentation-.+\.ts$/.test(file))
+  .sort();
+
+describe('seeds de présentation : garde de production sur chaque fichier', () => {
+  it('le balayage trouve les 9 seeds de présentation (liste non vide)', () => {
+    expect(PRESENTATION_SEEDS.length).toBeGreaterThanOrEqual(9);
+  });
+
+  it.each(PRESENTATION_SEEDS)("%s importe assertNotProduction et l'appelle avant toute utilisation de prisma", file => {
+    const source = readFileSync(path.join(SEEDS_DIR, file), 'utf8');
+    expect(source).toMatch(/import\s*\{\s*assertNotProduction\s*\}\s*from\s*'\.\/assert-not-production'/);
+    const escaped = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const callRe = new RegExp(`^\\s*assertNotProduction\\(\\s*'${escaped}'\\s*\\)`, 'm');
+    const callIndex = source.search(callRe);
+    expect(callIndex).toBeGreaterThan(-1);
+    // Première utilisation réelle de la base : un appel prisma.xxx.
+    const firstUse = source.search(/\bprisma\.\w+/);
+    if (firstUse !== -1) {
+      expect(callIndex).toBeLessThan(firstUse);
+    }
   });
 });
 

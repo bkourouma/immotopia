@@ -43,6 +43,9 @@ import {
   type Condition,
   type Deduction
 } from '../../src/lib/lease-inspections/service';
+import { assertNotProduction } from './assert-not-production';
+
+assertNotProduction('seed-demo-presentation-etats-des-lieux.ts');
 
 const prisma = new PrismaClient({ log: [] });
 const TENANT_ID = process.env.DEMO_TENANT_ID || 'de9ee249-d2dd-45c7-a5c2-f55b15a03969';

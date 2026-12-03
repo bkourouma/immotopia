@@ -366,8 +366,6 @@ describe('assertDocxUpload', () => {
         .map(f => path.join(root, dir, f))
     );
     expect(files).toHaveLength(12);
-    const proposal = path.join(root, 'Proposition-Service-SCI-PTC-ImmoTopia.docx');
-    if (fs.existsSync(proposal)) files.push(proposal);
 
     for (const file of files) {
       const buffer = fs.readFileSync(file);

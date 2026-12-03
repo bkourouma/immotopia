@@ -113,6 +113,9 @@ import { comparePassword, hashPassword } from '../../src/utils/password-utils';
 import { getProjectRoot } from '../../src/utils/project-root';
 import { runWithTenantContext } from '../../src/utils/tenant-context';
 import { PACK_TEST_PASSWORD } from './pack-test-tenants';
+import { assertNotProduction } from './assert-not-production';
+
+assertNotProduction('seed-demo-presentation-paiements-portails.ts');
 
 const prisma = new PrismaClient({ log: [] });
 

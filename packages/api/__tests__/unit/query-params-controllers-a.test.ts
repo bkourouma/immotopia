@@ -72,6 +72,7 @@ function run(handler: any, query: Record<string, string>, params: Record<string,
     body,
     tenantContext: { tenantId: 'tenant-a' },
     user: { userId: 'user-1' },
+    maintenanceRequester: { isAdmin: true, userId: 'user-1', contactId: null },
     headers: {}
   };
   const res: any = { statusCode: 200, body: undefined };

@@ -7,6 +7,7 @@ import { configureWhatsAppProvider, sendImage, sendText } from './providers/what
 import crypto from 'crypto';
 import * as fs from 'fs/promises';
 import { env } from '../config/env';
+import { isWhatsappGroupAllowedForTenant, assertWhatsappGroupAllowedForTenant } from './whatsapp-group-access';
 
 interface PropertyBroadcastOptions {
   tenantId: string;
@@ -42,24 +43,19 @@ interface BulkInviteResult {
 
 type InviteSendOutcome = 'sent' | 'skipped_duplicate' | 'failed';
 
-function isFeatureEnabled(value: string | undefined, defaultValue: boolean): boolean {
-  const raw = value?.trim().toLowerCase();
-  if (!raw) return defaultValue;
-  return raw === '1' || raw === 'true' || raw === 'yes' || raw === 'on';
-}
-
 function applyTemplate(template: string, vars: Record<string, string>): string {
   return template.replace(/\{\{(\w+)\}\}/g, (_, key) => String(vars[key] ?? ''));
 }
 
 function getGroupBroadcastTarget(): string | null {
-  const target = process.env.WHATSAPP_GROUP_BROADCAST_TO?.trim();
+  const target = env.WHATSAPP_GROUP_BROADCAST_TO?.trim();
   return target || null;
 }
 
-function getInviteLink(): string {
-  const raw =
-    process.env.WHATSAPP_GROUP_INVITE_LINK?.trim() || 'https://chat.whatsapp.com/FigaM5mUQaqDHRk6YAaS0l?mode=gi_t';
+/** Lien d'invitation configuré, normalisé ; null s'il n'y en a pas (aucune valeur par défaut). */
+function getInviteLink(): string | null {
+  const raw = env.WHATSAPP_GROUP_INVITE_LINK?.trim();
+  if (!raw) return null;
   const trimmed = raw
     .trim()
     .replace(/^['"`<\s]+/, '')
@@ -241,7 +237,7 @@ function getDefaultCountryCode(): string {
 }
 
 function getPropertyPublicUrl(propertyId: string): string {
-  const template = process.env.WHATSAPP_GROUP_PROPERTY_URL_TEMPLATE?.trim();
+  const template = env.WHATSAPP_GROUP_PROPERTY_URL_TEMPLATE?.trim();
   if (!template) {
     const apiBaseUrl = (env.API_URL || env.BACKEND_URL || `http://localhost:${env.PORT || 8001}`).replace(/\/+$/, '');
     return `${apiBaseUrl}/api/public/properties/${propertyId}`;
@@ -281,6 +277,10 @@ async function sendGroupInviteToContactWithOutcome(
   options?: { force?: boolean }
 ): Promise<InviteSendOutcome> {
   const inviteLink = getInviteLink();
+  if (!inviteLink) {
+    logger.info('WhatsApp group invite skipped: no invite link configured', { tenantId, contactId });
+    return 'failed';
+  }
   const inviteLinkHash = getInviteLinkHash(inviteLink);
 
   try {
@@ -316,7 +316,7 @@ async function sendGroupInviteToContactWithOutcome(
 
     if (
       sent &&
-      isFeatureEnabled(process.env.WHATSAPP_GROUP_INVITE_APPEND_LINK_MESSAGE, true) &&
+      env.WHATSAPP_GROUP_INVITE_APPEND_LINK_MESSAGE &&
       (contact?.whatsappNumber?.trim() || contact?.phonePrimary?.trim())
     ) {
       const rawPhone = contact.whatsappNumber?.trim() || contact.phonePrimary?.trim() || '';
@@ -399,6 +399,7 @@ export async function sendGroupInviteToContact(
   contactId: string,
   options?: { force?: boolean }
 ): Promise<boolean> {
+  assertWhatsappGroupAllowedForTenant(tenantId);
   const outcome = await sendGroupInviteToContactWithOutcome(tenantId, contactId, options);
   return outcome === 'sent';
 }
@@ -408,7 +409,11 @@ export async function autoInviteContactToWhatsappGroup(
   contactId: string,
   options?: { force?: boolean }
 ): Promise<void> {
-  if (!isFeatureEnabled(process.env.WHATSAPP_GROUP_AUTO_INVITE_ON_CONTACT_CREATE, true)) {
+  if (!env.WHATSAPP_GROUP_AUTO_INVITE_ON_CONTACT_CREATE) {
+    return;
+  }
+  if (!isWhatsappGroupAllowedForTenant(tenantId)) {
+    logger.info('WhatsApp group auto-invite skipped: tenant not allowed', { tenantId, contactId });
     return;
   }
 
@@ -420,6 +425,7 @@ export async function sendGroupInviteToEligibleContacts(
   limit: number = 300,
   options?: { force?: boolean }
 ): Promise<BulkInviteResult> {
+  assertWhatsappGroupAllowedForTenant(tenantId);
   const safeLimit = Math.max(1, Math.min(Number(limit) || 300, 2000));
   const contacts = await prisma.crmContact.findMany({
     where: {
@@ -464,7 +470,14 @@ export async function sendGroupInviteToEligibleContacts(
 }
 
 export async function sendPropertyPublishedGroupBroadcast(options: PropertyBroadcastOptions): Promise<boolean> {
-  if (!isFeatureEnabled(process.env.WHATSAPP_GROUP_NOTIFY_ON_PROPERTY_PUBLISH, true)) {
+  if (!env.WHATSAPP_GROUP_NOTIFY_ON_PROPERTY_PUBLISH) {
+    return false;
+  }
+  if (!isWhatsappGroupAllowedForTenant(options.tenantId)) {
+    logger.info('Property WhatsApp group broadcast skipped: tenant not allowed', {
+      tenantId: options.tenantId,
+      propertyId: options.propertyId
+    });
     return false;
   }
 
@@ -510,7 +523,7 @@ export async function sendPropertyPublishedGroupBroadcast(options: PropertyBroad
     publishedAt: options.publishedAt ? options.publishedAt.toISOString() : new Date().toISOString(),
     publishedAtLabel: formatPublishedAt(options.publishedAt),
     propertyPublicUrl: getPropertyPublicUrl(options.propertyId),
-    inviteLink: getInviteLink()
+    inviteLink: getInviteLink() ?? ''
   };
 
   let body = '';
@@ -559,7 +572,7 @@ export async function sendPropertyPublishedGroupBroadcast(options: PropertyBroad
     await sendText({ to: target, body });
   }
 
-  if (vars.propertyPublicUrl && isFeatureEnabled(process.env.WHATSAPP_GROUP_PROPERTY_APPEND_LINK_MESSAGE, true)) {
+  if (vars.propertyPublicUrl && env.WHATSAPP_GROUP_PROPERTY_APPEND_LINK_MESSAGE) {
     // Send URL alone in a second message to maximize link auto-detection by WhatsApp clients.
     await sendText({ to: target, body: vars.propertyPublicUrl });
   }

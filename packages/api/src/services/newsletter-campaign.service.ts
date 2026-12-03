@@ -2,7 +2,7 @@ import { escapeLike } from '../utils/like-escape';
 import crypto from 'crypto';
 import { JSDOM } from 'jsdom';
 import type { NewsletterCampaignStatus, Prisma } from '@prisma/client';
-import { BadRequestError, NotFoundError } from '../middleware/error-middleware';
+import { BadRequestError, ConflictError, NotFoundError } from '../middleware/error-middleware';
 import { t } from '../i18n';
 import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
@@ -363,10 +363,14 @@ export async function sendCampaign(tenantId: string, campaignId: string): Promis
     bodyHtml = replaceVariables(sanitizeHtml(campaign.template.html), { contenu: campaign.bodyHtml });
   }
 
-  await prisma.newsletterCampaign.update({
-    where: { id: campaignId, tenantId },
+  // Bascule atomique (A5-04) : un seul appel simultané passe de DRAFT/SCHEDULED à SENDING.
+  const claimed = await prisma.newsletterCampaign.updateMany({
+    where: { id: campaignId, tenantId, status: { in: ['DRAFT', 'SCHEDULED'] } },
     data: { status: 'SENDING' }
   });
+  if (claimed.count !== 1) {
+    throw new ConflictError(t("Cette campagne est déjà en cours d'envoi ou a déjà été envoyée."));
+  }
 
   let renderedHtml = '';
   let successfulRecipients = 0;
