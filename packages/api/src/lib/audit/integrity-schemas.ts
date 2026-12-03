@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { unlessFieldsFailed } from '../zod-compat';
 
 /**
  * Paramètres de `GET /admin/audit/integrity` (ADR-006, phase 5). `.strict()` : un
@@ -21,6 +22,10 @@ const day = z
 export const auditIntegrityQuerySchema = z
   .object({ from: day.optional(), to: day.optional() })
   .strict()
-  .refine(q => !q.from || !q.to || q.from <= q.to, { message: 'from doit précéder to', path: ['from'] });
+  .refine(q => !q.from || !q.to || q.from <= q.to, {
+    message: 'from doit précéder to',
+    path: ['from'],
+    when: unlessFieldsFailed('from', 'to')
+  });
 
 export type AuditIntegrityQuery = z.infer<typeof auditIntegrityQuerySchema>;

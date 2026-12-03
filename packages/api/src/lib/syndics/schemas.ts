@@ -792,6 +792,8 @@ const checkDateOrder = (value: { from?: Date; to?: Date }) => !value.from || !va
 // Message relayé par le middleware d'erreurs (traduit à la requête) ; marqueur = extraction i18n.
 // @i18n-keys
 const dateOrderMessage = { message: 'La date de début doit être antérieure ou égale à la date de fin.' };
+// `from` / `to` portent une transformation : si l'un est refusé, il garde sa valeur brute et la comparaison n'a pas de sens.
+const dateOrderRefine = { ...dateOrderMessage, when: unlessFieldsFailed('from', 'to') };
 
 export const paymentReminderListQuerySchema = z
   .object({
@@ -803,7 +805,7 @@ export const paymentReminderListQuerySchema = z
     to: toDayQuery,
     lotId: optionalQuery(z.string().guid())
   })
-  .refine(checkDateOrder, dateOrderMessage);
+  .refine(checkDateOrder, dateOrderRefine);
 
 export const latePenaltyListQuerySchema = z.object({
   search: searchQuery,
@@ -840,7 +842,7 @@ export const ownerAccountTransactionListQuerySchema = z
     type: csvEnumQuery(z.enum(['CHARGE_CALL', 'PAYMENT', 'PENALTY', 'WAIVER', 'ADJUSTMENT', 'FUND_TRANSFER'])),
     search: searchQuery
   })
-  .refine(checkDateOrder, dateOrderMessage);
+  .refine(checkDateOrder, dateOrderRefine);
 
 export const createOwnerAccountAdjustmentSchema = z.object({
   direction: z.enum(['DEBIT', 'CREDIT']),

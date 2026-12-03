@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { typeErrors } from '../zod-compat';
+import { typeErrors, unlessFieldsFailed } from '../zod-compat';
 import { dayEnd, dayStart, zDay } from '../../utils/list-query-schemas';
 import { DEFAULT_MAX_PAGE } from '../../utils/pagination-helper';
 import { prisma } from '../../utils/database';
@@ -80,6 +80,8 @@ const dateOrderMessage = {
   message: 'La date de début doit être antérieure ou égale à la date de fin.',
   path: ['from']
 };
+// `from` / `to` portent une transformation : si l'un est refusé, il garde sa valeur brute et la comparaison n'a pas de sens.
+const dateOrderRefine = { ...dateOrderMessage, when: unlessFieldsFailed('from', 'to') };
 // @i18n-keys
 const ACCOUNT_REQUIRED_MESSAGE = 'Le compte est obligatoire.';
 
@@ -94,7 +96,7 @@ export const accountingEntriesPageQuerySchema = z
     from: fromDayQuery,
     to: toDayQuery
   })
-  .refine(checkDateOrder, dateOrderMessage);
+  .refine(checkDateOrder, dateOrderRefine);
 
 export const accountLedgerQuerySchema = z
   .object({
@@ -105,7 +107,7 @@ export const accountLedgerQuerySchema = z
     page: pageQuery,
     limit: limitQuery(50)
   })
-  .refine(checkDateOrder, dateOrderMessage);
+  .refine(checkDateOrder, dateOrderRefine);
 
 export const trialBalanceQuerySchema = z
   .object({
@@ -115,7 +117,7 @@ export const trialBalanceQuerySchema = z
     hideZero: booleanQuery.transform(value => value ?? false),
     search: searchQuery
   })
-  .refine(checkDateOrder, dateOrderMessage);
+  .refine(checkDateOrder, dateOrderRefine);
 
 export const chartOfAccountsSearchQuerySchema = z.object({
   // Meme lecture que le handler historique : tout sauf « false » vaut « actifs seulement ».

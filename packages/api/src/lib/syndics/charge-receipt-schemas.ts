@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { unlessFieldsFailed } from '../zod-compat';
 import { isoDaySchema } from './charge-allocation-schemas';
 import { GRID_LIMITS } from './charge-receipt-pdf';
 import { optionalBooleanQuery, searchQuery } from './payment-list-filters';
@@ -44,7 +45,7 @@ export const receiptListQuerySchema = z
     page: z.coerce.number().int().min(1).max(10_000).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(20)
   })
-  .superRefine(checkRange);
+  .superRefine(checkRange, { when: unlessFieldsFailed('from', 'to') });
 
 export const receiptPrintQuerySchema = z
   .object({
@@ -56,7 +57,7 @@ export const receiptPrintQuerySchema = z
     cols: z.coerce.number().int().min(GRID_LIMITS.minCols).max(GRID_LIMITS.maxCols).default(2),
     rows: z.coerce.number().int().min(GRID_LIMITS.minRows).max(GRID_LIMITS.maxRows).default(2)
   })
-  .superRefine(checkRange);
+  .superRefine(checkRange, { when: unlessFieldsFailed('from', 'to') });
 
 export type ReceiptListQuery = z.infer<typeof receiptListQuerySchema>;
 export type ReceiptPrintQuery = z.infer<typeof receiptPrintQuerySchema>;

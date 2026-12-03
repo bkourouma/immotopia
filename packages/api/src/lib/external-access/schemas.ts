@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { env } from '../../config/env';
 import { isoDaySchema } from '../syndics/charge-allocation-schemas';
+import { unlessFieldsFailed } from '../zod-compat';
 import {
   EXTERNAL_ACCESS_SECTIONS,
   EXTERNAL_ACCESS_TYPES,
@@ -119,7 +120,8 @@ export const grantsQuerySchema = z
   })
   .strict()
   .refine(value => !value.expirationFrom || !value.expirationTo || value.expirationFrom <= value.expirationTo, {
-    path: ['expirationTo']
+    path: ['expirationTo'],
+    when: unlessFieldsFailed('expirationFrom', 'expirationTo')
   });
 
 export const accessLogQuerySchema = z
@@ -131,6 +133,9 @@ export const accessLogQuerySchema = z
     dateTo: isoDaySchema.optional()
   })
   .strict()
-  .refine(value => !value.dateFrom || !value.dateTo || value.dateFrom <= value.dateTo, { path: ['dateTo'] });
+  .refine(value => !value.dateFrom || !value.dateTo || value.dateFrom <= value.dateTo, {
+    path: ['dateTo'],
+    when: unlessFieldsFailed('dateFrom', 'dateTo')
+  });
 
 export const grantIdParamSchema = idString;
