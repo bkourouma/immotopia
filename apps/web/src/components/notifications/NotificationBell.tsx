@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Alert, Badge, Button, Drawer, Space, Switch, Typography } from 'antd';
+import { Alert, App, Badge, Button, Drawer, Space, Switch, Typography } from 'antd';
 import { BellOutlined } from '@ant-design/icons';
 import { useVisiblePolling } from '../../hooks/useVisiblePolling';
 import {
@@ -14,7 +14,9 @@ import {
 import { NotificationList } from './NotificationList';
 import { safeInternalLink } from './notification-labels';
 import { UNREAD_COUNTS_CHANGED_EVENT } from '../../utils/unread-counts-event';
+import { isImpersonationActive } from '../../utils/impersonation-state';
 import { t } from '../../i18n/t';
+import { useLanguage } from '../../i18n/useLanguage';
 import { HelpSectionTitle } from '../../help';
 
 /** Délai entre deux lectures du compteur (suspendu quand l'onglet est masqué). */
@@ -34,6 +36,8 @@ export interface NotificationBellProps {
  */
 export const NotificationBell: React.FC<NotificationBellProps> = ({ scope, allHref = '/notifications' }) => {
   const navigate = useNavigate();
+  const { message: toast } = App.useApp();
+  const { rtl } = useLanguage();
   const [count, setCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(false);
@@ -91,13 +95,16 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ scope, allHr
       setCount(0);
       await loadItems();
       refresh();
+      toast.success(t('Toutes les notifications sont marquées comme lues.'));
     } catch {
       setError(true);
     }
   };
 
   const handleOpenItem = async (item: NotificationItem) => {
-    if (item.readAt === null) await handleMarkRead(item);
+    // Ouvrir n'est pas « marquer comme lue » : pendant un accès support
+    // (lecture seule), ce marquage implicite n'est pas envoyé (BUG-2026-11-30-001).
+    if (item.readAt === null && !isImpersonationActive()) await handleMarkRead(item);
     const target = safeInternalLink(item.link);
     if (target) {
       setOpen(false);
@@ -119,6 +126,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ scope, allHr
       </Badge>
       <Drawer
         open={open}
+        placement={rtl ? 'left' : 'right'}
         onClose={() => setOpen(false)}
         title={<HelpSectionTitle title={t('Notifications')} helpId="communication.messagerie.cloche" />}
         width={400}
@@ -144,11 +152,23 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ scope, allHr
               {t('Tout marquer comme lu')}
             </Button>
           </Space>
-          {error && <Alert type="error" showIcon message={t('Les notifications ne se sont pas chargées.')} />}
+          {error && (
+            <Alert
+              type="error"
+              showIcon
+              message={t('Les notifications ne se sont pas chargées.')}
+              action={
+                <Button size="small" onClick={() => void loadItems()}>
+                  {t('Réessayer')}
+                </Button>
+              }
+            />
+          )}
           <NotificationList
             compact
             items={items}
             loading={loading}
+            emptyText={unreadOnly ? t('Vous êtes à jour : aucune notification non lue.') : undefined}
             onMarkRead={item => void handleMarkRead(item)}
             onOpen={item => void handleOpenItem(item)}
           />

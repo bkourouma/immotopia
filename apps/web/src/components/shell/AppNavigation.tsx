@@ -328,7 +328,10 @@ export const AppNavigation: React.FC<AppNavigationProps> = ({
       collapsedWidth={72}
       style={{
         position: 'fixed',
-        insetBlock: 0,
+        // Sous le bandeau d'accès support, qui sinon masque le logo
+        // (BUG-2026-11-30-005) ; la variable n'existe pas hors accès : 0.
+        insetBlockStart: 'var(--impersonation-banner-h, 0px)',
+        insetBlockEnd: 0,
         insetInlineStart: 0,
         zIndex: 'var(--z-sidebar)' as unknown as number,
         background: 'var(--surface-nav)',

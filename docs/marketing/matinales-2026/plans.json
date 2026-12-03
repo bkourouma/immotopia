@@ -1,0 +1,571 @@
+[
+  {
+    "numero": 1,
+    "pack": "ImmoTopia",
+    "titre": "Votre gestion mérite mieux",
+    "description": "Une seule plateforme pour la gestion locative et le syndic, pensée pour l'Afrique de l'Ouest.",
+    "plans": [
+      {
+        "etape": "Loyers en retard, charges impayées, classeurs Excel",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Et si votre gestion devenait simple ?",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Un tableau de bord pour toute l'agence",
+        "capture": "v01-tableau-de-bord.png",
+        "url": "app.immotopia.cloud/dashboard"
+      },
+      {
+        "etape": "Baux signés à distance, loyers payés par téléphone",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Charges recouvrées, assemblées où l'on vote de chez soi",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Comptabilité à jour et assistant IA qui connaît vos données",
+        "mode": "accroche"
+      },
+      {
+        "etape": "ImmoTopia : votre gestion mérite mieux",
+        "mode": "accroche"
+      }
+    ]
+  },
+  {
+    "numero": 2,
+    "pack": "Gestion locative",
+    "titre": "Un bail signé sans déplacement",
+    "description": "Un bail créé, échéancé et signé en quelques minutes sur téléphone, sans papier ni rendez-vous.",
+    "plans": [
+      {
+        "etape": "M. Kouassi est à San-Pédro jusqu'à la fin du mois",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Nouveau bail : le bien, le locataire, les dates",
+        "capture": "v02-nouveau-bail.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/leases/new"
+      },
+      {
+        "etape": "Loyer, charges, dépôt de garantie saisis une seule fois",
+        "capture": "v02-nouveau-bail-montants.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/leases/new"
+      },
+      {
+        "etape": "Génération des 12 échéances mensuelles",
+        "capture": "v02-echeances.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/leases/7c2b91d0"
+      },
+      {
+        "etape": "Envoi pour signature : locataire et colocataire",
+        "capture": "v02-envoi-signature.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/leases/7c2b91d0"
+      },
+      {
+        "etape": "M. Kouassi signe depuis son téléphone, sans se déplacer",
+        "capture": null,
+        "mode": "accroche"
+      },
+      {
+        "etape": "Suivi des signatures en temps réel côté agence",
+        "capture": "v02-suivi-signatures.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/signatures"
+      },
+      {
+        "etape": "Le dossier du bail : documents classés au même endroit",
+        "capture": "v02-pdf-scelle.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/leases/4e8a10b3"
+      }
+    ]
+  },
+  {
+    "numero": 3,
+    "pack": "Gestion locative",
+    "titre": "L'état des lieux qui évite les litiges",
+    "description": "Photos datées et signées à l'entrée, comparaison automatique à la sortie, retenues justifiées sur le dépôt.",
+    "plans": [
+      {
+        "etape": "Dépôt de garantie : qui a raison ?",
+        "mode": "accroche"
+      },
+      {
+        "etape": "État des lieux d'entrée, pièce par pièce, avec photos",
+        "capture": "v03-edl-entree.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/leases/9d3e5a77"
+      },
+      {
+        "etape": "Finalisé et signé sur place, PDF archivé",
+        "capture": "v03-edl-signe.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/leases/9d3e5a77"
+      },
+      {
+        "etape": "Un an plus tard : comparaison entrée / sortie",
+        "capture": "v03-comparaison.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/leases/9d3e5a77"
+      },
+      {
+        "etape": "Retenues proposées : porte de placard, mur, clé",
+        "capture": "v03-retenues.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/leases/9d3e5a77"
+      },
+      {
+        "etape": "Retenue enregistrée, solde du dépôt remboursé",
+        "capture": "v03-depot.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/leases/9d3e5a77"
+      }
+    ]
+  },
+  {
+    "numero": 4,
+    "pack": "Gestion locative",
+    "titre": "Encaisser les loyers sans courir",
+    "description": "Le locataire paie en mobile money depuis un lien, les retards se détectent seuls et la quittance part toute seule.",
+    "plans": [
+      {
+        "etape": "Le 5 du mois, la tournée des relances",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Échéance impayée : lien de paiement envoyé par WhatsApp",
+        "capture": "v04-echeance-lien.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/leases/7c2b91d0"
+      },
+      {
+        "etape": "M. Kouassi choisit Wave ou Orange Money",
+        "capture": "v04-paiement-mobile.png",
+        "mode": "telephone"
+      },
+      {
+        "etape": "Paiement reçu, sans déplacement ni espèces",
+        "capture": "v04-paiement-reussi.png",
+        "mode": "telephone"
+      },
+      {
+        "etape": "L'échéance passe à « Payée », quittance prête",
+        "capture": "v04-echeance-payee.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/installments/c81f0a52"
+      },
+      {
+        "etape": "Les retards sont détectés chaque nuit",
+        "capture": "v04-retards.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/installments"
+      },
+      {
+        "etape": "Pénalité prévue au bail calculée en un clic",
+        "capture": "v04-penalite.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/leases/b2a6d4e9"
+      },
+      {
+        "etape": "Portail locataire : bouton Payer et historique",
+        "capture": "v04-portail-locataire.png",
+        "mode": "telephone"
+      }
+    ]
+  },
+  {
+    "numero": 5,
+    "pack": "Gestion locative",
+    "titre": "Le propriétaire informé sans appel",
+    "description": "Chaque mois, le propriétaire reçoit son relevé et suit son compte en ligne : l'agence gagne du temps et sa confiance.",
+    "plans": [
+      {
+        "etape": "Mme Koné : trois appels manqués sur le téléphone d'Aïcha",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Relevé de novembre : propriétaire et mois choisis",
+        "capture": "v05-releves.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/patrimoine/statements"
+      },
+      {
+        "etape": "Loyers, honoraires de 8 % déduits, net à reverser",
+        "capture": "v05-releve-detail.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/patrimoine/statements/e5d2f6a1"
+      },
+      {
+        "etape": "Envoi par WhatsApp, puis reversement enregistré",
+        "capture": "v05-releve-envoi.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/patrimoine/statements/e5d2f6a1"
+      },
+      {
+        "etape": "Portail propriétaire : l'essentiel à toute heure",
+        "capture": "v05-portail-accueil.png",
+        "mode": "telephone"
+      },
+      {
+        "etape": "Ses loyers reçus et son compte, sur mobile",
+        "capture": "v05-portail-compte.png",
+        "mode": "telephone"
+      },
+      {
+        "etape": "Accès en lecture seule pour son notaire",
+        "capture": "v05-acces-partage.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/patrimoine/external-access"
+      },
+      {
+        "etape": "Chaque consultation est tracée dans le journal",
+        "capture": "v05-acces-journal.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/patrimoine/external-access"
+      }
+    ]
+  },
+  {
+    "numero": 6,
+    "pack": "Gestion locative",
+    "titre": "Le prélèvement bancaire, loyers et charges",
+    "description": "Loyers et charges de copropriété prélevés à date fixe, mandat signé en ligne, retour de la banque rapproché seul.",
+    "plans": [
+      {
+        "etape": "Des loyers qui arrivent au compte-gouttes, du 1er au 20",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Mandat de prélèvement : IBAN contrôlé, collecte le 5",
+        "capture": "v06-mandat.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/leases/7c2b91d0"
+      },
+      {
+        "etape": "Le locataire autorise le prélèvement depuis son téléphone",
+        "capture": null,
+        "mode": "accroche"
+      },
+      {
+        "etape": "Le mandat devient « Actif »",
+        "capture": "v06-mandat-actif.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/direct-debit"
+      },
+      {
+        "etape": "Remise de décembre : 12 lignes prêtes à prélever",
+        "capture": "v06-remise.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/direct-debit/remittances/a3f9c7d2"
+      },
+      {
+        "etape": "Retour de la banque importé : règlements lettrés, rejets repérés",
+        "capture": null,
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/rental/direct-debit/remittances/a3f9c7d2",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Même mécanisme pour les charges des Palmiers",
+        "capture": "v06-syndic-mandats.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/prelevements"
+      },
+      {
+        "etape": "Remise trimestrielle des charges, sans relance",
+        "capture": "v06-syndic-remises.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/prelevements"
+      }
+    ]
+  },
+  {
+    "numero": 7,
+    "pack": "Syndic & copropriété",
+    "titre": "Les appels de charges qui partent seuls",
+    "description": "Budget voté, appels répartis aux tantièmes et émis chaque trimestre, grille de suivi pour voir qui a payé.",
+    "plans": [
+      {
+        "etape": "Chaque trimestre, le casse-tête de la répartition",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Budget 2027 : postes et clés de répartition",
+        "capture": "v07-budget.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/budgets"
+      },
+      {
+        "etape": "Programmation trimestrielle répartie aux tantièmes",
+        "capture": "v07-programmation.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/programmation"
+      },
+      {
+        "etape": "Exécution : 40 appels de charges créés",
+        "capture": "v07-appels.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/charges"
+      },
+      {
+        "etape": "Lot B12 : appel du T4 et paiement déclaré",
+        "capture": "v07-avis-b12.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/charges"
+      },
+      {
+        "etape": "Grille de suivi : réglé, partiel, en retard",
+        "capture": "v07-grille-suivi.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/suivi-mensuel"
+      },
+      {
+        "etape": "Taux de recouvrement en temps réel",
+        "capture": "v07-tableau-de-bord.png",
+        "url": "app.immotopia.cloud/dashboard"
+      }
+    ]
+  },
+  {
+    "numero": 8,
+    "pack": "Syndic & copropriété",
+    "titre": "Recouvrement, paiement mobile, quittances",
+    "description": "Relances par niveaux, paiement mobile money déclaré avec lecture du SMS par l'IA, quittances imprimées en grille A4.",
+    "plans": [
+      {
+        "etape": "30 % de charges impayées : ascenseur en panne, gardien en attente",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Tableau des retards : 8 relances lancées par niveaux",
+        "capture": "v08-retards.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/recouvrement"
+      },
+      {
+        "etape": "Pénalité pour l'ancien, échéancier en trois fois",
+        "capture": "v08-echeanciers.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/recouvrement"
+      },
+      {
+        "etape": "M. Diallo déclare son paiement Orange Money",
+        "capture": "v08-declaration-telephone.png",
+        "mode": "telephone"
+      },
+      {
+        "etape": "Capture du SMS Orange Money jointe à la déclaration",
+        "capture": null,
+        "mode": "accroche"
+      },
+      {
+        "etape": "Côté agence : déclaration vérifiée, appel soldé",
+        "capture": "v08-verification.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/paiements-en-ligne"
+      },
+      {
+        "etape": "Paiement au guichet : le surplus devient une avance",
+        "capture": "v08-guichet.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/lots"
+      },
+      {
+        "etape": "Quittances manquantes générées en un clic",
+        "capture": "v08-quittances.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/quittances"
+      },
+      {
+        "etape": "Quittances du trimestre en planche A4",
+        "capture": "v08-quittances-grille.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/quittances"
+      },
+      {
+        "etape": "M. Diallo retrouve sa quittance dans son portail",
+        "capture": "v08-portail-quittance.png",
+        "mode": "telephone"
+      }
+    ]
+  },
+  {
+    "numero": 9,
+    "pack": "Syndic & copropriété",
+    "titre": "L'AG en direct et en visio",
+    "description": "Convoquer, réunir sur place et à distance, faire voter, produire le procès-verbal : quorum calculé en temps réel.",
+    "plans": [
+      {
+        "etape": "Une AG reportée faute de quorum",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Convocation : ordre du jour et majorité par résolution",
+        "capture": "v09-convocation.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/assemblees/5b1c9e30"
+      },
+      {
+        "etape": "Liens personnels et pouvoirs enregistrés",
+        "capture": "v09-pouvoirs.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/assemblees/5b1c9e30"
+      },
+      {
+        "etape": "Jour J : émargement et quorum en tantièmes",
+        "capture": "v09-quorum.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/assemblees/5b1c9e30"
+      },
+      {
+        "etape": "Option visio : les copropriétaires absents suivent à distance",
+        "capture": null,
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/assemblees/5b1c9e30",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Chacun vote depuis son téléphone",
+        "capture": "v09-vote-telephone.png",
+        "mode": "telephone"
+      },
+      {
+        "etape": "Décompte des votes en tantièmes, en direct",
+        "capture": "v09-vote-jauges.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/assemblees/5b1c9e30"
+      },
+      {
+        "etape": "Procès-verbal généré en un clic",
+        "capture": "v09-proces-verbal.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/assemblees/5b1c9e30"
+      },
+      {
+        "etape": "Résultats et PV dans le portail copropriétaire",
+        "capture": "v09-portail-ag.png",
+        "mode": "telephone"
+      }
+    ]
+  },
+  {
+    "numero": 10,
+    "pack": "Syndic & copropriété",
+    "titre": "La comptabilité SYSCOHADA de la copropriété",
+    "description": "Une comptabilité SYSCOHADA tenue seule à partir des appels et paiements : balance, grand livre, fonds prêts pour l'AG.",
+    "plans": [
+      {
+        "etape": "Où est passé l'argent ?",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Plan SYSCOHADA et journaux de la copropriété",
+        "capture": "v10-plan.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/comptabilite"
+      },
+      {
+        "etape": "Écritures automatiques, dont le paiement de M. Diallo",
+        "capture": "v10-ecritures.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/comptabilite"
+      },
+      {
+        "etape": "Reversement du mobile money vers la banque",
+        "capture": "v10-reversement.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/paiements-en-ligne"
+      },
+      {
+        "etape": "Fonds de roulement et fonds travaux suivis séparément",
+        "capture": "v10-fonds.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/finances"
+      },
+      {
+        "etape": "Fuite du bâtiment B : prestataire et coût imputés",
+        "capture": "v10-incident.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/profils-incidents"
+      },
+      {
+        "etape": "Balance générale équilibrée au franc près",
+        "capture": "v10-balance.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/comptabilite"
+      },
+      {
+        "etape": "Grand livre du compte banque, solde progressif",
+        "capture": "v10-grand-livre.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/comptabilite"
+      },
+      {
+        "etape": "Compte du lot B12 : appels, règlements, solde",
+        "capture": "v10-compte-lot.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/lots/b12/compte"
+      }
+    ]
+  },
+  {
+    "numero": 11,
+    "pack": "Syndic & copropriété",
+    "titre": "ImmoCopilot, votre assistant de gestion",
+    "description": "Un assistant IA qui répond en français courant à partir des vraies données de l'agence et rédige à votre place.",
+    "plans": [
+      {
+        "etape": "Fin de journée : impayés, propriétaire, relance à écrire",
+        "mode": "accroche"
+      },
+      {
+        "etape": "ImmoCopilot : l'assistant intégré à ImmoTopia",
+        "capture": null,
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/assistant",
+        "mode": "accroche"
+      },
+      {
+        "etape": "« Quels locataires ont plus de 15 jours de retard ? »",
+        "capture": null,
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/assistant",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Une relance courtoise rédigée avec le bon montant",
+        "capture": null,
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/assistant",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Taux de recouvrement des Palmiers et lots en retard",
+        "capture": null,
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/assistant",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Résumé financier prêt pour le conseil syndical",
+        "capture": null,
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/assistant",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Baux à échéance : un clic ouvre le bon dossier",
+        "capture": null,
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/assistant",
+        "mode": "accroche"
+      }
+    ]
+  },
+  {
+    "numero": 12,
+    "pack": "ImmoTopia",
+    "titre": "Clôture et appel à l'action",
+    "description": "Moins de temps sur l'administratif, plus de temps pour vos clients : une offre réservée aux participants des Matinales.",
+    "plans": [
+      {
+        "etape": "Baux signés, loyers encaissés, assemblées, comptabilité",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Signatures de bail suivies en temps réel",
+        "capture": "v02-suivi-signatures.png"
+      },
+      {
+        "etape": "Paiement mobile money réussi",
+        "capture": "v04-paiement-reussi.png",
+        "mode": "telephone"
+      },
+      {
+        "etape": "Grille de suivi des charges : le vert gagne",
+        "capture": "v07-grille-suivi.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/suivi-mensuel"
+      },
+      {
+        "etape": "Vote d’AG décompté en tantièmes",
+        "capture": "v09-vote-jauges.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/assemblees/5b1c9e30"
+      },
+      {
+        "etape": "Balance équilibrée, prête pour l'expert-comptable",
+        "capture": "v10-balance.png",
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/comptabilite"
+      },
+      {
+        "etape": "ImmoCopilot travaille avec vous",
+        "capture": null,
+        "url": "app.immotopia.cloud/tenant/7a1f3c2e/assistant",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Moins d'administratif, plus de temps pour vos clients",
+        "mode": "accroche"
+      },
+      {
+        "etape": "Offre réservée aux Matinales : scannez le QR code",
+        "mode": "accroche"
+      },
+      {
+        "etape": "ImmoTopia : votre gestion mérite mieux",
+        "mode": "accroche"
+      }
+    ]
+  }
+]

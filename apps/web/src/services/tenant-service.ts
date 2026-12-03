@@ -1,4 +1,5 @@
 ﻿import apiClient from '../utils/api-client';
+import { isImpersonationActive } from '../utils/impersonation-state';
 
 export interface Tenant {
   id: string;
@@ -323,12 +324,18 @@ export async function syncOwnerClients(tenantId: string): Promise<{ examined: nu
  * seule source pour le vendeur d'un mandat, le propriétaire d'un bien (création
  * et modification) et l'indivision. Un échec du rattrapage ne masque pas la
  * liste : on lit alors ce qui existe.
+ *
+ * Pendant un accès support (lecture seule), le rattrapage n'est pas envoyé :
+ * c'est une écriture que personne n'a demandée, refusée en 403 avec une
+ * notification et une ligne « Refusée » au journal (BUG-2026-11-30-001).
  */
 export async function getOwnerClients(tenantId: string): Promise<TenantClient[]> {
-  try {
-    await syncOwnerClients(tenantId);
-  } catch (error) {
-    console.error('Owner clients sync failed:', error);
+  if (!isImpersonationActive()) {
+    try {
+      await syncOwnerClients(tenantId);
+    } catch (error) {
+      console.error('Owner clients sync failed:', error);
+    }
   }
   const response = await getTenantClients(tenantId);
   return (response.data ?? []).filter(client => client.clientType === 'OWNER');

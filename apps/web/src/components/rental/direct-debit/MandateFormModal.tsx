@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Alert, App, Descriptions, Form, Input, InputNumber, Modal, Select, Typography } from 'antd';
 import {
   checkIban,
@@ -167,7 +168,7 @@ export const MandateFormModal: React.FC<MandateFormModalProps> = ({
       cancelText={t('Annuler')}
       onOk={() => void handleOk()}
       onCancel={handleClose}
-      okButtonProps={{ loading: saving, disabled: Boolean(check && !check.valid) }}
+      okButtonProps={{ loading: saving, disabled: activeCreditors.length === 0 || Boolean(check && !check.valid) }}
       destroyOnHidden
       forceRender
     >
@@ -177,6 +178,7 @@ export const MandateFormModal: React.FC<MandateFormModalProps> = ({
           showIcon
           style={{ marginBottom: 16 }}
           message={t('Aucun créancier actif : créez-en un dans Paramètres financiers, carte « Prélèvement bancaire ».')}
+          description={<Link to={`/tenant/${tenantId}/settings/finance`}>{t('Ouvrir les paramètres financiers')}</Link>}
         />
       )}
       <Form form={form} layout="vertical" autoComplete="off">
@@ -188,6 +190,7 @@ export const MandateFormModal: React.FC<MandateFormModalProps> = ({
           <Select
             options={activeCreditors.map(creditor => ({ value: creditor.id, label: creditor.label }))}
             placeholder={t('Choisir un créancier')}
+            notFoundContent={t('Aucun créancier actif')}
           />
         </Form.Item>
         <Form.Item

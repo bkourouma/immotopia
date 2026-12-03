@@ -3,6 +3,7 @@ import * as path from 'path';
 import { createHash } from 'crypto';
 import { DocumentTemplateStatus, DocumentType } from '@prisma/client';
 import { prisma } from '../utils/database';
+import { logger } from '../utils/logger';
 import { getShippedAssetsRoot, getShippedTemplatesDir, getTemplatesWriteDir } from '../utils/assets-paths';
 import { standardTemplateForDocType } from '../lib/documents/docx-standard-templates';
 import {
@@ -49,7 +50,7 @@ export function decideSeedAction(
   return 'CREATE';
 }
 
-interface DefaultTemplateConfig {
+export interface DefaultTemplateConfig {
   type: DocumentType;
   filename: string;
   legacyFilename: string;
@@ -106,7 +107,7 @@ export class MissingSuperAdminError extends Error {
 }
 
 /** Fichier livré pour un type : modèle standard, puis ancien fichier de `assets/modeles_documents/`. */
-async function findShippedFile(config: DefaultTemplateConfig): Promise<string | null> {
+export async function findShippedFile(config: DefaultTemplateConfig): Promise<string | null> {
   const candidates: string[] = [];
   const standard = standardTemplateForDocType(config.type);
   if (standard) candidates.push(path.join(getShippedAssetsRoot(), 'modeles_standard', standard.fileName));
@@ -123,7 +124,7 @@ async function findShippedFile(config: DefaultTemplateConfig): Promise<string | 
 }
 
 /** Plus ancien SUPER_ADMIN de plateforme ; jamais de création d'utilisateur. */
-async function findCreatorId(): Promise<string> {
+export async function findCreatorId(): Promise<string> {
   const admin = await prisma.user.findFirst({
     where: { globalRole: 'SUPER_ADMIN' },
     orderBy: { createdAt: 'asc' },
@@ -243,5 +244,72 @@ export async function seedDefaultDocumentTemplates(
     `Bilan : ${report.created.length} créé(s), ${report.skipped.length} ignoré(s), ` +
       `${report.refreshed.length} rafraîchi(s), ${report.errors.length} en erreur.`
   );
+  return report;
+}
+
+export interface EnsureTenantTemplatesOptions {
+  /** Super-administrateur acteur ; sinon le plus ancien SUPER_ADMIN. */
+  creatorUserId?: string;
+  /** N'écrit rien : liste seulement les types qui seraient créés. */
+  dryRun?: boolean;
+}
+
+export interface EnsureTenantTemplatesReport {
+  created: DocumentType[];
+  skipped: DocumentType[];
+  errors: DocumentType[];
+}
+
+/**
+ * Dote une agence d'un modèle par défaut actif pour chaque document locatif
+ * livré. Idempotent : un type pour lequel l'agence a déjà une ligne (même
+ * supprimée) n'est jamais touché. Une erreur sur un type est journalisée et
+ * les autres types continuent. Toute lecture/écriture est filtrée par `tenantId`.
+ */
+export async function ensureTenantDefaultDocumentTemplates(
+  tenantId: string,
+  options: EnsureTenantTemplatesOptions = {}
+): Promise<EnsureTenantTemplatesReport> {
+  const report: EnsureTenantTemplatesReport = { created: [], skipped: [], errors: [] };
+  let creatorId: string | null = options.creatorUserId ?? null;
+
+  for (const config of DEFAULT_TEMPLATES) {
+    try {
+      const existing = await prisma.documentTemplate.count({
+        // Toute ligne compte, même supprimée : une agence qui a retiré son
+        // modèle a fait un choix, le rattrapage ne le recrée pas.
+        where: { tenant_id: tenantId, doc_type: config.type }
+      });
+      if (existing > 0) {
+        report.skipped.push(config.type);
+        continue;
+      }
+      if (options.dryRun) {
+        report.created.push(config.type);
+        continue;
+      }
+      const filePath = await findShippedFile(config);
+      if (!filePath) throw new Error(`fichier livré introuvable (${config.legacyFilename})`);
+      const buffer = await fs.readFile(filePath);
+      if (!creatorId) creatorId = await findCreatorId();
+      const template = await uploadTemplate(tenantId, config.type, buffer, config.filename, config.name, creatorId);
+      await prisma.documentTemplate.updateMany({
+        where: { tenant_id: tenantId, doc_type: config.type, is_default: true, id: { not: template.id } },
+        data: { is_default: false }
+      });
+      await prisma.documentTemplate.update({
+        where: { id: template.id, tenant_id: tenantId },
+        data: { is_default: true, status: DocumentTemplateStatus.ACTIVE }
+      });
+      report.created.push(config.type);
+    } catch (error) {
+      report.errors.push(config.type);
+      logger.warn("Modèles par défaut de l'agence : échec pour un type", {
+        tenantId,
+        docType: config.type,
+        error: errMsg(error)
+      });
+    }
+  }
   return report;
 }

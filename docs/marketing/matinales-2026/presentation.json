@@ -1,0 +1,233 @@
+{
+  "titre": "Gestion locative et syndic de copropriété avec ImmoTopia",
+  "sousTitre": "Démonstration — Les Matinales de l'Immobilier Digital",
+  "date": "10 décembre 2026 · Hôtel Tiama, Abidjan",
+  "modules": [
+    {
+      "nom": "Gestion locative",
+      "accroche": "Du mandat du propriétaire à la restitution du dépôt de garantie, dans l'ordre où l'agence travaille.",
+      "processus": [
+        {
+          "titre": "Confier le bien en gestion",
+          "description": "Le bien entre dans le parc avec ses caractéristiques, et le mandat de gestion du propriétaire est signé et classé.",
+          "etapes": [
+            {
+              "capture": "p-biens.png",
+              "url": "app.immotopia.cloud/tenant/7a1f3c2e/properties",
+              "texte": "Le parc de l'agence : chaque bien, son statut, son loyer"
+            },
+            {
+              "capture": "p-bien-fiche.png",
+              "url": "app.immotopia.cloud/tenant/7a1f3c2e/properties/hor-01",
+              "texte": "La fiche du F3 Riviera 3 : surface, pièces, loyer demandé"
+            },
+            {
+              "capture": "p-mandat-gestion.png",
+              "url": "app.immotopia.cloud/tenant/7a1f3c2e/properties/hor-01",
+              "texte": "Mandat de gestion de Mme Koné : dates et signature"
+            }
+          ]
+        },
+        {
+          "titre": "Signer le bail à distance",
+          "description": "Le bail est saisi une seule fois, ses échéances se génèrent seules et chaque partie signe depuis son téléphone.",
+          "etapes": [
+            { "capture": "v02-nouveau-bail.png" },
+            { "capture": "v02-nouveau-bail-montants.png" },
+            { "capture": "v02-echeances.png" },
+            { "capture": "v02-envoi-signature.png" },
+            { "capture": "v02-suivi-signatures.png" },
+            { "capture": "v02-pdf-scelle.png" }
+          ]
+        },
+        {
+          "titre": "Faire l'état des lieux d'entrée",
+          "description": "Pièce par pièce, avec photos, signé sur place : la référence qui tranchera à la sortie.",
+          "etapes": [
+            { "capture": "v03-edl-entree.png" },
+            { "capture": "v03-edl-signe.png" }
+          ]
+        },
+        {
+          "titre": "Mettre en place le prélèvement",
+          "description": "Le locataire autorise le prélèvement : son loyer est collecté chaque mois à date fixe.",
+          "etapes": [
+            { "capture": "v06-mandat.png" },
+            { "capture": "v06-mandat-actif.png" }
+          ]
+        },
+        {
+          "titre": "Encaisser les loyers",
+          "description": "Mobile money par lien, prélèvement bancaire ou portail locataire : le loyer arrive sans déplacement.",
+          "etapes": [
+            { "capture": "v04-echeance-lien.png" },
+            {
+              "capture": "v04-paiement-mobile.png",
+              "texte": "Le locataire choisit Wave, Orange Money, MTN ou Moov"
+            },
+            { "capture": "v04-paiement-reussi.png" },
+            { "capture": "v04-echeance-payee.png" },
+            {
+              "capture": "v06-remise.png",
+              "texte": "Prélèvement du mois : la remise de décembre est prête"
+            },
+            { "capture": "v04-portail-locataire.png" }
+          ]
+        },
+        {
+          "titre": "Suivre les retards",
+          "description": "Les retards se repèrent seuls et la pénalité prévue au bail se calcule sans tableur.",
+          "etapes": [
+            { "capture": "v04-retards.png" },
+            { "capture": "v04-penalite.png" }
+          ]
+        },
+        {
+          "titre": "Rendre compte au propriétaire",
+          "description": "Relevé mensuel, reversement et portail : le propriétaire voit ses loyers sans appeler l'agence.",
+          "etapes": [
+            { "capture": "v05-releves.png" },
+            { "capture": "v05-releve-detail.png" },
+            {
+              "capture": "v05-releve-envoi.png",
+              "texte": "Le relevé part au propriétaire par WhatsApp"
+            },
+            {
+              "capture": "p-proprietaires.png",
+              "url": "app.immotopia.cloud/tenant/7a1f3c2e/finance/owner-accounts",
+              "texte": "Comptes propriétaires : dû, dernier reversement, solde"
+            },
+            { "capture": "v05-portail-accueil.png" },
+            { "capture": "v05-portail-compte.png" },
+            { "capture": "v05-acces-partage.png" },
+            { "capture": "v05-acces-journal.png" }
+          ]
+        },
+        {
+          "titre": "Clôturer le bail",
+          "description": "L'état des lieux de sortie se compare à celui d'entrée, les retenues sont justifiées et le dépôt est soldé.",
+          "etapes": [
+            {
+              "capture": "v03-comparaison.png",
+              "texte": "État des lieux de sortie comparé à celui d'entrée"
+            },
+            {
+              "capture": "v03-retenues.png",
+              "texte": "Retenues chiffrées : placards, murs, clés manquantes"
+            },
+            {
+              "capture": "v03-depot.png",
+              "texte": "Dépôt de garantie : solde et mouvements suivis au bail"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nom": "Syndic et copropriété",
+      "accroche": "Du budget voté en assemblée à la balance comptable, le cycle complet d'une copropriété.",
+      "processus": [
+        {
+          "titre": "Organiser la copropriété",
+          "description": "Les lots, leurs tantièmes et leurs propriétaires : la base de toute répartition.",
+          "etapes": [
+            {
+              "capture": "s-lots.png",
+              "url": "app.immotopia.cloud/tenant/7a1f3c2e/syndics/7a1f3c2e-1b21/lots",
+              "texte": "Résidence Les Palmiers : 40 lots, 10 000 tantièmes"
+            }
+          ]
+        },
+        {
+          "titre": "Préparer le budget",
+          "description": "Le budget prévisionnel se construit poste par poste, avec ses clés de répartition.",
+          "etapes": [{ "capture": "v07-budget.png" }]
+        },
+        {
+          "titre": "Tenir l'assemblée générale",
+          "description": "Convocation, émargement, votes en tantièmes et procès-verbal : sur place et à distance.",
+          "etapes": [
+            { "capture": "v09-convocation.png" },
+            { "capture": "v09-pouvoirs.png" },
+            { "capture": "v09-quorum.png" },
+            {
+              "capture": "v09-vote-telephone.png",
+              "texte": "Chaque copropriétaire rejoint l'AG depuis son téléphone"
+            },
+            { "capture": "v09-vote-jauges.png" },
+            { "capture": "v09-proces-verbal.png" },
+            { "capture": "v09-portail-ag.png" }
+          ]
+        },
+        {
+          "titre": "Appeler les charges",
+          "description": "Le budget voté se répartit aux tantièmes et les appels du trimestre partent en une fois.",
+          "etapes": [
+            { "capture": "v07-programmation.png" },
+            {
+              "capture": "v07-appels.png",
+              "texte": "Appels de charges du trimestre, lot par lot"
+            }
+          ]
+        },
+        {
+          "titre": "Encaisser les charges",
+          "description": "Mobile money déclaré, guichet ou prélèvement : chaque paiement solde le bon appel.",
+          "etapes": [
+            { "capture": "v08-declaration-telephone.png" },
+            { "capture": "v08-verification.png" },
+            { "capture": "v08-guichet.png" },
+            {
+              "capture": "v06-syndic-mandats.png",
+              "texte": "Mandats de prélèvement des copropriétaires"
+            },
+            { "capture": "v06-syndic-remises.png" }
+          ]
+        },
+        {
+          "titre": "Recouvrer les impayés",
+          "description": "La grille de suivi montre qui doit quoi ; relances et échéanciers ramènent les retardataires.",
+          "etapes": [
+            { "capture": "v07-grille-suivi.png" },
+            {
+              "capture": "v08-retards.png",
+              "texte": "Relances groupées, par niveau, en un clic"
+            },
+            {
+              "capture": "v08-echeanciers.png",
+              "texte": "Échéancier accordé : la dette payée en plusieurs fois"
+            },
+            { "capture": "v07-tableau-de-bord.png" }
+          ]
+        },
+        {
+          "titre": "Émettre les quittances",
+          "description": "Les quittances se génèrent pour chaque appel soldé et s'impriment en planche A4.",
+          "etapes": [
+            { "capture": "v08-quittances.png" },
+            {
+              "capture": "v08-quittances-grille.png",
+              "texte": "Impression en grille : 4 quittances par page A4",
+              "hauteur": 0.68
+            },
+            { "capture": "v08-portail-quittance.png" }
+          ]
+        },
+        {
+          "titre": "Tenir la comptabilité SYSCOHADA",
+          "description": "Chaque opération passe en écriture, et la balance est prête pour l'expert-comptable.",
+          "etapes": [
+            { "capture": "v10-plan.png" },
+            { "capture": "v10-ecritures.png" },
+            { "capture": "v10-reversement.png" },
+            { "capture": "v10-fonds.png" },
+            { "capture": "v10-incident.png" },
+            { "capture": "v10-compte-lot.png" },
+            { "capture": "v10-balance.png" },
+            { "capture": "v10-grand-livre.png" }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -31,7 +31,11 @@ import app from '../../src/app';
 import { requireTenantAccess, requireTenantCollaborator } from '../../src/middleware/tenant-middleware';
 import { authenticate } from '../../src/middleware/auth-middleware';
 import { requireSuperAdmin } from '../../src/middleware/super-admin-middleware';
-import { helpFeedbackDailyLimiter, helpFeedbackRateLimiter } from '../../src/middleware/rate-limit-middleware';
+import {
+  helpFeedbackDailyLimiter,
+  helpFeedbackRateLimiter,
+  impersonationStartRateLimiter
+} from '../../src/middleware/rate-limit-middleware';
 import { requireTenantPortalAccess } from '../../src/middleware/tenant-portal-access';
 import { requireOwnerPortalAccess } from '../../src/middleware/owner-portal-access';
 import { requireSitesManage } from '../../src/middleware/finance-rbac-middleware';
@@ -529,6 +533,27 @@ describe('Inventaire des routes — chaque route est cloisonnee ou explicitement
       expect(route!.middlewares).toContain(requireSuperAdmin);
     }
     expect(routes.filter(r => r.path.startsWith('/api/platform/ai-settings'))).toHaveLength(expected.length);
+  });
+
+  it("déclare les routes d'accès support (spec 050) : permission PLATFORM, garde super-admin, limiteur au démarrage", () => {
+    const targets = routes.find(r => r.method === 'GET' && r.path === '/api/admin/impersonation/targets');
+    const start = routes.find(r => r.method === 'POST' && r.path === '/api/admin/impersonation');
+    expect(targets ? 'GET targets' : 'ABSENTE : GET targets').toBe('GET targets');
+    expect(start ? 'POST start' : 'ABSENTE : POST start').toBe('POST start');
+    expect(hasPlatformPermission(targets!)).toBe('PLATFORM_TENANTS_VIEW');
+    expect(hasPlatformPermission(start!)).toBe('PLATFORM_TENANTS_EDIT');
+    for (const route of [targets!, start!]) {
+      expect(route.middlewares).toContain(authenticate);
+      expect(route.middlewares).toContain(requireSuperAdmin);
+      expect(isWhitelisted(route)).toBeUndefined();
+    }
+    expect(start!.middlewares).toContain(impersonationStartRateLimiter);
+
+    // La fin de l'accès vit sous /api/auth (liste blanche des routes d'authentification), derrière authenticate.
+    const stop = routes.find(r => r.method === 'POST' && r.path === '/api/auth/impersonation/stop');
+    expect(stop ? 'POST stop' : 'ABSENTE : POST stop').toBe('POST stop');
+    expect(stop!.middlewares).toContain(authenticate);
+    expect(routes.filter(r => /impersonation/.test(r.path))).toHaveLength(3);
   });
 
   it('protège la lecture et la modification du seuil budgétaire par le droit de gestion des chantiers', () => {

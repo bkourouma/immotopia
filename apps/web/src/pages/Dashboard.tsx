@@ -352,10 +352,9 @@ export const Dashboard: React.FC = () => {
             helpId="communication.accueil.tableau-de-bord.entonnoir"
             subtitle={
               perdues && perdues.count > 0
-                ? t('Affaires par étape · {{count}} perdue{{value}}', {
-                    count: perdues.count,
-                    value: perdues.count > 1 ? 's' : ''
-                  })
+                ? perdues.count > 1
+                  ? t('Affaires par étape · {{count}} perdues', { count: perdues.count })
+                  : t('Affaires par étape · {{count}} perdue', { count: perdues.count })
                 : t('Affaires par étape, et valeur espérée')
             }
             link={{ label: t('Voir les affaires'), to: `${base}/crm/deals` }}
@@ -400,7 +399,7 @@ export const Dashboard: React.FC = () => {
               slices={parts}
               colorOf={(_, index) => categoricalColor(index)}
               total={tableau.clients.total}
-              totalLabel={tableau.clients.total > 1 ? 'contacts' : 'contact'}
+              totalLabel={tableau.clients.total > 1 ? t('contacts') : t('contact')}
             />
           </ChartCard>
         )
@@ -417,10 +416,11 @@ export const Dashboard: React.FC = () => {
           <ChartCard
             title={t('Tickets ouverts par priorité')}
             helpId="communication.accueil.tableau-de-bord.tickets-priorite"
-            subtitle={t('{{nombre}} ticket{{s}} en cours de traitement', {
-              nombre: ouverts,
-              s: ouverts > 1 ? 's' : ''
-            })}
+            subtitle={
+              ouverts > 1
+                ? t('{{nombre}} tickets en cours de traitement', { nombre: ouverts })
+                : t('{{nombre}} ticket en cours de traitement', { nombre: ouverts })
+            }
             link={{ label: t('Voir les tickets'), to: `${base}/admin/maintenance/tickets` }}
             empty={ouverts === 0}
             emptyText={t('Aucun ticket ouvert.')}
@@ -458,11 +458,15 @@ export const Dashboard: React.FC = () => {
                     value: formatPercent(tableau.syndic.recoveryRate),
                     lots: tableau.syndic.lots
                   })
-                : t('{{syndicates}} copropriété{{value}} · {{lots}} lots', {
-                    syndicates: tableau.syndic.syndicates,
-                    value: tableau.syndic.syndicates > 1 ? 's' : '',
-                    lots: tableau.syndic.lots
-                  })
+                : tableau.syndic.syndicates > 1
+                  ? t('{{syndicates}} copropriétés · {{lots}} lots', {
+                      syndicates: tableau.syndic.syndicates,
+                      lots: tableau.syndic.lots
+                    })
+                  : t('{{syndicates}} copropriété · {{lots}} lots', {
+                      syndicates: tableau.syndic.syndicates,
+                      lots: tableau.syndic.lots
+                    })
             }
             link={{ label: t('Voir les copropriétés'), to: `${base}/syndics` }}
             empty={tableau.syndic.chargeCallsByStatus.length === 0 && !tableau.syndic.pendingDeclarations}
@@ -567,7 +571,9 @@ export const Dashboard: React.FC = () => {
       label: t('Impayés'),
       value: impayes ? compactAmount(impayes.amount) : NON_AUTORISE,
       hint: impayes
-        ? t('{{count}} échéance{{value}} en retard', { count: impayes.count, value: impayes.count > 1 ? 's' : '' })
+        ? impayes.count > 1
+          ? t('{{count}} échéances en retard', { count: impayes.count })
+          : t('{{count}} échéance en retard', { count: impayes.count })
         : t('Module non accessible'),
       icon: <AlertOutlined />,
       tone: 'danger' as const,
@@ -580,7 +586,9 @@ export const Dashboard: React.FC = () => {
       label: t('À encaisser sous 7 jours'),
       value: semaine ? compactAmount(semaine.amount) : NON_AUTORISE,
       hint: semaine
-        ? t('{{count}} échéance{{value}}', { count: semaine.count, value: semaine.count > 1 ? 's' : '' })
+        ? semaine.count > 1
+          ? t('{{count}} échéances', { count: semaine.count })
+          : t('{{count}} échéance', { count: semaine.count })
         : t('Module non accessible'),
       icon: <ClockCircleOutlined />,
       tone: 'warning' as const,
@@ -623,10 +631,9 @@ export const Dashboard: React.FC = () => {
               value: formatPercent(tableau.properties.occupancyRate),
               published: tableau.properties.published
             })
-          : t('{{published}} publié{{value}}', {
-              published: tableau.properties.published,
-              value: tableau.properties.published > 1 ? 's' : ''
-            })
+          : tableau.properties.published > 1
+            ? t('{{published}} publiés', { published: tableau.properties.published })
+            : t('{{published}} publié', { published: tableau.properties.published })
         : t('Module non accessible'),
       icon: <HomeOutlined />,
       tone: 'neutral' as const,
@@ -641,9 +648,9 @@ export const Dashboard: React.FC = () => {
       value: valeurOuTiret(tableau?.clients?.total),
       hint:
         crmOk && tableau?.transactions
-          ? `${tableau.transactions.total} transaction${tableau.transactions.total > 1 ? 's' : ''} suivie${
-              tableau.transactions.total > 1 ? 's' : ''
-            }`
+          ? tableau.transactions.total > 1
+            ? t('{{total}} transactions suivies', { total: tableau.transactions.total })
+            : t('{{total}} transaction suivie', { total: tableau.transactions.total })
           : tableau?.clients
             ? undefined
             : t('Module non accessible'),
@@ -659,10 +666,9 @@ export const Dashboard: React.FC = () => {
       value: valeurOuTiret(tableau?.maintenance?.open),
       hint:
         declarations !== null && declarations > 0
-          ? t('{{declarations}} déclaration{{value}} à valider', {
-              declarations: declarations,
-              value: declarations > 1 ? 's' : ''
-            })
+          ? declarations > 1
+            ? t('{{declarations}} déclarations à valider', { declarations: declarations })
+            : t('{{declarations}} déclaration à valider', { declarations: declarations })
           : tableau?.maintenance
             ? t('Aucune urgence en attente')
             : t('Module non accessible'),

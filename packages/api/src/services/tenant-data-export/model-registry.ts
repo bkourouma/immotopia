@@ -95,6 +95,12 @@ export const EXCLUDED_MODELS: Readonly<Record<string, string>> = {
   AuditSeal:
     "Scelles de hachage du journal d'audit (phase 5) : empreintes techniques, sans donnee metier ; " +
     "conserves par ImmoTopia, pas remis a l'agence.",
+  // Spec 050 : sessions d'acces support du super-admin. Niveau plateforme, sans
+  // tenantId ni relation ; reservees a la plateforme (PLATFORM_ONLY, « l'agence
+  // ne voit rien ») : ne JAMAIS les exporter, meme si un rattachement apparait.
+  ImpersonationSession:
+    'Trace de securite de la plateforme (acces support) : motif, adresses IP et navigateur ; ' +
+    "conservee par ImmoTopia, pas remise a l'agence.",
   TenantDataExport: "Historique des exports eux-memes : chemins disque internes, sans donnee metier de l'agence.",
   // Lot 040 (spec B5-R9) : cle d'idempotence des envois du terrain (B3-R2),
   // purgee chaque nuit ; le resultat (bon, mouvement, piece jointe) est exporte.

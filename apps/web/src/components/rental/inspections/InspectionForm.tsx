@@ -1,5 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, App, Button, Card, DatePicker, Divider, Input, InputNumber, Space, Switch, Typography } from 'antd';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Alert,
+  App,
+  Button,
+  Card,
+  DatePicker,
+  Divider,
+  Input,
+  InputNumber,
+  Progress,
+  Space,
+  Switch,
+  Typography
+} from 'antd';
 import { DeleteOutlined, SaveOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import {
@@ -158,8 +171,30 @@ export const InspectionForm: React.FC<InspectionFormProps> = ({
   // Sauvegarde locale à chaque modification, protégée par try/catch dans
   // `saveLocalDraft` : un réseau coupé pendant la visite ne doit pas perdre la
   // saisie en cours.
+  // Empreinte de la saisie telle que le serveur la détient : une copie locale identique n'est pas
+  // « non enregistrée » (sinon l'ouverture seule d'un brouillon en laisserait une, périmée dès qu'un
+  // autre poste l'enregistre, et proposée en restauration à la réouverture).
+  const draftSnapshot = () =>
+    JSON.stringify({
+      inspectionDate: inspectionDate.format('YYYY-MM-DD'),
+      rooms,
+      meters,
+      keysCount,
+      generalComment,
+      tenantPresent,
+      tenantSignatoryName,
+      agentSignatoryName,
+      deductions
+    });
+  const savedSnapshot = useRef<string | null>(null);
+  if (savedSnapshot.current === null) savedSnapshot.current = draftSnapshot();
+
   useEffect(() => {
     if (!draftResolved) return;
+    if (draftSnapshot() === savedSnapshot.current) {
+      clearLocalDraft(inspection.id);
+      return;
+    }
     saveLocalDraft(inspection.id, {
       inspectionDate: inspectionDate.format('YYYY-MM-DD'),
       rooms,
@@ -235,6 +270,7 @@ export const InspectionForm: React.FC<InspectionFormProps> = ({
     setSaving(true);
     try {
       const response = await updateInspection(tenantId, leaseId, inspection.id, buildPayload());
+      savedSnapshot.current = draftSnapshot();
       clearLocalDraft(inspection.id);
       message.success(t('État des lieux enregistré'));
       onSaved(response.data);
@@ -374,10 +410,10 @@ export const InspectionForm: React.FC<InspectionFormProps> = ({
           message={t('Une saisie locale non enregistrée a été trouvée pour cet état des lieux.')}
           description={
             <Space>
-              <Button size="small" type="primary" onClick={handleRestoreLocalDraft}>
+              <Button type="primary" style={{ minHeight: 44 }} onClick={handleRestoreLocalDraft}>
                 {t('Restaurer')}
               </Button>
-              <Button size="small" onClick={handleDismissLocalDraft}>
+              <Button style={{ minHeight: 44 }} onClick={handleDismissLocalDraft}>
                 {t('Ignorer')}
               </Button>
             </Space>
@@ -402,6 +438,7 @@ export const InspectionForm: React.FC<InspectionFormProps> = ({
             value={inspectionDate}
             onChange={value => value && setInspectionDate(value)}
             format="DD/MM/YYYY"
+            size="large"
             style={{ maxWidth: 220 }}
           />
         </Space>
@@ -415,6 +452,13 @@ export const InspectionForm: React.FC<InspectionFormProps> = ({
           </Text>
         }
       >
+        <div style={{ marginBottom: 12 }}>
+          <Progress
+            percent={totalItems === 0 ? 0 : Math.round((evaluatedItems / totalItems) * 100)}
+            status={totalItems > 0 && evaluatedItems === totalItems ? 'success' : 'active'}
+            aria-label={t('{{evalues}} éléments évalués sur {{total}}', { evalues: evaluatedItems, total: totalItems })}
+          />
+        </div>
         <RoomsAccordion
           tenantId={tenantId}
           leaseId={leaseId}
@@ -437,6 +481,7 @@ export const InspectionForm: React.FC<InspectionFormProps> = ({
           <div>
             <Text>{t('Électricité')}</Text>
             <Input
+              size="large"
               value={meters.electricity}
               onChange={e => setMeters(prev => ({ ...prev, electricity: e.target.value }))}
               placeholder={t('Relevé du compteur électrique')}
@@ -446,6 +491,7 @@ export const InspectionForm: React.FC<InspectionFormProps> = ({
           <div>
             <Text>{t('Eau')}</Text>
             <Input
+              size="large"
               value={meters.water}
               onChange={e => setMeters(prev => ({ ...prev, water: e.target.value }))}
               placeholder={t('Relevé du compteur d’eau')}
@@ -455,6 +501,7 @@ export const InspectionForm: React.FC<InspectionFormProps> = ({
           <div>
             <Text>{t('Gaz')}</Text>
             <Input
+              size="large"
               value={meters.gas}
               onChange={e => setMeters(prev => ({ ...prev, gas: e.target.value }))}
               placeholder={t('Relevé du compteur de gaz')}
@@ -464,8 +511,10 @@ export const InspectionForm: React.FC<InspectionFormProps> = ({
           <div>
             <Text>{t('Nombre de clés')}</Text>
             <InputNumber
+              size="large"
               style={{ width: '100%' }}
               min={0}
+              max={999}
               value={keysCount ?? undefined}
               onChange={value => setKeysCount(value == null ? null : Number(value))}
             />
@@ -512,18 +561,34 @@ export const InspectionForm: React.FC<InspectionFormProps> = ({
 
       <Divider />
 
-      <Space wrap>
-        <Button onClick={onCancel}>{t('Retour')}</Button>
-        <Button icon={<SaveOutlined />} loading={saving} onClick={() => void handleSave()}>
-          {t('Enregistrer')}
-        </Button>
-        <Button type="primary" loading={finalizing} onClick={handleFinalize}>
-          {t('Finaliser')}
-        </Button>
-        <Button danger icon={<DeleteOutlined />} loading={deleting} onClick={handleDelete}>
-          {t('Supprimer le brouillon')}
-        </Button>
-      </Space>
+      <Text type="secondary">
+        {t("Votre saisie est conservée sur cet appareil tant que vous n'avez pas enregistré.")}
+      </Text>
+
+      <div
+        style={{
+          position: 'sticky',
+          insetBlockEnd: 0,
+          zIndex: 5,
+          padding: '8px 0',
+          background: 'var(--bg-surface, var(--color-bg-container, #fff))'
+        }}
+      >
+        <Space wrap>
+          <Button style={{ minHeight: 44 }} onClick={onCancel}>
+            {t('Retour')}
+          </Button>
+          <Button style={{ minHeight: 44 }} icon={<SaveOutlined />} loading={saving} onClick={() => void handleSave()}>
+            {t('Enregistrer')}
+          </Button>
+          <Button type="primary" style={{ minHeight: 44 }} loading={finalizing} onClick={handleFinalize}>
+            {t('Finaliser')}
+          </Button>
+          <Button danger style={{ minHeight: 44 }} icon={<DeleteOutlined />} loading={deleting} onClick={handleDelete}>
+            {t('Supprimer le brouillon')}
+          </Button>
+        </Space>
+      </div>
     </Space>
   );
 };

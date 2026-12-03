@@ -1,19 +1,24 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Button, Card, Row, Col, Tag, Typography, Spin, Alert, Descriptions, Space } from 'antd';
-import { ArrowLeftOutlined, DollarOutlined, CalendarOutlined } from '@ant-design/icons';
-import { getInstallment, RentalInstallment, RentalInstallmentStatus } from '../../services/rental-service';
+import { Card, Row, Col, Typography, Descriptions, Space, Table } from 'antd';
+import { DollarOutlined, CalendarOutlined } from '@ant-design/icons';
+import { getInstallment, RentalInstallment, AffectationEcheance } from '../../services/rental-service';
 import { InstallmentPaymentLinksPanel } from '../../components/rental/InstallmentPaymentLinksPanel';
 import { InstallmentReminderButton } from '../../components/rental/reminders/InstallmentReminderButton';
 import { InstallmentRemindersHistoryPanel } from '../../components/rental/reminders/InstallmentRemindersHistoryPanel';
 import { t } from '../../i18n/t';
 import { HelpSectionTitle } from '../../help';
 import { formatMoney } from '../../components/primitives/MoneyValue';
+import { PageHeader } from '../../components/primitives/PageHeader';
+import { StateBlock } from '../../components/primitives/StateBlock';
+import { SkeletonDetail } from '../../components/primitives/Skeleton';
+import { StatusTag } from '../../components/primitives';
+import { libelleMethodePaiement } from '../../lib/rental-payment-status';
 import { deviseAffichee, libellePeriodeEcheance } from '../../lib/rental-labels';
 import { useMyMenuAccess } from '../../hooks/useMenuAccess';
 
 import { activeLocale } from '../../i18n/format';
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
 export const InstallmentDetailPage: React.FC = () => {
   const { tenantId, installmentId } = useParams<{ tenantId: string; installmentId: string }>();
@@ -48,17 +53,9 @@ export const InstallmentDetailPage: React.FC = () => {
     }
   };
 
-  const getStatusTag = (status: RentalInstallmentStatus) => {
-    const statusMap: Partial<Record<RentalInstallmentStatus, { label: string; color: string }>> = {
-      DRAFT: { label: t('Brouillon'), color: 'default' },
-      DUE: { label: t('Échéance'), color: 'blue' },
-      PARTIAL: { label: t('Partiel'), color: 'orange' },
-      PAID: { label: t('Payé'), color: 'green' },
-      OVERDUE: { label: t('En retard'), color: 'red' }
-    };
-    const config = statusMap[status] || { label: status, color: 'default' };
-    return <Tag color={config.color}>{config.label}</Tag>;
-  };
+  // Même pastille que la liste (« À échoir », « Annulé »…) : l'ancienne table locale
+  // écrivait « Échéance » pour DUE et le code brut « CANCELED » pour une échéance annulée.
+  const getStatusTag = (status: string) => <StatusTag status={status} />;
 
   const formatDate = (dateString: string | null | undefined) => {
     if (!dateString) return '-';
@@ -78,49 +75,58 @@ export const InstallmentDetailPage: React.FC = () => {
   };
 
   if (loading) {
-    return (
-      <>
-        <div style={{ textAlign: 'center', padding: 48 }}>
-          <Spin size="large" tip="Chargement..." />
-        </div>
-      </>
-    );
+    return <SkeletonDetail aria-label={t("Chargement de l'échéance")} />;
   }
 
   if (error || !installment) {
     return (
-      <>
-        <Alert message={error || t('Échéance non trouvée')} type="error" showIcon />
-      </>
+      <StateBlock
+        variant="error"
+        title={t('Échéance non chargée')}
+        description={error || t('Échéance non trouvée')}
+        actions={[
+          { label: t('Réessayer'), onClick: () => void loadInstallment(), primary: true },
+          { label: t('Retour aux baux'), onClick: () => navigate(`/tenant/${tenantId}/rental/leases`) }
+        ]}
+      />
     );
   }
 
   const totalDue = calculateTotalDue(installment);
-  const remaining = totalDue - Number(installment.amount_paid || 0);
+  // Au centime (virgule flottante : 0,1 + 0,2 - 0,3 ≠ 0) ; une échéance annulée ne doit plus rien.
+  const remaining =
+    String(installment.status) === 'CANCELED'
+      ? 0
+      : Math.round((totalDue - Number(installment.amount_paid || 0)) * 100) / 100;
+  const affectations = (installment.payments ?? [])
+    .slice()
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
 
   return (
     <>
       <Space direction="vertical" size="large" style={{ width: '100%' }}>
-        <div
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}
-        >
-          <Space size="middle">
-            <Button
-              type="text"
-              icon={<ArrowLeftOutlined />}
-              onClick={() => navigate(`/tenant/${tenantId}/rental/leases/${installment.lease_id}`)}
-            >
-              {t('Retour')}
-            </Button>
-            <div>
-              <Title level={3} style={{ margin: 0 }}>
-                {t('Échéance')} {libellePeriodeEcheance(installment.period_month, installment.period_year)}
-              </Title>
-              <Text type="secondary">{t("Détails de l'échéance")}</Text>
-            </div>
-          </Space>
-          <Space size="middle" wrap>
-            {tenantId && installmentId && ready && (
+        <PageHeader
+          title={`${t('Échéance')} ${libellePeriodeEcheance(installment.period_month, installment.period_year)}`}
+          subtitle={
+            <Space size="small" wrap>
+              {getStatusTag(installment.status)}
+              <Text strong type={remaining > 0 ? 'danger' : 'success'}>
+                {remaining > 0
+                  ? t('Reste à payer : {{montant}}', { montant: formatCurrency(remaining, installment.currency) })
+                  : t('Échéance soldée')}
+              </Text>
+            </Space>
+          }
+          breadcrumbs={[
+            { label: t('Baux'), to: `/tenant/${tenantId}/rental/leases` },
+            {
+              label: installment.lease?.lease_number ?? t('Bail'),
+              to: `/tenant/${tenantId}/rental/leases/${installment.lease_id}`
+            },
+            { label: libellePeriodeEcheance(installment.period_month, installment.period_year) }
+          ]}
+          extra={
+            tenantId && installmentId && ready ? (
               <InstallmentReminderButton
                 tenantId={tenantId}
                 installmentId={installmentId}
@@ -131,10 +137,9 @@ export const InstallmentDetailPage: React.FC = () => {
                 canAllocate={permissions === null || permissions.has('RENTAL_PAYMENTS_ALLOCATE')}
                 onSent={() => setRemindersRefresh(k => k + 1)}
               />
-            )}
-            {getStatusTag(installment.status)}
-          </Space>
-        </div>
+            ) : undefined
+          }
+        />
 
         <Row gutter={[24, 24]}>
           <Col xs={24} md={12}>
@@ -204,6 +209,40 @@ export const InstallmentDetailPage: React.FC = () => {
             </Card>
           </Col>
         </Row>
+
+        <Card title={t('Paiements affectés')}>
+          <Table<AffectationEcheance>
+            size="small"
+            rowKey={a => a.id}
+            pagination={false}
+            dataSource={affectations}
+            locale={{ emptyText: t('Aucun paiement affecté à cette échéance.') }}
+            scroll={{ x: 'max-content' }}
+            columns={[
+              {
+                title: t('Date'),
+                key: 'date',
+                render: (_, a) => formatDate(a.payment?.succeeded_at ?? a.payment?.initiated_at ?? a.created_at)
+              },
+              {
+                title: t('Mode de paiement'),
+                key: 'mode',
+                render: (_, a) => (a.payment ? libelleMethodePaiement(a.payment.method) : '-')
+              },
+              {
+                title: t('Statut'),
+                key: 'statut',
+                render: (_, a) => (a.payment ? <StatusTag status={a.payment.status} /> : '-')
+              },
+              {
+                title: t('Montant affecté'),
+                key: 'montant',
+                align: 'end',
+                render: (_, a) => formatCurrency(Number(a.amount), a.currency || installment.currency)
+              }
+            ]}
+          />
+        </Card>
 
         {tenantId && installmentId && ready && (
           <InstallmentPaymentLinksPanel

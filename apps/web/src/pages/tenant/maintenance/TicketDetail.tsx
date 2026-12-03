@@ -1,20 +1,25 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { App, Card, Typography, Space, Button, Spin, Divider, Input, Popconfirm } from 'antd';
-import { ArrowLeftOutlined, SendOutlined } from '@ant-design/icons';
+import { App, Card, Typography, Space, Button, Divider, Input } from 'antd';
+import { ArrowLeftOutlined, PaperClipOutlined, SendOutlined } from '@ant-design/icons';
 import { TicketStatusBadge } from '../../../components/maintenance/TicketStatusBadge';
 import { TicketTimeline } from '../../../components/maintenance/TicketTimeline';
 import { CommentThread } from '../../../components/maintenance/CommentThread';
 import { AttachmentList } from '../../../components/maintenance/AttachmentList';
+import { FileUploader } from '../../../components/maintenance/FileUploader';
 import { tenantMaintenanceService } from '../../../services/maintenance-service';
 import { TicketDetail as TicketDetailType, MaintenanceTicketStatus } from '../../../types/maintenance-types';
 import { useAuth } from '../../../hooks/useAuth';
 import { formatTicketDate } from '../../../utils/date-utils';
+import { ConfirmAction, PageHeader, SkeletonDetail, StateBlock } from '../../../components/primitives';
 import { t } from '../../../i18n/t';
 import { HelpSectionTitle } from '../../../help';
 import { localizedRecord } from '../../../i18n/localized';
 
 const { Title, Text, Paragraph } = Typography;
+
+/** Nombre maximum de pièces jointes par ticket (règle de l'API : `validateFileUpload`). */
+const MAX_ATTACHMENTS = 10;
 const { TextArea } = Input;
 
 const categoryLabels: Record<string, string> = localizedRecord(() => ({
@@ -41,9 +46,15 @@ export const TicketDetail: React.FC = () => {
 
   const [ticket, setTicket] = useState<TicketDetailType | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [commentContent, setCommentContent] = useState('');
   const [submittingComment, setSubmittingComment] = useState(false);
   const [canceling, setCanceling] = useState(false);
+  // Pièces à ajouter après coup : l'écran de création annonce « vous pouvez la rajouter
+  // depuis le ticket », mais aucun écran ne permettait de le faire.
+  const [newFiles, setNewFiles] = useState<File[]>([]);
+  const [uploaderKey, setUploaderKey] = useState(0);
+  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     if (effectiveTenantId && ticketId) {
@@ -55,6 +66,7 @@ export const TicketDetail: React.FC = () => {
     if (!effectiveTenantId || !ticketId) return;
 
     setLoading(true);
+    setLoadError(false);
     try {
       const response = await tenantMaintenanceService.getTicket(effectiveTenantId, ticketId);
       if (response.success) {
@@ -62,6 +74,7 @@ export const TicketDetail: React.FC = () => {
       }
     } catch (error) {
       console.error('Error loading ticket:', error);
+      setLoadError(true);
       message.error(t('Erreur lors du chargement du ticket'));
     } finally {
       setLoading(false);
@@ -101,21 +114,55 @@ export const TicketDetail: React.FC = () => {
     }
   };
 
+  const handleUploadFiles = async () => {
+    if (!effectiveTenantId || !ticketId || newFiles.length === 0 || uploading) return;
+
+    setUploading(true);
+    try {
+      const results = await Promise.allSettled(
+        newFiles.map(file => tenantMaintenanceService.uploadAttachment(effectiveTenantId, ticketId, file))
+      );
+      const failed = newFiles.filter((_, index) => results[index].status === 'rejected');
+      if (failed.length > 0) {
+        message.warning({
+          content: t("Certaines pièces jointes n'ont pas pu être envoyées : {{files}}.", {
+            files: failed.map(file => file.name).join(', ')
+          }),
+          duration: 10
+        });
+      } else {
+        message.success(t('Pièces jointes ajoutées'));
+      }
+      // Les fichiers envoyés ne restent pas dans la sélection : seuls les échecs peuvent être renvoyés.
+      setNewFiles([]);
+      setUploaderKey(key => key + 1);
+      await loadTicket();
+    } finally {
+      setUploading(false);
+    }
+  };
+
   if (loading) {
     return (
-      <>
-        <Spin size="large" style={{ display: 'block', textAlign: 'center', padding: '50px' }} />
-      </>
+      <div style={{ padding: '24px' }}>
+        <SkeletonDetail aria-label={t('Chargement du ticket')} />
+      </div>
     );
   }
 
-  if (!ticket) {
+  if (loadError || !ticket) {
     return (
-      <>
-        <Card>
-          <Text>{t('Ticket introuvable')}</Text>
-        </Card>
-      </>
+      <div style={{ padding: '24px' }}>
+        <StateBlock
+          variant={loadError ? 'error' : 'empty'}
+          title={loadError ? undefined : t('Ticket introuvable')}
+          description={loadError ? undefined : t("Ce ticket n'existe plus ou n'est pas accessible.")}
+          actions={[
+            ...(loadError ? [{ label: t('Réessayer'), onClick: loadTicket, primary: true }] : []),
+            { label: t('Retour à la liste'), onClick: () => navigate(`/tenant/${effectiveTenantId}/maintenance`) }
+          ]}
+        />
+      </div>
     );
   }
 
@@ -131,20 +178,16 @@ export const TicketDetail: React.FC = () => {
 
           <Card>
             <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-              <div className="it-toolbar it-toolbar--start">
-                <div>
-                  <Title level={3} style={{ margin: 0 }}>
-                    {ticket.title}
-                  </Title>
-                  <Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
-                    {t('Créé le')} {formattedCreatedDate}
-                  </Text>
-                </div>
-                <HelpSectionTitle
-                  title={<TicketStatusBadge status={ticket.status} />}
-                  helpId="commercial.maintenance.detail.statut"
-                />
-              </div>
+              <PageHeader
+                title={ticket.title}
+                subtitle={`${t('Créé le')} ${formattedCreatedDate}`}
+                extra={
+                  <HelpSectionTitle
+                    title={<TicketStatusBadge status={ticket.status} />}
+                    helpId="commercial.maintenance.detail.statut"
+                  />
+                }
+              />
 
               <div>
                 <Text strong>{t('Catégorie:')} </Text>
@@ -177,16 +220,18 @@ export const TicketDetail: React.FC = () => {
               )}
 
               {ticket.status === MaintenanceTicketStatus.DECLARED && (
-                <Popconfirm
-                  title={t('Êtes-vous sûr de vouloir annuler ce ticket ?')}
+                <ConfirmAction
+                  title={t('Annuler le ticket « {{title}} » ?', { title: ticket.title })}
+                  description={t('Le ticket passera au statut Annulé.')}
+                  okText={t('Oui, annuler le ticket')}
+                  cancelText={t('Non, le garder')}
+                  danger
                   onConfirm={handleCancelTicket}
-                  okText={t('Oui')}
-                  cancelText={t('Non')}
                 >
                   <Button danger loading={canceling}>
                     {t('Annuler le ticket')}
                   </Button>
-                </Popconfirm>
+                </ConfirmAction>
               )}
 
               <Divider />
@@ -213,6 +258,31 @@ export const TicketDetail: React.FC = () => {
                     source={{ kind: 'agency', tenantId: effectiveTenantId }}
                   />
                 )}
+
+                {ticket.status !== MaintenanceTicketStatus.CANCELED &&
+                  (MAX_ATTACHMENTS - (ticket.attachments || []).length > 0 ? (
+                    <div style={{ marginTop: 16 }}>
+                      <FileUploader
+                        key={uploaderKey}
+                        onFilesChange={setNewFiles}
+                        maxFiles={MAX_ATTACHMENTS - (ticket.attachments || []).length}
+                        maxSize={5}
+                      />
+                      <Button
+                        icon={<PaperClipOutlined />}
+                        style={{ marginTop: 8 }}
+                        onClick={handleUploadFiles}
+                        loading={uploading}
+                        disabled={newFiles.length === 0}
+                      >
+                        {t('Ajouter les pièces jointes')}
+                      </Button>
+                    </div>
+                  ) : (
+                    <Text type="secondary" style={{ display: 'block', marginTop: 16 }}>
+                      {t('Nombre maximum de pièces jointes atteint pour ce ticket.')}
+                    </Text>
+                  ))}
               </div>
 
               <Divider />
@@ -227,6 +297,7 @@ export const TicketDetail: React.FC = () => {
                   <TextArea
                     rows={4}
                     placeholder={t('Ajouter un commentaire...')}
+                    aria-label={t('Ajouter un commentaire')}
                     value={commentContent}
                     onChange={e => setCommentContent(e.target.value)}
                   />

@@ -4,6 +4,7 @@ import { DownloadOutlined, LinkOutlined } from '@ant-design/icons';
 import { useQuery } from '@tanstack/react-query';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
+import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { DataCard, DataView, SkeletonList, StateBlock } from '../../components/primitives';
 import { feedback } from '../../lib/feedback';
 import { t } from '../../i18n/t';
@@ -22,13 +23,15 @@ const TEXTE_RECHERCHE = [(doc: CoOwnerDocument) => doc.title, (doc: CoOwnerDocum
 const ACCESSEURS = { type: (doc: CoOwnerDocument) => doc.type };
 
 /**
- * Documents de copropriété : le règlement et les procès-verbaux d'assemblée
- * générale des copropriétés où le copropriétaire a un lot. Les autres types
- * (diagnostics, assurances, budgets...) restent réservés à la gestion — voir
- * `listCoOwnerDocuments` côté API.
+ * Documents de copropriété que l'agence a rendus visibles aux copropriétaires
+ * (règlement et procès-verbaux par défaut ; diagnostics, assurances, budgets...
+ * seulement si l'agence les ouvre) dans les copropriétés où le copropriétaire a
+ * un lot — voir `listCoOwnerDocuments` côté API.
  */
 export default function CoOwnerDocuments() {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const { isMobile } = useBreakpoint();
+  const touchStyle = isMobile ? { minHeight: 44 } : undefined;
   const {
     data: documents,
     isPending,
@@ -50,7 +53,11 @@ export default function CoOwnerDocuments() {
       primary: true,
       options: [
         { value: 'REGULATION', label: documentTypeLabel('REGULATION') },
-        { value: 'GENERAL_MEETING_MINUTES', label: documentTypeLabel('GENERAL_MEETING_MINUTES') }
+        { value: 'GENERAL_MEETING_MINUTES', label: documentTypeLabel('GENERAL_MEETING_MINUTES') },
+        { value: 'DIAGNOSTIC', label: documentTypeLabel('DIAGNOSTIC') },
+        { value: 'INSURANCE', label: documentTypeLabel('INSURANCE') },
+        { value: 'BUDGET', label: documentTypeLabel('BUDGET') },
+        { value: 'OTHER', label: documentTypeLabel('OTHER') }
       ]
     }
   ];
@@ -65,6 +72,7 @@ export default function CoOwnerDocuments() {
     try {
       const { blob, filename } = await downloadCoOwnerDocument(document.id, document.title);
       saveBlob(blob, filename);
+      feedback.success(t('Document téléchargé.'));
     } catch (err) {
       feedback.error(await describeDownloadError(err));
     } finally {
@@ -76,6 +84,7 @@ export default function CoOwnerDocuments() {
     if (document.downloadable) {
       return (
         <Button
+          style={touchStyle}
           icon={<DownloadOutlined />}
           loading={downloadingId === document.id}
           onClick={() => void download(document)}
@@ -86,7 +95,13 @@ export default function CoOwnerDocuments() {
     }
     if (document.externalUrl) {
       return (
-        <Button icon={<LinkOutlined />} href={document.externalUrl} target="_blank" rel="noopener noreferrer">
+        <Button
+          style={touchStyle}
+          icon={<LinkOutlined />}
+          href={document.externalUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           {t('Ouvrir')}
         </Button>
       );

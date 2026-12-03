@@ -6,7 +6,8 @@ import { t } from '../i18n/t';
 
 dayjs.extend(customParseFormat);
 dayjs.extend(relativeTime);
-dayjs.locale('fr');
+// La locale globale appartient à `index.tsx` (démarrage) et à `LanguageProvider` (changement de
+// langue) : un module chargé à la demande ne doit pas la réécrire.
 
 /**
  * Safely format a date string or Date object.

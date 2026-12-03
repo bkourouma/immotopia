@@ -6,6 +6,7 @@ import { t } from '../../i18n/t';
 import { useAuth } from '../../hooks/useAuth';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { useVisiblePolling } from '../../hooks/useVisiblePolling';
+import { isImpersonationActive } from '../../utils/impersonation-state';
 import {
   getConversation,
   listConversations,
@@ -130,7 +131,9 @@ export default function MessagesPage({ scope: scopeProp, basePath = '/messages' 
       setMessages(current => mergeMessages(current, page.items));
       setHasMore(current => (current ? current : page.hasMore));
       // Fil visible (l'interrogation est suspendue sinon) : ce qui arrive est lu.
-      if (conversation.unreadCount > 0 && document.visibilityState === 'visible') {
+      // Pas pendant un accès support : écriture refusée, rejouée à chaque
+      // interrogation, que personne n'a demandée (BUG-2026-11-30-001).
+      if (conversation.unreadCount > 0 && document.visibilityState === 'visible' && !isImpersonationActive()) {
         await markConversationRead(scope, id);
         listPolling.refresh();
       }
