@@ -46,7 +46,10 @@ JWT (`utils/jwt-utils.ts`), lu depuis un cookie `httpOnly` `accessToken`
 en priorité, avec repli sur l'en-tête `Authorization: Bearer` pour les
 clients API (`middleware/auth-middleware.ts`). Aucun jeton n'est stocké en
 `localStorage` côté client. Les refresh tokens sont conservés hashés
-(SHA-256) en base, pas en clair. Le secret JWT est validé au démarrage par
+(SHA-256) en base, pas en clair. Ce sont des valeurs aléatoires opaques de
+32 octets générées par `generateRefreshToken` : aucun secret ne les signe, il
+n'existe pas de `REFRESH_TOKEN_SECRET`, seul `JWT_SECRET` est requis au
+démarrage. Le secret JWT est validé au démarrage par
 `src/config/env.ts` : longueur minimale de 32 caractères et rejet explicite
 des valeurs d'exemple connues (`PLACEHOLDER_SECRETS`) — le process ne
 démarre pas sinon.

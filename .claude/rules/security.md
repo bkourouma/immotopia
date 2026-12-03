@@ -15,13 +15,15 @@ Modèle de menace complet : [docs/governance/SECURITY.md](../../docs/governance/
 
 JWT (`utils/jwt-utils.ts`), lu depuis le cookie `httpOnly` `accessToken`
 en priorité, repli sur `Authorization: Bearer` pour les clients API
-(`middleware/auth-middleware.ts`). Refresh tokens stockés hashés.
+(`middleware/auth-middleware.ts`). Refresh tokens stockés hashés. Ce sont
+des valeurs aléatoires opaques (32 octets), empreinte SHA-256 en base, sans
+secret dédié : `REFRESH_TOKEN_SECRET` n'existe pas.
 
 ## Secrets et configuration
 
 Toute variable passe par `src/config/env.ts`, validée au démarrage — le
-process refuse de démarrer si `JWT_SECRET`/`REFRESH_TOKEN_SECRET` sont
-absents, trop courts, ou reprennent une valeur placeholder connue. Jamais
+process refuse de démarrer si `JWT_SECRET` (le seul secret concerné) est
+absent, trop court, ou reprend une valeur placeholder connue. Jamais
 `process.env.X || 'valeur par défaut'` pour un secret. Toute variable
 nouvelle est documentée dans `env.example` avec une valeur factice.
 
