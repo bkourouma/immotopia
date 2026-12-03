@@ -163,7 +163,9 @@ jobs:
       - run: npm ci
 
       # `vitest run` is single-shot; no watch flag needed.
-      - run: npm run test -w @immotopia/web -- --shard=${{ matrix.shard }}/4 --maxWorkers=2 --minWorkers=1
+      # Pas de `--minWorkers` : Vitest 4 a retiré l'option et refuse de démarrer
+      # si on la lui passe (« Unknown option »). `--maxWorkers` borne seul.
+      - run: npm run test -w @immotopia/web -- --shard=${{ matrix.shard }}/4 --maxWorkers=2
 
   web:
     name: Web — typecheck, lint, build
