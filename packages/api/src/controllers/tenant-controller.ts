@@ -107,6 +107,12 @@ const hexColor = z
 // effacer une valeur — un simple `.optional()` ne peut que les omettre.
 const nullableLogoUrl = z.union([httpUrl(), z.null()]).optional();
 const nullableBrandingColor = z.union([hexColor, z.null()]).optional();
+// Site web de l'agence : http(s) seulement. `z.string().url()` acceptait aussi
+// `javascript:`, `data:` et `file:`, et la valeur sort sans authentification
+// (GET /api/tenants, GET /api/tenants/slug/:slug) : tout consommateur qui la
+// poserait dans un `href` en ferait un lien piégé. Absent reste accepté ; une
+// chaîne vide était déjà refusée par `.url()`.
+const websiteUrl = httpUrl();
 
 const updateTenantSchema = z.object({
   name: z.string().min(1).optional(),
@@ -122,7 +128,7 @@ const updateTenantSchema = z.object({
   subdomain: z.string().optional(),
   customDomain: z.string().optional(),
   logoUrl: nullableLogoUrl,
-  website: z.string().url().optional()
+  website: websiteUrl.optional()
 });
 
 // Schema for tenant self-update (without status)
@@ -137,7 +143,7 @@ const updateTenantSelfSchema = z.object({
   address: z.string().max(500).optional(),
   brandingPrimaryColor: nullableBrandingColor,
   logoUrl: nullableLogoUrl,
-  website: z.string().url().optional()
+  website: websiteUrl.optional()
 });
 
 // --- Lot F2 : creation d'agence en un clic ---------------------------------
@@ -172,7 +178,7 @@ const provisionTenantSchema = z.object({
   country: z.string().trim().max(80).optional(),
   city: z.string().trim().max(80).optional(),
   address: z.string().trim().max(200).optional(),
-  website: z.string().trim().url().optional(),
+  website: z.string().trim().pipe(websiteUrl).optional(),
   brandingPrimaryColor: hexColor.optional()
 });
 
@@ -277,7 +283,7 @@ export async function updateTenantHandler(req: Request, res: Response): Promise<
 
     res.status(200).json({
       success: true,
-      message: 'Tenant mis Ã  jour avec succès.',
+      message: 'Tenant mis à jour avec succès.',
       data: tenant
     });
   } catch (error) {
@@ -320,7 +326,7 @@ export async function updateTenantSelfHandler(req: Request, res: Response): Prom
 
     res.status(200).json({
       success: true,
-      message: 'Informations mises Ã  jour avec succès.',
+      message: 'Informations mises à jour avec succès.',
       data: tenant
     });
   } catch (error) {
