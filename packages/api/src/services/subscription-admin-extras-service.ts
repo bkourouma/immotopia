@@ -375,6 +375,34 @@ export async function handleExtensionRequest(
 
 // =============================================================== resume par agence (liste)
 
+export type MainUsageKey = 'LOTS' | 'BIENS_DETENUS' | 'ACTIFS';
+
+/** Capacite qui caracterise le pack de l'agence (LOTS, puis BIENS_DETENUS, puis ACTIFS). */
+export interface MainUsage {
+  key: MainUsageKey;
+  used: number;
+  limit: number;
+  percent: number | null;
+}
+
+const MAIN_USAGE_ORDER: MainUsageKey[] = ['LOTS', 'BIENS_DETENUS', 'ACTIFS'];
+
+/**
+ * Premiere capacite a limite > 0 dans l'ordre LOTS, BIENS_DETENUS, ACTIFS ;
+ * sans limite nulle part, une consommation de lots donne 100 % (comme avant).
+ */
+export function pickMainUsage(capacities: Record<string, { limit: number; used: number }>): MainUsage | null {
+  for (const key of MAIN_USAGE_ORDER) {
+    const cap = capacities[key];
+    if (cap && cap.limit > 0) {
+      return { key, used: cap.used, limit: cap.limit, percent: Math.round((cap.used / cap.limit) * 100) };
+    }
+  }
+  const lots = capacities.LOTS;
+  if (lots && lots.used > 0) return { key: 'LOTS', used: lots.used, limit: lots.limit, percent: 100 };
+  return null;
+}
+
 export interface SubscriptionSummary {
   tenantId: string;
   status: string;
@@ -384,6 +412,8 @@ export interface SubscriptionSummary {
   capacities: Record<CapacityKeyCode, { limit: number; used: number }>;
   /** % de lots utilises, `null` sans capacite ni consommation. */
   lotsUsagePercent: number | null;
+  /** Utilisation de la capacite principale du pack (lots, biens detenus ou actifs). */
+  mainUsage: MainUsage | null;
   /** Une capacite atteint 80 % de sa limite. */
   nearLimit: boolean;
   /** Prochaine echeance : fin d'essai ou fin de periode. */
@@ -568,6 +598,7 @@ export async function listSubscriptionSummaries(
       packs: entitlements.packs,
       capacities,
       lotsUsagePercent,
+      mainUsage: pickMainUsage(capacities),
       nearLimit: CAPACITY_KEYS.some(
         key => capacities[key].limit > 0 && capacities[key].used / capacities[key].limit >= NEAR_LIMIT
       ),

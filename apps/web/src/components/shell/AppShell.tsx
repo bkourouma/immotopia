@@ -36,6 +36,7 @@ import { AppNavigation } from './AppNavigation';
 import { BottomTabBar } from './BottomTabBar';
 import { TenantSuspendedBanner } from '../TenantSuspendedBanner';
 import { t } from '../../i18n/t';
+import { useLanguage } from '../../i18n/useLanguage';
 import apiClient from '../../utils/api-client';
 import { installSubscriptionDenialInterceptor } from '../../utils/subscription-denial-notice';
 
@@ -74,6 +75,7 @@ export const AppShell: React.FC = () => {
   const navigate = useNavigate();
   const { user, tenantMembership, tenantClient, isLoadingMembership } = useAuth();
   const { isDesktop, isTablet } = useBreakpoint();
+  const { rtl } = useLanguage();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerOnlyMore, setDrawerOnlyMore] = useState(false);
 
@@ -285,7 +287,9 @@ export const AppShell: React.FC = () => {
    * ni sidebar, ni barre d'onglets, ni action flottante. On rend l'ecran
    * dedie a la place de la coquille, quelle que soit la route demandee.
    */
-  if (persona === 'non-rattache') return <AccountNotLinked />;
+  if (persona === 'non-rattache') {
+    return <AccountNotLinked />;
+  }
 
   return (
     <HelpProvider
@@ -293,7 +297,25 @@ export const AppShell: React.FC = () => {
       featureAccess={featureAccess}
       copilotAvailable={showCopilot && Boolean(copilotStatus?.enabled) && !assistantPage}
     >
-      <Layout style={{ minHeight: '100vh', background: 'var(--surface-page)' }}>
+      {/* Le bandeau d'accès support est monté au-dessus des routes
+          (`SupportAccessBanner`, App.tsx) ; la coquille se place sous lui
+          par `--impersonation-banner-h`, nulle hors accès support. */}
+      {/* Lien d'évitement : premier élément atteint au clavier. */}
+      <a
+        href="#main"
+        className="it-skip-link"
+        onClick={event => {
+          event.preventDefault();
+          const main = document.getElementById('main');
+          main?.focus();
+          main?.scrollIntoView?.();
+        }}
+      >
+        {t('Aller au contenu principal')}
+      </a>
+      <Layout
+        style={{ minHeight: 'calc(100vh - var(--impersonation-banner-h, 0px))', background: 'var(--surface-page)' }}
+      >
         {(showSidebar || showRail) && nav && (
           <AppNavigation persona={nav} context={navContext} variant={showRail ? 'rail' : 'sidebar'} />
         )}
@@ -335,6 +357,8 @@ export const AppShell: React.FC = () => {
           <Layout.Content
             id="main"
             role="main"
+            // Cible focalisable par programme du lien d'évitement.
+            tabIndex={-1}
             style={{
               padding: 'var(--page-padding)',
               // Réserve la hauteur de la barre d'onglets, sinon le dernier
@@ -408,7 +432,7 @@ export const AppShell: React.FC = () => {
 
         {nav && (
           <Drawer
-            placement="left"
+            placement={rtl ? 'right' : 'left'}
             open={drawerOpen}
             onClose={() => setDrawerOpen(false)}
             // Bouton de fermeture VISIBLE : `closable={false}` obligeait à taper
@@ -417,6 +441,8 @@ export const AppShell: React.FC = () => {
             title={t('Navigation')}
             size={288}
             styles={{
+              // Sous le bandeau d'accès support, jamais dessous (0 hors accès).
+              root: { insetBlockStart: 'var(--impersonation-banner-h, 0px)' },
               body: { padding: 0, background: 'var(--surface-nav)' },
               header: { background: 'var(--surface-nav)', borderBottom: 'none' }
             }}

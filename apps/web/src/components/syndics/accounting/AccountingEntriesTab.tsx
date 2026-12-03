@@ -22,6 +22,8 @@ import {
 interface AccountingEntriesTabProps extends AccountingTabProps {
   journals: AccountingJournal[];
   submitting: boolean;
+  /** Droit `SYNDIC_EDIT` : sans lui, « Verrouiller » est grisé (l'API répondrait 403). Vrai par défaut. */
+  canLock?: boolean;
   onLock: (entryId: string) => void;
 }
 
@@ -55,6 +57,7 @@ export const AccountingEntriesTab: React.FC<AccountingEntriesTabProps> = ({
   syndicId,
   journals,
   submitting,
+  canLock = true,
   onLock
 }) => {
   const queryClient = useQueryClient();
@@ -109,7 +112,7 @@ export const AccountingEntriesTab: React.FC<AccountingEntriesTabProps> = ({
     ]
   });
 
-  const { data, isLoading, isFetching, error } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: accountingKey(tenantId, syndicId, 'ecritures', search.apiParams),
     queryFn: () => listAccountingEntries(tenantId, syndicId, search.apiParams as AccountingEntriesPageQuery),
     placeholderData: keepPreviousData
@@ -141,18 +144,35 @@ export const AccountingEntriesTab: React.FC<AccountingEntriesTabProps> = ({
           entry.isLocked ? (
             <Tag>{t('Verrouillée')}</Tag>
           ) : (
-            <Button size="small" icon={<LockOutlined />} loading={submitting} onClick={() => onLock(entry.id)}>
+            <Button
+              size="small"
+              icon={<LockOutlined />}
+              loading={submitting}
+              disabled={!canLock}
+              onClick={() => onLock(entry.id)}
+            >
               {t('Verrouiller')}
             </Button>
           )
       }
     ],
-    [submitting, onLock]
+    [submitting, canLock, onLock]
   );
 
   return (
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      {error ? <Alert type="error" showIcon message={t('Impossible de charger la comptabilité')} /> : null}
+      {error ? (
+        <Alert
+          type="error"
+          showIcon
+          message={t('Impossible de charger la comptabilité')}
+          action={
+            <Button size="small" onClick={() => void refetch()}>
+              {t('Réessayer')}
+            </Button>
+          }
+        />
+      ) : null}
 
       <Table<JournalEntry>
         helpId="syndic.comptabilite.ecritures"

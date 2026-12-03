@@ -7,7 +7,7 @@ import { PACK } from '../../lib/subscription';
 import { logAuditEvent } from '../audit-service';
 import { isEmailDeliveryConfigured } from '../email-service';
 import { generateSlugFromName } from '../tenant-service';
-import { createTenantCoreTx } from '../tenant-provisioning-service';
+import { createTenantCoreTx, provisionDefaultTemplatesBestEffort } from '../tenant-provisioning-service';
 import { ensurePersonalSpaceOwnerRole, grantPersonalSpaceOwnerRole } from '../../lib/patrimoine/personal-permissions';
 import type { CreatePersonalSpaceInput } from './schemas';
 
@@ -160,6 +160,7 @@ async function createOnce(userId: string, input: CreatePersonalSpaceInput): Prom
     entityId: result.tenantId,
     payload: { tenantId: result.tenantId, userId: user.id, planCode: PACK.PARTICULIER_GRATUIT, country: input.country }
   });
+  await provisionDefaultTemplatesBestEffort(result.tenantId, undefined);
   return result;
 }
 

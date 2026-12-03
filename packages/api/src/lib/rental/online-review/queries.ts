@@ -275,9 +275,13 @@ function logKindFor(actionKey: string): RentalOnlinePaymentLogEntryDto['kind'] {
   return 'STATUS_CHANGED';
 }
 
+/**
+ * Journal d'une tentative, lu par l'agence : comme `audit-read-service`, jamais une ligne
+ * réservée à la plateforme (`PLATFORM_ONLY`, dont tout ce qu'écrit un accès support).
+ */
 async function buildLog(tenantId: string, checkout: CheckoutRow): Promise<RentalOnlinePaymentLogEntryDto[]> {
   const audits = await prisma.auditLog.findMany({
-    where: { tenantId, entityType: 'OnlinePaymentCheckout', entityId: checkout.id },
+    where: { tenantId, visibility: 'TENANT', entityType: 'OnlinePaymentCheckout', entityId: checkout.id },
     orderBy: { createdAt: 'asc' },
     select: { createdAt: true, actionKey: true, actorLabel: true, actorUserId: true, payload: true }
   });

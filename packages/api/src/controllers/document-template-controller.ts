@@ -6,8 +6,11 @@ import {
   activateTemplate,
   deactivateTemplate,
   setDefaultTemplate,
-  deleteTemplate
+  deleteTemplate,
+  getTemplateAvailability
 } from '../services/document-template-service';
+import { resolveLeaseDocumentType } from '../services/document-generation-service';
+import { asyncHandler } from '../middleware/error-middleware';
 import { DocumentType, DocumentTemplateStatus } from '@prisma/client';
 import { badRequest } from '../lib/errors';
 import { parseEnumParam } from '../utils/query-params';
@@ -240,3 +243,30 @@ export async function deleteTemplateHandler(req: Request, res: Response, next: N
     next(error);
   }
 }
+
+const availabilityQuerySchema = z
+  .object({
+    docType: z.enum(['LEASE_CONTRACT', 'LEASE_HABITATION', 'LEASE_COMMERCIAL', 'RENT_RECEIPT', 'RENT_STATEMENT']),
+    // Bail dont le type de modele (habitation ou commercial) est deduit pour LEASE_CONTRACT.
+    sourceKey: z.string().uuid().optional()
+  })
+  .strict();
+
+/**
+ * Un modele utilisable existe-t-il pour ce type de document ?
+ * GET /api/tenants/:tenantId/documents/templates/availability
+ * Jamais de chemin disque dans la reponse.
+ */
+export const getTemplateAvailabilityHandler = asyncHandler(async (req: Request, res: Response) => {
+  const query = availabilityQuerySchema.parse(req.query);
+  const tenantId = getOwnTenantId(req);
+  const docType =
+    query.docType === 'LEASE_CONTRACT'
+      ? query.sourceKey
+        ? await resolveLeaseDocumentType(tenantId, query.sourceKey)
+        : DocumentType.LEASE_HABITATION
+      : (query.docType as DocumentType);
+
+  const data = await getTemplateAvailability(tenantId, docType);
+  res.json({ success: true, data });
+});

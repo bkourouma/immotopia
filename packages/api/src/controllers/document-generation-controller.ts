@@ -54,11 +54,6 @@ function parseStatementPeriod(startDate?: string, endDate?: string): { startDate
  * POST /api/v1/documents/generate
  */
 export async function generateDocumentHandler(req: Request, res: Response): Promise<void> {
-  // Declare hors du try : le bloc catch s'en sert pour enrichir le message
-  // d'erreur « Aucun template disponible ». Declare a l'interieur, la variable
-  // etait hors de portee et le catch levait une ReferenceError.
-  let validatedData: z.infer<typeof generateDocumentSchema> | undefined;
-
   try {
     const tenantId = req.tenantContext?.tenantId;
     const actorUserId = req.user?.userId;
@@ -72,7 +67,7 @@ export async function generateDocumentHandler(req: Request, res: Response): Prom
     }
 
     // Validate request body
-    validatedData = generateDocumentSchema.parse(req.body);
+    const validatedData = generateDocumentSchema.parse(req.body);
 
     // Prepare additional params
     const additionalParams: any = {};
@@ -124,18 +119,6 @@ export async function generateDocumentHandler(req: Request, res: Response): Prom
     }
 
     if (error instanceof AppError) {
-      // Provide helpful guidance for template-related errors
-      if (error.message.includes('Aucun template disponible')) {
-        res.status(400).json({
-          success: false,
-          message: error.message,
-          help: `Aucun template n'est configuré pour le type de document "${validatedData?.docType || 'inconnu'}". Veuillez d'abord uploader un template via l'interface de gestion des templates ou l'API.`,
-          action: 'upload_template',
-          docType: validatedData?.docType
-        });
-        return;
-      }
-
       res.status(error.statusCode).json({
         success: false,
         message: error.message,

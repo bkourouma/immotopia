@@ -25,7 +25,7 @@ import { localizedRecord } from '../../i18n/localized';
  * économisé.
  */
 
-dayjs.locale('fr');
+// La locale globale appartient à `index.tsx` et à `LanguageProvider` : ne pas la réécrire ici.
 const localizer = dayjsLocalizer(dayjs);
 
 export interface CalendarGridProps {

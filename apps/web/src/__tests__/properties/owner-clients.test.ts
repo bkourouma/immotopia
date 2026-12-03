@@ -13,6 +13,7 @@ vi.mock('../../utils/api-client', () => ({
 }));
 
 import { getOwnerClients } from '../../services/tenant-service';
+import { setImpersonationActive } from '../../utils/impersonation-state';
 
 const CLIENTS = [
   { id: 'c1', clientType: 'OWNER', user: { fullName: 'Kouassi' } },
@@ -38,5 +39,24 @@ describe('getOwnerClients', () => {
     post.mockRejectedValue(new Error('403'));
     const owners = await getOwnerClients('agence-1');
     expect(owners.map(o => o.id)).toEqual(['c1']);
+  });
+
+  // BUG-2026-11-30-001 : ouvrir le formulaire d'un bien sous accès support
+  // envoyait ce POST, refusé en 403 (notification et ligne « Refusée »).
+  it('accès support (lecture seule) : aucun rattrapage envoyé, la liste est lue', async () => {
+    setImpersonationActive(true);
+    try {
+      const owners = await getOwnerClients('agence-1');
+      expect(post).not.toHaveBeenCalled();
+      expect(get).toHaveBeenCalledWith('/tenants/agence-1/clients');
+      expect(owners.map(o => o.id)).toEqual(['c1']);
+    } finally {
+      setImpersonationActive(false);
+    }
+
+    // Hors accès support, le rattrapage repart comme avant.
+    post.mockResolvedValue({ data: { success: true, data: { examined: 0, created: 0 } } });
+    await getOwnerClients('agence-1');
+    expect(post).toHaveBeenCalledWith('/tenants/agence-1/clients/sync-owners');
   });
 });

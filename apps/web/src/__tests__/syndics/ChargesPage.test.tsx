@@ -358,12 +358,12 @@ describe('SyndicCharges page', () => {
       periodEnd: dayjs('2026-09-30T00:00:00.000Z'),
       amount: 85000,
       currency: 'XOF',
-      dueDate: dayjs('2026-07-15T00:00:00.000Z')
+      dueDate: dayjs('2026-07-15T12:00:00')
     });
 
     renderWithRoute();
 
-    const createButton = await screen.findByText('Créer');
+    const createButton = await screen.findByText("Créer l'appel de charges");
     fireEvent.click(createButton);
 
     await waitFor(() => {
@@ -374,10 +374,15 @@ describe('SyndicCharges page', () => {
           period: '2026-07-01 au 2026-09-30',
           amount: 85000,
           currency: 'XOF',
-          dueDate: '2026-07-15T00:00:00.000Z'
+          dueDate: '2026-07-15'
         })
       );
     });
     expect(mockMessageSuccess).toHaveBeenCalled();
   });
 });
+
+// Les écrans « charges » et « budgets » basculent en cartes sous 992 px : ici on teste la disposition tableau.
+vi.mock('../../hooks/useBreakpoint', () => ({
+  useBreakpoint: () => ({ screens: {}, active: 'lg', isMobile: false, isTablet: false, isDesktop: true })
+}));

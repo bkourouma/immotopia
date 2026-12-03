@@ -118,6 +118,12 @@ export const AUDIT_ACTION_LABELS_FR: Record<string, string> = localizedRecord(()
   AUTH_PASSWORD_RESET_COMPLETED: t('Mot de passe réinitialisé'),
   AUTH_EMAIL_VERIFIED: t('Adresse e-mail vérifiée'),
 
+  // Accès support du super-administrateur au compte d'un client (lecture seule)
+  IMPERSONATION_STARTED: t("Ouverture d'un accès support en lecture seule au compte d'un utilisateur"),
+  IMPERSONATION_ENDED: t("Fermeture d'un accès support"),
+  IMPERSONATION_DENIED: t("Refus d'ouverture d'un accès support"),
+  IMPERSONATION_REQUEST: t('Requête faite pendant un accès support'),
+
   // Tenant – provisionnement et export des données
   TENANT_PROVISIONED: t("Mise en place complète d'une nouvelle agence (compte, modules, abonnement)"),
   TENANT_DATA_EXPORT_REQUESTED: t("Demande d'export des données de l'agence"),

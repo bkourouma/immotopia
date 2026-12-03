@@ -25,7 +25,8 @@ jest.mock('../../src/utils/database', () => ({ prisma: mockPrisma }));
 
 const mockCore = jest.fn();
 jest.mock('../../src/services/tenant-provisioning-service', () => ({
-  createTenantCoreTx: (...a: unknown[]) => mockCore(...a)
+  createTenantCoreTx: (...a: unknown[]) => mockCore(...a),
+  provisionDefaultTemplatesBestEffort: jest.fn(async () => undefined)
 }));
 
 const mockGrantOwner = jest.fn(async () => undefined);

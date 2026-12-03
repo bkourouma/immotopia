@@ -288,6 +288,17 @@
       "sensitive": false
     },
     {
+      "id": "GET /api/tenants/:tenantId/documents/templates/availability",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/documents/templates/availability",
+      "pathParams": [],
+      "module": "documents",
+      "summary": "documents / templates / availability",
+      "permissions": null,
+      "anyOfPermissions": [["RENTAL_DOCUMENTS_GENERATE", "RENTAL_DOCUMENTS_VIEW"]],
+      "sensitive": false
+    },
+    {
       "id": "GET /api/tenants/:tenantId/email-notifications",
       "method": "GET",
       "path": "/api/tenants/:tenantId/email-notifications",

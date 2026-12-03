@@ -10,6 +10,10 @@ declare module 'express-serve-static-core' {
       userId: string;
       email: string;
       globalRole?: string;
+      /** Accès support (spec 050), posés par `authenticate` pour un jeton d'accès support. */
+      impersonatorId?: string;
+      impersonationSessionId?: string;
+      readOnly?: boolean;
     };
     // `tenantContext` n'est PAS declare ici, et c'est deliberé.
     //

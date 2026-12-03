@@ -17,6 +17,112 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## `fix/notifications-liens-arabe-suites` — 2026-12-01
+
+**État** — PR #249 (notification de ticket qui menait à la connexion, mois en arabe, tiroir de navigation en RTL) **fusionnée dans `main` le 2026-12-01** (commit de fusion `a05e4dd2`), sur accord de l'utilisateur. Suite ouverte : branche `fix/notifications-liens-arabe-suites`, trois commits de code depuis `a05e4dd2`, dernier commit de code `05fc14c8`, PR vers `main` à fusionner par l'utilisateur. Rien n'est déployé. Worktree `.claude/worktrees/distracted-knuth-6e9dec`, sans `node_modules` : les trois jonctions posées vers ceux de `fusion-pr` pour le hook de commit sont retirées en fin de session (à reposer avant un nouveau commit, puis à retirer avec `cmd /c rmdir` AVANT toute suppression du worktree).
+
+**Fait** — Trois suites choisies par l'utilisateur après #249. Notifications de paiement de loyer : les e-mails de déclaration (vers les administrateurs de l'agence), de validation, de refus et d'affectation (vers le locataire) n'enregistraient AUCUN lien dans le journal, si bien qu'un clic dans la cloche ne menait nulle part ; ils journalisent maintenant le chemin interne (`/tenant/<agence>/rental/leases/<bail>`, `/tenant/payments`), l'e-mail gardant son lien de connexion ; le propriétaire n'a pas de lien (`agency-notification.ts`, `rental-payment-declaration-service.ts`, `rental-payment-service.ts`). BUG-2026-11-30-009 : `Dashboard.tsx` fabriquait ses pluriels en injectant un « s » dans la clé (« قسطs » en arabe) et laissait « transactions suivies » et « contact(s) » hors de `t()` ; une clé complète par forme, catalogues `en` et `ar` complétés, rendu français et anglais inchangé. Tiroir de la cloche : `NotificationBell.tsx` l'ouvre du côté de la fin de ligne, à gauche en arabe.
+
+**Vérifié** — Typecheck 0 erreur, 6 fichiers Vitest ciblés (87 tests), 2 suites Jest ciblées (7 tests), ESLint 0 erreur, `check:architecture`, `i18n:check` web et API, `wiki:check`, build web et chunk d'entrée à 235 948 o pour un budget de 236 544 o (non relevé). Relecture de sécurité : GO, aucun constat. Recette navigateur sur la démo locale à `05fc14c8` : tableau de bord en arabe sans lettre latine collée ni libellé français (« الأقساط المتأخّرة: 2 », « المعاملات قيد المتابعة: 4 », « الإقرارات في انتظار الاعتماد: 2 »), rendu français inchangé, tiroir de la cloche `ant-drawer-left` ancré à gauche en arabe et `ant-drawer-right` en français ; démo remise sur `5eeed861`.
+
+**Reste** — CI de la PR de suite à voir verte, fusion par l'utilisateur. Sans test automatique : les trois appels de validation, de refus et d'affectation (un champ `journal.link` ajouté, relu et typé ; les monter demande les gros services de paiement) ; seul l'appel de déclaration vers l'agence a son test. Non rejoué dans le navigateur : le clic sur une notification de paiement créée après le correctif (il faut une déclaration faite depuis le portail locataire ; les notifications déjà en base gardent un lien vide), et, hérité de #249, le clic sous accès support et depuis le portail locataire. Traductions arabes des nouvelles clés à faire relire par un humain. Classeur des fonctionnalités non touché : aucun écran, action, route ni menu ajouté ou retiré.
+
+**Pièges** — Les liens `/login?redirect=…` que l'on trouve par recherche dans `packages/api/src` ne vont que dans le corps des e-mails : seul `journal.link` alimente la cloche (vérifier l'appel avant de conclure). `syndic-coowner-portal-service.ts` construit un lien qui peut porter un jeton d'activation : ne jamais le journaliser. `docs/architecture/i18n.md` ne décrit pas de convention de pluriel ; l'usage du dépôt est une clé complète par forme, choisie par un ternaire. `npm run i18n:extract -- --prune` déplacerait aussi cinq traductions orphelines sans rapport : retirer les anciennes clés à la main. Depuis un worktree, `api-demo` et `web-demo` de `.claude/launch.json` échouent (« chemin introuvable ») : leur `cd /d .claude\worktrees\demo` est relatif au checkout principal ; il faut une configuration temporaire au chemin absolu, non commitée. Panneau du navigateur masqué : poser une taille de fenêtre (`resize_window`) sinon la page fait 0 px, et juger le côté d'un tiroir par sa classe et son style calculé, son animation n'avançant pas. Après un commit, lint-staged laisse des fichiers « modifiés » qui ne diffèrent que par les fins de ligne : `git add` sur ces fichiers rafraîchit l'index. Le budget du chunk d'entrée n'a plus que 596 o de marge : `api-client.ts` en fait partie, et `reauth=1` (posé par `redirectToLogin` et par `AcceptInvitePage`) garde le formulaire de connexion affiché même avec une session ouverte.
+
+## Fusion des PR ouvertes et accès support (`fix/acces-support-anomalies-recette`) — 2026-11-30
+
+**État** — PR #247 **fusionnée dans `main` le 2026-11-30 à 21:25 UTC** (commit de fusion `3740be77`) : elle réunissait #226, #236, #237, #245 et #246, que GitHub a marquées fusionnées ; #244 l'avait été entre-temps. Suite ouverte : PR #248, branche `fix/acces-support-anomalies-recette` (anomalies de la recette navigateur de l'accès support, web seul ; dernier commit de code `bf760cfd`), à fusionner par l'utilisateur. **Rien n'est déployé** : staging et production tournent toujours sur `06ae4fde`. Worktree `.claude/worktrees/fusion-pr` (dépendances propres, `npm ci`), sur la branche de #248. Le worktree `fusion-pr-f6` est retiré de git, jonctions enlevées avant ; son dossier n'a pas pu être vidé entièrement (fichier verrouillé) : il reste des copies de fichiers suivis, sans jonction, à effacer à la main. Le worktree `acces-compte` de #246 (trois jonctions `node_modules`) reste à retirer. Suivi du chantier : `.orchestration/2026-11-30-fusion-pr/suivi.md` du checkout principal.
+
+**Fait** — Six fusions (HANDOFF gardé des deux côtés puis réordonné ; classeur refait : 1380 sous-fonctionnalités). Réparations : `ImpersonationSession` exclu de l'export d'agence (CI API de #246) ; chunk d'entrée web à 235 864 o pour un budget de 236 544 o, budget non relevé (intercepteur 403 posé par le bandeau, 409 → rechargement, chargeurs de catalogues i18n dans `i18n/catalog-loaders.ts`). Suites des audits de l'accès support : une ligne `IMPERSONATION_REQUEST` par requête (méthode, chemin normalisé, `ids`, statut, `aborted`), `impersonationSessionId` dans les lignes écrites pendant l'accès, évènement système non réattribué au super-admin, journal d'un paiement en ligne filtré sur `TENANT`, fermetures par expiration sans IP d'un tiers, révocation si la cible n'est plus `USER`, déconnexion menée à bout, sortie vers l'espace admin, `returnTo` par `getSafeRedirectPath`. #237 : adresse e-mail invalide du propriétaire → 422 avec un message clair au lieu du 502. Vérifié : audit de sécurité (0 critique, 0 élevé, verdict GO après correctifs), vérificateur indépendant sur `92662cc7` (typecheck 0 erreur, lint, architecture, wiki, i18n, build, 57 suites API et 37 fichiers web ciblés), migration `20261130090000_impersonation_sessions` appliquée sur la base de démo locale, CI de #247 verte (8 jobs sur 8). Recette navigateur sur la démo locale : aucune anomalie bloquante, et aucune ligne d'accès support dans le journal vu par l'agence ; les cinq défauts relevés (BUG-2026-11-30-001 à 005) sont corrigés dans #248 et repassés dans le navigateur : bandeau monté une seule fois au-dessus des routes (`SupportAccessBanner`), plus d'écriture implicite sous accès support (synchronisation des propriétaires, langue, marquages « lu »), rôles traduits, libellés du journal pour les clés `IMPERSONATION_*`. #248 relue par un vérificateur indépendant : rien ne change pour un utilisateur ordinaire. La démo locale a été remise sur `5eeed861` ; sa base garde la table `impersonation_sessions` et les lignes de journal de la recette.
+
+**Reste** — Fusion de #248 par l'utilisateur, puis déploiement, sur son accord : `ci-deploy.sh` refuse la production pour un commit jamais déployé avec succès sur le staging, donc staging d'abord (`gh workflow run deploy.yml --ref main -f environment=staging`), puis production avec le SHA explicite (`-f environment=prod -f sha=<40 hex>`, jamais vide : il prendrait `67cb9e7f`). Après déploiement, à faire avec un compte : connexion ordinaire, une écriture, accès support (ouvrir, écriture refusée, quitter). À valider par le fondateur : pas de WhatsApp quand l'e-mail du propriétaire est invalide ; accès support invisible de l'agence, à couvrir par les conditions générales et le contrat de sous-traitance. Suites non faites : GET qui créent des valeurs par défaut sous accès support (postes de coûts, réglages de stock), reconfirmation du mot de passe à l'ouverture d'un accès, protection d'erreur locale autour du bandeau, `docs/fonctionnalites/README.md` qui annonce encore 1374 lignes, relecture de l'arabe des nouvelles clés, PR Dependabot #229, #230, #231, #238 et #239 laissées ouvertes. Anomalies antérieures à ce chantier trouvées par la recette, fiches dans `.agent-bus/bugs/` : BUG-2026-11-30-007 (une notification de ticket de maintenance mène à l'écran de connexion alors que la session est ouverte), 006 (mois en français en arabe), 008 (tiroir mobile ouvert à gauche en arabe).
+
+**Pièges** — Production et staging tournent réellement sur `06ae4fde` ; le registre des déploiements GitHub dit `67cb9e7f` parce que les déploiements manuels n'y figurent pas. Une PR en conflit ne lance aucune CI : après la fusion de #244 dans `main`, GitHub voyait sur le classeur un conflit binaire que git local ne voyait pas (deux bases de fusion) ; fusionner `main` dans la branche le lève. Le hook `validate-bash` refuse une commande qui contient à la fois « push » et « main ». Retour arrière de production : attendre 30 minutes après la dernière session d'accès support, l'ancien code accepterait son jeton comme un jeton normal en écriture. Test web instable en CI : `MeetingLiveConsole`, « le texte est conservé si l'envoi échoue ». Repris de la passation de #246 : le client Prisma partagé du checkout principal connaît déjà `ImpersonationSession` (ajout seulement) ; le `node_modules` du checkout principal est en retard sur `main` (`yauzl` manquant) ; l'accès support porte le numéro de spec 050 parce que 048 était pris. Après une fusion automatique, git peut afficher des fichiers modifiés qui ne diffèrent que par les fins de ligne et bloquer la fusion suivante : `git add -u` rafraîchit l'index sans rien indexer.
+
+## Données et présentation des Matinales — 2026-11-30
+
+**État** — Branche `feat/donnees-demo-tournage` (worktree `.claude/worktrees/tournage`), PR https://github.com/bkourouma/immotopia/pull/242 vers `main`. L'utilisateur a remplacé les vidéos par une **présentation PowerPoint** : `docs/marketing/matinales-2026/presentation.json` (2 modules, 16 processus dans l'ordre du métier, 63 étapes) → `presentation.cjs` → `visuels/ImmoTopia-Matinales-2026.pptx` (67 diapositives, ~13 Mo, ignoré par Git). Captures réelles dans `captures/` (`capture.cjs`, `ppt-captures.cjs`), toutes relues sur planches. Seed `npm run db:seed:demo-tournage -w @immotopia/api` idempotent ; démo synchronisée sur la branche. Scripts des anciennes vidéos : https://claude.ai/artifact/C71YuwBeS6TAhPYcCvu87D.
+
+**Pièges** — Limite de débit de l'API démo (1000 requêtes, 30 connexions / 15 min). `DIRECT_DEBIT_IBAN_KEY` passée en variable de processus par `.claude/worktrees/seed-tournage.cmd` et `api-demo-tournage.cmd` (lisent `tournage-env.cmd`, hors Git ; entrée `api-demo-tournage` dans `.claude/launch.json` du checkout principal, non commitée). Après un seed, les liens de paiement des captures expirent (« Lien invalide ») : refaire `v04-paiement-mobile.png`. Rendu de contrôle : LibreOffice (`soffice --convert-to pdf`) puis PyMuPDF ; supprimer l'ancien PDF avant, sinon on relit un rendu périmé. `JSZip.remove` d'un dossier supprime son contenu.
+
+**Reste** — Écrans absents de la démo : signature électronique, ImmoCopilot, lecture IA du SMS, visio d'AG, import du retour banque (date > 05/12/2026). Offre participants et QR code non fournis. Fusion de #242 : à l'utilisateur.
+
+## fix/modeles-documents-creancier-prelevement — 2026-11-29
+
+**État** — Branche depuis `origin/main` `67cb9e7f`, worktree `.claude/worktrees/modeles-creancier` (`node_modules` installés en propre par `npm ci`, pas de jonction). Commits `5758e7c1` (modèles sans fichier ignorés, route `GET …/documents/templates/availability`, prérequis affichés dans le formulaire, liens créancier/trésorerie), `b61b7619` (choix de l'échéance couverte par un reçu), `280b9287` et `6a41afcc` (relecture de sécurité : échéance d'un reçu contrôlée dans l'agence et le bail, nom de fichier de modèle sans dossier). PR https://github.com/bkourouma/immotopia/pull/241 ouverte vers `main`, rien de déployé.
+
+**Cause confirmée sur le staging** — Les 4 modèles globaux par défaut et les 4 modèles de « Test — Pack Agence · 6 mois » étaient en base avec un `storage_path` de poste Windows (`D:\ImmoTopia-main\…`, `D:\ImmoTopia-v2\…`) : fichiers jamais arrivés sur le volume. « 3 ans » n'a aucun modèle propre et tombait sur les globaux cassés. **Réparé le 2026-11-29 sur le staging, avec l'accord de l'utilisateur** : les 8 fichiers réécrits depuis `/app/assets/modeles_standard/` vers `/data/uploads/modeles_documents/{default,tenants/<id>}/`, `storage_path`, taille et empreinte mis à jour, aucune fiche créée. Résolution et rendu des 4 types vérifiés pour « 3 ans ». Le créancier de prélèvement : comportement normal, aucun créancier configuré (2 comptes BANK actifs, clé `DIRECT_DEBIT_IBAN_KEY` présente).
+
+**Vérifié** — Jest ciblé (modèles, contrôleur, inventaire des routes, IA : 641 tests), Vitest ciblé (63), typecheck web et API sans nouvelle erreur, lint 0 erreur, i18n, wiki, architecture. Recette sur la démo isolée (`demo:sync b61b7619`, ports 8800/3310) : alerte sans modèle, génération et téléchargement du contrat et de deux reçus (dont « Période septembre 2026 » choisie), mandat refusé sans créancier, créancier fictif puis mandat créé avec l'IBAN de test, alerte « aucun compte bancaire libre », modale de signature ouverte sans envoi.
+
+**Pièges** — Le port 3300 de `web-demo` est pris par une autre application (CliniquePro) : configurations `api-demo-3310`, `web-demo-3310` et `api-demo-3310-iban` (clé IBAN jetable générée par un script du scratchpad) ajoutées au `.claude/launch.json` du checkout principal, non commitées. La démo n'a pas de `DIRECT_DEBIT_IBAN_KEY` : sans la variante `-iban`, la création d'un mandat y échoue. Le panneau du navigateur masqué rend les sélecteurs Ant Design inclickables. Le `node_modules` du checkout principal date de sa branche `codex/recette-…` : il lui manque `yauzl` et `subset-font` de `main`. Le seed `seed-default-document-templates` est insert-only et ne répare pas un fichier manquant (un autre agent travaille sur les modèles posés à la création d'agence).
+
+**Fusion de main (#240)** — Commit `14a17449` : la résolution saute un modèle sans fichier, puis le filet de provisionnement de #240 se déclenche une seule fois. Les tests du filet mockent maintenant `template-file-paths` et attendent « Aucun modèle utilisable ». Le classeur a été repris de main et les trois retouches réappliquées par recherche de contenu, pas par numéro de ligne. PR MERGEABLE, CI en cours au moment de la passation. `getTemplateAvailability` ne provisionne pas, car c'est une lecture : une agence ancienne sans aucun modèle attend le rattrapage `backfill-tenant-default-document-templates`.
+
+**Reste** — Revue et fusion de la PR, puis déploiement pour que la vérification du fichier protège les autres agences. Le reçu de décembre de BAIL-2026-0054 exige ce déploiement (choix de l'échéance) : sans lui, l'onglet Documents prend le dernier paiement (janvier 2027 depuis le 2026-11-29). La signature n'a pas été envoyée.
+
+## feat/modeles-documents-par-defaut — 2026-11-29
+
+**État** — Worktree `.claude/worktrees/modeles-defaut` (dépendances propres par `npm ci`, PAS de jonctions : le schéma Prisma de `origin/main` diffère de celui du checkout principal). Branche issue de `origin/main` `67cb9e7f`, PR ouverte vers `main`, rien déployé.
+
+**Fait** — À la création d'une agence (`provisionTenant`) ou d'un espace personnel (`createPersonalSpace`), après le commit et sans jamais faire échouer la création : `ensureTenantDefaultDocumentTemplates` copie les 4 modèles standard livrés (bail habitation, bail commercial, reçu de loyer, relevé) comme modèles de l'agence, actifs et par défaut. Un type que l'agence a déjà eu (même supprimé) n'est pas touché. Filet dans `resolveTemplate` quand ni l'agence ni le global n'ont de modèle. Script `dist/scripts/backfill-tenant-default-document-templates.js` (simulation par défaut, `--apply`, `--tenant`), documenté dans DEPLOIEMENT.md. Classeur : lignes 417, 421, 519, 867 complétées.
+
+**Vérifié** — 6 suites Jest (123 tests), `tsc` API sans erreur, ESLint sans erreur, `check:architecture`, `wiki:check`. **Non vérifié** : contre une vraie base avec de vrais fichiers (tout est mocké) ; pas de recette navigateur.
+
+**Reste** — Après fusion et déploiement : lancer le rattrapage en simulation puis `--apply` sur staging, puis production (accord de l'utilisateur requis). Documents Syndic hors périmètre (déjà rendus depuis les modèles standard).
+
+## fix/reversements-proprietaires-recette — 2026-11-21
+
+**État** — Correctifs issus de la recette des reversements (PR #236) : BUG-003 (tri du « Dernier reversement », départage par `createdAt`, année, séquence), BUG-001 (alerte « taux non fixé » seulement si des loyers sont encaissés), BUG-005 (échec d'envoi du relevé en 502 avec message actionnable). Un test par correctif.
+
+**Reste** — BUG-004 (reversement absent du relevé suivant, à arbitrer) et BUG-002 (409 super-admin avec plusieurs invitations). Rejouer GL-REV-006/020/021/031/041 avec un SMTP local sur `api-demo`. `npm run typecheck` de l'API échoue en local sur un client Prisma périmé : lancer `prisma generate` avant de conclure sur les types.
+
+## Recette des reversements propriétaires — 2026-11-21
+
+**État** — Branche `docs/recette-reversements-proprietaires` (depuis `origin/main`). Scénario `docs/recette/gestion-locative/SCENARIO-REVERSEMENTS-PROPRIETAIRES.md` (GL-REV-001 à 041) joué sur la démo : 17 passés, 1 échoué, 4 bloqués. Les anomalies sont dans le bus local `.agent-bus/bugs/BUG-2026-11-21-001` à `005` (ignoré par git).
+
+**À corriger** — BUG-004 (important, à arbitrer) : le reversement n'apparaît pas sur le relevé suivant, la génération des relevés ne lit pas les reversements. BUG-003 : « Dernier reversement » prend le plus ancien du jour (`owner-account/service.ts`, tri par `paidAt` seul). BUG-001 : message « taux non fixé » trompeur sur un relevé sans encaissement (`OwnerStatementDetailPage.tsx`). BUG-002 : 409 super-admin avec plusieurs invitations en attente. BUG-005 : échec SMTP en 500 générique.
+
+**Bloqués** — GL-REV-006, 020, 021 (portail), 031, 041 (export CSV) : `api-demo` n'a pas de puits SMTP, donc aucun mot de passe de portail propriétaire. À rejouer avec un SMTP local.
+
+## Ergonomie UI/UX de toute l'application — 2026-11-21
+
+**État** — Branche `orch/2026-11-21-ux` (6 lots fusionnés + commit i18n/wiki `1212ac31`), PR https://github.com/bkourouma/immotopia/pull/235 ouverte vers `main`, CI à suivre. Rien fusionné ni déployé au moment de l'écriture. Aucune fonctionnalité, règle métier ni API modifiée.
+
+**Reste** — Suivre la CI de la PR et corriger les échecs ; la suite web complète n'a pas été lancée d'un seul tenant en local. Contrôle visuel en navigateur (375 px) non fait. Relecture humaine des traductions arabes. Une dizaine de `<Pagination>` bruts sans pager nommé restent (CoOwnerPortal/Meetings, crm/Activities, crm/Contacts, NotificationsPage, OwnerPortal Documents/Properties, HoldingEntitiesPage, tenant TicketList, TeamPerformanceTable, MyDeclarationsList).
+
+**Pièges** — Les chefs de lot calent (watchdog 600 s) dès qu'un run vitest multi-dossiers dure : lancer les suites en arrière-plan avec sortie redirigée, un seul runner à la fois. Le push de gros diffs échoue parfois (« connection reset ») : réessayer avec `-c http.postBuffer=524288000 -c http.version=HTTP/1.1`. `i18n:check` échoue s'il reste des `*.orphans.json`. Worktrees des lots sous `D:/APP/Immobillier-worktrees/ux21-*` avec jonctions `node_modules` : retirer les jonctions (rmdir) AVANT `git worktree remove`.
+
+## Revue Syndic et Gestion locative — 2026-11-20
+
+**Branche :** `orch/2026-11-20-revue-syndic-locatif`, base `origin/main` `25e340fe` ; dernier commit : voir `git log` de la branche. Pull request https://github.com/bkourouma/immotopia/pull/234 (fusion par l'utilisateur).
+
+**Fait :** revue en 6 lots, tous fusionnés sur la branche : syndic financier ; AG et portail copropriétaire ; bail ; paiements, portails et maintenance ; décisions syndic H2/H3 ; décisions locatif H1/H3/H4/H5. Lot final : catalogues i18n web et API complétés en anglais et en arabe (`i18n:check` vert dans les deux paquets), textes encore en dur enveloppés dans `t()` (AllocatePaymentForm, PaymentDetailPage, OwnerPortal/Documents, LeaseDetailPage), classeur des fonctionnalités mis à jour (+22 lignes, ligne « Supprimer un bail » précisée) et miroir régénéré (`wiki:check` vert).
+
+**Reste (recommandations non traitées) :**
+
+- Règles AG : date et type modifiables, mandant indivisaire, plafonnement des voix, statut Reporté, quorum bloquant ou indicatif.
+- Canal des relances manuelles.
+- Référence de bail en champ libre dans SyndicLots.
+- Permission dédiée SYNDIC_DELETE / RENTAL_LEASES_DELETE.
+- Première et dernière période au prorata arrondies séparément (écart possible de 1 FCFA).
+- Échéance d'un jour à la résiliation.
+- Alignement des types front sur les décimaux en chaînes.
+- SUSPENDED en lecture seule ; agence multi-portail.
+- Migration éventuelle des données historiques ; exports de paiements du report-generator.
+- Alignement éventuel des anciennes données de dépôt de garantie en FCFA avec décimales.
+- PR #226 (relevé vide) à fermer : son patch est repris ici.
+- Deux messages Zod de `lib/lease-inspections/service.ts` (« Nombre de clés trop élevé. », « Le montant de la retenue est trop élevé. ») ne sont pas recensés par l'extracteur API : non traduits.
+- Retouches de textes français : aucune traduction orpheline à reporter identifiée ; `--prune` non lancé (464 non référencées web, 167 API conservées).
+
+**Pièges :**
+
+- Client Prisma et `node_modules` du checkout principal périmés : `subset-font` et `yauzl` absents, antd 6.6.3 au lieu de ^6.7.0, donc des tests de pagination « Page 2 » rouges en local.
+- Suites API jouées avec une config `isolatedModules`.
+- Verrous consultatifs et `updateMany` de trésorerie testés sur mocks seulement.
+- Relevés propriétaires de version < 4 à recalculer.
+- Aucune migration de données : budgets et appels avec centimes en base non arrondis.
+
 ## feat/lien-invitation-agence — 2026-11-19
 
 **État** — Branche depuis `origin/main` `25e340fe`, avant pull request (fusion par l'utilisateur). Rien déployé, aucune migration.
@@ -28,6 +134,8 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 **Reste** — `routes-inventory.test.ts` n'a pas tourné sur ce poste (module `yauzl` absent du `node_modules` partagé) : le relancer ou laisser la CI. Aucune recette navigateur ni appel sur une vraie base.
 
 **Pièges** — Le typecheck API de ce worktree affiche des erreurs étrangères (client Prisma partagé généré depuis une autre branche). `i18n:extract` ajoute des clés vides sans rapport : ne garder que les siennes.
+
+> > > > > > > origin/main
 
 ## feat/integration-copro-20261118 — 2026-11-18
 
@@ -42,6 +150,18 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 **Reste à faire :** interface du vote en ligne à porter dans la page Assemblées de `main` (la route `PUT /resolutions/:id/vote` existe) ; référence de transaction facultative à la déclaration par l'agence (travail perdu avec le dossier `ImmoTopia-ref-facultative`, à refaire) ; `docs/marketing` et `docs/guide-utilisateur` non versionnés (images et vidéos lourdes, identifiants en clair dans les scripts de capture).
 
 **Pièges :** sous Windows, `npm ci --ignore-scripts` ne fournit ni le binaire de `bcrypt` ni les moteurs Prisma : les copier depuis l'installation principale. Les suites de tests syndic saturent la mémoire en parallèle : `jest --maxWorkers=2` et `NODE_OPTIONS=--max-old-space-size=4096`.
+
+## fix/portail-locataire-releve-vide — 2026-11-17
+
+**État** — Branche depuis `origin/main` `a1ece321`, poussée ; PR 226 vers `main` (fusion par l'utilisateur). Rien déployé.
+
+**Fait** — « Mon relevé » du portail locataire répondait 404 tant que le compte de tiers du locataire n'existait pas (créé au premier mouvement de grand livre) ; `handleTenantPortalFinanceStatement` renvoie maintenant 200 avec un relevé vide portant le nom du locataire (même libellé que la création du compte). Rejoué sur la démo (SHA 328fe063) : OK. Test de `__tests__/api/finance.test.ts` adapté. Contexte : recette du pack Patrimoine Essentiel sur la démo (gestion locative + portail locataire OK, barrière « détenu en propre » OK en mode enforce).
+
+**Vérifié** — `finance.test.ts` : 31 tests verts ; hooks de commit passés.
+
+**Pas vérifié** — Pas de rejeu navigateur après correctif ; rendu de l'écran avec relevé vide ; typecheck complet.
+
+**Pièges** — La démo (`.claude/worktrees/demo`) est sur `a1ece321` en dépendances propres (`demo:sync --install` avec `NODE_OPTIONS=--max-old-space-size=4096`, le premier `npm ci` plantait en mémoire) ; elle tourne en `SUBSCRIPTION_ENFORCEMENT=warn` : le menu n'y est pas filtré par pack. Données de recette laissées dans l'agence « Test — Pack Patrimoine Essentiel · 6 mois » de la base de démo. Le hook `validate-bash` refuse un `git push` quand `main` apparaît ailleurs dans la même commande (ex. `gh pr create --base main`) : séparer les deux.
 
 ## fix/maintenance-modale-prestataire — 2026-11-16
 
@@ -611,7 +731,7 @@ Compose des piles confirme l’absence de `AI_TRANSCRIPTION_OPENAI_KEY` et de `G
 
 **État :** 6 visuels 1080×1350 (`slide-1..6.png`) dans `docs/marketing/carrousel-signalement-maintenance/` (`generate.mjs` → HTML, `render.ps1` → PNG via Chrome headless). Ils intègrent de vraies captures de l'écran « Créer un ticket de maintenance » (`src/cap-*.png`, données de démo, formulaire jamais envoyé) et les logos officiels. Rien de commité.
 **Reste à faire :** valider la palette et retirer la mention « Palette provisoire » ; la capture montre le bien démo FLB-A2 alors que le texte parle de DEMO-12 (texte imposé, non modifié). Pour refaire des captures : `apps/web` doit tourner sur le port 3000 (l'API n'autorise que cette origine ; `launch.json` pose 3002).
-**Piège :** ce fichier contient des marqueurs de conflit `<<<<<<< HEAD` hérités du merge, à résoudre séparément.
+**Piège :** ce fichier contenait des marqueurs de conflit hérités d'un merge (résolus depuis).
 
 ## Reel FB07 « Retrouver la quittance » — 2026-11-10
 

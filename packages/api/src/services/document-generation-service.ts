@@ -292,24 +292,26 @@ export async function generateDocument(
     leaseId = sourceKey;
   } else if (docType === DocumentType.RENT_RECEIPT) {
     paymentId = sourceKey;
-    if (additionalParams?.installmentId) {
-      installmentId = additionalParams.installmentId;
-    } else {
-      // Try to find installment from payment
-      const payment = await prisma.rentalPayment.findFirst({
-        where: { id: sourceKey, tenant_id: tenantId },
-        include: { allocations: true }
-      });
-      if (payment?.allocations && payment.allocations.length > 0) {
-        installmentId = payment.allocations[0].installment_id;
-      }
-    }
-    // Get lease from payment
     const payment = await prisma.rentalPayment.findFirst({
-      where: { id: sourceKey, tenant_id: tenantId }
+      where: { id: sourceKey, tenant_id: tenantId },
+      include: { allocations: true }
     });
     if (payment?.lease_id) {
       leaseId = payment.lease_id;
+    }
+    if (additionalParams?.installmentId) {
+      // Échéance demandée : de cette agence et du bail du paiement, sinon même
+      // réponse qu'une échéance inexistante (jamais celle d'une autre agence).
+      const requested = await prisma.rentalInstallment.findFirst({
+        where: { id: additionalParams.installmentId, tenant_id: tenantId, lease_id: leaseId ?? undefined },
+        select: { id: true }
+      });
+      if (!requested || !leaseId) {
+        throw new NotFoundError(t('Échéance introuvable'));
+      }
+      installmentId = requested.id;
+    } else if (payment?.allocations && payment.allocations.length > 0) {
+      installmentId = payment.allocations[0].installment_id;
     }
   } else if (docType === DocumentType.RENT_STATEMENT) {
     leaseId = sourceKey;

@@ -112,7 +112,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenNavigation, actions 
       role="banner"
       style={{
         position: 'sticky',
-        top: 0,
+        // Collé sous le bandeau d'accès support (0 hors accès).
+        top: 'var(--impersonation-banner-h, 0px)',
         zIndex: 'var(--z-header)' as unknown as number,
         height: 64,
         borderBottom: '1px solid var(--border-subtle)',
