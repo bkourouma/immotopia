@@ -12,7 +12,7 @@ const schema = z
       .array(
         z.discriminatedUnion('kind', [
           z.object({ kind: z.literal('text'), content: z.string().trim().min(1).max(4000) }).strict(),
-          z.object({ kind: z.literal('table'), sourceId: z.string().uuid() }).strict()
+          z.object({ kind: z.literal('table'), sourceId: z.string().guid() }).strict()
         ])
       )
       .min(1)

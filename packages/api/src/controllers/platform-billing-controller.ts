@@ -22,6 +22,7 @@ import {
   MAX_SUMMARY_TENANTS,
   updateSubscriptionItem
 } from '../services/subscription-admin-extras-service';
+import { visibleIssues } from '../lib/zod-compat';
 
 /**
  * Vague 3, lot B : paiement de l'abonnement (en ligne et constat manuel),
@@ -40,7 +41,7 @@ function parse<T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> {
   if (!result.success) {
     throw new BadRequestError(
       'Données invalides',
-      result.error.errors.map(e => ({ field: e.path.join('.') || '(racine)', message: e.message }))
+      visibleIssues(result.error.issues).map(e => ({ field: e.path.join('.') || '(racine)', message: e.message }))
     );
   }
   return result.data;

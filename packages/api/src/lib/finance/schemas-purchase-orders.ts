@@ -23,11 +23,11 @@ export const uuidPathParamSchema = sharedUuidPathParamSchema;
 // ---------------------------------------------------------------------------
 
 export const listPurchaseOrdersQuerySchema = z.object({
-  siteId: z.string().uuid('Identifiant de chantier invalide.').optional(),
-  supplierId: z.string().uuid('Identifiant de fournisseur invalide.').optional(),
+  siteId: z.string().guid('Identifiant de chantier invalide.').optional(),
+  supplierId: z.string().guid('Identifiant de fournisseur invalide.').optional(),
   status: z
     .enum(['DRAFT', 'ISSUED', 'CANCELLED'], {
-      errorMap: () => ({ message: 'Le statut doit être DRAFT, ISSUED ou CANCELLED.' })
+      error: () => ({ message: 'Le statut doit être DRAFT, ISSUED ou CANCELLED.' })
     })
     .optional()
 });
@@ -52,7 +52,7 @@ export type ListPurchaseOrdersQuery = z.infer<typeof listPurchaseOrdersQuerySche
  * verrait sa saisie refusée sans comprendre pourquoi.
  */
 const purchaseOrderLineSchema = z.object({
-  costCategoryId: z.string().uuid('Identifiant de poste de dépense invalide.'),
+  costCategoryId: z.string().guid('Identifiant de poste de dépense invalide.'),
   label: z.string().min(1, 'Le libellé de la ligne est obligatoire.'),
   amount: z.number().positive('Le montant de la ligne doit être positif.'),
   quantity: z.number().positive('La quantité doit être positive.').nullish(),
@@ -60,10 +60,10 @@ const purchaseOrderLineSchema = z.object({
 });
 
 export const createPurchaseOrderSchema = z.object({
-  siteId: z.string().uuid('Identifiant de chantier invalide.'),
-  supplierId: z.string().uuid('Identifiant de fournisseur invalide.'),
+  siteId: z.string().guid('Identifiant de chantier invalide.'),
+  supplierId: z.string().guid('Identifiant de fournisseur invalide.'),
   reference: z.string().min(1, 'La référence du bon de commande est obligatoire.'),
-  orderDate: z.coerce.date({ errorMap: () => ({ message: 'Date de commande invalide.' }) }),
+  orderDate: z.coerce.date({ error: () => ({ message: 'Date de commande invalide.' }) }),
   // Un bon sans ligne n'engage rien de précis : le domaine
   // (`createPurchaseOrderTx`, `lib/finance/purchase-orders.ts`) refuse aussi
   // ce cas, mais le rejeter ici évite l'aller-retour.
@@ -94,7 +94,7 @@ export type CancelPurchaseOrderInput = z.infer<typeof cancelPurchaseOrderSchema>
  * est donc rejeté en 400 plutôt que traité comme un défaisage silencieux.
  */
 export const linkInvoiceToPurchaseOrderSchema = z.object({
-  purchaseOrderId: z.string().uuid('Identifiant de bon de commande invalide.').nullable()
+  purchaseOrderId: z.string().guid('Identifiant de bon de commande invalide.').nullable()
 });
 
 export type LinkInvoiceToPurchaseOrderInput = z.infer<typeof linkInvoiceToPurchaseOrderSchema>;

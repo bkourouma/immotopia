@@ -5,6 +5,7 @@ import { rescheduleFollowUp, markFollowUpDone } from '../services/crm-activity-s
 import { z } from 'zod';
 import { asyncHandler, BadRequestError } from '../middleware/error-middleware';
 import { t } from '../i18n';
+import { visibleIssues } from '../lib/zod-compat';
 
 // Validation schemas
 const calendarQuerySchema = z.object({
@@ -116,7 +117,7 @@ export async function rescheduleFollowUpHandler(req: Request, res: Response): Pr
         success: false,
         error: 'Bad Request',
         message: 'Invalid request data',
-        details: error.errors
+        details: visibleIssues(error.issues)
       });
       return;
     }

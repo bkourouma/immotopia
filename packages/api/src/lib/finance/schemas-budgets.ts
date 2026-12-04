@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typeErrors } from '../zod-compat';
 import { uuidPathParamSchema as sharedUuidPathParamSchema } from './schemas';
 
 /**
@@ -39,7 +40,7 @@ export const uuidPathParamSchema = sharedUuidPathParamSchema;
  */
 const siteBudgetLineInputSchema = z
   .object({
-    costCategoryId: z.string().uuid('Identifiant de poste de dépense invalide.'),
+    costCategoryId: z.string().guid('Identifiant de poste de dépense invalide.'),
     label: z.string().min(1, 'Le libellé de la ligne est obligatoire.'),
     amountForecast: z.number().positive('Le montant prévu de la ligne doit être positif.'),
     quantity: z.number().positive('La quantité doit être positive.').nullish(),
@@ -62,23 +63,23 @@ export type CreateSiteBudgetInput = z.infer<typeof createSiteBudgetSchema>;
 
 const budgetAmendmentLineInputSchema = z
   .object({
-    costCategoryId: z.string().uuid('Identifiant de poste de dépense invalide.'),
+    costCategoryId: z.string().guid('Identifiant de poste de dépense invalide.'),
     // Signé à dessein (voir le contrat, `BudgetAmendmentLineRecord`) : un
     // avenant réduit parfois une enveloppe. `z.number()` seul, sans
     // `.positive()` ni `.nonnegative()`.
-    amountDelta: z.number({ invalid_type_error: "Le montant de l'écart doit être un nombre." }),
+    amountDelta: z.number({ error: typeErrors({ invalid: "Le montant de l'écart doit être un nombre." }) }),
     // Facultatifs, comme partout ailleurs. **Particularité de l'avenant** :
     // `amountDelta` est signé et une quantité négative n'a aucun sens, donc
     // c'est `unitPrice` qui porte le signe — `z.number()` seul, sans
     // `.nonnegative()`, là où la ligne de budget l'exige positif.
     quantity: z.number().positive('La quantité doit être positive.').nullish(),
-    unitPrice: z.number({ invalid_type_error: 'Le prix unitaire doit être un nombre.' }).nullish()
+    unitPrice: z.number({ error: typeErrors({ invalid: 'Le prix unitaire doit être un nombre.' }) }).nullish()
   })
   .strict();
 
 export const createBudgetAmendmentSchema = z
   .object({
-    amendmentDate: z.coerce.date({ errorMap: () => ({ message: "Date d'avenant invalide." }) }),
+    amendmentDate: z.coerce.date({ error: () => ({ message: "Date d'avenant invalide." }) }),
     reason: z.string().min(1, "Le motif de l'avenant est obligatoire."),
     lines: z.array(budgetAmendmentLineInputSchema).min(1, 'Un avenant doit porter au moins une ligne.')
   })

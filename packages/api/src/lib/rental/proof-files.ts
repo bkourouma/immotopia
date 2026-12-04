@@ -21,7 +21,7 @@ import { privateUploadPath, readPrivateUpload, type PrivateFile } from '../files
  * inconnu ou mal formé, 404. Aucun portail n'affiche ces fichiers.
  */
 
-const uuid = z.string().uuid();
+const uuid = z.string().guid();
 
 export async function getPaymentDeclarationProofForTenant(
   tenantId: string,

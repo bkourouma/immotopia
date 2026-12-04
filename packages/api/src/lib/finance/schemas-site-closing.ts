@@ -100,7 +100,7 @@ export type UpdateSiteLotInput = z.infer<typeof updateSiteLotSchema>;
 export const setLotAllocationMethodSchema = z
   .object({
     method: z.nativeEnum(SiteLotAllocationMethod, {
-      errorMap: () => ({
+      error: () => ({
         message: `Clé de répartition inconnue. Valeurs acceptées : ${Object.keys(SiteLotAllocationMethod).join(', ')}.`
       })
     })
@@ -139,12 +139,12 @@ export const capitalizeSiteLotSchema = z
   .object({
     internalReference: z.string().min(1, 'La référence interne du bien est obligatoire.'),
     propertyType: z.nativeEnum(PropertyType, {
-      errorMap: () => ({
+      error: () => ({
         message: `Type de bien inconnu. Valeurs acceptées : ${Object.keys(PropertyType).join(', ')}.`
       })
     }),
     ownershipType: z.nativeEnum(PropertyOwnershipType, {
-      errorMap: () => ({
+      error: () => ({
         message: `Mode de détention inconnu. Valeurs acceptées : ${Object.keys(PropertyOwnershipType).join(', ')}.`
       })
     }),
@@ -154,7 +154,7 @@ export const capitalizeSiteLotSchema = z
     // description pour passer l'écran, ce qui est pire qu'une absence assumée.
     description: z.string(),
     address: z.string().min(1, "L'adresse du bien est obligatoire."),
-    acquisitionDate: z.coerce.date({ errorMap: () => ({ message: "Date d'acquisition invalide." }) })
+    acquisitionDate: z.coerce.date({ error: () => ({ message: "Date d'acquisition invalide." }) })
   })
   .strict();
 

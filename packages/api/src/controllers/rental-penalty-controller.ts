@@ -97,8 +97,8 @@ const optionalBoolean = z.preprocess(
 );
 const penaltiesListSchema = z
   .object({
-    leaseId: z.string().uuid().optional(),
-    installmentId: z.string().uuid().optional(),
+    leaseId: z.string().guid().optional(),
+    installmentId: z.string().guid().optional(),
     search: zSearch(),
     from: zDay,
     to: zDay,

@@ -401,7 +401,7 @@ export const createContactSchema = z.object({
   district: z.string().optional(), // Legacy
   country: z.string().optional(), // Legacy
   communeId: z
-    .union([z.string().uuid(), z.literal('')])
+    .union([z.string().guid(), z.literal('')])
     .optional()
     .transform(v => (v === '' ? undefined : v)),
   locationZone: z.string().optional(),
@@ -430,7 +430,7 @@ export const createContactSchema = z.object({
   priorityLevel: z.enum(['LOW', 'NORMAL', 'HIGH']).optional(),
 
   // Status & Assignment
-  assignedToUserId: z.string().uuid().optional(),
+  assignedToUserId: z.string().guid().optional(),
 
   // Consents & Compliance
   consentMarketing: z.boolean().optional(),
@@ -481,7 +481,7 @@ export const updateContactSchema = z.object({
   city: z.string().optional().nullable(), // Legacy
   district: z.string().optional().nullable(), // Legacy
   country: z.string().optional().nullable(), // Legacy
-  communeId: z.string().uuid().optional().nullable(),
+  communeId: z.string().guid().optional().nullable(),
   locationZone: z.string().optional().nullable(),
   preferredLanguage: z.string().optional().nullable(),
   preferredContactChannel: z.enum(['CALL', 'WHATSAPP', 'EMAIL', 'SMS']).optional().nullable(),
@@ -513,7 +513,7 @@ export const updateContactSchema = z.object({
 
   // Status & Assignment
   status: z.enum(['LEAD', 'ACTIVE_CLIENT', 'ARCHIVED']).optional(),
-  assignedToUserId: z.string().uuid().optional().nullable(),
+  assignedToUserId: z.string().guid().optional().nullable(),
 
   // Financial Snapshot
   balance: z.number().optional().nullable(),
@@ -543,14 +543,14 @@ export const updateContactSchema = z.object({
 
 export const createDealSchema = z
   .object({
-    contactId: z.string().uuid('Contact ID must be a valid UUID'),
+    contactId: z.string().guid('Contact ID must be a valid UUID'),
     type: z.enum(['ACHAT', 'LOCATION', 'VENTE', 'GESTION', 'MANDAT']),
     budgetMin: z.number().positive().optional(),
     budgetMax: z.number().positive().optional(),
     locationZone: z.string().optional(),
-    criteriaJson: z.record(z.unknown()).optional(),
+    criteriaJson: z.record(z.string(), z.unknown()).optional(),
     expectedValue: z.number().positive().optional(),
-    assignedToUserId: z.string().uuid().optional()
+    assignedToUserId: z.string().guid().optional()
   })
   .refine(
     data => {
@@ -572,10 +572,10 @@ export const updateDealSchema = z
     budgetMin: z.number().positive().optional(),
     budgetMax: z.number().positive().optional(),
     locationZone: z.string().optional().nullable(),
-    criteriaJson: z.record(z.unknown()).optional(),
+    criteriaJson: z.record(z.string(), z.unknown()).optional(),
     expectedValue: z.number().positive().optional(),
     probability: z.number().min(0).max(1).optional(),
-    assignedToUserId: z.string().uuid().optional().nullable(),
+    assignedToUserId: z.string().guid().optional().nullable(),
     closedReason: z.string().optional(),
     version: z.number().int().positive('Version is required for optimistic locking')
   })
@@ -593,8 +593,8 @@ export const updateDealSchema = z
   );
 
 export const createActivitySchema = z.object({
-  contactId: z.string().uuid('Contact ID must be a valid UUID'),
-  dealId: z.string().uuid().optional(),
+  contactId: z.string().guid('Contact ID must be a valid UUID'),
+  dealId: z.string().guid().optional(),
   activityType: z.enum(['CALL', 'EMAIL', 'SMS', 'WHATSAPP', 'VISIT', 'MEETING', 'NOTE', 'TASK', 'CORRECTION']),
   direction: z.enum(['IN', 'OUT', 'INTERNAL']).optional(),
   subject: z.string().optional(),
@@ -603,7 +603,7 @@ export const createActivitySchema = z.object({
   occurredAt: z.coerce.date().optional(),
   nextActionAt: z.coerce.date().optional(),
   nextActionType: z.string().optional(),
-  correctionOfId: z.string().uuid().optional()
+  correctionOfId: z.string().guid().optional()
 });
 
 export const convertContactSchema = z.object({

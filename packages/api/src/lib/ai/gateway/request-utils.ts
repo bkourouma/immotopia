@@ -20,12 +20,24 @@ export const pathParamsSchema = z.record(
   z.string().regex(PATH_PARAM_PATTERN, 'jeton simple attendu (lettres, chiffres, _ et -)')
 );
 
-export const querySchema = z
-  .record(
-    z.string().regex(QUERY_KEY_PATTERN),
-    z.union([z.string().max(MAX_QUERY_VALUE_CHARS), z.number().finite(), z.boolean()])
-  )
-  .refine(query => Object.keys(query).length <= MAX_QUERY_KEYS, `${MAX_QUERY_KEYS} paramètres de requête au plus`);
+/**
+ * zod 4 ignore en silence une clé `__proto__` d'un `z.record` (zod 3 la refusait faute de
+ * correspondre au motif des clés) : on garde le refus explicite, avant le contrôle du record.
+ */
+const withoutProtoKey = z
+  .unknown()
+  .refine(
+    value => typeof value !== 'object' || value === null || !Object.prototype.hasOwnProperty.call(value, '__proto__')
+  );
+
+export const querySchema = withoutProtoKey.pipe(
+  z
+    .record(
+      z.string().regex(QUERY_KEY_PATTERN),
+      z.union([z.string().max(MAX_QUERY_VALUE_CHARS), z.number().finite(), z.boolean()])
+    )
+    .refine(query => Object.keys(query).length <= MAX_QUERY_KEYS, `${MAX_QUERY_KEYS} paramètres de requête au plus`)
+);
 
 export type QueryInput = z.infer<typeof querySchema>;
 

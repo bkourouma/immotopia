@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { isoDaySchema } from './charge-allocation-schemas';
 import { zSearch } from '../../utils/list-query-schemas';
+import { unlessFieldsFailed } from '../zod-compat';
 
 /**
  * Paramètres des routes du portail copropriétaire enrichi (lot S5). Toute
@@ -8,7 +9,7 @@ import { zSearch } from '../../utils/list-query-schemas';
  * formé répond 404, comme un objet inexistant (voir le contrôleur).
  */
 
-const optionalUuid = z.string().uuid().optional();
+const optionalUuid = z.string().guid().optional();
 const yearSchema = z.coerce.number().int().min(2000).max(2100);
 
 function checkRange(value: { from?: Date; to?: Date }, ctx: z.RefinementCtx) {
@@ -42,7 +43,7 @@ export const coOwnerReceiptsQuerySchema = z
     page: z.coerce.number().int().min(1).max(10_000).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(20)
   })
-  .superRefine(checkRange);
+  .superRefine(checkRange, { when: unlessFieldsFailed('from', 'to') });
 
 /** `GET /lots/:lotId/releve?from=&to=` */
 export const coOwnerStatementQuerySchema = z
@@ -50,7 +51,7 @@ export const coOwnerStatementQuerySchema = z
     from: isoDaySchema.optional(),
     to: isoDaySchema.optional()
   })
-  .superRefine(checkRange);
+  .superRefine(checkRange, { when: unlessFieldsFailed('from', 'to') });
 
 /** `GET /lots/:lotId/suivi-mensuel?year=` (année courante par défaut, voir le contrôleur). */
 export const coOwnerMonthlyQuerySchema = z.object({ year: yearSchema });

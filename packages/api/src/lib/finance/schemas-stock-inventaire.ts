@@ -1,5 +1,6 @@
 import { StockReasonCode } from '@prisma/client';
 import { z } from 'zod';
+import { typeErrors } from '../zod-compat';
 import { uuidPathParamSchema as sharedUuidPathParamSchema } from './schemas';
 
 /**
@@ -31,16 +32,16 @@ export const uuidPathParamSchema = sharedUuidPathParamSchema;
 
 /** Les quatre états d'un inventaire (`StockCountStatus`, A2-R1). */
 export const stockCountStatusSchema = z.enum(['DRAFT', 'COUNTED', 'VALIDATED', 'CANCELLED'], {
-  errorMap: () => ({ message: 'Statut d’inventaire invalide.' })
+  error: () => ({ message: 'Statut d’inventaire invalide.' })
 });
 
 /** Les trois natures d'un inventaire (`StockCountKind`, A7). */
 export const stockCountKindSchema = z.enum(['REGULAR', 'OPENING', 'CLOSING'], {
-  errorMap: () => ({ message: 'Nature d’inventaire invalide.' })
+  error: () => ({ message: 'Nature d’inventaire invalide.' })
 });
 
 /** Identifiant d'idempotence d'une saisie (B3-R2). */
-const clientRequestIdSchema = z.string().uuid('Identifiant de requête invalide.');
+const clientRequestIdSchema = z.string().guid('Identifiant de requête invalide.');
 
 // ---------------------------------------------------------------------------
 // POST /stock/counts
@@ -48,8 +49,8 @@ const clientRequestIdSchema = z.string().uuid('Identifiant de requête invalide.
 
 export const createStockCountSchema = z
   .object({
-    locationId: z.string().uuid('Identifiant de lieu de stockage invalide.'),
-    countedAt: z.coerce.date({ errorMap: () => ({ message: 'Date de comptage invalide.' }) }),
+    locationId: z.string().guid('Identifiant de lieu de stockage invalide.'),
+    countedAt: z.coerce.date({ error: () => ({ message: 'Date de comptage invalide.' }) }),
     kind: stockCountKindSchema.optional()
   })
   .strict();
@@ -65,9 +66,9 @@ export const REASON_AT_COUNT_MESSAGE = 'Le motif se saisit après la clôture du
 
 export const setStockCountLineSchema = z
   .object({
-    itemId: z.string().uuid('Identifiant d’article invalide.'),
+    itemId: z.string().guid('Identifiant d’article invalide.'),
     countedQuantity: z
-      .number({ invalid_type_error: 'La quantité comptée doit être un nombre.' })
+      .number({ error: typeErrors({ invalid: 'La quantité comptée doit être un nombre.' }) })
       .finite('La quantité comptée doit être un nombre fini.')
       .min(0, 'La quantité comptée ne peut pas être négative.'),
     clientRequestId: clientRequestIdSchema.optional(),
@@ -101,7 +102,7 @@ export const justifyStockCountLineSchema = z
   .object({
     // Un code de la liste fermée ; le service refuse ceux qui ne sont pas de la
     // colonne « Inventaire » (et `OPENING_BALANCE`) en `STOCK_REASON_NOT_ALLOWED`.
-    reasonCode: z.nativeEnum(StockReasonCode, { errorMap: () => ({ message: 'Motif d’écart invalide.' }) }),
+    reasonCode: z.nativeEnum(StockReasonCode, { error: () => ({ message: 'Motif d’écart invalide.' }) }),
     reason: z.string().trim().max(500, 'La précision du motif est trop longue.').nullish()
   })
   .strict();
@@ -115,7 +116,7 @@ export type JustifyStockCountLineInput = z.infer<typeof justifyStockCountLineSch
 export const reasonOnlySchema = z
   .object({
     reason: z
-      .string({ required_error: 'Le motif est obligatoire.' })
+      .string({ error: typeErrors({ required: 'Le motif est obligatoire.' }) })
       .trim()
       .min(3, 'Le motif compte au moins 3 caractères.')
       .max(500, 'Le motif est trop long.')
@@ -144,11 +145,11 @@ export type ValidateStockCountInput = z.infer<typeof validateStockCountSchema>;
 
 export const listStockCountsQuerySchema = z
   .object({
-    locationId: z.string().uuid('Identifiant de lieu de stockage invalide.').optional(),
+    locationId: z.string().guid('Identifiant de lieu de stockage invalide.').optional(),
     status: stockCountStatusSchema.optional(),
     kind: stockCountKindSchema.optional(),
     withLines: z
-      .enum(['true', 'false'], { errorMap: () => ({ message: 'withLines vaut true ou false.' }) })
+      .enum(['true', 'false'], { error: () => ({ message: 'withLines vaut true ou false.' }) })
       .optional()
       .transform(value => value === 'true')
   })

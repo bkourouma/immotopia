@@ -182,7 +182,7 @@ export async function replayArtifact(
   if ((artifact.kind === 'chart' || artifact.kind === 'indicators') && artifact.replay) {
     const tool: CopilotToolDefinition = artifact.kind === 'chart' ? chartAnalysisTool : showIndicatorsTool;
     if (artifact.replay.tool !== tool.name || !allowed.has(tool.name)) throw new ForbiddenError();
-    const input = tool.inputSchema.parse(artifact.replay.input);
+    const input = tool.inputSchema.parse(artifact.replay.input) as { sourceId: string } & Record<string, unknown>;
     const fresh = await readAnalysis(artifact.replay.source);
     const result = await tool.execute(shared ? { ...input, title: fresh.title.slice(0, 120) } : input, {
       ...ctx,

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typeErrors } from '../../zod-compat';
 import { auPlusDeuxDecimales } from '../../../utils/montant';
 import { zSearch } from '../../../utils/list-query-schemas';
 
@@ -60,7 +61,7 @@ export const dateInputSchema = z
 
 /** Montant >= 0, deux décimales au plus. */
 export const amountSchema = z
-  .number({ invalid_type_error: 'Montant invalide.' })
+  .number({ error: typeErrors({ invalid: 'Montant invalide.' }) })
   .finite()
   .min(0, 'Le montant ne peut pas être négatif.')
   .max(1e12, 'Montant trop élevé.')
@@ -69,7 +70,7 @@ export const amountSchema = z
 export const currencySchema = z.string().regex(/^[A-Z]{3}$/, 'La devise doit comporter 3 lettres majuscules.');
 export const idSchema = z.string().trim().min(1).max(64);
 /** Identifiant stocké en `@db.Uuid` : un non-UUID est refusé en 400 avant d'atteindre Prisma. */
-export const uuidSchema = z.string().trim().uuid('Identifiant invalide.');
+export const uuidSchema = z.string().trim().guid('Identifiant invalide.');
 const textSchema = (max: number) => z.string().trim().min(1, 'Ce champ est requis.').max(max);
 
 function checkPolicyDates(value: { startDate?: Date; endDate?: Date }, ctx: z.RefinementCtx): void {

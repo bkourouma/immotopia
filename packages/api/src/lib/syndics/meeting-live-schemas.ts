@@ -15,14 +15,14 @@ export const setAttendanceSchema = z.object({
 
 /** POST /presences (emargement en masse, 500 lots au plus) */
 export const bulkAttendanceSchema = z.object({
-  lotIds: z.array(z.string().uuid()).min(1).max(500),
+  lotIds: z.array(z.string().guid()).min(1).max(500),
   status: attendanceStatusSchema,
   mode: attendanceModeSchema.optional()
 });
 
 export const liveParamsSchema = z.object({
-  lotId: z.string().uuid().optional(),
-  resolutionId: z.string().uuid().optional(),
+  lotId: z.string().guid().optional(),
+  resolutionId: z.string().guid().optional(),
   contactId: z.string().min(1).max(100).optional()
 });
 
@@ -32,11 +32,11 @@ export const publicTokenSchema = z.object({ token: z.string().min(1).max(TOKEN_M
 /** POST /api/public/assemblees/voter */
 export const publicVoteSchema = z.object({
   token: z.string().min(1).max(TOKEN_MAX_LENGTH),
-  resolutionId: z.string().uuid(),
+  resolutionId: z.string().guid(),
   votes: z
     .array(
       z.object({
-        lotId: z.string().uuid(),
+        lotId: z.string().guid(),
         vote: z.enum(['FOR', 'AGAINST', 'ABSTAIN'])
       })
     )

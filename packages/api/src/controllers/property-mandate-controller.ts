@@ -12,10 +12,10 @@ import { getTenantIdFromRequest } from '../middleware/tenant-isolation-middlewar
 import { CreateMandateRequest } from '../types/property-types';
 
 const createMandateBodySchema = z.object({
-  propertyId: z.string().uuid(),
+  propertyId: z.string().guid(),
   startDate: z.coerce.date(),
   endDate: z.coerce.date().optional().nullable(),
-  scope: z.record(z.unknown()).optional().nullable(),
+  scope: z.record(z.string(), z.unknown()).optional().nullable(),
   notes: z.string().max(5000).optional().nullable()
 });
 

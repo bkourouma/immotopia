@@ -34,7 +34,7 @@ function scopeOf(req: Request) {
   };
 }
 
-const participantParamSchema = z.string().uuid();
+const participantParamSchema = z.string().guid();
 
 function noStore(res: Response): void {
   res.setHeader('Cache-Control', 'no-store');

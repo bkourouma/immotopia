@@ -1,5 +1,10 @@
 import { z } from 'zod';
+import { typeErrors, type RawZodIssue } from '../zod-compat';
 import { uuidPathParamSchema } from './schemas';
+
+/** Message dédié aux clés inconnues, équivalent du `.strict(message)` de zod 3 (qui ne touchait que `unrecognized_keys`). */
+const unknownFieldError = (message: string) => (issue: RawZodIssue) =>
+  issue.code === 'unrecognized_keys' ? message : undefined;
 
 export const budgetAlertThreshold = z.number().int().min(1).max(2147483647);
 export const siteBudgetThresholdInput = z
@@ -47,23 +52,27 @@ export { uuidPathParamSchema };
  * plutôt qu'ignoré, même principe qu'au lot 2 pour `actualCost`.
  */
 export const recordSiteProgressSchema = z
-  .object({
-    entryDate: z.coerce.date({
-      required_error: "La date de saisie de l'avancement est obligatoire.",
-      invalid_type_error: 'La date de saisie est invalide.'
-    }),
-    percent: z.coerce
-      .number({ required_error: "Le pourcentage d'avancement est obligatoire." })
-      .int("Le pourcentage d'avancement doit être un nombre entier.")
-      .min(0, "Le pourcentage d'avancement ne peut pas être négatif.")
-      .max(100, "Le pourcentage d'avancement ne peut pas dépasser 100.")
-      // Un `-0` provoqué par une saisie comme `-0` reste un zéro valide : sans
-      // cette normalisation, `Object.is(-0, 0)` est faux et pourrait surprendre
-      // un test comme un affichage.
-      .transform(value => (value === 0 ? 0 : value)),
-    note: z.string().trim().min(1, 'La note ne peut pas être une chaîne vide.').nullish()
-  })
-  .strict("Champ inconnu : un point d'avancement ne porte que la date, le pourcentage et une note (contrat gelé).");
+  .object(
+    {
+      entryDate: z.coerce.date(),
+      percent: z.coerce
+        .number({ error: typeErrors({ required: "Le pourcentage d'avancement est obligatoire." }) })
+        .int("Le pourcentage d'avancement doit être un nombre entier.")
+        .min(0, "Le pourcentage d'avancement ne peut pas être négatif.")
+        .max(100, "Le pourcentage d'avancement ne peut pas dépasser 100.")
+        // Un `-0` provoqué par une saisie comme `-0` reste un zéro valide : sans
+        // cette normalisation, `Object.is(-0, 0)` est faux et pourrait surprendre
+        // un test comme un affichage.
+        .transform(value => (value === 0 ? 0 : value)),
+      note: z.string().trim().min(1, 'La note ne peut pas être une chaîne vide.').nullish()
+    },
+    {
+      error: unknownFieldError(
+        "Champ inconnu : un point d'avancement ne porte que la date, le pourcentage et une note (contrat gelé)."
+      )
+    }
+  )
+  .strict();
 
 export type RecordSiteProgressInput = z.infer<typeof recordSiteProgressSchema>;
 

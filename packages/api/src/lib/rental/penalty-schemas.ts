@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typeErrors } from '../zod-compat';
 import { MONTANT_MAX } from './payment-schemas';
 import { auPlusDeuxDecimales } from '../../utils/montant';
 
@@ -18,7 +19,7 @@ const MSG_RAISON_OBLIGATOIRE = 'La raison de l’ajustement est obligatoire.';
 
 export const updatePenaltySchema = z.object({
   amount: z
-    .number({ invalid_type_error: MSG_MONTANT_NOMBRE })
+    .number({ error: typeErrors({ invalid: MSG_MONTANT_NOMBRE }) })
     .finite(MSG_MONTANT_NOMBRE)
     .min(0, MSG_MONTANT_NEGATIF)
     .max(MONTANT_MAX, 'Le montant dépasse le maximum autorisé (9 999 999 999,99).')

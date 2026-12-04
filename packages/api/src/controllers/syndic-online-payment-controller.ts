@@ -104,7 +104,7 @@ const checkoutsQuerySchema = z.object({
     )
     .pipe(z.array(z.enum(ONLINE_CHECKOUT_STATUSES)).optional()),
   origin: z.enum(['PORTAL', 'SECURE_LINK']).optional(),
-  lotId: z.string().uuid().optional(),
+  lotId: z.string().guid().optional(),
   from: optionalQuery(isoDayString),
   to: optionalQuery(isoDayString),
   search: searchQuery,

@@ -12,7 +12,7 @@ const comparisons = ['eq', 'ne', 'contains', 'gt', 'gte', 'lt', 'lte', 'in', 'be
 const cell = z.union([z.string().max(500), z.number().finite(), z.null()]);
 export const pivotInputSchema = z
   .object({
-    sourceId: z.string().uuid(),
+    sourceId: z.string().guid(),
     title: z.string().trim().min(1).max(120),
     rows: z.array(key).min(1).max(3),
     columns: z.array(key).max(2).default([]),

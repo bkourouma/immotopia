@@ -18,17 +18,18 @@ import { z } from 'zod';
 import { AppError } from '../middleware/error-middleware';
 import { t } from '../i18n';
 import { parsePagination } from '../utils/pagination-helper';
+import { visibleIssues } from '../lib/zod-compat';
 
 // Validation schemas
 const createSubscriptionSchema = z.object({
-  tenantId: z.string().uuid(),
+  tenantId: z.string().guid(),
   planKey: z.enum(['BASIC', 'PRO', 'ELITE']),
   billingCycle: z.enum(['MONTHLY', 'ANNUAL']),
   status: z.enum(['TRIALING', 'ACTIVE', 'PAST_DUE', 'CANCELED', 'SUSPENDED']).optional(),
   startAt: z.string().datetime().optional(),
   currentPeriodStart: z.string().datetime().optional(),
   currentPeriodEnd: z.string().datetime().optional(),
-  metadata: z.record(z.unknown()).optional()
+  metadata: z.record(z.string(), z.unknown()).optional()
 });
 
 const updateSubscriptionSchema = z.object({
@@ -36,11 +37,11 @@ const updateSubscriptionSchema = z.object({
   billingCycle: z.enum(['MONTHLY', 'ANNUAL']).optional(),
   status: z.enum(['TRIALING', 'ACTIVE', 'PAST_DUE', 'CANCELED', 'SUSPENDED']).optional(),
   cancelAt: z.string().datetime().nullable().optional(),
-  metadata: z.record(z.unknown()).optional()
+  metadata: z.record(z.string(), z.unknown()).optional()
 });
 
 const createInvoiceSchema = z.object({
-  subscriptionId: z.string().uuid().optional(),
+  subscriptionId: z.string().guid().optional(),
   amountTotal: z.number().positive(),
   currency: z.string().default('FCFA'),
   dueDate: z.string().datetime(),
@@ -105,7 +106,7 @@ export async function createSubscriptionHandler(req: Request, res: Response): Pr
       res.status(400).json({
         success: false,
         message: 'Données invalides',
-        errors: validationResult.error.errors
+        errors: visibleIssues(validationResult.error.issues)
       });
       return;
     }
@@ -158,7 +159,7 @@ export async function updateSubscriptionHandler(req: Request, res: Response): Pr
       res.status(400).json({
         success: false,
         message: 'Données invalides',
-        errors: validationResult.error.errors
+        errors: visibleIssues(validationResult.error.issues)
       });
       return;
     }
@@ -264,7 +265,7 @@ export async function createInvoiceHandler(req: Request, res: Response): Promise
       res.status(400).json({
         success: false,
         message: 'Données invalides',
-        errors: validationResult.error.errors
+        errors: visibleIssues(validationResult.error.issues)
       });
       return;
     }
@@ -340,7 +341,7 @@ export async function updateInvoiceHandler(req: Request, res: Response): Promise
       res.status(400).json({
         success: false,
         message: 'Données invalides',
-        errors: validationResult.error.errors
+        errors: visibleIssues(validationResult.error.issues)
       });
       return;
     }

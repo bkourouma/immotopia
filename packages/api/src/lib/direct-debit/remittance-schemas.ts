@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { OmissibleWhenUndefined } from './schemas';
 import { parseIsoDate } from './business-days';
 import { zDay, zSearch } from '../../utils/list-query-schemas';
 
@@ -13,7 +14,7 @@ const emptyToNull = (value: unknown) => (typeof value === 'string' && value.trim
 
 export const createRemittanceSchema = z
   .object({
-    creditorId: z.string().uuid(),
+    creditorId: z.string().guid(),
     collectionDate: z
       .string()
       .trim()
@@ -37,7 +38,7 @@ export type CancelRemittanceInput = z.infer<typeof cancelRemittanceSchema>;
 export const REMITTANCE_STATUSES = ['DRAFT', 'VALIDATED', 'EXPORTED', 'SUBMITTED', 'CANCELED'] as const;
 
 export const listRemittancesQuerySchema = z.object({
-  creditorId: z.string().uuid().optional(),
+  creditorId: z.string().guid().optional(),
   status: z.enum(REMITTANCE_STATUSES).optional(),
   /** Référence de la remise (PRL-2026-0001) ou libellé du créancier. */
   search: zSearch(100),
@@ -47,4 +48,4 @@ export const listRemittancesQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20)
 });
-export type ListRemittancesQuery = z.infer<typeof listRemittancesQuerySchema>;
+export type ListRemittancesQuery = OmissibleWhenUndefined<z.infer<typeof listRemittancesQuerySchema>>;

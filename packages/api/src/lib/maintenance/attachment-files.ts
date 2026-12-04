@@ -50,7 +50,7 @@ interface StoredAttachment {
 }
 
 const NOT_FOUND = 'Pièce jointe introuvable.';
-const idSchema = z.string().uuid();
+const idSchema = z.string().guid();
 
 /** Un identifiant qui n'est pas un UUID ne désigne rien : 404, pas 400 ni 500. */
 function assertId(value: unknown): string {

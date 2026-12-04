@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { unlessFieldsFailed } from '../zod-compat';
 import { prisma } from '../../utils/database';
 import { REMITTANCE_SUMMARY_SELECT, toRemittanceSummaryDto } from '../direct-debit/remittance-dto';
 import { listSyndicMandatesQuerySchema } from '../direct-debit/schemas';
@@ -35,7 +36,7 @@ export const syndicRemittancesListQuerySchema = z.preprocess(
       from: optionalDayQuery,
       to: optionalDayQuery
     })
-    .superRefine(checkDayRange)
+    .superRefine(checkDayRange, { when: unlessFieldsFailed('from', 'to') })
 );
 export type SyndicRemittancesListQuery = z.infer<typeof syndicRemittancesListQuerySchema>;
 

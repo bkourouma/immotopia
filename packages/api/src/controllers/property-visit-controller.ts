@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
+import { typeErrors, unlessFieldsFailed } from '../lib/zod-compat';
 import {
   scheduleVisit,
   updateVisitStatus,
@@ -27,7 +28,7 @@ const optionalText = (max: number) => z.string().max(max).nullish();
 
 function dateField(message: string) {
   return z
-    .string({ required_error: message, invalid_type_error: message })
+    .string({ error: typeErrors({ required: message, invalid: message }) })
     .min(1, message)
     .refine(value => !Number.isNaN(Date.parse(value)), message)
     .transform(value => new Date(value));
@@ -38,14 +39,12 @@ function scheduleVisitSchema() {
     contactId: optionalId(),
     dealId: optionalId(),
     visitType: z
-      .nativeEnum(PropertyVisitType, { errorMap: () => ({ message: t('Type de visite invalide') }) })
+      .nativeEnum(PropertyVisitType, { error: () => ({ message: t('Type de visite invalide') }) })
       .default(PropertyVisitType.VISIT),
-    goal: z
-      .nativeEnum(PropertyVisitGoal, { errorMap: () => ({ message: t('Objectif de visite invalide') }) })
-      .nullish(),
+    goal: z.nativeEnum(PropertyVisitGoal, { error: () => ({ message: t('Objectif de visite invalide') }) }).nullish(),
     scheduledAt: dateField(t('Date et heure de visite invalides')),
     duration: z
-      .number({ invalid_type_error: t('Durée de visite invalide') })
+      .number({ error: typeErrors({ invalid: t('Durée de visite invalide') }) })
       .int(t('Durée de visite invalide'))
       .min(1, t('Durée de visite invalide'))
       .max(MAX_VISIT_DURATION_MINUTES, t('Durée de visite invalide'))
@@ -60,7 +59,7 @@ function scheduleVisitSchema() {
 function updateStatusSchema() {
   return z.object({
     status: z.nativeEnum(PropertyVisitStatus, {
-      errorMap: () => ({ message: t('Statut de visite invalide') })
+      error: () => ({ message: t('Statut de visite invalide') })
     }),
     notes: optionalText(5000)
   });
@@ -80,7 +79,8 @@ function calendarQuerySchema() {
     })
     .refine(q => !q.startDate || !q.endDate || q.startDate <= q.endDate, {
       message: invalid,
-      path: ['endDate']
+      path: ['endDate'],
+      when: unlessFieldsFailed('startDate', 'endDate')
     });
 }
 

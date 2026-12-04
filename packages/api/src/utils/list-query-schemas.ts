@@ -42,7 +42,7 @@ import { t } from '../i18n';
 export { escapeLike } from './like-escape';
 
 /** Schéma d'un paramètre de requête : entrée brute (`unknown`), sortie typée. */
-type QueryParamSchema<Out> = z.ZodType<Out, z.ZodTypeDef, unknown>;
+type QueryParamSchema<Out> = z.ZodType<Out, unknown>;
 
 /** '' / espaces → undefined (pour les paramètres de requête facultatifs). */
 export const emptyToUndefined = (v: unknown): unknown => (typeof v === 'string' && v.trim() === '' ? undefined : v);

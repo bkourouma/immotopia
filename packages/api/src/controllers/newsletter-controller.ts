@@ -7,6 +7,7 @@ import * as campaignService from '../services/newsletter-campaign.service';
 import { asyncHandler, BadRequestError, NotFoundError } from '../middleware/error-middleware';
 import { t } from '../i18n';
 import { parsePagination } from '../utils/pagination-helper';
+import { typeErrors } from '../lib/zod-compat';
 import { dayEnd, dayOrderRefinement, dayStart, zCsvEnum, zDay, zId, zSearch } from '../utils/list-query-schemas';
 
 /**
@@ -36,35 +37,45 @@ const getTenantId = (req: Request): string => {
 const tooLong = (max: number) => t('Texte trop long (maximum {{max}} caractères).', { max });
 
 const requiredText = (label: string, max: number) =>
-  z.string({ required_error: label, invalid_type_error: label }).trim().min(1, label).max(max, tooLong(max));
+  z
+    .string({ error: typeErrors({ required: label, invalid: label }) })
+    .trim()
+    .min(1, label)
+    .max(max, tooLong(max));
 
 const idField = (label: string) =>
-  z.string({ required_error: label, invalid_type_error: label }).trim().min(1, label).max(64, label);
+  z
+    .string({ error: typeErrors({ required: label, invalid: label }) })
+    .trim()
+    .min(1, label)
+    .max(64, label);
 
 const htmlField = (label: string) =>
   z
-    .string({ required_error: label, invalid_type_error: label })
+    .string({ error: typeErrors({ required: label, invalid: label }) })
     .min(1, label)
     .max(1_000_000, t('Le contenu est trop volumineux.'));
 
 const createListSchema = z.object({
   name: requiredText(t('Le nom de la liste est obligatoire.'), 150),
   type: z.enum(['MANUAL', 'FROM_OWNERS', 'FROM_RENTERS', 'FROM_CRM_CONTACTS'], {
-    errorMap: () => ({ message: t('Le type de liste est invalide.') })
+    error: () => ({ message: t('Le type de liste est invalide.') })
   }),
-  doubleOptIn: z.boolean({ invalid_type_error: t('Valeur invalide.') }).optional()
+  doubleOptIn: z.boolean({ error: typeErrors({ invalid: t('Valeur invalide.') }) }).optional()
 });
 
 const updateListSchema = z.object({
   name: requiredText(t('Le nom de la liste est obligatoire.'), 150).optional(),
-  doubleOptIn: z.boolean({ invalid_type_error: t('Valeur invalide.') }).optional()
+  doubleOptIn: z.boolean({ error: typeErrors({ invalid: t('Valeur invalide.') }) }).optional()
 });
 
 const addSubscriberSchema = z.object({
   email: z
     .string({
-      required_error: t("L'adresse e-mail est obligatoire."),
-      invalid_type_error: t('Adresse email invalide.')
+      error: typeErrors({
+        required: t("L'adresse e-mail est obligatoire."),
+        invalid: t('Adresse email invalide.')
+      })
     })
     .trim()
     .max(254, t('Adresse email invalide.'))
@@ -75,8 +86,10 @@ const addSubscriberSchema = z.object({
 const fromContactsSchema = z.object({
   contactIds: z
     .array(idField(t('Identifiant de contact invalide.')), {
-      required_error: t('contactIds requis (tableau non vide).'),
-      invalid_type_error: t('contactIds requis (tableau non vide).')
+      error: typeErrors({
+        required: t('contactIds requis (tableau non vide).'),
+        invalid: t('contactIds requis (tableau non vide).')
+      })
     })
     .min(1, t('contactIds requis (tableau non vide).'))
     .max(5000, t('Trop de contacts (maximum {{max}}).', { max: 5000 }))
@@ -97,8 +110,10 @@ const updateCampaignSchema = z.object({
 
 const scheduleCampaignSchema = z.object({
   scheduledAt: z.coerce.date({
-    required_error: t("La date d'envoi est obligatoire."),
-    invalid_type_error: t("La date d'envoi est invalide.")
+    error: typeErrors({
+      required: t("La date d'envoi est obligatoire."),
+      invalid: t("La date d'envoi est invalide.")
+    })
   })
 });
 
@@ -114,7 +129,7 @@ const subscribePublicSchema = z
     listToken: z.string().trim().max(200).optional(),
     listId: z.string().trim().max(64).optional(),
     email: z
-      .string({ required_error: t('Email requis.'), invalid_type_error: t('Email requis.') })
+      .string({ error: typeErrors({ required: t('Email requis.'), invalid: t('Email requis.') }) })
       .trim()
       .min(1, t('Email requis.'))
       .max(254, t('Adresse email invalide.')),

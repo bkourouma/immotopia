@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typeErrors } from '../zod-compat';
 import {
   PropertyType,
   PropertyOwnershipType,
@@ -40,15 +41,15 @@ import {
  */
 
 const propertyTypeSchema = z.nativeEnum(PropertyType, {
-  errorMap: () => ({ message: 'Le type de bien est absent ou inconnu.' })
+  error: () => ({ message: 'Le type de bien est absent ou inconnu.' })
 });
 
 const ownershipTypeSchema = z.nativeEnum(PropertyOwnershipType, {
-  errorMap: () => ({ message: 'Le type de détention du bien est absent ou inconnu.' })
+  error: () => ({ message: 'Le type de détention du bien est absent ou inconnu.' })
 });
 
 const transactionModeSchema = z.nativeEnum(PropertyTransactionMode, {
-  errorMap: () => ({ message: 'Les modes de transaction du bien sont invalides.' })
+  error: () => ({ message: 'Les modes de transaction du bien sont invalides.' })
 });
 
 /**
@@ -59,22 +60,25 @@ const transactionModeSchema = z.nativeEnum(PropertyTransactionMode, {
  * champs requis lus dans le DMMF genere.
  */
 const transactionModesSchema = z
-  .array(transactionModeSchema, { invalid_type_error: 'Les modes de transaction du bien sont invalides.' })
+  .array(transactionModeSchema, { error: typeErrors({ invalid: 'Les modes de transaction du bien sont invalides.' }) })
   .optional();
 
 const titleSchema = z
-  .string({ required_error: 'Le titre du bien est requis.' })
+  .string({ error: typeErrors({ required: 'Le titre du bien est requis.' }) })
   .trim()
   .min(1, 'Le titre du bien est requis.');
 
-const addressSchema = z.string({ invalid_type_error: "L'adresse du bien doit être un texte." }).nullable().optional();
-
-const descriptionSchema = z
-  .string({ invalid_type_error: 'La description du bien doit être un texte.' })
+const addressSchema = z
+  .string({ error: typeErrors({ invalid: "L'adresse du bien doit être un texte." }) })
   .nullable()
   .optional();
 
-const uuidOptional = z.string().uuid().optional();
+const descriptionSchema = z
+  .string({ error: typeErrors({ invalid: 'La description du bien doit être un texte.' }) })
+  .nullable()
+  .optional();
+
+const uuidOptional = z.string().guid().optional();
 const numberOptional = z.number().nullable().optional();
 
 /** Champs communs a la creation et a la mise a jour (tous facultatifs). */
@@ -102,7 +106,7 @@ const writablePropertyFields = {
   furnishingStatus: z.nativeEnum(PropertyFurnishingStatus).nullable().optional(),
   availability: z.nativeEnum(PropertyAvailability).optional(),
   status: z.nativeEnum(PropertyStatus).optional(),
-  typeSpecificData: z.record(z.any()).nullable().optional()
+  typeSpecificData: z.record(z.string(), z.any()).nullable().optional()
 };
 
 export const createPropertySchema = z.object({

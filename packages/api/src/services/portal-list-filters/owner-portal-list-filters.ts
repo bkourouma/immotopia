@@ -20,6 +20,7 @@ import {
 import { BadRequestError } from '../../middleware/error-middleware';
 import { t } from '../../i18n';
 import { emptyToUndefined, zCsvEnum, zId, zSearch } from '../../utils/list-query-schemas';
+import { visibleIssues } from '../../lib/zod-compat';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -135,10 +136,12 @@ function parseWith<S extends z.ZodTypeAny>(schema: S, query: Request['query']): 
   if (!parsed.success) {
     throw new BadRequestError(
       t('Paramètres de recherche invalides.'),
-      parsed.error.issues.map(issue => ({ field: issue.path.join('.'), message: issue.message }))
+      visibleIssues(parsed.error.issues).map(issue => ({ field: issue.path.join('.'), message: issue.message }))
     );
   }
-  return Object.fromEntries(Object.entries(parsed.data).filter(([, value]) => value !== undefined)) as z.output<S>;
+  return Object.fromEntries(
+    Object.entries(parsed.data as Record<string, unknown>).filter(([, value]) => value !== undefined)
+  ) as z.output<S>;
 }
 
 export const parseOwnerPortalInstallmentsQuery = (query: Request['query']) =>

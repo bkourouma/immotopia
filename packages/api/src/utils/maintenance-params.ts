@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { BadRequestError, NotFoundError } from '../middleware/error-middleware';
 import { t } from '../i18n';
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.string().guid();
 
 /**
  * Identifiant `?leaseId=…` / `?assignedVendorId=…` d'un filtre de liste.

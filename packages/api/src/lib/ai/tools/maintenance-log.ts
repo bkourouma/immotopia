@@ -13,8 +13,8 @@ import { assertToolPermission, isoDay, outcome } from './tool-utils';
 const permission = 'PROPERTIES_VIEW';
 const inputSchema = z
   .object({
-    propertyId: z.string().uuid().optional(),
-    vendorId: z.string().uuid().optional(),
+    propertyId: z.string().guid().optional(),
+    vendorId: z.string().guid().optional(),
     category: z.nativeEnum(MaintenanceLogCategory).optional(),
     from: z.string().date().optional(),
     to: z.string().date().optional(),

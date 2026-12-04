@@ -47,7 +47,7 @@ export const createPersonalSpaceSchema = z
       .min(1, 'Le nom est obligatoire.')
       .max(120, 'Le nom ne doit pas dépasser 120 caractères.')
       .refine(value => !value.includes('\u0000'), 'Le nom contient un caractère interdit.'),
-    country: z.enum(UEMOA_COUNTRIES, { errorMap: () => ({ message: 'Pays non pris en charge.' }) }),
+    country: z.enum(UEMOA_COUNTRIES, { error: () => ({ message: 'Pays non pris en charge.' }) }),
     phone: z
       .string()
       .max(40)

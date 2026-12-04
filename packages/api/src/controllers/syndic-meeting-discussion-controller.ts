@@ -33,7 +33,7 @@ function scopeOf(req: Request) {
   };
 }
 
-const uuidParamSchema = z.string().uuid();
+const uuidParamSchema = z.string().guid();
 
 function noStore(res: Response): void {
   res.setHeader('Cache-Control', 'no-store');

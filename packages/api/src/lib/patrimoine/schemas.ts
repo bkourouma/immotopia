@@ -3,9 +3,16 @@ import { httpUrl } from '../safe-url';
 import { zSearch, zCsvEnum, zId, zDay, zAmount, dayOrderRefinement } from '../../utils/list-query-schemas';
 import { t } from '../../i18n';
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.string().guid();
 
 const WORK_PROGRAM_STATUSES = ['PLANNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] as const;
+
+/**
+ * `.partial()` de zod 4 laisse jouer les `.default()` des champs : une mise à jour
+ * sans `currency` la remettrait à « XOF ». Les schémas de mise à jour retirent donc
+ * le défaut avant de rendre le champ facultatif (zod 3 renvoyait `undefined`).
+ */
+const withoutDefault = <T extends z.ZodType>(field: z.ZodDefault<T>) => field.removeDefault().optional();
 
 export const createValuationSchema = z.object({
   valuatedAt: z.coerce.date(),
@@ -17,9 +24,15 @@ export const createValuationSchema = z.object({
   notes: z.string().optional()
 });
 
-export const updateValuationSchema = createValuationSchema.partial().refine(value => Object.keys(value).length > 0, {
-  message: 'Au moins un champ est requis pour la mise à jour de la valorisation'
-});
+export const updateValuationSchema = createValuationSchema
+  .partial()
+  .extend({
+    currency: withoutDefault(createValuationSchema.shape.currency),
+    method: withoutDefault(createValuationSchema.shape.method)
+  })
+  .refine(value => Object.keys(value).length > 0, {
+    message: 'Au moins un champ est requis pour la mise à jour de la valorisation'
+  });
 
 export const createLoanSchema = z.object({
   lender: z.string().min(2),
@@ -38,6 +51,7 @@ export const updateLoanSchema = createLoanSchema
     status: z.enum(['ACTIVE', 'CLOSED', 'DEFAULTED']).optional()
   })
   .partial()
+  .extend({ currency: withoutDefault(createLoanSchema.shape.currency) })
   .refine(value => Object.keys(value).length > 0, {
     message: 'Au moins un champ est requis pour la mise à jour du prêt'
   });
@@ -62,7 +76,7 @@ export const createExpenseSchema = z.object({
   notes: z.string().optional(),
   /** Lot 10 : moyen et compte de paiement reels. Absent : caisse par defaut. */
   paymentMethod: z.enum(['MOBILE_MONEY', 'BANK_TRANSFER', 'CASH', 'CHECK', 'CARD', 'OTHER']).optional().nullable(),
-  treasuryAccountId: z.string().uuid().optional().nullable(),
+  treasuryAccountId: z.string().guid().optional().nullable(),
   agencyIsBuyer: z.boolean().optional(),
   supplierName: z.string().optional().nullable(),
   /**
@@ -75,9 +89,16 @@ export const createExpenseSchema = z.object({
   recurrenceEndDate: z.coerce.date().optional().nullable()
 });
 
-export const updateExpenseSchema = createExpenseSchema.partial().refine(value => Object.keys(value).length > 0, {
-  message: 'Au moins un champ est requis pour la mise à jour de la dépense'
-});
+export const updateExpenseSchema = createExpenseSchema
+  .partial()
+  .extend({
+    currency: withoutDefault(createExpenseSchema.shape.currency),
+    isCapitalized: withoutDefault(createExpenseSchema.shape.isCapitalized),
+    recurrence: withoutDefault(createExpenseSchema.shape.recurrence)
+  })
+  .refine(value => Object.keys(value).length > 0, {
+    message: 'Au moins un champ est requis pour la mise à jour de la dépense'
+  });
 
 export const createWorkProgramSchema = z.object({
   title: z.string().min(2),
@@ -103,6 +124,10 @@ export const updateWorkProgramSchema = createWorkProgramSchema
     status: z.enum(WORK_PROGRAM_STATUSES).optional()
   })
   .partial()
+  .extend({
+    currency: withoutDefault(createWorkProgramSchema.shape.currency),
+    isCapitalized: withoutDefault(createWorkProgramSchema.shape.isCapitalized)
+  })
   .refine(value => Object.keys(value).length > 0, {
     message: 'Au moins un champ est requis pour la mise à jour du programme de travaux'
   });
@@ -155,7 +180,13 @@ export const projectionQuerySchema = z.object({
 });
 
 /** Surcharges de requete : memes regles, mais un champ absent reste `undefined` (pas de defaut). */
-export const projectionOverridesSchema = projectionQuerySchema.partial();
+export const projectionOverridesSchema = projectionQuerySchema.partial().extend({
+  years: withoutDefault(projectionQuerySchema.shape.years),
+  valueGrowthRate: withoutDefault(projectionQuerySchema.shape.valueGrowthRate),
+  rentGrowthRate: withoutDefault(projectionQuerySchema.shape.rentGrowthRate),
+  expenseGrowthRate: withoutDefault(projectionQuerySchema.shape.expenseGrowthRate),
+  vacancyRate: withoutDefault(projectionQuerySchema.shape.vacancyRate)
+});
 
 /**
  * `PUT .../yield/assumptions` : les cinq hypotheses sont obligatoires, nombres
@@ -174,7 +205,7 @@ export const yieldAssumptionsBodySchema = z
 
 /** `GET .../patrimoine/export` (agence ou bien) : format obligatoire, PDF ou Excel. */
 export const exportQuerySchema = z.object({
-  format: z.enum(['pdf', 'xlsx'], { errorMap: () => ({ message: "Format attendu : 'pdf' ou 'xlsx'" }) })
+  format: z.enum(['pdf', 'xlsx'], { error: () => ({ message: "Format attendu : 'pdf' ou 'xlsx'" }) })
 });
 
 /**
@@ -219,7 +250,7 @@ const zMonth = z.preprocess(
     .trim()
     .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Mois invalide (format attendu : AAAA-MM).')
     .optional()
-) as z.ZodType<string | undefined, z.ZodTypeDef, unknown>;
+) as z.ZodType<string | undefined, unknown>;
 
 /**
  * Parametres de requete de la liste des releves proprietaire.
@@ -240,7 +271,7 @@ export const listOwnerStatementsQuerySchema = z
         .enum(['true', 'false'])
         .transform(value => value === 'true')
         .optional()
-    ) as z.ZodType<boolean | undefined, z.ZodTypeDef, unknown>,
+    ) as z.ZodType<boolean | undefined, unknown>,
     page: z.coerce.number().int().min(1).optional(),
     limit: z.coerce.number().int().min(1).max(100).optional()
   })

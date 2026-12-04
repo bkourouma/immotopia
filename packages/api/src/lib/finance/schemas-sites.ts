@@ -1,5 +1,10 @@
 import { z } from 'zod';
+import type { RawZodIssue } from '../zod-compat';
 import { uuidPathParamSchema } from './schemas';
+
+/** Message dédié aux clés inconnues, équivalent du `.strict(message)` de zod 3 (qui ne touchait que `unrecognized_keys`). */
+const unknownFieldError = (message: string) => (issue: RawZodIssue) =>
+  issue.code === 'unrecognized_keys' ? message : undefined;
 
 /**
  * Validation Zod des routes chantiers, postes de dépense, pièces de caisse et
@@ -26,7 +31,7 @@ import { uuidPathParamSchema } from './schemas';
  * Contrat : `specs/017-finance-fournisseurs-chantiers/contracts/openapi.yaml`.
  */
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.string().guid();
 
 /** Identifiant de chemin (chantier, bon de caisse) : rejeté en 400 s'il n'a pas la forme d'un UUID. */
 export { uuidPathParamSchema };
@@ -58,19 +63,21 @@ export type ListConstructionSitesQuery = z.infer<typeof listConstructionSitesQue
  * le rapport de fin de tâche.
  */
 export const createConstructionSiteSchema = z
-  .object({
-    name: z.string().trim().min(1, 'Le nom du chantier est obligatoire.'),
-    zone: z.string().trim().min(1, 'La zone est obligatoire.'),
-    propertyId: uuidSchema.nullish(),
-    landLeaseId: uuidSchema.nullish(),
-    managerId: uuidSchema.nullish(),
-    startDate: z.coerce.date({
-      required_error: 'La date de début est obligatoire.',
-      invalid_type_error: 'La date de début est invalide.'
-    }),
-    plannedEndDate: z.coerce.date().nullish()
-  })
-  .strict('Champ inconnu : le coût réel d’un chantier ne se saisit jamais (principe P-4 du PRD).');
+  .object(
+    {
+      name: z.string().trim().min(1, 'Le nom du chantier est obligatoire.'),
+      zone: z.string().trim().min(1, 'La zone est obligatoire.'),
+      propertyId: uuidSchema.nullish(),
+      landLeaseId: uuidSchema.nullish(),
+      managerId: uuidSchema.nullish(),
+      startDate: z.coerce.date(),
+      plannedEndDate: z.coerce.date().nullish()
+    },
+    {
+      error: unknownFieldError('Champ inconnu : le coût réel d’un chantier ne se saisit jamais (principe P-4 du PRD).')
+    }
+  )
+  .strict();
 
 export type CreateConstructionSiteInput = z.infer<typeof createConstructionSiteSchema>;
 
@@ -91,17 +98,19 @@ export type CreateCostCategoryInput = z.infer<typeof createCostCategorySchema>;
 // ---------------------------------------------------------------------------
 
 export const createCashVoucherSchema = z
-  .object({
-    beneficiaryName: z.string().trim().min(1, 'Le bénéficiaire est obligatoire.'),
-    amount: z.coerce.number().positive('Le montant doit être strictement positif.'),
-    voucherDate: z.coerce.date({
-      required_error: 'La date du bon est obligatoire.',
-      invalid_type_error: 'La date du bon est invalide.'
-    }),
-    costCategoryId: uuidSchema,
-    reason: z.string().trim().min(1, 'Le motif est obligatoire.')
-  })
-  .strict('Champ inconnu : le coût réel d’un chantier ne se saisit jamais (principe P-4 du PRD).');
+  .object(
+    {
+      beneficiaryName: z.string().trim().min(1, 'Le bénéficiaire est obligatoire.'),
+      amount: z.coerce.number().positive('Le montant doit être strictement positif.'),
+      voucherDate: z.coerce.date(),
+      costCategoryId: uuidSchema,
+      reason: z.string().trim().min(1, 'Le motif est obligatoire.')
+    },
+    {
+      error: unknownFieldError('Champ inconnu : le coût réel d’un chantier ne se saisit jamais (principe P-4 du PRD).')
+    }
+  )
+  .strict();
 
 export type CreateCashVoucherInput = z.infer<typeof createCashVoucherSchema>;
 
@@ -147,7 +156,7 @@ export type VoidCashVoucherInput = z.infer<typeof voidCashVoucherSchema>;
  * a `null` est un geste delibere.
  */
 export const setCostCategoryAccountSchema = z.object({
-  chartOfAccountId: z.string().uuid('Identifiant de compte invalide.').nullable()
+  chartOfAccountId: z.string().guid('Identifiant de compte invalide.').nullable()
 });
 
 export type SetCostCategoryAccountInput = z.infer<typeof setCostCategoryAccountSchema>;

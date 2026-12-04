@@ -341,7 +341,7 @@ export const payoutSchema = z.object({
   // Lot 10 : le compte de trésorerie réellement débité ; vide, celui par défaut du moyen.
   treasuryAccountId: z
     .string()
-    .uuid()
+    .guid()
     .nullish()
     .transform(v => v || null),
   reference: z
@@ -358,7 +358,7 @@ export const payoutSchema = z.object({
     .transform(v => v || null),
   statementId: z
     .string()
-    .uuid()
+    .guid()
     .nullish()
     .transform(v => v || null)
 });

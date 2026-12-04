@@ -7,6 +7,7 @@
  */
 
 import { z } from 'zod';
+import { typeErrors } from '../../zod-compat';
 import { ASSET_CLASSES } from '../assets';
 import { GROWTH_MAX, GROWTH_MIN, INFLATION_MAX, INFLATION_MIN, MAX_HORIZON_YEARS, MAX_OPERATIONS } from './assumptions';
 
@@ -15,7 +16,7 @@ const NAME_MAX = 200;
 const SCENARIO_NAME_MAX = 120;
 const ID_MAX = 100;
 
-const NUMBER_ERRORS = { invalid_type_error: 'Un nombre est attendu', required_error: 'Champ obligatoire' };
+const NUMBER_ERRORS = { error: typeErrors({ required: 'Champ obligatoire', invalid: 'Un nombre est attendu' }) };
 const finiteNumber = () => z.number(NUMBER_ERRORS).finite('Un nombre fini est attendu');
 
 const amount = finiteNumber()
@@ -40,7 +41,7 @@ const FORBIDDEN_CHARACTER = 'Caractère interdit';
 /** Nom saisi : rogné, non vide, borné, sans caractère nul (Postgres refuse `\u0000` dans un texte). */
 function nameField(max: number) {
   return z
-    .string({ invalid_type_error: 'Un texte est attendu', required_error: 'Champ obligatoire' })
+    .string({ error: typeErrors({ required: 'Champ obligatoire', invalid: 'Un texte est attendu' }) })
     .trim()
     .min(1, 'Le nom est obligatoire')
     .max(max, `Le nom ne peut pas dépasser ${max} caractères`)

@@ -16,6 +16,7 @@ import {
 import { issueCoOwnerPortalMeetingLink } from '../lib/syndics/meeting-participants';
 import { zSearch } from '../utils/list-query-schemas';
 import { isoDaySchema } from '../lib/syndics/charge-allocation-schemas';
+import { unlessFieldsFailed } from '../lib/zod-compat';
 
 /**
  * Portail copropriétaire — lecture seule (`/api/portal/copropriete/*`).
@@ -38,12 +39,12 @@ function scopeOf(req: Request): CoOwnerPortalScope {
   return req.coOwnerPortal.scope;
 }
 
-const lotParamsSchema = z.object({ lotId: z.string().uuid() });
-const meetingParamsSchema = z.object({ meetingId: z.string().uuid() });
-const documentParamsSchema = z.object({ documentId: z.string().uuid() });
+const lotParamsSchema = z.object({ lotId: z.string().guid() });
+const meetingParamsSchema = z.object({ meetingId: z.string().guid() });
+const documentParamsSchema = z.object({ documentId: z.string().guid() });
 const chargeCallsQuerySchema = z
   .object({
-    lotId: z.string().uuid().optional(),
+    lotId: z.string().guid().optional(),
     search: zSearch(),
     statuses: z
       .string()
@@ -55,7 +56,10 @@ const chargeCallsQuerySchema = z
     limit: z.coerce.number().int().min(1).max(100).optional()
   })
   .strict()
-  .refine(value => !value.dueFrom || !value.dueTo || value.dueFrom <= value.dueTo, { path: ['dueTo'] });
+  .refine(value => !value.dueFrom || !value.dueTo || value.dueFrom <= value.dueTo, {
+    path: ['dueTo'],
+    when: unlessFieldsFailed('dueFrom', 'dueTo')
+  });
 const meetingsQuerySchema = z
   .object({
     search: zSearch(),
@@ -71,7 +75,10 @@ const meetingsQuerySchema = z
     limit: z.coerce.number().int().min(1).max(100).optional()
   })
   .strict()
-  .refine(value => !value.dateFrom || !value.dateTo || value.dateFrom <= value.dateTo, { path: ['dateTo'] });
+  .refine(value => !value.dateFrom || !value.dateTo || value.dateFrom <= value.dateTo, {
+    path: ['dateTo'],
+    when: unlessFieldsFailed('dateFrom', 'dateTo')
+  });
 const lotAccountQuerySchema = z
   .object({
     search: zSearch(),
@@ -82,7 +89,10 @@ const lotAccountQuerySchema = z
     limit: z.coerce.number().int().min(1).max(100).optional()
   })
   .strict()
-  .refine(value => !value.dateFrom || !value.dateTo || value.dateFrom <= value.dateTo, { path: ['dateTo'] });
+  .refine(value => !value.dateFrom || !value.dateTo || value.dateFrom <= value.dateTo, {
+    path: ['dateTo'],
+    when: unlessFieldsFailed('dateFrom', 'dateTo')
+  });
 
 export const listCoOwnerLotsHandler = asyncHandler(async (req: Request, res: Response) => {
   const lots = await listCoOwnerLots(scopeOf(req));
@@ -128,8 +138,8 @@ export const listCoOwnerMeetingsHandler = asyncHandler(async (req: Request, res:
   res.json({ success: true, data: meetings });
 });
 
-const castVoteBodySchema = z.object({ lotId: z.string().uuid(), vote: z.enum(['FOR', 'AGAINST', 'ABSTAIN']) }).strict();
-const resolutionParamsSchema = z.object({ resolutionId: z.string().uuid() });
+const castVoteBodySchema = z.object({ lotId: z.string().guid(), vote: z.enum(['FOR', 'AGAINST', 'ABSTAIN']) }).strict();
+const resolutionParamsSchema = z.object({ resolutionId: z.string().guid() });
 
 /** Seule écriture du portail : le vote d'un copropriétaire sur une résolution, pour un de ses lots. */
 export const castCoOwnerVoteHandler = asyncHandler(async (req: Request, res: Response) => {
