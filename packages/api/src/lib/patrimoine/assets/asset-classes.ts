@@ -12,6 +12,8 @@
  */
 
 import { z } from 'zod';
+import type { RawZodIssue } from '../../zod-compat';
+import { visibleIssues } from '../../zod-compat';
 
 export const ASSET_CLASSES = [
   'REAL_ESTATE',
@@ -214,30 +216,39 @@ export interface AssetDetailsIssue {
 export type ParseAssetDetailsResult =
   { success: true; data: AssetDetails } | { success: false; issues: AssetDetailsIssue[] };
 
-/** Messages de validation en français, posés à l'appel plutôt que globalement pour ne pas toucher au reste de l'API. */
-const frenchErrorMap: z.ZodErrorMap = (issue, ctx) => {
+/**
+ * Messages de validation en français, posés à l'appel plutôt que globalement
+ * pour ne pas toucher au reste de l'API. Une anomalie non traitée ici
+ * (retour `undefined`) retombe sur la carte globale, comme le `defaultError`
+ * de zod 3.
+ */
+const frenchErrorMap = (issue: RawZodIssue): string | undefined => {
   switch (issue.code) {
     case 'invalid_type':
-      return { message: issue.received === 'undefined' ? 'Champ obligatoire' : 'Type de valeur invalide' };
+      return issue.input === undefined ? 'Champ obligatoire' : 'Type de valeur invalide';
     case 'too_small':
-      if (issue.type === 'string') return { message: 'Le champ ne peut pas être vide' };
-      return { message: `La valeur doit être supérieure ou égale à ${issue.minimum}` };
+      if (issue.origin === 'string') return 'Le champ ne peut pas être vide';
+      return `La valeur doit être supérieure ou égale à ${String(issue.minimum)}`;
     case 'too_big':
-      if (issue.type === 'string') return { message: `Le texte ne peut pas dépasser ${issue.maximum} caractères` };
-      return { message: `La valeur doit être inférieure ou égale à ${issue.maximum}` };
-    case 'invalid_enum_value':
-      return { message: `Valeur non autorisée (attendu : ${issue.options.join(', ')})` };
-    case 'invalid_string':
-      return { message: 'Format invalide' };
-    case 'custom':
-      return { message: issue.message ?? ctx.defaultError };
+      if (issue.origin === 'string') return `Le texte ne peut pas dépasser ${String(issue.maximum)} caractères`;
+      return `La valeur doit être inférieure ou égale à ${String(issue.maximum)}`;
+    case 'invalid_value':
+      // Seules les énumérations avaient un message propre (les littéraux
+      // gardaient celui de la carte globale).
+      if ((issue.inst?._zod.def as { type?: string } | undefined)?.type !== 'enum') return undefined;
+      // zod 3 signalait `invalid_type` (et non une valeur hors liste) pour une valeur absente ou non textuelle.
+      if (issue.input === undefined) return 'Champ obligatoire';
+      if (typeof issue.input !== 'string') return 'Type de valeur invalide';
+      return `Valeur non autorisée (attendu : ${issue.values.join(', ')})`;
+    case 'invalid_format':
+      return 'Format invalide';
     default:
-      return { message: ctx.defaultError };
+      return undefined;
   }
 };
 
 function toIssues(error: z.ZodError): AssetDetailsIssue[] {
-  return error.issues.flatMap(issue => {
+  return visibleIssues(error.issues).flatMap(issue => {
     const path = issue.path.join('.');
     if (issue.code === 'unrecognized_keys') {
       // Un champ inconnu est signalé sous son propre nom, pas sous celui de l'objet parent.
@@ -263,7 +274,7 @@ export function parseAssetDetails(assetClass: string, details: unknown): ParseAs
     return { success: false, issues: [{ path: 'assetClass', message: "Classe d'actif inconnue" }] };
   }
 
-  const parsed = ASSET_DETAILS_SCHEMAS[assetClass].safeParse(details, { errorMap: frenchErrorMap });
+  const parsed = ASSET_DETAILS_SCHEMAS[assetClass].safeParse(details, { error: frenchErrorMap });
   if (parsed.success) {
     return { success: true, data: parsed.data as AssetDetails };
   }

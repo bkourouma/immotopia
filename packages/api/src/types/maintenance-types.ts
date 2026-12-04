@@ -43,18 +43,18 @@ export const createTicketSchema = z.object({
     .min(3, 'Le titre doit contenir au moins 3 caractères')
     .max(200, 'Le titre ne peut pas dépasser 200 caractères'),
   category: z.enum(['PLUMBING', 'ELECTRICITY', 'AC', 'OTHER'], {
-    errorMap: () => ({ message: 'Catégorie invalide. Valeurs autorisées: PLUMBING, ELECTRICITY, AC, OTHER' })
+    error: () => ({ message: 'Catégorie invalide. Valeurs autorisées: PLUMBING, ELECTRICITY, AC, OTHER' })
   }),
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'], {
-    errorMap: () => ({ message: 'Priorité invalide. Valeurs autorisées: LOW, MEDIUM, HIGH, URGENT' })
+    error: () => ({ message: 'Priorité invalide. Valeurs autorisées: LOW, MEDIUM, HIGH, URGENT' })
   }),
   description: z
     .string()
     .min(10, 'La description doit contenir au moins 10 caractères')
     .max(5000, 'La description ne peut pas dépasser 5000 caractères'),
   locationDetails: z.string().max(500, 'Les détails de localisation ne peuvent pas dépasser 500 caractères').optional(),
-  propertyId: z.string().uuid("L'ID de la propriété doit être un UUID valide"),
-  leaseId: z.string().uuid("L'ID du bail doit être un UUID valide").optional()
+  propertyId: z.string().guid("L'ID de la propriété doit être un UUID valide"),
+  leaseId: z.string().guid("L'ID du bail doit être un UUID valide").optional()
 });
 
 /**
@@ -63,8 +63,8 @@ export const createTicketSchema = z.object({
 export const updateTicketSchema = z.object({
   contractDueDate: z.string().date().nullable().optional(),
   status: z.enum(['DECLARED', 'IN_PROGRESS', 'ASSIGNED', 'RESOLVED', 'CANCELED']).optional(),
-  assignedVendorId: z.string().uuid("L'ID du prestataire doit être un UUID valide").optional(),
-  assignedToUserId: z.string().uuid("L'ID de l'utilisateur doit être un UUID valide").optional(),
+  assignedVendorId: z.string().guid("L'ID du prestataire doit être un UUID valide").optional(),
+  assignedToUserId: z.string().guid("L'ID de l'utilisateur doit être un UUID valide").optional(),
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
   resolutionNotes: z.string().max(1000, 'Les notes de résolution ne peuvent pas dépasser 1000 caractères').optional()
 });
@@ -82,12 +82,12 @@ export const updateTenantTicketSchema = z.object({
     .optional(),
   category: z
     .enum(['PLUMBING', 'ELECTRICITY', 'AC', 'OTHER'], {
-      errorMap: () => ({ message: 'Catégorie invalide. Valeurs autorisées: PLUMBING, ELECTRICITY, AC, OTHER' })
+      error: () => ({ message: 'Catégorie invalide. Valeurs autorisées: PLUMBING, ELECTRICITY, AC, OTHER' })
     })
     .optional(),
   priority: z
     .enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'], {
-      errorMap: () => ({ message: 'Priorité invalide. Valeurs autorisées: LOW, MEDIUM, HIGH, URGENT' })
+      error: () => ({ message: 'Priorité invalide. Valeurs autorisées: LOW, MEDIUM, HIGH, URGENT' })
     })
     .optional(),
   description: z

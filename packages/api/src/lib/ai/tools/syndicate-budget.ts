@@ -15,9 +15,9 @@ const maxBudgets = 100;
 const maxLines = 500;
 const inputSchema = z
   .object({
-    syndicateId: z.string().uuid(),
+    syndicateId: z.string().guid(),
     fiscalYear: z.number().int().min(1900).max(9998),
-    budgetId: z.string().uuid().optional(),
+    budgetId: z.string().guid().optional(),
     status: z.nativeEnum(BudgetStatus).optional()
   })
   .strict();

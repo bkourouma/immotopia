@@ -9,8 +9,8 @@ export const usageReportQuery = z
   .object({
     from: z.string().date().optional(),
     to: z.string().date().optional(),
-    tenantId: z.string().uuid().optional(),
-    userId: z.string().uuid().optional(),
+    tenantId: z.string().guid().optional(),
+    userId: z.string().guid().optional(),
     provider: z.enum(usageProviders).optional(),
     model: z.string().trim().min(1).max(200).optional(),
     mode: z.enum(usageModes).optional(),

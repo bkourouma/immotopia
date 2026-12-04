@@ -27,7 +27,7 @@ async function permissionsFor({ tenantId, ownerId }: ReturnType<typeof owner>) {
 
 export const listRentalAlertsHandler = asyncHandler(async (req, res) => {
   const identity = owner(req);
-  const { cursor } = z.object({ cursor: z.string().uuid().optional() }).strict().parse(req.query);
+  const { cursor } = z.object({ cursor: z.string().guid().optional() }).strict().parse(req.query);
   const data = await listRentalAlerts(identity, await permissionsFor(identity), cursor);
   res.set('Cache-Control', 'private, no-store').json({ success: true, data });
 });
@@ -40,7 +40,7 @@ export const getRentalAlertPropertiesHandler = asyncHandler(async (req, res) => 
   const { q, id } = z
     .object({
       q: z.string().trim().max(160).default(''),
-      id: z.string().uuid().optional()
+      id: z.string().guid().optional()
     })
     .strict()
     .parse(req.query);

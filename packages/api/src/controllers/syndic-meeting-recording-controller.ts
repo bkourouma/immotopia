@@ -32,7 +32,7 @@ function scopeOf(req: Request) {
   };
 }
 
-const recordingParamSchema = z.string().uuid();
+const recordingParamSchema = z.string().guid();
 const downloadQuerySchema = z.object({ telecharger: z.enum(['0', '1']).optional() });
 
 function noStore(res: Response): void {

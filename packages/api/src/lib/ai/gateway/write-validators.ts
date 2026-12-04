@@ -13,6 +13,7 @@ import {
   updateDealSchema
 } from '../../../types/crm-types';
 import type { CatalogEntry } from './catalog-builder';
+import { visibleIssues } from '../../zod-compat';
 
 /**
  * Validation À SEC du corps d'un plan d'écriture (`plan_write`), AVANT d'afficher le plan à
@@ -98,45 +99,47 @@ export const WRITE_BODY_VALIDATORS: ReadonlyMap<string, WriteBodyValidator> = ne
   [`PATCH ${PREFIX}/rental/leases/:leaseId`, direct(updateLeaseSchema)]
 ]);
 
-/** « 'A' | 'B' » (forme de `expected` pour un enum absent) -> ['A', 'B'] ; autre forme -> undefined. */
-function enumValuesFromExpected(expected: unknown): string[] | undefined {
-  if (typeof expected !== 'string' || !/^'[^']*'(?: \| '[^']*')*$/.test(expected)) return undefined;
-  return expected
-    .split(' | ')
-    .map(part => part.slice(1, -1))
-    .slice(0, MAX_ALLOWED_VALUES);
+/** Valeurs textuelles permises d'un enum zod (hors littéraux), plafonnées. */
+function allowedEnumValues(values: readonly unknown[] | undefined): string[] | undefined {
+  const allowed = (values ?? []).filter((v): v is string => typeof v === 'string').slice(0, MAX_ALLOWED_VALUES);
+  return allowed.length ? allowed : undefined;
 }
 
-function toIssue(issue: z.ZodIssue): WriteBodyIssue {
+/**
+ * `input` n'est présent que si le schéma est interrogé avec `reportInput: true`
+ * (zod 4 le retire sinon) : `undefined` signifie alors « champ absent ».
+ */
+function toIssue(issue: z.core.$ZodIssue): WriteBodyIssue {
   const path = issue.path.join('.') || t('(corps)');
   const clip = (message: string) => message.slice(0, MAX_ISSUE_MESSAGE_CHARS);
-  if (issue.code === 'invalid_enum_value') {
-    const allowedValues = issue.options.filter((v): v is string => typeof v === 'string').slice(0, MAX_ALLOWED_VALUES);
-    return {
-      path,
-      kind: 'enum',
-      message: t('Valeur non permise.'),
-      ...(allowedValues.length ? { allowedValues } : {})
-    };
-  }
-  if (issue.code === 'invalid_type') {
-    if (issue.received === 'undefined') {
-      const allowedValues = enumValuesFromExpected(issue.expected);
+  // Enum (zod 3 : `invalid_enum_value`, ou `invalid_type` si absent / non textuel) ; un littéral y est traité de même.
+  if (issue.code === 'invalid_value') {
+    const allowedValues = allowedEnumValues(issue.values);
+    if (issue.input === undefined) {
       return {
         path,
         kind: 'missing',
         message: t('Champ obligatoire.'),
-        ...(allowedValues?.length ? { allowedValues } : {})
+        ...(allowedValues ? { allowedValues } : {})
       };
     }
-    const allowedValues = enumValuesFromExpected(issue.expected);
     return {
       path,
-      kind: allowedValues ? 'enum' : 'invalid',
-      message: allowedValues
-        ? t('Valeur non permise.')
-        : clip(t('Type attendu : {{expected}}.', { expected: String(issue.expected) })),
-      ...(allowedValues?.length ? { allowedValues } : {})
+      kind: 'enum',
+      message: t('Valeur non permise.'),
+      ...(allowedValues ? { allowedValues } : {})
+    };
+  }
+  if (issue.code === 'invalid_type') {
+    if (issue.input === undefined) {
+      return { path, kind: 'missing', message: t('Champ obligatoire.') };
+    }
+    // zod 3 nommait ce type « integer » (zod 4 : « int »).
+    const expected = issue.expected === 'int' ? 'integer' : String(issue.expected);
+    return {
+      path,
+      kind: 'invalid',
+      message: clip(t('Type attendu : {{expected}}.', { expected }))
     };
   }
   return { path, kind: 'invalid', message: clip(issue.message) };
@@ -152,9 +155,12 @@ export function checkWriteBody(
   if (!validator) return { status: 'unchecked' };
   try {
     const input = validator.prepare ? validator.prepare(body, ctx) : (body ?? {});
-    const parsed = validator.schema.safeParse(input);
+    const parsed = validator.schema.safeParse(input, { reportInput: true });
     if (parsed.success) return { status: 'valid' };
-    return { status: 'invalid', issues: parsed.error.issues.slice(0, MAX_WRITE_BODY_ISSUES).map(toIssue) };
+    return {
+      status: 'invalid',
+      issues: visibleIssues(parsed.error.issues).slice(0, MAX_WRITE_BODY_ISSUES).map(toIssue)
+    };
   } catch (error) {
     // Exception non-Zod, schéma asynchrone : on n'invente pas un refus (le serveur contrôlera à l'exécution).
     logger.warn('ImmoCopilot : validation à sec impossible', {

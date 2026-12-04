@@ -25,9 +25,9 @@ const generateDocumentSchema = z.object({
     'STATEMENT',
     'OTHER'
   ]),
-  leaseId: z.string().uuid().optional(),
-  installmentId: z.string().uuid().optional(),
-  paymentId: z.string().uuid().optional(),
+  leaseId: z.string().guid().optional(),
+  installmentId: z.string().guid().optional(),
+  paymentId: z.string().guid().optional(),
   title: z.string().optional(),
   description: z.string().optional()
 });

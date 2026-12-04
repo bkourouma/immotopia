@@ -30,8 +30,8 @@ import type {
 /** Corps de `POST /paiements-en-ligne` : `.strict()`, aucun montant. */
 export const startCoOwnerOnlinePaymentSchema = z
   .object({
-    lotId: z.string().uuid(),
-    chargeCallIds: z.array(z.string().uuid()).min(1).max(MAX_CHARGE_CALLS_PER_CHECKOUT)
+    lotId: z.string().guid(),
+    chargeCallIds: z.array(z.string().guid()).min(1).max(MAX_CHARGE_CALLS_PER_CHECKOUT)
   })
   .strict()
   .refine(body => new Set(body.chargeCallIds).size === body.chargeCallIds.length, {

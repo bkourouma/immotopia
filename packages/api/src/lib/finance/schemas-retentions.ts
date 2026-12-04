@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typeErrors } from '../zod-compat';
 import { uuidPathParamSchema as sharedUuidPathParamSchema } from './schemas';
 
 /**
@@ -33,11 +34,11 @@ export const uuidPathParamSchema = sharedUuidPathParamSchema;
 
 /** Les deux natures de pièce sur lesquelles une retenue peut se poser. */
 export const retentionSourceTypeSchema = z.enum(['SUPPLIER_INVOICE', 'PROGRESS_STATEMENT'], {
-  errorMap: () => ({ message: 'La nature de la pièce doit être une facture fournisseur ou une situation.' })
+  error: () => ({ message: 'La nature de la pièce doit être une facture fournisseur ou une situation.' })
 });
 
 export const retentionStatusSchema = z.enum(['HELD', 'RELEASED'], {
-  errorMap: () => ({ message: 'Le statut doit être « détenue » ou « libérée ».' })
+  error: () => ({ message: 'Le statut doit être « détenue » ou « libérée ».' })
 });
 
 // ---------------------------------------------------------------------------
@@ -52,20 +53,20 @@ export const retentionStatusSchema = z.enum(['HELD', 'RELEASED'], {
 export const createRetentionSchema = z
   .object({
     sourceType: retentionSourceTypeSchema,
-    sourceId: z.string().uuid('Identifiant de pièce invalide.'),
+    sourceId: z.string().guid('Identifiant de pièce invalide.'),
     // Un POURCENTAGE, pas un montant. Les bornes sont exclues des deux côtés :
     // zéro n'est pas une retenue, cent pour cent est un non-paiement. Le
     // domaine (`createRetentionTx`) reste la seule autorité — il est appelé
     // directement par les tests unitaires, sans passer par ce schéma — mais ce
     // refus-ci arrive avant toute requête base de données.
     ratePercent: z
-      .number({ invalid_type_error: 'Le taux de retenue doit être un nombre.' })
+      .number({ error: typeErrors({ invalid: 'Le taux de retenue doit être un nombre.' }) })
       .gt(0, 'Le taux de retenue doit être strictement supérieur à 0.')
       .lt(100, 'Le taux de retenue doit être strictement inférieur à 100.'),
     // Exigée, jamais optionnelle : une retenue sans échéance prévue est une
     // retenue qu'on oublie (contrat).
     plannedReleaseDate: z.coerce.date({
-      errorMap: () => ({ message: 'Date de libération prévue invalide.' })
+      error: () => ({ message: 'Date de libération prévue invalide.' })
     })
   })
   .strict();
@@ -91,9 +92,9 @@ export type ReleaseRetentionInput = z.infer<typeof releaseRetentionSchema>;
 export const listRetentionsQuerySchema = z
   .object({
     status: retentionStatusSchema.optional(),
-    siteId: z.string().uuid('Identifiant de chantier invalide.').optional(),
-    thirdPartyAccountId: z.string().uuid('Identifiant de compte de tiers invalide.').optional(),
-    dueBefore: z.coerce.date({ errorMap: () => ({ message: 'Date d’échéance invalide.' }) }).optional()
+    siteId: z.string().guid('Identifiant de chantier invalide.').optional(),
+    thirdPartyAccountId: z.string().guid('Identifiant de compte de tiers invalide.').optional(),
+    dueBefore: z.coerce.date({ error: () => ({ message: 'Date d’échéance invalide.' }) }).optional()
   })
   .strict();
 
@@ -105,7 +106,7 @@ export type ListRetentionsQuery = z.infer<typeof listRetentionsQuerySchema>;
 
 export const retentionSummaryQuerySchema = z
   .object({
-    siteId: z.string().uuid('Identifiant de chantier invalide.').optional()
+    siteId: z.string().guid('Identifiant de chantier invalide.').optional()
   })
   .strict();
 

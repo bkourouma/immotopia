@@ -21,9 +21,9 @@ export function hasForbiddenDecimals(amount: number, currency?: string | null): 
 
 export const createPaymentSchema = z
   .object({
-    leaseId: z.string().uuid().optional(),
-    renterClientId: z.string().uuid().optional(),
-    invoiceId: z.string().uuid().optional(),
+    leaseId: z.string().guid().optional(),
+    renterClientId: z.string().guid().optional(),
+    invoiceId: z.string().guid().optional(),
     method: z.enum(['CASH', 'BANK_TRANSFER', 'CHECK', 'MOBILE_MONEY', 'CARD', 'OTHER']),
     // Minimum 0,01 : un montant inférieur serait arrondi à 0,00 par la colonne `Decimal(12,2)`.
     amount: z
@@ -43,7 +43,7 @@ export const createPaymentSchema = z
       .optional(),
     idempotencyKey: z.string().optional(), // Auto-generated if not provided
     /** Lot 10 : compte de trésorerie réellement crédité. Absent : celui par défaut du moyen de paiement. */
-    treasuryAccountId: z.string().uuid().optional().nullable()
+    treasuryAccountId: z.string().guid().optional().nullable()
   })
   .superRefine((data, ctx) => {
     if (hasForbiddenDecimals(data.amount, data.currency)) {
@@ -56,8 +56,8 @@ export const createPaymentSchema = z
   });
 
 export const allocatePaymentSchema = z.object({
-  installmentIds: z.array(z.string().uuid()).min(1),
-  amounts: z.record(z.string().uuid(), z.number().min(0.01).max(MONTANT_MAX)).optional()
+  installmentIds: z.array(z.string().guid()).min(1),
+  amounts: z.record(z.string().guid(), z.number().min(0.01).max(MONTANT_MAX)).optional()
 });
 
 export const updatePaymentStatusSchema = z.object({

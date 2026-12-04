@@ -21,6 +21,7 @@ import { effectiveRentAt } from './effective-rent';
 import { assertNoLeaseOverlapTx } from './period-overlap';
 import { t } from '../../i18n';
 import { auPlusDeuxDecimales } from '../../utils/montant';
+import { visibleIssues } from '../zod-compat';
 
 /**
  * Vie d'un bail : révision du loyer, renouvellement, avenant, résiliation, et
@@ -81,7 +82,7 @@ const positiveMoney = z.coerce
 function parseInput<S extends z.ZodTypeAny>(schema: S, body: unknown): z.output<S> {
   const result = schema.safeParse(body);
   if (result.success) return result.data;
-  const issue = result.error.issues[0];
+  const issue = visibleIssues(result.error.issues)[0];
   throw badRequest(t(issue.message), { field: issue.path.join('.') });
 }
 

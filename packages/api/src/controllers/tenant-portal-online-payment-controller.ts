@@ -35,7 +35,7 @@ export const getOnlinePaymentAvailabilityHandler = asyncHandler(async (req: Requ
 });
 
 const startCheckoutSchema = z.object({
-  installmentIds: z.array(z.string().uuid()).min(1).max(24)
+  installmentIds: z.array(z.string().guid()).min(1).max(24)
 });
 
 /**

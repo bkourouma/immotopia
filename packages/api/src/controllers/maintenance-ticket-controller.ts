@@ -36,6 +36,7 @@ import { t } from '../i18n';
 import { isOpenMaintenanceOverdue, startOfMaintenanceDay } from '../utils/maintenance-ticket-status';
 import { dayEnd, dayStart, zDay, zSearch } from '../utils/list-query-schemas';
 import { parseUuidQuery } from '../utils/maintenance-params';
+import { visibleIssues } from '../lib/zod-compat';
 
 /** Recherche libre (briques partagées) : rognée, 100 caractères au plus, vide = pas de filtre, sinon 400. */
 function parseSearchQuery(raw: unknown): string | undefined {
@@ -85,9 +86,9 @@ function repondreErreurPortee(res: Response, error: unknown): boolean {
   // message (un JSON) ne contient ni « invalide » ni « requis » : le `catch`
   // d'origine la rendait en 500 « Échec de la création du ticket ».
   if ((error as { name?: string } | null)?.name === 'ZodError') {
-    const issues = ((error as { issues?: Array<{ path: Array<string | number>; message: string }> }).issues ?? []).map(
-      issue => ({ field: issue.path.join('.'), message: issue.message })
-    );
+    const issues = visibleIssues(
+      (error as { issues?: Array<{ code: string; path: Array<string | number>; message: string }> }).issues ?? []
+    ).map(issue => ({ field: issue.path.join('.'), message: issue.message }));
     res.status(400).json({
       success: false,
       error: 'Validation Error',
@@ -926,7 +927,7 @@ export async function updateTicketHandler(req: Request, res: Response): Promise<
         success: false,
         error: 'Validation Error',
         message: 'Données invalides',
-        details: (error as any).issues
+        details: visibleIssues((error as any).issues)
       });
       return;
     }

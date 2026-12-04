@@ -92,7 +92,7 @@ export type AddPartnershipShareInput = z.infer<typeof addPartnershipShareSchema>
 
 export const attachPropertyToPartnershipSchema = z
   .object({
-    partnershipId: z.string().uuid("Identifiant d'association invalide.").nullable()
+    partnershipId: z.string().guid("Identifiant d'association invalide.").nullable()
   })
   .strict();
 
@@ -104,8 +104,8 @@ export type AttachPropertyToPartnershipInput = z.infer<typeof attachPropertyToPa
 
 export const getPartnerStatementQuerySchema = z
   .object({
-    from: z.coerce.date({ errorMap: () => ({ message: 'Date de début de période invalide.' }) }).optional(),
-    to: z.coerce.date({ errorMap: () => ({ message: 'Date de fin de période invalide.' }) }).optional()
+    from: z.coerce.date({ error: () => ({ message: 'Date de début de période invalide.' }) }).optional(),
+    to: z.coerce.date({ error: () => ({ message: 'Date de fin de période invalide.' }) }).optional()
   })
   .refine(value => !value.from || !value.to || value.from <= value.to, {
     message: 'La date de début de période doit être antérieure ou égale à la date de fin.',

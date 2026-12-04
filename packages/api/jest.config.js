@@ -41,7 +41,9 @@ const APP_LEVEL_TESTS = [
   '<rootDir>/__tests__/api/owner-portal-patrimoine.test.ts',
   '<rootDir>/__tests__/api/owner-portal-mandate-scope.test.ts',
   '<rootDir>/__tests__/api/owner-portal-reports-filename.test.ts',
-  '<rootDir>/__tests__/unit/property-visit-notes.test.ts'
+  '<rootDir>/__tests__/unit/property-visit-notes.test.ts',
+  // Balayage dynamique des raffinements d'objet zod : charge l'app entière pour atteindre tous les schémas.
+  '<rootDir>/__tests__/unit/zod-refinements-refused-field.test.ts'
 ];
 
 const base = {

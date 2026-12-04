@@ -358,7 +358,7 @@ const listTransfersFilterSchema = z
   .object({
     from: z.preprocess(emptyToUndefined, ymd.optional()),
     to: z.preprocess(emptyToUndefined, ymd.optional()),
-    accountId: z.preprocess(emptyToUndefined, z.string().trim().uuid().optional()),
+    accountId: z.preprocess(emptyToUndefined, z.string().trim().guid().optional()),
     status: statusListSchema,
     search: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
     minAmount: z.preprocess(emptyToUndefined, z.coerce.number().finite().optional()),
@@ -652,7 +652,7 @@ const listRemittancesFilterSchema = z
     from: z.preprocess(emptyToUndefined, ymd.optional()),
     to: z.preprocess(emptyToUndefined, ymd.optional()),
     status: statusListSchema,
-    treasuryAccountId: z.preprocess(emptyToUndefined, z.string().trim().uuid().optional()),
+    treasuryAccountId: z.preprocess(emptyToUndefined, z.string().trim().guid().optional()),
     search: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
     page: listPageParam,
     limit: listLimitParam

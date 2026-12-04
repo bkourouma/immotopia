@@ -64,7 +64,7 @@ export const createLeaseSchema = z
     penaltyFixedAmount: montantBorne().optional(),
     penaltyCapAmount: montantBorne().optional(),
     notes: z.string().optional(),
-    termsJson: z.record(z.any()).optional()
+    termsJson: z.record(z.string(), z.any()).optional()
   })
   .refine(data => data.primaryRenterClientId || data.primaryRenterContactId, {
     message: 'Either primaryRenterClientId or primaryRenterContactId is required',

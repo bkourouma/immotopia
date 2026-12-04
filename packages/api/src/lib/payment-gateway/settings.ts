@@ -49,7 +49,7 @@ export const updatePaymentGatewaySettingsSchema = z.object({
     .transform(value => (value ? value : null)),
   // Écriture seule : absent = inchangé, '' = efface la clé enregistrée.
   apiKey: z.string().max(500).optional(),
-  treasuryAccountId: z.string().uuid().nullish(),
+  treasuryAccountId: z.string().guid().nullish(),
   feesPaidBy: z.enum(['CLIENT', 'AGENCY']).optional()
 });
 

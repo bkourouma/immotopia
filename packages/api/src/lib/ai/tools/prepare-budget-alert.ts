@@ -6,7 +6,7 @@ import { budgetAlertThreshold } from '../../finance/schemas-pilotage';
 import type { CopilotToolDefinition } from '../contracts';
 import { assertToolPermission, outcome } from './tool-utils';
 
-const siteId = z.string().uuid();
+const siteId = z.string().guid();
 const permission = 'FINANCE_SITES_MANAGE';
 const schema = z
   .object({

@@ -17,16 +17,16 @@ const date = z
 
 export const assistantTaskInput = z
   .object({
-    requestId: z.string().uuid(),
-    assigneeId: z.string().uuid(),
+    requestId: z.string().guid(),
+    assigneeId: z.string().guid(),
     title: z.string().trim().min(1).max(120),
     description: z.string().trim().max(2000).optional(),
     priority: z.enum(['low', 'normal', 'high']).default('normal'),
     dueDate: date.optional(),
     analysis: z
       .object({
-        conversationId: z.string().uuid(),
-        artifactId: z.string().uuid()
+        conversationId: z.string().guid(),
+        artifactId: z.string().guid()
       })
       .strict()
       .optional(),

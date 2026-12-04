@@ -38,7 +38,7 @@ async function resolveKind(req: Request, origin: KindOrigin): Promise<string | n
     const parsed = kindSchema.safeParse(req.params.kind);
     return parsed.success ? parsed.data : null;
   }
-  const id = z.string().uuid().safeParse(req.params.id);
+  const id = z.string().guid().safeParse(req.params.id);
   const tenantId = req.tenantContext?.tenantId;
   if (!id.success || !tenantId) return null;
   const request = await prisma.signatureRequest.findFirst({

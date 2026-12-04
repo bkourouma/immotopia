@@ -8,7 +8,7 @@ import {
 
 const sell = { type: 'SELL_ASSET', year: 1, assetId: 'a1' };
 
-function paths(result: { success: boolean; error?: { issues: { path: (string | number)[] }[] } }): string[] {
+function paths(result: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }): string[] {
   return result.error?.issues.map(issue => issue.path.join('.')) ?? [];
 }
 

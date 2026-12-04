@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isoDaySchema } from './charge-allocation-schemas';
+import { unlessFieldsFailed } from '../zod-compat';
 
 /**
  * Corps et paramètres des routes de programmation des appels de charges
@@ -24,7 +25,7 @@ const scheduleFields = {
   allocationMethod: allocationMethodSchema.optional(),
   /** Absent = vrai (service). Sans effet hors SHARES + montant fixe. */
   includeAnnexLots: z.boolean().optional(),
-  budgetId: z.string().uuid().nullable().optional(),
+  budgetId: z.string().guid().nullable().optional(),
   fixedAmount: z.number().positive().max(9_999_999_999.99).nullable().optional(),
   currency: z
     .string()
@@ -74,11 +75,15 @@ export function scheduleConsistencyIssues(value: ScheduleConsistencyInput): Arra
 export const createChargeScheduleSchema = z
   .object({ ...scheduleFields, active: z.boolean().optional() })
   .strict()
-  .superRefine((value, ctx) => {
-    for (const issue of scheduleConsistencyIssues(value)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: issue.message, path: [issue.field] });
-    }
-  });
+  .superRefine(
+    (value, ctx) => {
+      for (const issue of scheduleConsistencyIssues(value)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: issue.message, path: [issue.field] });
+      }
+    },
+    // Comme zod 3 : pas de raffinement tant qu'une date n'a pas été transformée en `Date`.
+    { when: unlessFieldsFailed('startDate', 'endDate') }
+  );
 
 export const updateChargeScheduleSchema = z
   .object({

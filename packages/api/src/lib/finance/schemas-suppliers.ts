@@ -53,7 +53,7 @@ export type ListSuppliersQuery = z.infer<typeof listSuppliersQuerySchema>;
 export const createSupplierSchema = z.object({
   name: z.string().min(1, 'Le nom du fournisseur est obligatoire.'),
   kind: z.enum(['MATERIALS', 'SERVICES', 'MIXED'], {
-    errorMap: () => ({ message: 'La nature du fournisseur doit être MATERIALS, SERVICES ou MIXED.' })
+    error: () => ({ message: 'La nature du fournisseur doit être MATERIALS, SERVICES ou MIXED.' })
   }),
   // Le nom du contact : accepte depuis le 20 septembre 2026. La colonne
   // existait en base et l'ecran le saisissait deja, mais ce schema ne le
@@ -62,7 +62,7 @@ export const createSupplierSchema = z.object({
   contactName: z.string().min(1).optional(),
   contactPhone: z.string().min(1).optional(),
   contactEmail: z.string().email('Adresse email invalide.').optional(),
-  maintenanceVendorId: z.string().uuid('Identifiant de prestataire de maintenance invalide.').optional()
+  maintenanceVendorId: z.string().guid('Identifiant de prestataire de maintenance invalide.').optional()
 });
 
 export type CreateSupplierInput = z.infer<typeof createSupplierSchema>;
@@ -77,7 +77,7 @@ export const suppliersBalanceQuerySchema = z
     periodEnd: z.coerce.date().optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),
-    siteId: z.string().uuid('Identifiant de chantier invalide.').optional()
+    siteId: z.string().guid('Identifiant de chantier invalide.').optional()
   })
   .refine(
     value => {
@@ -124,8 +124,8 @@ const costAllocationInputSchema = z.object({
   // Le chantier, ligne par ligne. L'ecran le propose ainsi depuis toujours —
   // une facture peut viser deux chantiers — et le domaine l'attend ainsi. Le
   // `siteId` unique de la requete reste accepte, et sert de repli.
-  siteId: z.string().uuid('Identifiant de chantier invalide.').optional(),
-  costCategoryId: z.string().uuid('Identifiant de poste de dépense invalide.'),
+  siteId: z.string().guid('Identifiant de chantier invalide.').optional(),
+  costCategoryId: z.string().guid('Identifiant de poste de dépense invalide.'),
   amount: z.number().positive('Le montant imputé doit être positif.')
 });
 
@@ -138,7 +138,7 @@ const costAllocationInputSchema = z.object({
  */
 export const createSupplierInvoiceSchema = z
   .object({
-    invoiceDate: z.coerce.date({ errorMap: () => ({ message: 'Date de facture invalide.' }) }),
+    invoiceDate: z.coerce.date({ error: () => ({ message: 'Date de facture invalide.' }) }),
     reference: z.string().min(1, 'La référence de la facture est obligatoire.'),
     // Le montant total de la facture. **Facultatif dès qu'il y a des lignes** :
     // il en est alors la somme, par construction. L'exiger en plus des lignes
@@ -147,7 +147,7 @@ export const createSupplierInvoiceSchema = z
     // redondance. Fourni, il est verifie contre la somme des lignes plutot que
     // cru sur parole.
     amount: z.number().positive('Le montant de la facture doit être positif.').optional(),
-    siteId: z.string().uuid('Identifiant de chantier invalide.').nullable().optional(),
+    siteId: z.string().guid('Identifiant de chantier invalide.').nullable().optional(),
     lines: z.array(supplierInvoiceLineSchema).optional().default([]),
     allocations: z.array(costAllocationInputSchema).optional().default([])
   })
@@ -204,12 +204,12 @@ export type VoidSupplierInvoiceInput = z.infer<typeof voidSupplierInvoiceSchema>
 // ---------------------------------------------------------------------------
 
 const supplierPaymentAllocationSchema = z.object({
-  invoiceId: z.string().uuid('Identifiant de facture invalide.'),
+  invoiceId: z.string().guid('Identifiant de facture invalide.'),
   amount: z.number().positive('Le montant imputé doit être positif.')
 });
 
 export const createSupplierPaymentSchema = z.object({
-  paymentDate: z.coerce.date({ errorMap: () => ({ message: 'Date de règlement invalide.' }) }),
+  paymentDate: z.coerce.date({ error: () => ({ message: 'Date de règlement invalide.' }) }),
   amount: z.number().positive('Le montant du règlement doit être positif.'),
   // Colonne obligatoire en base (`SupplierPayment.method`), absente du
   // contrat gelé de `CreateSupplierPaymentTx` (voir l'en-tête de
@@ -220,13 +220,13 @@ export const createSupplierPaymentSchema = z.object({
   // Compte de trésorerie qui paie (caisse, banque, Mobile Money). Facultatif :
   // à défaut, le compte par défaut de la nature qui correspond au mode. Le
   // serveur le vérifie (agence, actif, nature compatible avec le mode).
-  treasuryAccountId: z.string().uuid('Identifiant de compte de trésorerie invalide.').nullish(),
+  treasuryAccountId: z.string().guid('Identifiant de compte de trésorerie invalide.').nullish(),
   allocations: z.array(supplierPaymentAllocationSchema).optional().default([])
 });
 
 /** Filtre de la liste des règlements d'un fournisseur : ceux d'une seule facture. */
 export const listSupplierPaymentsQuerySchema = z.object({
-  invoiceId: z.string().uuid('Identifiant de facture invalide.').optional()
+  invoiceId: z.string().guid('Identifiant de facture invalide.').optional()
 });
 
 export type CreateSupplierPaymentInput = z.infer<typeof createSupplierPaymentSchema>;

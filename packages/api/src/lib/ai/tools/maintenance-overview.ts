@@ -23,8 +23,8 @@ const maxTickets = 20_000;
 const dayMs = 86_400_000;
 const inputSchema = z
   .object({
-    propertyId: z.string().uuid().optional(),
-    vendorId: z.string().uuid().optional(),
+    propertyId: z.string().guid().optional(),
+    vendorId: z.string().guid().optional(),
     priority: z.nativeEnum(MaintenanceTicketPriority).optional(),
     status: z.nativeEnum(MaintenanceTicketStatus).optional(),
     onlyOverdue: z.boolean().optional()
@@ -53,7 +53,7 @@ export const maintenanceOverviewTool: CopilotToolDefinition<typeof inputSchema> 
   execute: analyzeMaintenance
 };
 
-const syndicateInputSchema = inputSchema.extend({ syndicateId: z.string().uuid() });
+const syndicateInputSchema = inputSchema.extend({ syndicateId: z.string().guid() });
 export const syndicateMaintenanceTool: CopilotToolDefinition<typeof syndicateInputSchema> = {
   ...maintenanceOverviewTool,
   name: 'syndicate_maintenance',

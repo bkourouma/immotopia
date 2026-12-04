@@ -64,7 +64,7 @@ export const lotPaymentSchema = z
     paidAt: z.coerce.date(),
     method: z.string().trim().min(1).max(50),
     reference: z.string().trim().max(120).optional().nullable(),
-    chargeCallIds: z.array(z.string().uuid()).max(120).optional(),
+    chargeCallIds: z.array(z.string().guid()).max(120).optional(),
     /** Cle d'idempotence du client (un rejeu renvoie le paiement deja enregistre). */
     idempotencyKey: idempotencyKeySchema.optional()
   })
@@ -74,7 +74,7 @@ export const monthlyTrackingQuerySchema = z.object({
   /** Absent : l'année courante, ou celle du budget quand `budgetId` est donné. */
   year: z.coerce.number().int().min(2000).max(2100).optional(),
   /** Ne garde que les appels des lots d'appels rattachés à ce budget ; absent = tous les appels. */
-  budgetId: z.string().uuid().optional()
+  budgetId: z.string().guid().optional()
 });
 
 export type LotPaymentBody = z.infer<typeof lotPaymentSchema>;

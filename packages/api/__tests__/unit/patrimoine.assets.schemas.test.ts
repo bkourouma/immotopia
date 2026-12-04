@@ -30,7 +30,7 @@ const debt = {
   endDate: '2030-01-01'
 };
 
-const fieldsOf = (result: { success: boolean; error?: { issues: { path: (string | number)[] }[] } }) =>
+const fieldsOf = (result: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }) =>
   result.error?.issues.map(i => i.path.join('.')) ?? [];
 
 describe('textes', () => {

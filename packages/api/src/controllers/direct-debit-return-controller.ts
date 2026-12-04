@@ -25,7 +25,7 @@ import {
  * les remises de ce périmètre (P4 appellera les mêmes services pour les charges).
  */
 
-const uuid = z.string().uuid();
+const uuid = z.string().guid();
 const RENTAL_SCOPE: ReturnScope = { scope: 'RENTAL_LEASE' };
 
 function tenantOf(req: Request): string {

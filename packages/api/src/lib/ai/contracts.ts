@@ -130,11 +130,11 @@ export type CopilotErrorCode =
 // POST /api/tenants/:tenantId/ai/chat — corps (.strict() partout)
 export const chatRequestSchema = z
   .object({
-    conversationId: z.string().uuid().optional(),
-    turnId: z.string().uuid().optional(),
-    regenerateTurnId: z.string().uuid().optional(),
+    conversationId: z.string().guid().optional(),
+    turnId: z.string().guid().optional(),
+    regenerateTurnId: z.string().guid().optional(),
     focus: z
-      .object({ artifactId: z.string().uuid(), version: z.number().int().positive().max(2147483647) })
+      .object({ artifactId: z.string().guid(), version: z.number().int().positive().max(2147483647) })
       .strict()
       .optional(),
     deep: z.boolean().optional(),
@@ -153,7 +153,7 @@ export const chatRequestSchema = z
       .object({
         currentPath: z.string().max(300).optional(),
         activeEntityType: z.enum(['PROPERTY', 'LEASE']).optional(),
-        activeEntityId: z.string().uuid().optional(),
+        activeEntityId: z.string().guid().optional(),
         /** Fiche d'aide affichée à l'écran (même format que les fiches d'aide). */
         helpId: helpIdSchema.optional(),
         /** Texte brut de la fiche ; 8000 = borne anti-abus du corps, la troncature fonctionnelle est à COPILOT_HELP_EXCERPT_MAX_CHARS. */

@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { z } from 'zod';
 import { connectionLimitWarnings, perInstanceLimitersWarning } from '../lib/ai/pool-guard';
+import { typeErrors } from '../lib/zod-compat';
 
 /**
  * Centralised, validated environment configuration.
@@ -37,7 +38,7 @@ export function fakeProviderAllowed(rawNodeEnv: string | undefined): boolean {
 }
 
 const secretSchema = z
-  .string({ required_error: 'variable requise' })
+  .string({ error: typeErrors({ required: 'variable requise' }) })
   .min(MIN_SECRET_LENGTH, `doit faire au moins ${MIN_SECRET_LENGTH} caractères`)
   .refine(value => !PLACEHOLDER_SECRETS.has(value.trim()), {
     message: "valeur d'exemple détectée : générez un secret avec `openssl rand -base64 48`"
@@ -291,7 +292,7 @@ const envSchema = z
     PORT: blankToUndefined(z.coerce.number().int().positive().default(8001)),
 
     // Persistence
-    DATABASE_URL: z.string({ required_error: 'variable requise' }).min(1),
+    DATABASE_URL: z.string({ error: typeErrors({ required: 'variable requise' }) }).min(1),
 
     // Auth
     JWT_SECRET: secretSchema,
@@ -704,8 +705,8 @@ const envSchema = z
       .pipe(
         z.array(
           z.enum(SIGNATURE_DOCUMENT_KINDS, {
-            errorMap: (issue, ctx) => ({
-              message: `type de document inconnu ${JSON.stringify((issue as { received?: unknown }).received ?? ctx.data)} (valeurs : ${SIGNATURE_DOCUMENT_KINDS.join(', ')})`
+            error: issue => ({
+              message: `type de document inconnu ${JSON.stringify(issue.input)} (valeurs : ${SIGNATURE_DOCUMENT_KINDS.join(', ')})`
             })
           })
         )
