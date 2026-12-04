@@ -2,7 +2,7 @@ import React from 'react';
 import { Button, Popconfirm } from 'antd';
 import { useHref, useLinkClickHandler } from 'react-router-dom';
 import type { OnboardingObjectiveView } from '../../services/onboarding-service';
-import type { OnboardingStatusKind } from '../../components/onboarding/onboarding-utils';
+import { internalHref, type OnboardingStatusKind } from '../../components/onboarding/onboarding-utils';
 import { t } from '../../i18n/t';
 import { useOnboardingManage, type OnboardingObjectiveSkip } from './useOnboardingObjectiveSkip';
 
@@ -82,7 +82,7 @@ export interface OnboardingObjectiveActionsProps {
  */
 export function OnboardingObjectiveActions({ objective, kind, isMobile }: OnboardingObjectiveActionsProps) {
   const manage = useOnboardingManage();
-  const href = kind === 'todo' ? objective.href : null;
+  const href = kind === 'todo' ? internalHref(objective.href) : null;
   const canSkip = kind === 'todo' && manage !== null;
   const canReactivate = kind === 'skipped' && manage !== null;
   if (!href && !canSkip && !canReactivate) return null;

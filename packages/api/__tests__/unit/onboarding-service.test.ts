@@ -48,6 +48,7 @@ jest.mock('../../src/lib/onboarding/registry', () => ({
 import { NotFoundError } from '../../src/middleware/error-middleware';
 import {
   ONBOARDING_CACHE_TTL_MS,
+  ONBOARDING_FRESH_MIN_INTERVAL_MS,
   clearOnboardingCache,
   getOnboardingProgress,
   setObjectiveSkipped
@@ -159,8 +160,10 @@ describe('getOnboardingProgress — cache de 30 s', () => {
     expect(third.generatedAt).not.toBe(first.generatedAt);
   });
 
-  it('`fresh: true` force le recalcul et remplace l’entrée', async () => {
+  it('`fresh: true` sur une entrée de 5 s ou plus recalcule et remplace l’entrée', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-04T10:00:00Z') });
     const first = await getOnboardingProgress(TENANT_A, 'user-1');
+    jest.advanceTimersByTime(ONBOARDING_FRESH_MIN_INTERVAL_MS);
     const fresh = await getOnboardingProgress(TENANT_A, 'user-1', { fresh: true });
     const after = await getOnboardingProgress(TENANT_A, 'user-1');
     expect(evaluateOnboarding).toHaveBeenCalledTimes(2);
@@ -211,15 +214,16 @@ describe('getOnboardingProgress — cache de 30 s', () => {
     expect(next.generatedAt).not.toBe(stale.generatedAt);
   });
 
-  it('un ancien calcul qui finit après un calcul `fresh` n’écrase pas le résultat plus récent', async () => {
+  it('un ancien calcul périmé qui finit après un recalcul n’écrase pas le résultat plus récent', async () => {
     const older = deferred<RawOnboardingProgress>();
     evaluateOnboarding.mockImplementationOnce(() => older.promise);
     const slow = getOnboardingProgress(TENANT_A, 'user-1');
     await new Promise(resolve => setImmediate(resolve));
-    const fresh = await getOnboardingProgress(TENANT_A, 'user-1', { fresh: true });
+    clearOnboardingCache(TENANT_A);
+    const newer = await getOnboardingProgress(TENANT_A, 'user-1', { fresh: true });
     older.resolve(nextRaw());
     await slow;
-    expect((await getOnboardingProgress(TENANT_A, 'user-1')).generatedAt).toBe(fresh.generatedAt);
+    expect((await getOnboardingProgress(TENANT_A, 'user-1')).generatedAt).toBe(newer.generatedAt);
     expect(evaluateOnboarding).toHaveBeenCalledTimes(2);
   });
 
@@ -227,6 +231,96 @@ describe('getOnboardingProgress — cache de 30 s', () => {
     tenantFindFirst.mockResolvedValueOnce(null);
     await expect(getOnboardingProgress(TENANT_A, 'user-1')).rejects.toBeInstanceOf(NotFoundError);
     expect(evaluateOnboarding).not.toHaveBeenCalled();
+  });
+});
+
+describe('getOnboardingProgress — `fresh` borné (audit de sécurité)', () => {
+  const T0 = new Date('2026-12-04T10:00:00Z');
+
+  it('expose un intervalle minimal de 5 s', () => {
+    expect(ONBOARDING_FRESH_MIN_INTERVAL_MS).toBe(5_000);
+  });
+
+  it('deux `fresh` simultanés partagent un seul calcul', async () => {
+    const pending = deferred<RawOnboardingProgress>();
+    evaluateOnboarding.mockImplementationOnce(() => pending.promise);
+    const both = Promise.all([
+      getOnboardingProgress(TENANT_A, 'user-1', { fresh: true }),
+      getOnboardingProgress(TENANT_A, 'user-2', { fresh: true })
+    ]);
+    await new Promise(resolve => setImmediate(resolve));
+    pending.resolve(nextRaw());
+    const [one, two] = await both;
+    expect(evaluateOnboarding).toHaveBeenCalledTimes(1);
+    expect(one.generatedAt).toBe(two.generatedAt);
+  });
+
+  it('un `fresh` arrivé pendant un calcul en cours le rejoint au lieu d’en lancer un second', async () => {
+    const pending = deferred<RawOnboardingProgress>();
+    evaluateOnboarding.mockImplementationOnce(() => pending.promise);
+    const plain = getOnboardingProgress(TENANT_A, 'user-1');
+    await new Promise(resolve => setImmediate(resolve));
+    const fresh = getOnboardingProgress(TENANT_A, 'user-2', { fresh: true });
+    pending.resolve(nextRaw());
+    expect((await fresh).generatedAt).toBe((await plain).generatedAt);
+    expect(evaluateOnboarding).toHaveBeenCalledTimes(1);
+  });
+
+  it('un `fresh` sur une entrée de moins de 5 s sert la valeur en cache ; à 5 s, il recalcule', async () => {
+    jest.useFakeTimers({ now: T0 });
+    const first = await getOnboardingProgress(TENANT_A, 'user-1');
+
+    // Rafale de `fresh` dans la fenêtre : aucun calcul supplémentaire.
+    for (let i = 0; i < 5; i += 1) {
+      jest.advanceTimersByTime(ONBOARDING_FRESH_MIN_INTERVAL_MS / 5 - 1);
+      // eslint-disable-next-line no-await-in-loop -- lectures successives voulues.
+      const again = await getOnboardingProgress(TENANT_A, 'user-1', { fresh: true });
+      expect(again.generatedAt).toBe(first.generatedAt);
+    }
+    expect(evaluateOnboarding).toHaveBeenCalledTimes(1);
+
+    jest.advanceTimersByTime(5); // 5 000 ms depuis la mise en cache.
+    const refreshed = await getOnboardingProgress(TENANT_A, 'user-1', { fresh: true });
+    expect(evaluateOnboarding).toHaveBeenCalledTimes(2);
+    expect(refreshed.generatedAt).not.toBe(first.generatedAt);
+
+    // La fenêtre repart de la nouvelle valeur.
+    jest.advanceTimersByTime(ONBOARDING_FRESH_MIN_INTERVAL_MS - 1);
+    expect((await getOnboardingProgress(TENANT_A, 'user-1', { fresh: true })).generatedAt).toBe(refreshed.generatedAt);
+    expect(evaluateOnboarding).toHaveBeenCalledTimes(2);
+  });
+
+  it('après un `PUT` (écart d’objectif), la lecture est recalculée sans attendre les 5 s', async () => {
+    jest.useFakeTimers({ now: T0 });
+    const before = await getOnboardingProgress(TENANT_A, 'admin');
+    jest.advanceTimersByTime(1_000);
+    expect((await getOnboardingProgress(TENANT_A, 'admin', { fresh: true })).generatedAt).toBe(before.generatedAt);
+    expect(evaluateOnboarding).toHaveBeenCalledTimes(1);
+
+    jest.advanceTimersByTime(1_000);
+    const afterPut = await setObjectiveSkipped(TENANT_A, 'admin', KNOWN_KEY, true);
+    expect(evaluateOnboarding).toHaveBeenCalledTimes(2);
+    expect(afterPut.generatedAt).not.toBe(before.generatedAt);
+
+    // Les lectures suivantes, `fresh` ou non, servent la valeur recalculée.
+    jest.advanceTimersByTime(1_000);
+    expect((await getOnboardingProgress(TENANT_A, 'admin', { fresh: true })).generatedAt).toBe(afterPut.generatedAt);
+    expect((await getOnboardingProgress(TENANT_A, 'admin')).generatedAt).toBe(afterPut.generatedAt);
+    expect(evaluateOnboarding).toHaveBeenCalledTimes(2);
+  });
+
+  it('une invalidation suivie d’un `fresh` ne rejoint pas le calcul périmé', async () => {
+    const older = deferred<RawOnboardingProgress>();
+    evaluateOnboarding.mockImplementationOnce(() => older.promise);
+    const slow = getOnboardingProgress(TENANT_A, 'user-1');
+    await new Promise(resolve => setImmediate(resolve));
+    clearOnboardingCache(TENANT_A);
+    const fresh = await getOnboardingProgress(TENANT_A, 'user-1', { fresh: true });
+    expect(evaluateOnboarding).toHaveBeenCalledTimes(2);
+    const stale = nextRaw();
+    older.resolve(stale);
+    await slow;
+    expect(fresh.generatedAt).not.toBe(stale.generatedAt);
   });
 });
 

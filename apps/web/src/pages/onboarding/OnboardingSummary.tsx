@@ -4,6 +4,8 @@ import { EyeOutlined, TrophyOutlined } from '@ant-design/icons';
 import type { OnboardingProgress } from '../../services/onboarding-service';
 import { OnboardingProgressRing } from '../../components/onboarding/OnboardingProgress';
 import {
+  isOnboardingCelebration,
+  isOnboardingNothingToDo,
   readOnboardingHidden,
   showOnboardingCard,
   type OnboardingHiddenState
@@ -43,16 +45,20 @@ function ShowCardAgain({ tenantId, userId }: { tenantId: string; userId: string 
 
 function SummaryText({ progress }: { progress: OnboardingProgress }) {
   const multiple = progress.tracks.length > 1;
+  const celebrate = isOnboardingCelebration(progress);
+  const nothingToDo = isOnboardingNothingToDo(progress);
   return (
     <>
       <Title level={2} style={{ margin: 0, fontSize: 'var(--font-size-h2)', lineHeight: 'var(--line-height-h2)' }}>
-        {progress.completed ? t('Bravo, tous les objectifs sont atteints !') : t('Votre progression')}
+        {celebrate ? t('Bravo, tous les objectifs sont atteints !') : t('Votre progression')}
       </Title>
       <Text strong style={{ fontSize: 'var(--font-size-body)' }}>
-        {objectivesReachedText(progress.doneCount, progress.totalCount)}
+        {nothingToDo
+          ? t('Aucun objectif à atteindre pour le moment.')
+          : objectivesReachedText(progress.doneCount, progress.totalCount)}
       </Text>
       <Paragraph type="secondary" style={{ margin: 0 }}>
-        {progress.completed
+        {celebrate
           ? t('Votre espace est prêt. Cette page reste disponible pour revoir les objectifs à tout moment.')
           : t('Chaque objectif passe à « Fait » tout seul dès que la donnée existe dans votre espace.')}
         {multiple &&
@@ -74,6 +80,8 @@ export interface OnboardingSummaryProps {
 /** Synthèse en haut de page : anneau global, compte des objectifs, félicitations. */
 export function OnboardingSummary({ progress, tenantId, userId, isMobile }: OnboardingSummaryProps) {
   const updatedAt = safeFormatDate(progress.generatedAt, undefined, '');
+  const celebrate = isOnboardingCelebration(progress);
+  const nothingToDo = isOnboardingNothingToDo(progress);
   return (
     <section
       aria-label={t('Synthèse des objectifs de démarrage')}
@@ -85,19 +93,21 @@ export function OnboardingSummary({ progress, tenantId, userId, isMobile }: Onbo
         padding: isMobile ? 'var(--space-4)' : 'var(--space-6)',
         marginBlockEnd: 'var(--space-6)',
         borderRadius: 'var(--radius-lg)',
-        border: `1px solid ${progress.completed ? 'var(--color-success)' : 'var(--border-subtle)'}`,
-        background: progress.completed ? 'var(--color-success-bg)' : 'var(--surface-card)',
+        border: `1px solid ${celebrate ? 'var(--color-success)' : 'var(--border-subtle)'}`,
+        background: celebrate ? 'var(--color-success-bg)' : 'var(--surface-card)',
         boxShadow: 'var(--shadow-xs)'
       }}
     >
-      <OnboardingProgressRing
-        percent={progress.percent}
-        completed={progress.completed}
-        size={isMobile ? 88 : 112}
-        label={t('Avancement global des objectifs de démarrage')}
-      />
+      {!nothingToDo && (
+        <OnboardingProgressRing
+          percent={progress.percent}
+          completed={celebrate}
+          size={isMobile ? 88 : 112}
+          label={t('Avancement global des objectifs de démarrage')}
+        />
+      )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', minWidth: 0, flex: 1 }}>
-        {progress.completed && <TrophyOutlined aria-hidden style={{ fontSize: 24, color: 'var(--color-success)' }} />}
+        {celebrate && <TrophyOutlined aria-hidden style={{ fontSize: 24, color: 'var(--color-success)' }} />}
         <SummaryText progress={progress} />
         <div
           style={{

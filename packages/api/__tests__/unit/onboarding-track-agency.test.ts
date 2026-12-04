@@ -2,11 +2,10 @@
  * Parcours « Gestion locative » de l'assistant de démarrage (spec 051, §4) : structure,
  * poids, détection (fait / pas fait), cloisonnement des requêtes par agence et liens.
  */
-import { agencyTrack, LATEST_LEASE_MEMO_KEY } from '../../src/lib/onboarding/tracks/agency';
+import { agencyTrack, LATEST_LEASE_MEMO_KEY, MANDATE_PROPERTY_MEMO_KEY } from '../../src/lib/onboarding/tracks/agency';
 import { agencyCommonStage } from '../../src/lib/onboarding/tracks/common';
 import { validateTrack } from '../../src/lib/onboarding/track-validation';
 import type { OnboardingObjectiveDefinition } from '../../src/lib/onboarding/types';
-import { DEFAULT_TEMPLATES } from '../../src/services/default-document-templates-seeding';
 import { createTestOnboardingContext, fakeModel, type FakeOnboardingDb } from '../helpers/onboarding-test-context';
 
 const TENANT_ID = 'tenant-1';
@@ -239,19 +238,24 @@ describe('agencyTrack — règles de détection', () => {
     });
     expect(whereOf('ownerPayout')).toEqual({ tenantId: TENANT_ID, status: 'VALIDATED' });
     expect(whereOf('signatureRequest')).toEqual({ tenantId: TENANT_ID, status: { not: 'DRAFT' } });
-    expect(whereOf('paymentGatewayConfig')).toEqual({ tenantId: TENANT_ID, isActive: true });
+    expect(whereOf('paymentGatewayConfig')).toEqual({
+      tenantId: TENANT_ID,
+      isActive: true,
+      mode: 'LIVE',
+      merchantId: { not: null },
+      apiKeyEncrypted: { not: null }
+    });
   });
 
-  it('modèle de document : seuls les modèles actifs de l’agence hors copies « (Par défaut) » comptent', async () => {
+  it('modèle de document : règle commune (membre de l’agence, hors nom livré « (Par défaut) »)', async () => {
     const db = emptyDb();
     await detect('locatif.modele-document.personnalise', db);
-    const where = db.documentTemplate.findFirst.mock.calls[0][0].where;
-    expect(where).toEqual({
+    expect(db.documentTemplate.findFirst.mock.calls[0][0].where).toEqual({
       tenant_id: TENANT_ID,
       status: 'ACTIVE',
-      name: { notIn: DEFAULT_TEMPLATES.map(template => template.name) }
+      createdBy: { memberships: { some: { tenantId: TENANT_ID } } },
+      NOT: { name: { endsWith: '(Par défaut)' } }
     });
-    expect(where.name.notIn.length).toBeGreaterThan(0);
   });
 
   it('portail propriétaire : connexion d’un propriétaire hors collaborateurs, ou témoin posé', async () => {
@@ -273,6 +277,11 @@ describe('agencyTrack — règles de détection', () => {
     rowWhen(db, 'directDebitMandate', w => w.scope === 'RENTAL_LEASE');
     expect(await detect('locatif.prelevement.configure', db)).toBe(true);
     expect(db.directDebitCreditor.findFirst.mock.calls[0][0].where).toEqual({
+      tenantId: TENANT_ID,
+      scope: 'RENTAL_LEASE',
+      isActive: true
+    });
+    expect(db.directDebitMandate.findFirst.mock.calls[0][0].where).toEqual({
       tenantId: TENANT_ID,
       scope: 'RENTAL_LEASE'
     });
@@ -308,7 +317,7 @@ describe('agencyTrack — liens', () => {
     ['locatif.reversement.effectue', '/tenant/tenant-1/finance/owner-accounts'],
     ['locatif.releve-gerance.edite', '/tenant/tenant-1/patrimoine/statements'],
     ['locatif.paiement-en-ligne.active', '/tenant/tenant-1/settings/finance'],
-    ['locatif.portail-proprietaire.ouvert', '/tenant/tenant-1/finance/owner-accounts'],
+    ['locatif.portail-proprietaire.ouvert', '/tenant/tenant-1/settings'],
     ['locatif.prelevement.configure', '/tenant/tenant-1/settings/finance'],
     ['locatif.signature.envoyee', '/tenant/tenant-1/signatures']
   ])('agence vide : %s → %s', async (key, expected) => {
@@ -317,11 +326,45 @@ describe('agencyTrack — liens', () => {
     expectEveryQueryScoped(db);
   });
 
-  it('mandat : onglet « mandat » du dernier bien de client', async () => {
+  it('mandat : fiche du bien de client sans mandat, onglet « mandat »', async () => {
     const db = emptyDb();
-    rowWhen(db, 'property', w => w.ownershipType === 'CLIENT', 'bien-7');
+    rowWhen(db, 'property', w => w.ownershipType === 'CLIENT' && w.mandates != null, 'bien-sans-mandat');
+    expect(await href('locatif.mandat.cree', db)).toBe('/tenant/tenant-1/properties/bien-sans-mandat?onglet=mandat');
+    const call = db.property.findFirst.mock.calls[0][0];
+    expect(call.where).toEqual({ tenantId: TENANT_ID, ownershipType: 'CLIENT', mandates: { none: {} } });
+    expect(call.orderBy).toEqual({ createdAt: 'desc' });
+    expect(db.property.findFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it('mandat : tous les biens de client sont déjà sous mandat → le plus récent', async () => {
+    const db = emptyDb();
+    rowWhen(db, 'property', w => w.ownershipType === 'CLIENT' && w.mandates == null, 'bien-7');
     expect(await href('locatif.mandat.cree', db)).toBe('/tenant/tenant-1/properties/bien-7?onglet=mandat');
-    expect(db.property.findFirst.mock.calls[0][0].orderBy).toEqual({ createdAt: 'desc' });
+    expect(db.property.findFirst).toHaveBeenCalledTimes(2);
+    expect(db.property.findFirst.mock.calls[1][0].where).toEqual({ tenantId: TENANT_ID, ownershipType: 'CLIENT' });
+    expectEveryQueryScoped(db);
+  });
+
+  it('mandat : le bien est lu une seule fois (mémo)', async () => {
+    const db = emptyDb();
+    rowWhen(db, 'property', always, 'bien-9');
+    const ctx = createTestOnboardingContext({ db, tenantId: TENANT_ID });
+    await objective('locatif.mandat.cree').href(ctx);
+    await objective('locatif.mandat.cree').href(ctx);
+    expect(await ctx.memo(MANDATE_PROPERTY_MEMO_KEY, async () => null)).toEqual({ id: 'bien-9' });
+    expect(db.property.findFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it('publication : page de modification du bien non publié, sinon du plus récent', async () => {
+    const db = emptyDb();
+    rowWhen(db, 'property', w => w.isPublished === false, 'bien-3');
+    expect(await href('locatif.bien.publie', db)).toBe('/tenant/tenant-1/properties/bien-3/edit');
+    expect(db.property.findFirst.mock.calls[0][0].where).toEqual({ tenantId: TENANT_ID, isPublished: false });
+
+    const tous = emptyDb();
+    rowWhen(tous, 'property', w => w.isPublished == null, 'bien-4');
+    expect(await href('locatif.bien.publie', tous)).toBe('/tenant/tenant-1/properties/bien-4/edit');
+    expectEveryQueryScoped(tous);
   });
 
   it.each([

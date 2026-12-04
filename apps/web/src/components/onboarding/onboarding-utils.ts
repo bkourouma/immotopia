@@ -34,6 +34,25 @@ export function formatOnboardingStageTotal(earned: number, total: number): strin
   return `${format(earned)} / ${format(total)}`;
 }
 
+/** Seul un chemin interne de l'application est suivi (« /tenant/… »), jamais une URL externe. */
+export function internalHref(href: unknown): string | null {
+  return typeof href === 'string' && href.startsWith('/') && !href.startsWith('//') ? href : null;
+}
+
+/**
+ * Félicitations seulement si tout est fait ET qu'au moins un objectif l'a été.
+ * Quand tout est écarté (« non concerné »), l'API renvoie `completed: true` avec
+ * `doneCount: 0` : il n'y a rien à féliciter, ni « terminé » à mémoriser.
+ */
+export function isOnboardingCelebration(progress: { completed?: unknown; doneCount?: unknown }): boolean {
+  return progress.completed === true && Number(progress.doneCount) > 0;
+}
+
+/** Tout est écarté : aucun objectif à atteindre pour le moment. */
+export function isOnboardingNothingToDo(progress: { completed?: unknown; doneCount?: unknown }): boolean {
+  return progress.completed === true && !(Number(progress.doneCount) > 0);
+}
+
 export type OnboardingStatusKind = 'done' | 'todo' | 'skipped' | 'neutral';
 
 /**

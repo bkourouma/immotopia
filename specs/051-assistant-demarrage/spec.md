@@ -24,25 +24,33 @@ passe à « Fait ». Personne ne coche rien à la main. Seule exception : un adm
 - **Décimales** : un poids accepte une décimale (0,5 point pour un petit réglage).
 - **Arrondi** : l'API garde une décimale (`percent`). L'affichage arrondit à l'entier
   inférieur : 100 % n'apparaît que lorsque tout est fait.
-- **Objectif impossible** (option non souscrite, bloc « Mon agence » pour un espace particulier) :
-  il est retiré et les autres poids sont ramenés à 100.
+- **Objectif impossible** (option non souscrite, bloc « Mon agence » pour un espace particulier,
+  « Saisir un premier avancement » tant qu'aucun écran ne le saisit, H9) : il est retiré et les
+  autres poids sont ramenés à 100.
 - **« Non concerné »** (H1, décidé le 2026-12-04) : un administrateur de l'agence peut écarter
   tout objectif, et le réactiver ensuite. Un objectif écarté sort du calcul et les autres poids
   sont ramenés à 100. Si la donnée existe malgré tout, l'objectif reste « Fait ».
 - **Visibilité** (H2, décidé le 2026-12-04) : tous les collaborateurs voient la carte et la page.
   Seul un administrateur écarte ou réactive un objectif.
-- **Parcours entièrement écarté** : son pourcentage vaut 100.
+- **Parcours entièrement écarté** : son pourcentage vaut 100 côté API ; le web affiche alors la
+  pastille « Non concerné » à la place du pourcentage.
+- **Parcours sans objectif applicable** : omis de la réponse (ni dans `tracks`, ni dans la moyenne,
+  ni dans `completed`).
 
 ### Hypothèses métier
 
-| Id  | Question                                       | Réponse appliquée                                                                    | Statut               |
-| --- | ---------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------- |
-| H1  | Peut-on marquer un objectif « non concerné » ? | Oui : un administrateur écarte tout objectif et le réactive.                         | Décidé le 2026-12-04 |
-| H2  | Qui voit l'assistant ?                         | Tous les collaborateurs. Seul un administrateur écarte un objectif.                  | Décidé le 2026-12-04 |
-| H3  | Chiffre affiché quand il y a plusieurs packs   | Moyenne des parcours, avec le détail par parcours.                                   | Validé le 2026-12-04 |
-| H4  | Seuil d'un objectif                            | Existence : « fait » dès le premier élément créé (une copropriété, un lot, un bail). | À valider            |
-| H5  | Les espaces particuliers                       | Ils ont le parcours Patrimoine, sans le bloc « Mon agence ».                         | À valider            |
-| H6  | Poids                                          | Ceux des tableaux ci-dessous, modifiables dans un fichier par parcours.              | Validé le 2026-12-04 |
+| Id  | Question                                       | Réponse appliquée                                                                     | Statut               |
+| --- | ---------------------------------------------- | ------------------------------------------------------------------------------------- | -------------------- |
+| H1  | Peut-on marquer un objectif « non concerné » ? | Oui : un administrateur écarte tout objectif et le réactive.                          | Décidé le 2026-12-04 |
+| H2  | Qui voit l'assistant ?                         | Tous les collaborateurs. Seul un administrateur écarte un objectif.                   | Décidé le 2026-12-04 |
+| H3  | Chiffre affiché quand il y a plusieurs packs   | Moyenne des parcours, avec le détail par parcours.                                    | Validé le 2026-12-04 |
+| H4  | Seuil d'un objectif                            | Existence : « fait » dès le premier élément créé (une copropriété, un lot, un bail).  | À valider            |
+| H5  | Les espaces particuliers                       | Ils ont le parcours Patrimoine, sans le bloc « Mon agence ».                          | À valider            |
+| H6  | Poids                                          | Ceux des tableaux ci-dessous, modifiables dans un fichier par parcours.               | Validé le 2026-12-04 |
+| H7  | Lien « Faire maintenant »                      | Affiché à tous les collaborateurs ; l'écran cible applique ses propres droits.        | À valider            |
+| H8  | Données créées d'office                        | Les règles du bloc commun écartent ce que la plateforme crée seule (voir détections). | À valider            |
+| H9  | « Saisir un premier avancement »               | Non applicable : aucun écran web ne saisit d'avancement ; à rétablir avec l'écran.    | À valider            |
+| H10 | Paiement en ligne                              | « Fait » seulement avec un compte marchand actif en mode réel ; pas le simulateur.    | À valider            |
 
 ## Modèle
 
@@ -183,7 +191,14 @@ baux, comptes, documents…).
 |                            | Créer un scénario de projection                        |      8 |
 |                            | Ouvrir un accès à un tiers de confiance                |      6 |
 
-Somme de contrôle : bloc commun 12 ; chaque parcours 100, bloc « Mon agence » compris.
+Dans le parcours Promotion, « Saisir un premier avancement » (`promotion.chantier.avancement`,
+6 points bruts) n'est pas applicable (`appliesTo: () => false`, `tracks/promoter.ts`) : la route
+`recordSiteProgress` existe mais aucun écran web ne l'appelle, l'objectif serait inatteignable.
+Il n'est pas renvoyé, et les autres objectifs du parcours sont ramenés à 100 (H9). À rétablir
+quand l'écran de saisie existera : supprimer `appliesTo` et pointer `href` sur cet écran.
+
+Somme de contrôle : bloc commun 12 ; chaque parcours 100, bloc « Mon agence » compris (poids
+bruts ; la somme des poids applicables est ramenée à 100 par le moteur).
 
 ## API
 
@@ -196,8 +211,15 @@ Somme de contrôle : bloc commun 12 ; chaque parcours 100, bloc « Mon agence »
 - Lecture seule. Paramètres acceptés : `:tenantId` et `?fresh=1`.
 - Ouverte quel que soit l'état de l'abonnement (essai, grâce, lecture seule) et aux espaces
   particuliers.
-- Résultat mis en cache par agence (30 s). `?fresh=1` force le recalcul. Le cache de l'agence
-  est vidé à chaque écriture. `canManage` se calcule par utilisateur, hors cache.
+- Résultat brut (statuts et liens, sans libellé) mis en cache par agence pendant 30 s ; le rendu
+  se refait à chaque requête. Le cache de l'agence est vidé à chaque écriture (`PUT`) : la lecture
+  qui la suit recalcule immédiatement. `canManage` se calcule par utilisateur, hors cache.
+- `?fresh=1` rejoint un calcul en cours encore valable, et reste sans effet (la valeur en cache est
+  servie) si l'entrée a moins de 5 s (`ONBOARDING_FRESH_MIN_INTERVAL_MS`,
+  `services/onboarding-service.ts`) : au plus un calcul toutes les 5 s par agence.
+- Le cache et son invalidation vivent dans la mémoire d'un seul processus. Avec plusieurs
+  instances de l'API, un objectif écarté ou réactivé peut mettre jusqu'à 30 s à apparaître sur
+  une autre instance.
 
 ### Écriture
 
@@ -234,8 +256,17 @@ inconnue comme neutre (ni faite ni à faire), sans planter.
 Règles :
 
 - `percent` d'un parcours = somme des poids bruts des objectifs faits ÷ somme des poids bruts
-  des objectifs applicables non écartés × 100. Parcours entièrement écarté : 100.
-- `points` renvoyé = poids brut × 100 ÷ somme des poids applicables. Écarté : 0.
+  des objectifs applicables non écartés × 100, arrondi à l'inférieur à une décimale ; 100 si tout
+  est fait, sinon 99,9 au plus. Parcours entièrement écarté : 100.
+- `percent` global = moyenne des `percent` des parcours, même arrondi ; 100 seulement si tous les
+  parcours sont à 100.
+- `points` renvoyé = poids brut × 100 ÷ somme des poids applicables, arrondi à 2 décimales.
+  Écarté : 0. Dès qu'un objectif n'est pas applicable ou est écarté (extension WhatsApp absente,
+  avancement de chantier masqué), les points effectifs ne sont plus ronds (« 12,1 / 38,4 points »
+  pour le bloc commun et une étape) : c'est voulu, la règle ci-dessus est gardée.
+- Un parcours sans aucun objectif applicable n'est pas renvoyé ; `completed` vaut `true` quand au
+  moins un parcours est renvoyé et qu'aucun objectif n'est à faire (donc aussi quand tout est
+  écarté, avec `doneCount` à 0).
 - Objectif écarté : si sa détection est vraie, il reste `DONE` et compte normalement. Sinon il
   est `SKIPPED`, sort du dénominateur, et n'apparaît pas dans `nextObjectives`.
 - Un objectif non applicable (`appliesTo` faux) n'est pas renvoyé. Un objectif écarté l'est,
@@ -248,6 +279,23 @@ Règles :
   le moteur y ajoute les extensions (ex. `EXT_INVENTAIRE_WHATSAPP`).
 - Sans pack reconnu : parcours déduits des modules ouverts ; à défaut `tracks: []`.
 
+Règles de détection partagées (`shared-detections.ts`) : un même objectif suit une seule règle
+dans tous les parcours qui le portent, pour qu'il ne soit jamais « fait » dans l'un et « à
+faire » dans l'autre. Les clés, libellés et poids restent dans chaque parcours.
+
+- **Modèle de document personnalisé** : un modèle actif de l'agence, dont l'auteur est membre de
+  l'agence ET dont le nom ne finit pas par « (Par défaut) ». Les modèles livrés, copiés d'office
+  dans l'agence, ne comptent jamais (H8).
+- **Paiement en ligne** : compte marchand actif, en mode réel (`LIVE`), avec identifiant marchand
+  et clé enregistrés. Pour l'agence (Gestion locative, Promotion) : `PaymentGatewayConfig` ; pour
+  la copropriété (Syndic) : `SyndicPaymentGatewayConfig`, table propre à la copropriété. Un compte
+  en mode simulateur ne crédite pas l'objectif (H10).
+- **Prélèvement bancaire** : créancier actif de la portée (loyers `RENTAL_LEASE`, charges
+  `SYNDIC_LOT`), ou à défaut un premier mandat de cette portée (H4).
+- **Contact CRM** : un contact quelconque de l'agence, partagé entre Gestion locative et Promotion.
+- Restent distincts : les encaissements (loyer ou charges) et la publication (tout bien en
+  Gestion locative, bien à la vente en Promotion).
+
 Organisation du code :
 
 | Fichier                 | Rôle                                                                                                                                |
@@ -255,6 +303,7 @@ Organisation du code :
 | `types.ts`              | Types partagés des vues et des définitions, dont `skippedKeys` dans le contexte                                                     |
 | `context.ts`            | `createOnboardingContext` (mémoïsation et `skippedKeys`), `exists`, `atLeastOne`, `isFilled`, `tenantHref`, `hasPack`, `hasFeature` |
 | `skipped-objectives.ts` | `loadSkippedKeys` (lecture), `skipObjective`, `unskipObjective` (écritures)                                                         |
+| `shared-detections.ts`  | Règles de détection partagées entre parcours (voir ci-dessus)                                                                       |
 | `registry.ts`           | `tracksForTenant` : choisit les parcours selon les packs et les modules                                                             |
 | `track-validation.ts`   | `validateTrack` : contrôle qu'un parcours totalise 100 et que les clés sont uniques                                                 |
 | `tracks/common.ts`      | `agencyCommonStage` : bloc « Mon agence »                                                                                           |
@@ -279,9 +328,21 @@ objectiveKey, skipped)`, ce dernier sur le `PUT`, qui renvoie l'avancement recal
   les objectifs » et « Masquer » (mémorisé dans le navigateur, par agence et par utilisateur).
   À 100 % : message de félicitations, puis la carte ne revient plus une fois masquée.
 - Page `apps/web/src/pages/onboarding/OnboardingPage.tsx`, route `/tenant/:tenantId/demarrage`,
-  entrée de menu « Objectifs de démarrage » dans le groupe « agence ».
+  entrée de menu « Objectifs de démarrage » : groupe-feuille `demarrage` (`navigation/model.tsx`),
+  zone « Plus », section paramétrage, conservée dans le menu réduit d'un espace particulier
+  (`navigation/particulier.tsx`).
 - La carte, la page et l'entrée de menu sont visibles par tous les collaborateurs (aucune
-  permission exigée). Un 403 de l'API masque la carte sans message d'erreur.
+  permission exigée, aucune exigence dans `MENU_REQUIREMENTS`). Un 403 de l'API masque la carte
+  sans message d'erreur.
+- Affichage : le pourcentage est arrondi à l'entier inférieur (99,96 reste « 99 % ») ; 100 %
+  n'apparaît que lorsque tout est fait (`completed`).
+- Parcours entièrement écarté (`totalCount` à 0) : pastille « Non concerné » à la place du
+  pourcentage, sur la carte et sur la page.
+- Félicitations seulement si `completed` et `doneCount > 0`. Quand tout est écarté, l'API renvoie
+  `completed: true` avec `doneCount: 0` : la carte affiche « Aucun objectif à atteindre pour le
+  moment. », sans félicitations ni mémorisation « terminé ».
+- « Faire maintenant » n'apparaît que pour un chemin interne (filtre `internalHref`, sur la carte
+  et sur la page) et jamais sur un objectif écarté (H7).
 - Actions, si `canManage` : « Non concerné » sur chaque objectif à faire, avec une confirmation
   courte ; « Réactiver » sur chaque objectif écarté. Un objectif écarté s'affiche atténué, avec
   l'étiquette « Non concerné », sans points ni « Faire maintenant ». Sans `canManage`, aucune de
@@ -306,6 +367,11 @@ objectiveKey, skipped)`, ce dernier sur le `PUT`, qui renvoie l'avancement recal
 - Une détection en échec vaut « à faire » et ne fait pas tomber la route.
 - Permissions : lecture sans RBAC (tous les collaborateurs, hors portails) ; écriture
   `TENANT_SETTINGS_EDIT`.
+- Le contrôleur lit l'agence uniquement dans le contexte posé par `requireTenantAccess` (403
+  sinon), jamais dans le chemin.
+- À noter, sans correction : les liens `href` portent des identifiants d'objets de la même agence
+  (bail, bien, copropriété, chantier), visibles par tout collaborateur (H7). `skipped_by_user_id`
+  n'a pas de clé étrangère et n'est jamais renvoyé par l'API.
 
 ## Hors périmètre
 

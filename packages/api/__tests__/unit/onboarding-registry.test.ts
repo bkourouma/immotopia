@@ -185,10 +185,8 @@ describe('validateTrack', () => {
     ['syndic', syndicTrack],
     ['promoter', promoterTrack],
     ['patrimoine', patrimoineTrack]
-  ])('le squelette %s est signalé incomplet (somme ≠ 100, pas d’étape métier)', (_name, track) => {
-    const errors = validateTrack(track);
-    expect(errors).toContainEqual(expect.stringContaining('somme des poids'));
-    expect(errors).toContainEqual(expect.stringContaining('aucune étape métier'));
+  ])('le parcours %s du registre est valide (somme 100, étapes métier, clés et poids)', (_name, track) => {
+    expect(validateTrack(track)).toEqual([]);
   });
 
   it('le bloc commun pèse 12 points et ses clés commencent par « agence. »', () => {

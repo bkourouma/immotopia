@@ -24,6 +24,35 @@ function trackCompleted(track: OnboardingTrackView): boolean {
 function TrackRow({ track }: { track: OnboardingTrackView }) {
   const completed = trackCompleted(track);
   const label = String(track.label ?? '');
+  // Parcours entièrement écarté (API : percent 100, totalCount 0) : ni « 99 % » ni barre.
+  if (Number(track.totalCount) === 0) {
+    return (
+      <li
+        style={{
+          display: 'flex',
+          alignItems: 'baseline',
+          justifyContent: 'space-between',
+          gap: 'var(--space-2)'
+        }}
+      >
+        <span style={{ minWidth: 0, overflowWrap: 'anywhere', color: 'var(--text-primary)' }}>{label}</span>
+        <span
+          style={{
+            flexShrink: 0,
+            paddingInline: 'var(--space-2)',
+            borderRadius: 'var(--radius-full)',
+            background: 'var(--surface-sunken)',
+            color: 'var(--text-secondary)',
+            fontSize: 'var(--font-size-caption)',
+            lineHeight: 'var(--line-height-caption)',
+            fontWeight: 600
+          }}
+        >
+          {t('Non concerné')}
+        </span>
+      </li>
+    );
+  }
   return (
     <li style={{ display: 'grid', gap: 'var(--space-1)' }}>
       <div

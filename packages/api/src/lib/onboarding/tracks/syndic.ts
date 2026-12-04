@@ -6,10 +6,13 @@
  * qui le portent, la relation parente (`syndicate: { tenantId }`) sur les modèles enfants.
  * Rien de ce parcours n'est créé d'office à l'ouverture d'une agence ni à la création
  * d'une copropriété ; les seules valeurs par défaut écartées sont signalées sur place.
+ * Paiement en ligne et prélèvement suivent les règles communes de `shared-detections.ts`
+ * (compte marchand propre à chaque copropriété, prélèvement de portée SYNDIC_LOT).
  */
 import { t } from '../../../i18n';
 import { MARKER_KIND } from '../../notification-markers';
 import { exists, tenantHref } from '../context';
+import { hasDirectDebitSetup, hasLiveSyndicateGateway } from '../shared-detections';
 import type { OnboardingContext, OnboardingStageDefinition, OnboardingTrackDefinition } from '../types';
 import { agencyCommonStage } from './common';
 
@@ -286,26 +289,6 @@ const hasReceivingNumber: Detect = ctx =>
     ctx.db.syndicReceivingNumber.findFirst({ where: { tenantId: ctx.tenantId, isActive: true }, select: { id: true } })
   );
 
-/**
- * Compte marchand actif en mode réel. Un simple test de connexion crée la ligne inactive,
- * et le mode simulateur ne reçoit aucun paiement réel.
- */
-const hasLiveGateway: Detect = ctx =>
-  exists(
-    ctx.db.syndicPaymentGatewayConfig.findFirst({
-      where: { tenantId: ctx.tenantId, isActive: true, mode: 'LIVE' },
-      select: { id: true }
-    })
-  );
-
-const hasDirectDebitCreditor: Detect = ctx =>
-  exists(
-    ctx.db.directDebitCreditor.findFirst({
-      where: { tenantId: ctx.tenantId, scope: 'SYNDIC_LOT', syndicateId: { not: null }, isActive: true },
-      select: { id: true }
-    })
-  );
-
 const paiementStage: OnboardingStageDefinition = {
   key: 'syndic.paiement',
   label: () => t('Moyens de paiement'),
@@ -331,7 +314,7 @@ const paiementStage: OnboardingStageDefinition = {
       label: () => t('Activer le paiement en ligne (compte marchand)'),
       description: () => t('Les copropriétaires règlent leurs charges en ligne, et le paiement est rapproché seul.'),
       points: 1,
-      detect: hasLiveGateway,
+      detect: hasLiveSyndicateGateway,
       href: syndicHref('/paiements-en-ligne?tab=en-ligne')
     },
     {
@@ -340,7 +323,7 @@ const paiementStage: OnboardingStageDefinition = {
       description: () =>
         t('Les charges sont prélevées à date fixe sur le compte des copropriétaires qui le souhaitent.'),
       points: 0.5,
-      detect: hasDirectDebitCreditor,
+      detect: hasDirectDebitSetup('SYNDIC_LOT'),
       href: syndicHref('/prelevements')
     }
   ]
