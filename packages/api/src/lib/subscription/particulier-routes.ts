@@ -35,6 +35,11 @@ export const PARTICULIER_ROUTE_RULES: readonly ParticulierRouteRule[] = [
   { prefix: '/dashboard', allow: true },
   { prefix: '/entitlements', allow: true, note: 'Le menu web lit les droits.' },
   { prefix: '/subscription', allow: true, note: 'Abonnement, factures, paiement et montee de palier.' },
+  {
+    prefix: '/onboarding',
+    allow: true,
+    note: 'Assistant de démarrage : lecture et écriture ouvertes à un espace particulier.'
+  },
   { prefix: '/patrimoine', allow: true },
   { prefix: '/work-programs', allow: true },
   { prefix: '/rental', allow: true, note: 'Location directe : baux, echeances, paiements.' },
