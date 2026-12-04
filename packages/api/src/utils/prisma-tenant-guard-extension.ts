@@ -272,6 +272,44 @@ function tenantValueState(value: unknown, tenantId: string, strict = false): Ten
   return strict ? 'missing' : 'matches';
 }
 
+/** Le nom d'une clé composite Prisma enchaîne ses champs avec `_`. */
+function isCompoundKeyFor(key: string, field: string): boolean {
+  return key.startsWith(`${field}_`) || key.endsWith(`_${field}`) || key.includes(`_${field}_`);
+}
+
+/**
+ * Cherche le champ d'agence dans une clé unique composite du `where`
+ * (`{ tenant_id_notification_key: { tenant_id, notification_key } }`).
+ * Seuls les objets dont le nom contient le champ sont examinés : un filtre
+ * relationnel (`property: { tenantId }`) ne compte toujours pas.
+ */
+function compoundUniqueTenantState(
+  clause: Record<string, unknown>,
+  field: string,
+  tenantId: string,
+  strict: boolean
+): TenantClause {
+  let state: TenantClause = 'missing';
+  for (const [key, value] of Object.entries(clause)) {
+    if (key === field || !isCompoundKeyFor(key, field)) {
+      continue;
+    }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      continue;
+    }
+    const inner = (value as Record<string, unknown>)[field];
+    if (inner === undefined) {
+      continue;
+    }
+    const innerState = tenantValueState(inner, tenantId, strict);
+    if (innerState === 'foreign') {
+      return 'foreign';
+    }
+    state = innerState;
+  }
+  return state;
+}
+
 /**
  * Whether a `where` clause constrains the tenant field to the context tenant,
  * including through the AND / OR / NOT combinators services use. A clause whose
@@ -292,6 +330,16 @@ function tenantClause(where: unknown, field: string, tenantId: string, depth = 0
     if (state === 'foreign') {
       return 'foreign';
     }
+  }
+
+  // Clé unique composite (`tenant_id_notification_key`, `userId_tenantId`) :
+  // Prisma range le champ d'agence dans un objet nommé d'après les champs.
+  const compound = compoundUniqueTenantState(clause, field, tenantId, strict);
+  if (compound === 'foreign') {
+    return 'foreign';
+  }
+  if (compound === 'matches') {
+    state = 'matches';
   }
 
   for (const key of ['AND', 'OR', 'NOT'] as const) {

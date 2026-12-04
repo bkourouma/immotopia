@@ -17,6 +17,16 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Garde tenant et clés composites (`fix/garde-tenant-cles-composites`) — 2026-12-03
+
+**Constat** — `SUBSCRIPTION_ENFORCEMENT=enforce` en staging (03/10) et production (30/11) ; `TENANT_GUARD_MODE=warn` partout (fichiers d'environnement relus sur le serveur le 2026-12-03). Journaux 7 jours : 485 avertissements en staging, 146 en production, presque tous `EmailNotificationConfig.findUnique` et `WhatsappNotificationConfig.findUnique` (envois de 07:00), plus `TenantClient` et `LandLeaseAccrual`. Cause : `tenantClause` ne lisait pas le champ d'agence dans une clé unique composite (`tenant_id_notification_key`, `userId_tenantId`) : faux positifs, et en `enforce` ces lectures auraient levé une 500.
+
+**Fait** — `prisma-tenant-guard-extension.ts` reconnaît le champ dans un objet de clé composite (`compoundUniqueTenantState`) ; nouveau test `__tests__/unit/tenant-guard.cle-composite.test.ts`. Les 4 suites `tenant-guard*` et `schema-tenant-coverage` passent.
+
+**Reste** — Redéployer le staging, relire 24 h de journaux (`docker logs immotopia-saas-api | grep "Tenant guard"`) : il ne doit rester que de vrais cas. Puis `TENANT_GUARD_MODE=enforce` au staging, ensuite à la production, sur accord de l'utilisateur. Les piles d'appel des avertissements sont vides : si des cas subsistent, les relier à leur appelant avant de basculer.
+
+**Pièges** — `property-service.list-tenant-guard.test.ts` échoue ici sur `subset-font` absent de l'installation partagée (sans lien avec ce lot). Worktree `.claude/worktrees/garde-tenant` : jonctions `node_modules` (racine et `packages/api`) à retirer avec `rmdir` AVANT `git worktree remove`.
+
 ## Audit de sécurité du 2026-11-30 (`orch/2026-11-30-securite`) — fusionné — 2026-12-03
 
 **État** — PR https://github.com/bkourouma/immotopia/pull/251 **fusionnée dans `main` le 2026-12-03 à 13:18 UTC** (commit de fusion `8e245f64`, contenu identique à la tête vérifiée `5d5bb25d`), sur accord de l'utilisateur. **Rien n'est déployé** : la variable de dépôt `AUTO_DEPLOY_STAGING` n'existe pas, donc une CI verte sur `main` ne déploie pas le staging (les exécutions du workflow de déploiement sortent « skipped »). La CI de `main` sur `8e245f64` tournait encore à la passation. Worktree `.claude/worktrees/securite` (dépendances propres par `npm ci` : aucune jonction, il peut se retirer par `git worktree remove`), passé sur la branche `docs/handoff-audit-securite-fusionne`, qui ne porte que cette mise à jour du carnet. Les worktrees de lot sont tous retirés ; les branches `orch/2026-11-30-securite-lot-1` à `-lot-f` restent en local. Aucune migration. Rapport pour le propriétaire : [AUDIT_SECURITE_2026-11-30.md](../governance/AUDIT_SECURITE_2026-11-30.md) ; suivi du chantier, constats et bilan : `.orchestration/2026-11-30-securite/` du checkout principal (`suivi.md`, `constats.md`, `bilan-correctifs.md`).
