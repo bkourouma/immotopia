@@ -45,7 +45,8 @@ import { encodeAuditCursor } from '../../src/services/audit-read-service';
 import { updateMemberRoles } from '../../src/services/membership-service';
 import { generateAccessToken } from '../../src/utils/jwt-utils';
 import { createSupplierTx } from '../../src/lib/finance/suppliers';
-import { getEntitlements } from '../../src/services/subscription-v2-service';
+import { getEntitlements, invalidateEntitlements } from '../../src/services/subscription-v2-service';
+import { clearOnboardingCache } from '../../src/services/onboarding-service';
 import { env } from '../../src/config/env';
 import { deleteCapturePhoto, storeCapturePhoto } from '../../src/lib/stock-whatsapp/capture-files';
 import {
@@ -8086,6 +8087,97 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
       } finally {
         Object.assign(mutable, saved);
       }
+    });
+  });
+
+  /**
+   * Assistant de démarrage (spec 051). L'avancement et les objectifs écartés
+   * sont propres à chaque agence : un administrateur de B ne lit ni n'écrit rien
+   * sur A, et ce que A écarte pour elle-même n'apparaît pas chez B. Clé testée :
+   * `agence.logo`, du bloc commun « Mon agence » présent dans tout parcours d'agence.
+   */
+  describe('Assistant de démarrage', () => {
+    const OBJECTIVE_KEY = 'agence.logo';
+    const onboardingPath = (tenantId: string) => `/api/tenants/${tenantId}/onboarding`;
+    const objectivePath = (tenantId: string) => `${onboardingPath(tenantId)}/objectives/${OBJECTIVE_KEY}`;
+    const skippedRowsOf = (tenantId: string) =>
+      prisma.onboardingSkippedObjective.findMany({ where: { tenantId, objectiveKey: OBJECTIVE_KEY } });
+    interface ObjectiveView {
+      key: string;
+      status: string;
+    }
+    interface ProgressBody {
+      data?: { tracks?: Array<{ stages?: Array<{ objectives?: ObjectiveView[] }> }> };
+    }
+    const findObjective = (body: ProgressBody, key: string) =>
+      (body.data?.tracks ?? [])
+        .flatMap(track => track.stages ?? [])
+        .flatMap(stage => stage.objectives ?? [])
+        .find(objective => objective.key === key);
+
+    // Une agence de fixture n'a ni abonnement ni module : sans parcours, le PUT
+    // répondrait 404. On ouvre MODULE_AGENCY par surcharge, retirée en fin de bloc.
+    const resetCaches = () => {
+      invalidateEntitlements();
+      clearOnboardingCache();
+    };
+    beforeAll(async () => {
+      for (const tenantId of [tenantA.id, tenantB.id]) {
+        // eslint-disable-next-line no-await-in-loop -- deux agences, ordre sans importance.
+        await prisma.tenantModule.create({
+          data: { tenantId, moduleKey: 'MODULE_AGENCY', enabled: true, source: 'OVERRIDE', enabledAt: new Date() }
+        });
+      }
+      resetCaches();
+    });
+    afterAll(async () => {
+      await prisma.tenantModule.deleteMany({
+        where: { tenantId: { in: [tenantA.id, tenantB.id] }, moduleKey: 'MODULE_AGENCY', source: 'OVERRIDE' }
+      });
+      resetCaches();
+    });
+
+    afterEach(async () => {
+      // Aucun état ne doit survivre à un cas, même en échec.
+      await prisma.onboardingSkippedObjective.deleteMany({ where: { tenantId: { in: [tenantA.id, tenantB.id] } } });
+    });
+
+    it("un utilisateur de B qui lit l'avancement de A -> 403", async () => {
+      const res = await request(app).get(onboardingPath(tenantA.id)).set(authed(adminB));
+      expect(res.status).toBe(403);
+      expect(res.body.data).toBeUndefined();
+    });
+
+    it('un utilisateur de B qui écarte un objectif de A -> 403, aucune ligne créée pour A', async () => {
+      expect(await skippedRowsOf(tenantA.id)).toHaveLength(0);
+
+      const res = await request(app).put(objectivePath(tenantA.id)).set(authed(adminB)).send({ skipped: true });
+
+      expect(res.status).toBe(403);
+      expect(await prisma.onboardingSkippedObjective.findMany({ where: { tenantId: tenantA.id } })).toHaveLength(0);
+    });
+
+    it("A écarte un objectif pour elle-même : la ligne n'existe que pour A et B ne le voit pas écarté", async () => {
+      const skip = await request(app).put(objectivePath(tenantA.id)).set(authed(adminA)).send({ skipped: true });
+      expect(skip.status).toBe(200);
+
+      expect(await skippedRowsOf(tenantA.id)).toHaveLength(1);
+      expect(await skippedRowsOf(tenantB.id)).toHaveLength(0);
+
+      const ownView = await request(app).get(onboardingPath(tenantA.id)).set(authed(adminA));
+      expect(ownView.status).toBe(200);
+      expect(findObjective(ownView.body, OBJECTIVE_KEY)?.status).toBe('SKIPPED');
+
+      const viewOfB = await request(app).get(onboardingPath(tenantB.id)).set(authed(adminB));
+      expect(viewOfB.status).toBe(200);
+      const objectiveOfB = findObjective(viewOfB.body, OBJECTIVE_KEY);
+      expect(objectiveOfB).toBeDefined();
+      expect(objectiveOfB?.status).not.toBe('SKIPPED');
+
+      // Réactivation : la ligne de A disparaît.
+      const restore = await request(app).put(objectivePath(tenantA.id)).set(authed(adminA)).send({ skipped: false });
+      expect(restore.status).toBe(200);
+      expect(await skippedRowsOf(tenantA.id)).toHaveLength(0);
     });
   });
 });

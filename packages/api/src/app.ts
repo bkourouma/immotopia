@@ -92,6 +92,7 @@ import patrimoineProjectionsRoutes from './routes/patrimoine-projections-routes'
 import ownerStatementsRoutes from './routes/owner-statements-routes';
 import agencySettingsRoutes from './routes/agency-settings-routes';
 import formSettingsRoutes from './routes/form-settings-routes';
+import onboardingRoutes from './routes/onboarding-routes';
 import coOwnerPortalFormModesRoutes from './routes/coowner-portal-form-modes-routes';
 import tenantAuditRoutes from './routes/tenant-audit-routes';
 import notificationRoutes from './routes/notification-routes';
@@ -377,6 +378,7 @@ app.use('/api', patrimoineProjectionsRoutes); // Patrimoine — projections et s
 app.use('/api', ownerStatementsRoutes); // Owner statements routes (tenant-scoped)
 app.use('/api', agencySettingsRoutes); // Parametres financiers de l'agence (tenant-scoped)
 app.use('/api', formSettingsRoutes); // Formulaires paramétrables : réglage et lecture des modes (tenant-scoped)
+app.use('/api', onboardingRoutes); // Assistant de démarrage : progression et objectifs écartés (tenant-scoped)
 app.use('/api', tenantAuditRoutes); // Journal d'activite de l'agence (tenant-scoped, ADR-006)
 app.use('/api', helpFeedbackTenantRoutes); // Avis d'aide d'une agence (aide interne, lot A) : apres le garde d'abonnement
 app.use('/api', notificationRoutes); // Notifications persistantes de l'utilisateur (tenant-scoped)
