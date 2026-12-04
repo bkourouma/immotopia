@@ -608,6 +608,7 @@ model Tenant {
   assistantTasks AssistantTask[]
   assistantNotificationRequests AssistantNotificationRequest[]
   assistantRentalAlerts AssistantRentalAlert[]
+  onboardingSkippedObjectives OnboardingSkippedObjective[]
   id        String     @id @default(uuid())
   name      String
   slug      String     @unique
@@ -913,6 +914,20 @@ model TenantClient {
   @@index([userId])
   @@index([tenantId])
   @@map("tenant_clients")
+}
+
+// Spec 051 : objectifs de l'assistant de démarrage écartés par l'agence (une ligne = un objectif écarté).
+model OnboardingSkippedObjective {
+  id              String   @id @default(uuid())
+  tenantId        String   @map("tenant_id")
+  objectiveKey    String   @map("objective_key")
+  skippedByUserId String?  @map("skipped_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, objectiveKey])
+  @@index([tenantId])
+  @@map("onboarding_skipped_objectives")
 }
 
 // Refresh token entity
