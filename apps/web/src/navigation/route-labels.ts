@@ -165,6 +165,7 @@ function buildRouteLabels(): Record<string, string> {
 
     // Administration d'agence
     tenant: t('Agence'),
+    demarrage: t('Objectifs de démarrage'),
     collaborators: t('Collaborateurs'),
     invite: t('Inviter'),
     invitations: t('Invitations'),

@@ -1474,6 +1474,67 @@ const entries: HelpEntry[] = [
       'paramétrage',
       'saisie'
     ]
+  },
+  // ------------------------------------------------------------------ Objectifs de démarrage
+  {
+    id: 'administration.agence.demarrage',
+    kind: 'page',
+    title: 'Objectifs de démarrage',
+    summary:
+      'La page liste les objectifs à atteindre pour bien démarrer sur ImmoTopia, regroupés par parcours : un par métier de votre pack (Gestion locative, Syndic de copropriété, Promotion et chantiers, Patrimoine). Chaque parcours est noté sur 100 points.',
+    purpose:
+      'Elle vous indique, objectif par objectif, ce qui reste à faire pour que votre agence soit prête à travailler dans ImmoTopia.',
+    howToRead: {
+      notes: [
+        "Un objectif passe à « Fait » tout seul dès que la donnée existe dans l'espace : personne ne coche rien.",
+        "Chaque objectif a un poids en points. Le pourcentage affiché est arrondi à l'entier inférieur : il ne vaut 100 % que lorsque tout est fait.",
+        "Un administrateur peut marquer un objectif qui ne concerne pas votre espace « Non concerné » : il ne compte plus dans l'avancement, et « Réactiver » le remet en compte.",
+        'Si votre agence a plusieurs packs, le chiffre global est la moyenne des parcours.',
+        'Le bloc « Mon agence » est commun à tous les parcours.'
+      ]
+    },
+    steps: [
+      {
+        title: 'Lire le parcours de votre métier',
+        detail: 'Chaque parcours correspond à un métier de votre pack et affiche sa note sur 100 points.'
+      },
+      {
+        title: 'Compléter un objectif',
+        detail: "Cliquez sur « Faire maintenant » : l'écran concerné s'ouvre directement."
+      },
+      {
+        title: "Actualiser l'avancement",
+        detail: "Cliquez sur « Actualiser » pour recalculer l'avancement."
+      },
+      {
+        title: 'Revenir à la page plus tard',
+        detail:
+          "La carte du tableau de bord peut être masquée. La page reste accessible par l'entrée « Objectifs de démarrage » du menu Plus, dans la section Paramétrage."
+      }
+    ],
+    consequences: [
+      'Le pourcentage affiché ne vaut 100 % que lorsque tous les objectifs du parcours sont faits.',
+      'Avec plusieurs packs, le chiffre global affiché est la moyenne des parcours.'
+    ],
+    faq: [
+      {
+        q: "Pourquoi un objectif reste-t-il à faire alors que je l'ai fait ?",
+        a: 'Le résultat est gardé 30 secondes. Patientez un peu, ou cliquez sur « Actualiser » pour le recalculer tout de suite.'
+      },
+      {
+        q: 'Dois-je cocher les objectifs moi-même ?',
+        a: "Non. Un objectif passe à « Fait » dès que la donnée existe dans l'espace."
+      },
+      {
+        q: "Pourquoi mon pourcentage n'atteint-il pas 100 % ?",
+        a: "Le pourcentage est arrondi à l'entier inférieur et ne vaut 100 % que lorsque tous les objectifs sont faits."
+      }
+    ],
+    permissions: {
+      note: "Tous les collaborateurs de l'agence voient cette page et la carte du tableau de bord."
+    },
+    related: [{ label: "Paramètres de l'agence", helpId: 'administration.agence.parametres' }],
+    keywords: ['objectifs', 'démarrage', 'mise en route', 'premiers pas', 'avancement', 'parcours', 'pourcentage']
   }
 ];
 
