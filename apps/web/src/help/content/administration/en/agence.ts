@@ -1412,6 +1412,66 @@ const entries: HelpEntry[] = [
     },
     related: [{ label: 'Agency settings', helpId: 'administration.agence.parametres' }],
     keywords: ['forms', 'field', 'required', 'optional', 'hidden', 'transaction reference', 'settings', 'data entry']
+  },
+  // ------------------------------------------------------------------ Getting-started goals
+  {
+    id: 'administration.agence.demarrage',
+    kind: 'page',
+    title: 'Getting-started goals',
+    summary:
+      'The page lists the goals to reach to get off to a good start on ImmoTopia, grouped by track: one per business line in your package (Rental management, Condominium management, Property development and worksites, Portfolio). Each track is scored out of 100 points.',
+    purpose: 'It shows you, goal by goal, what is still to be done so that your agency is ready to work in ImmoTopia.',
+    howToRead: {
+      notes: [
+        'A goal switches to « Done » on its own as soon as the data exists in the workspace: nobody ticks anything.',
+        'Each goal carries a weight in points. The percentage shown is rounded down to the whole number: it only reads 100% when everything is done.',
+        'An administrator can mark a goal that does not concern your workspace « Not applicable »: it no longer counts in the progress, and « Reactivate » brings it back.',
+        'If your agency has several packages, the overall figure is the average of the tracks.',
+        'The « My agency » block is common to all tracks.'
+      ]
+    },
+    steps: [
+      {
+        title: 'Read the track for your business',
+        detail: 'Each track matches a business line in your package and shows its score out of 100 points.'
+      },
+      {
+        title: 'Complete a goal',
+        detail: 'Click « Do it now »: the relevant screen opens directly.'
+      },
+      {
+        title: 'Refresh the progress',
+        detail: 'Click « Refresh » to recalculate the progress.'
+      },
+      {
+        title: 'Come back to the page later',
+        detail:
+          'The dashboard card can be hidden. The page stays available from the « Getting-started goals » entry in the More menu, under Configuration.'
+      }
+    ],
+    consequences: [
+      'The percentage shown only reads 100% when every goal in the track is done.',
+      'With several packages, the overall figure shown is the average of the tracks.'
+    ],
+    faq: [
+      {
+        q: 'Why is a goal still to be done when I have already done it?',
+        a: 'The result is kept for 30 seconds. Wait a moment, or click « Refresh » to recalculate it straight away.'
+      },
+      {
+        q: 'Do I have to tick the goals myself?',
+        a: 'No. A goal switches to « Done » as soon as the data exists in the workspace.'
+      },
+      {
+        q: 'Why does my percentage not reach 100%?',
+        a: 'The percentage is rounded down to the whole number and only reads 100% when every goal is done.'
+      }
+    ],
+    permissions: {
+      note: 'All members of the agency can see this page and the dashboard card.'
+    },
+    related: [{ label: 'Agency settings', helpId: 'administration.agence.parametres' }],
+    keywords: ['goals', 'getting started', 'onboarding', 'first steps', 'progress', 'track', 'percentage']
   }
 ];
 

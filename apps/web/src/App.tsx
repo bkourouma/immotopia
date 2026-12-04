@@ -781,6 +781,7 @@ const CoOwnerSyndicateSheet = lazy(
 const CoOwnerPortalNotFound = lazy(
   () => import(/* webpackChunkName: "coowner-portal" */ './pages/CoOwnerPortal/PortalNotFound')
 );
+const OnboardingPage = lazy(() => import(/* webpackChunkName: "onboarding" */ './pages/onboarding/OnboardingPage'));
 const HelpFeedbackPage = lazy(() => import(/* webpackChunkName: "admin" */ './pages/admin/HelpFeedbackPage'));
 
 /**
@@ -1122,6 +1123,7 @@ function App() {
                           <Route path="/tenant/:tenantId/invitations" element={<InvitationsList />} />
                           <Route path="/tenant/:tenantId/settings" element={<TenantSettings />} />
                           <Route path="/tenant/:tenantId/activity" element={<TenantActivityLog />} />
+                          <Route path="/tenant/:tenantId/demarrage" element={<OnboardingPage />} />
                           <Route
                             path="/tenant/:tenantId/admin/help-feedback"
                             element={
