@@ -53,6 +53,10 @@ describe("Fil d'Ariane — chaque lien mène à un écran routé", () => {
     expect(crumbs[0]).toEqual({ label: 'Gestion locative', to: `/tenant/${TENANT_ID}/rental/leases` });
   });
 
+  it('objectifs de démarrage : un seul élément « Objectifs de démarrage », sans lien', () => {
+    expect(buildCrumbs(`/tenant/${TENANT_ID}/demarrage`)).toEqual([{ label: 'Objectifs de démarrage', to: undefined }]);
+  });
+
   it('section sans écran naturel : le libellé reste, sans lien', () => {
     const crumbs = buildCrumbs(`/tenant/${TENANT_ID}/finance/salaires`);
     expect(crumbs[0].to).toBeUndefined();

@@ -4,6 +4,9 @@ import {
   formatOnboardingPoints,
   formatOnboardingStageTotal,
   hideOnboardingCard,
+  internalHref,
+  isOnboardingCelebration,
+  isOnboardingNothingToDo,
   isOnboardingForbidden,
   onboardingHiddenKey,
   onboardingPercentValue,
@@ -68,6 +71,28 @@ describe('statut et erreurs', () => {
     expect(isOnboardingForbidden({ response: { status: 500 } })).toBe(false);
     expect(isOnboardingForbidden(new Error('x'))).toBe(false);
     expect(isOnboardingForbidden(null)).toBe(false);
+  });
+});
+
+describe('internalHref et félicitations', () => {
+  it('ne garde que les chemins internes, paramètres compris', () => {
+    expect(internalHref('/tenant/x/finance/stock/parametrage?onglet=lieux')).toBe(
+      '/tenant/x/finance/stock/parametrage?onglet=lieux'
+    );
+    expect(internalHref('//exemple.test/piege')).toBeNull();
+    expect(internalHref('https://exemple.test')).toBeNull();
+    expect(internalHref('javascript:alert(1)')).toBeNull();
+    expect(internalHref(null)).toBeNull();
+    expect(internalHref(42)).toBeNull();
+  });
+
+  it('félicite seulement si terminé avec au moins un objectif atteint', () => {
+    expect(isOnboardingCelebration({ completed: true, doneCount: 3 })).toBe(true);
+    expect(isOnboardingCelebration({ completed: true, doneCount: 0 })).toBe(false);
+    expect(isOnboardingCelebration({ completed: false, doneCount: 3 })).toBe(false);
+    expect(isOnboardingNothingToDo({ completed: true, doneCount: 0 })).toBe(true);
+    expect(isOnboardingNothingToDo({ completed: true, doneCount: 3 })).toBe(false);
+    expect(isOnboardingNothingToDo({ completed: false, doneCount: 0 })).toBe(false);
   });
 });
 

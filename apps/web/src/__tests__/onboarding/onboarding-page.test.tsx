@@ -259,6 +259,38 @@ describe('<OnboardingPage>', () => {
     );
   });
 
+  it('ne suit ni lien externe ni adresse sans origine, garde un chemin interne avec paramètres', async () => {
+    const track = syndicTrack();
+    track.stages[0].objectives = [
+      objective({ key: 'a', label: 'Objectif lien externe', href: 'https://exemple.test/x' }),
+      objective({ key: 'b', label: 'Objectif lien protocole', href: '//exemple.test/x' }),
+      objective({
+        key: 'c',
+        label: 'Objectif interne',
+        href: `/tenant/${TENANT}/finance/stock/parametrage?onglet=lieux`
+      })
+    ];
+    get.mockResolvedValue(reply(progress({ tracks: [track] })));
+    renderPage();
+
+    const links = await screen.findAllByRole('link', { name: /^Faire maintenant/ });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAccessibleName('Faire maintenant : Objectif interne');
+    expect(links[0]).toHaveAttribute('href', `/tenant/${TENANT}/finance/stock/parametrage?onglet=lieux`);
+  });
+
+  it('tout écarté (completed sans objectif atteint) : texte neutre, ni félicitations ni « 0 sur 0 »', async () => {
+    get.mockResolvedValue(reply(progress({ percent: 100, doneCount: 0, totalCount: 0, completed: true })));
+    renderPage();
+
+    expect(await screen.findByText('Aucun objectif à atteindre pour le moment.')).toBeInTheDocument();
+    expect(screen.queryByText(/Bravo/)).not.toBeInTheDocument();
+    expect(screen.queryByText('0 objectif atteint sur 0')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('progressbar', { name: 'Avancement global des objectifs de démarrage' })
+    ).not.toBeInTheDocument();
+  });
+
   it('erreur réseau : « Réessayer » relance la lecture', async () => {
     get.mockRejectedValueOnce(new Error('réseau')).mockResolvedValue(reply(progress()));
     const user = userEvent.setup();

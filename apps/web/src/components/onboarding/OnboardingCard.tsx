@@ -17,7 +17,13 @@ import {
 import { OnboardingNextSteps } from './OnboardingNextSteps';
 import { OnboardingProgressRing } from './OnboardingProgress';
 import { OnboardingTrackRows } from './OnboardingTrackRows';
-import { hideOnboardingCard, onboardingStatusKind, readOnboardingHidden } from './onboarding-utils';
+import {
+  hideOnboardingCard,
+  isOnboardingCelebration,
+  isOnboardingNothingToDo,
+  onboardingStatusKind,
+  readOnboardingHidden
+} from './onboarding-utils';
 
 /**
  * Carte d'accueil « Objectifs de démarrage » (spec 051, proposition §8.5).
@@ -71,6 +77,12 @@ function CardSummary({
   completed: boolean;
   compact: boolean;
 }) {
+  // Tout est écarté : rien à atteindre, ni anneau (il afficherait « 99 % ») ni « 0 sur 0 ».
+  if (isOnboardingNothingToDo(progress)) {
+    return (
+      <p style={{ margin: 0, color: 'var(--text-secondary)' }}>{t('Aucun objectif à atteindre pour le moment.')}</p>
+    );
+  }
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-4)' }}>
       <OnboardingProgressRing
@@ -170,7 +182,8 @@ function AllObjectivesLink({ tenantId }: { tenantId: string }) {
 function OnboardingCardView({ tenantId, progress, tracks, onHide }: CardViewProps) {
   const { isDesktop } = useBreakpoint();
   const titleId = React.useId();
-  const completed = progress.completed === true;
+  // Félicitations seulement si au moins un objectif est atteint : « tout écarté » n'est pas « terminé ».
+  const completed = isOnboardingCelebration(progress);
   const next = actionableNext(progress);
   const severalTracks = tracks.length > 1;
   return (
@@ -227,7 +240,7 @@ export default function OnboardingCard({ tenantId }: { tenantId: string }) {
   if (tracks.length === 0) return null;
 
   const onHide = () => {
-    hideOnboardingCard(tenantId, userId, data.completed === true);
+    hideOnboardingCard(tenantId, userId, isOnboardingCelebration(data));
     setDismissed(true);
   };
   return <OnboardingCardView tenantId={tenantId} progress={data} tracks={tracks} onHide={onHide} />;

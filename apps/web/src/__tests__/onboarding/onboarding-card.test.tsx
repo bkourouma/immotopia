@@ -251,6 +251,24 @@ describe('OnboardingCard — contenu', () => {
     );
   });
 
+  it('un parcours entièrement écarté affiche « Non concerné », ni pourcentage ni barre', async () => {
+    respond(
+      progress({
+        tracks: [
+          track({ key: 'SYNDIC', label: 'Syndic de copropriété', percent: 100, doneCount: 0, totalCount: 0 }),
+          track({ key: 'AGENCY', label: 'Gestion locative', percent: 20.2, doneCount: 2, totalCount: 10 })
+        ]
+      })
+    );
+    mount();
+    const rows = await screen.findByRole('list', { name: 'Avancement par parcours' });
+    const skipped = within(rows).getByText('Syndic de copropriété').closest('li') as HTMLElement;
+    expect(within(skipped).getByText('Non concerné')).toBeInTheDocument();
+    expect(within(skipped).queryByText(/%/)).not.toBeInTheDocument();
+    expect(within(skipped).queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(within(rows).getAllByRole('progressbar')).toHaveLength(1);
+  });
+
   it('montre trois prochaines étapes au plus, avec un lien vers l’écran et aucun bouton sans écran', async () => {
     respond(
       progress({
@@ -383,6 +401,31 @@ describe('OnboardingCard — masquer', () => {
     expect(screen.queryByRole('list', { name: 'Prochaines étapes' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Masquer' }));
     expect(window.localStorage.getItem(hiddenKey)).toBe('completed');
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe('OnboardingCard — tout écarté', () => {
+  it('sans objectif atteint : texte neutre, pas de félicitations, carte masquable en cours de route', async () => {
+    respond(
+      progress({
+        completed: true,
+        percent: 100,
+        doneCount: 0,
+        totalCount: 0,
+        nextObjectives: [],
+        tracks: [track({ percent: 100, doneCount: 0, totalCount: 0 })]
+      })
+    );
+    const user = userEvent.setup();
+    const { container } = mount();
+    expect(await screen.findByText('Aucun objectif à atteindre pour le moment.')).toBeInTheDocument();
+    expect(screen.queryByText(/Bravo/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/0 objectif atteint sur 0/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Masquer' }));
+    // Pas « masquée une fois terminée » : elle pourra revenir.
+    expect(window.localStorage.getItem(hiddenKey)).toBe('1');
     expect(container).toBeEmptyDOMElement();
   });
 });

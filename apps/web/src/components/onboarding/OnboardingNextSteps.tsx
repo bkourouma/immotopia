@@ -3,7 +3,12 @@ import { CheckOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
 import { t } from '../../i18n/t';
 import type { OnboardingNextObjective } from '../../services/onboarding-service';
-import { formatOnboardingPoints, onboardingStatusKind, type OnboardingStatusKind } from './onboarding-utils';
+import {
+  formatOnboardingPoints,
+  internalHref,
+  onboardingStatusKind,
+  type OnboardingStatusKind
+} from './onboarding-utils';
 
 /**
  * Les trois prochaines étapes de la carte d'accueil, chacune avec son poids
@@ -40,11 +45,6 @@ const MARKER_TONES: Record<OnboardingStatusKind, React.CSSProperties> = {
     border: '1px dashed var(--border-default)'
   }
 };
-
-/** Seul un chemin interne de l'application est suivi (« /tenant/… »), jamais une URL externe. */
-function internalHref(href: unknown): string | null {
-  return typeof href === 'string' && href.startsWith('/') && !href.startsWith('//') ? href : null;
-}
 
 function StepMarker({ index, kind }: { index: number; kind: OnboardingStatusKind }) {
   return (
