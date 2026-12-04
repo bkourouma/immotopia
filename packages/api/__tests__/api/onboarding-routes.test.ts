@@ -15,9 +15,12 @@ jest.mock('../../src/middleware/auth-middleware', () => ({
 }));
 
 jest.mock('../../src/middleware/tenant-middleware', () => ({
+  // `x-context-tenant` simule une garde qui pose une autre agence que celle du chemin
+  // (`none` : contexte sans agence) — le contrôleur ne doit lire que le contexte.
   requireTenantAccess: (req: any, _res: any, next: any) => {
+    const contextTenant = req.headers['x-context-tenant'];
     req.tenantContext = {
-      tenantId: req.params.tenantId,
+      tenantId: contextTenant === 'none' ? undefined : (contextTenant ?? req.params.tenantId),
       isCollaborator: req.headers['x-collaborator'] !== 'no',
       isClient: false
     };
@@ -106,6 +109,17 @@ describe('assistant de démarrage : routes', () => {
       expect(res.status).toBe(403);
       expect(getOnboardingProgress).not.toHaveBeenCalled();
     });
+
+    it("lit l'agence dans le contexte posé par la garde, jamais dans le chemin", async () => {
+      await request(app).get(BASE).set('x-context-tenant', 'tenant-du-contexte').expect(200);
+      expect(getOnboardingProgress).toHaveBeenCalledWith('tenant-du-contexte', 'user-1', { fresh: false });
+    });
+
+    it('répond 403 sans agence dans le contexte, sans se replier sur le chemin', async () => {
+      const res = await request(app).get(BASE).set('x-context-tenant', 'none');
+      expect(res.status).toBe(403);
+      expect(getOnboardingProgress).not.toHaveBeenCalled();
+    });
   });
 
   describe('PUT /tenants/:tenantId/onboarding/objectives/:objectiveKey', () => {
@@ -166,6 +180,12 @@ describe('assistant de démarrage : routes', () => {
 
     it('refuse un non-collaborateur', async () => {
       const res = await put('abc', { skipped: true }).set('x-collaborator', 'no');
+      expect(res.status).toBe(403);
+      expect(setObjectiveSkipped).not.toHaveBeenCalled();
+    });
+
+    it('répond 403 sans agence dans le contexte, sans aucune écriture', async () => {
+      const res = await put('abc', { skipped: true }).set('x-context-tenant', 'none');
       expect(res.status).toBe(403);
       expect(setObjectiveSkipped).not.toHaveBeenCalled();
     });

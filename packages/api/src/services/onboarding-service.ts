@@ -10,6 +10,11 @@
  * Concurrence : deux lectures simultanées d'une même agence partagent le même calcul ;
  * chaque calcul porte un numéro d'ordre, et une invalidation survenue pendant un calcul
  * l'empêche d'entrer en cache (il sert seulement les appelants qui l'attendaient).
+ *
+ * `fresh` (`?fresh=1`, ouvert à tout collaborateur) ne contourne pas ces protections :
+ * il rejoint un calcul en cours encore valable et se contente d'une valeur en cache de
+ * moins de `ONBOARDING_FRESH_MIN_INTERVAL_MS`. Une écriture de l'assistant vide le cache
+ * de l'agence : la lecture qui la suit recalcule donc toujours, sans attendre ce délai.
  */
 import { t } from '../i18n';
 import { evaluateOnboarding, renderOnboardingProgress, type RawOnboardingProgress } from '../lib/onboarding/engine';
@@ -25,6 +30,13 @@ import { getEntitlements } from './subscription-v2-service';
 
 export const ONBOARDING_CACHE_TTL_MS = 30_000;
 
+/**
+ * Âge minimal d'une entrée en cache pour qu'une demande `fresh` la recalcule : en deçà,
+ * la valeur en cache est servie. Borne le coût d'un `?fresh=1` répété (≈ 86 lectures
+ * par calcul) à un calcul toutes les 5 s par agence.
+ */
+export const ONBOARDING_FRESH_MIN_INTERVAL_MS = 5_000;
+
 /** Au-delà, les entrées expirées sont purgées, puis les plus anciennes. */
 const MAX_CACHE_ENTRIES = 1000;
 
@@ -35,6 +47,7 @@ interface CacheEntry {
   value: RawOnboardingProgress;
   /** Numéro d'ordre du calcul qui a produit la valeur. */
   seq: number;
+  storedAt: number;
   expiresAt: number;
 }
 
@@ -103,7 +116,7 @@ function storeResult(tenantId: string, seq: number, value: RawOnboardingProgress
   const now = Date.now();
   cache.delete(tenantId);
   pruneCache(now);
-  cache.set(tenantId, { value, seq, expiresAt: now + ONBOARDING_CACHE_TTL_MS });
+  cache.set(tenantId, { value, seq, storedAt: now, expiresAt: now + ONBOARDING_CACHE_TTL_MS });
 }
 
 /** Codes des extensions souscrites et en vigueur (`getEntitlements().packs` n'a que les packs). */
@@ -159,13 +172,22 @@ function startComputation(tenantId: string): Promise<RawOnboardingProgress> {
   return promise;
 }
 
+/**
+ * Valeur brute de l'agence. Sans `fresh` : l'entrée en cache tant qu'elle n'a pas expiré.
+ * Avec `fresh` : l'entrée en cache seulement si elle a moins de
+ * `ONBOARDING_FRESH_MIN_INTERVAL_MS`. Dans les deux cas, un calcul en cours qu'aucune
+ * invalidation n'a périmé est rejoint plutôt que doublé. Le cache ne contient jamais une
+ * valeur périmée : toute invalidation retire l'entrée de l'agence.
+ */
 async function getRawProgress(tenantId: string, fresh: boolean): Promise<RawOnboardingProgress> {
-  if (!fresh) {
-    const entry = cache.get(tenantId);
-    if (entry && entry.expiresAt > Date.now()) return entry.value;
-    const running = inflight.get(tenantId);
-    if (running && isCurrent(tenantId, running.seq)) return running.promise;
+  const now = Date.now();
+  const entry = cache.get(tenantId);
+  if (entry) {
+    const usable = fresh ? now - entry.storedAt < ONBOARDING_FRESH_MIN_INTERVAL_MS : entry.expiresAt > now;
+    if (usable) return entry.value;
   }
+  const running = inflight.get(tenantId);
+  if (running && isCurrent(tenantId, running.seq)) return running.promise;
   return startComputation(tenantId);
 }
 
@@ -212,6 +234,8 @@ export async function setObjectiveSkipped(
   if (!known.has(objectiveKey)) throw new NotFoundError(t('Objectif introuvable.'));
   if (skipped) await skipObjective(prisma, tenantId, objectiveKey, userId);
   else await unskipObjective(prisma, tenantId, objectiveKey);
+  // L'invalidation retire l'entrée en cache et périme le calcul en cours : la lecture
+  // qui suit recalcule toujours, quel que soit l'âge de l'ancienne valeur.
   invalidateTenant(tenantId);
   return getOnboardingProgress(tenantId, userId, { fresh: true });
 }

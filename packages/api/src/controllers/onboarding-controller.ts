@@ -1,12 +1,12 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { t } from '../i18n';
-import { asyncHandler, BadRequestError } from '../middleware/error-middleware';
+import { asyncHandler, BadRequestError, ForbiddenError } from '../middleware/error-middleware';
 import { getOnboardingProgress, setObjectiveSkipped } from '../services/onboarding-service';
 
 /**
- * Assistant de démarrage (spec 051). L'agence vient TOUJOURS du chemin, après
- * `requireTenantAccess` ; aucun identifiant de base n'est reçu.
+ * Assistant de démarrage (spec 051). L'agence vient TOUJOURS de `req.tenantContext`,
+ * posé par `requireTenantAccess` ; aucun identifiant de base n'est reçu.
  */
 
 export const setObjectiveSkippedSchema = z.object({ skipped: z.boolean() }).strict();
@@ -17,9 +17,13 @@ export const objectiveKeySchema = z
   .max(120)
   .regex(/^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)*$/);
 
+/**
+ * Agence vérifiée par `requireTenantAccess`, jamais lue dans le chemin : sans contexte
+ * posé par la garde, la requête est refusée.
+ */
 function tenantIdOf(req: Request): string {
-  const tenantId = req.tenantContext?.tenantId || req.params.tenantId;
-  if (!tenantId) throw new BadRequestError(t('Contexte agence requis.'));
+  const tenantId = req.tenantContext?.tenantId;
+  if (!tenantId) throw new ForbiddenError();
   return tenantId;
 }
 

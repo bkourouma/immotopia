@@ -5,10 +5,17 @@
  * l'agence (`tenantId`, ou `tenant_id` sur les modèles de la gestion locative et des
  * modèles de documents). Détection par existence (H4) : « fait » dès le premier élément
  * créé par l'agence, jamais sur une donnée posée d'office à l'ouverture de l'agence.
+ * Modèle de document, paiement en ligne, prélèvement et contact CRM suivent les règles
+ * communes de `shared-detections.ts`.
  */
 import { t } from '../../../i18n';
-import { DEFAULT_TEMPLATES } from '../../../services/default-document-templates-seeding';
 import { exists, tenantHref } from '../context';
+import {
+  hasCrmContact,
+  hasCustomDocumentTemplate,
+  hasDirectDebitSetup,
+  hasLiveAgencyGateway
+} from '../shared-detections';
 import type {
   OnboardingContext,
   OnboardingObjectiveDefinition,
@@ -19,14 +26,10 @@ import { agencyCommonStage } from './common';
 
 /** Clé de mémo du dernier bail : détection « premier bail » et liens vers sa fiche. */
 export const LATEST_LEASE_MEMO_KEY = 'locatif.bail.dernier';
-/** Clé de mémo du dernier bien de client : lien vers l'onglet « Mandat de gestion ». */
+/** Clé de mémo du bien de client à mettre sous mandat : lien vers l'onglet « Mandat de gestion ». */
 export const MANDATE_PROPERTY_MEMO_KEY = 'locatif.bien.sous-mandat';
-
-/**
- * Noms des modèles de documents copiés d'office dans l'agence (ouverture de l'agence,
- * filet de `resolveTemplate`) : ils ne prouvent aucune personnalisation.
- */
-const DEFAULT_TEMPLATE_NAMES: string[] = DEFAULT_TEMPLATES.map(template => template.name);
+/** Clé de mémo du bien à publier : lien vers sa page de modification (publication). */
+export const PUBLISH_PROPERTY_MEMO_KEY = 'locatif.bien.a-publier';
 
 /** Encaissements réellement reçus, même remboursés ensuite. */
 const RECEIVED_PAYMENT_STATUSES = ['SUCCESS', 'PARTIALLY_REFUNDED', 'REFUNDED'] as const;
@@ -49,15 +52,35 @@ function loadLatestLease(ctx: OnboardingContext): Promise<{ id: string } | null>
   );
 }
 
-/** Le bien de client le plus récent : seuls les biens de client portent l'onglet « Mandat de gestion ». */
+/**
+ * Le bien de client à ouvrir pour créer un mandat : de préférence le plus récent SANS mandat
+ * (même révoqué), sinon le plus récent. Seuls les biens de client portent l'onglet « Mandat de gestion ».
+ */
 function loadMandateProperty(ctx: OnboardingContext): Promise<{ id: string } | null> {
-  return ctx.memo(MANDATE_PROPERTY_MEMO_KEY, () =>
-    ctx.db.property.findFirst({
-      where: { tenantId: ctx.tenantId, ownershipType: 'CLIENT' },
+  return ctx.memo(MANDATE_PROPERTY_MEMO_KEY, async () => {
+    const where = { tenantId: ctx.tenantId, ownershipType: 'CLIENT' as const };
+    const withoutMandate = await ctx.db.property.findFirst({
+      where: { ...where, mandates: { none: {} } },
       orderBy: { createdAt: 'desc' },
       select: ID_ONLY
-    })
-  );
+    });
+    if (withoutMandate) return withoutMandate;
+    return ctx.db.property.findFirst({ where, orderBy: { createdAt: 'desc' }, select: ID_ONLY });
+  });
+}
+
+/** Le bien le plus récent non publié (sinon le plus récent) : la publication se règle dans sa modification. */
+function loadPropertyToPublish(ctx: OnboardingContext): Promise<{ id: string } | null> {
+  return ctx.memo(PUBLISH_PROPERTY_MEMO_KEY, async () => {
+    const where = { tenantId: ctx.tenantId };
+    const unpublished = await ctx.db.property.findFirst({
+      where: { ...where, isPublished: false },
+      orderBy: { createdAt: 'desc' },
+      select: ID_ONLY
+    });
+    if (unpublished) return unpublished;
+    return ctx.db.property.findFirst({ where, orderBy: { createdAt: 'desc' }, select: ID_ONLY });
+  });
 }
 
 /** Lien vers un onglet de la fiche du dernier bail, sinon vers la liste des baux. */
@@ -76,6 +99,12 @@ async function mandateHref(ctx: OnboardingContext): Promise<string> {
   return tenantHref(ctx, `/properties/${encodeURIComponent(property.id)}?onglet=mandat`);
 }
 
+async function publishHref(ctx: OnboardingContext): Promise<string> {
+  const property = await loadPropertyToPublish(ctx);
+  if (!property) return tenantHref(ctx, '/properties');
+  return tenantHref(ctx, `/properties/${encodeURIComponent(property.id)}/edit`);
+}
+
 /** Lien fixe dans l'espace de l'agence. */
 const linkTo =
   (path: string) =>
@@ -89,9 +118,6 @@ const hasProperty: Detect = ctx =>
 
 const hasPublishedProperty: Detect = ctx =>
   exists(ctx.db.property.findFirst({ where: { tenantId: ctx.tenantId, isPublished: true }, select: ID_ONLY }));
-
-const hasCrmContact: Detect = ctx =>
-  exists(ctx.db.crmContact.findFirst({ where: { tenantId: ctx.tenantId }, select: ID_ONLY }));
 
 /** Mandat créé, même révoqué depuis (H4 : le premier élément suffit). */
 const hasMandate: Detect = ctx =>
@@ -152,19 +178,6 @@ const hasFinalizedEntryInspection: Detect = ctx =>
     })
   );
 
-/**
- * Modèle actif propre à l'agence, hors copies des modèles livrés (posées d'office à
- * l'ouverture de l'agence sous leur nom « (Par défaut) »). Les modèles globaux
- * (`tenant_id` nul) sont exclus par le filtre d'agence.
- */
-const hasCustomTemplate: Detect = ctx =>
-  exists(
-    ctx.db.documentTemplate.findFirst({
-      where: { tenant_id: ctx.tenantId, status: 'ACTIVE', name: { notIn: DEFAULT_TEMPLATE_NAMES } },
-      select: ID_ONLY
-    })
-  );
-
 // ------------------------------------------------------------------ détections : encaissements
 
 const hasIssuedInstallment: Detect = ctx =>
@@ -192,10 +205,8 @@ const hasOwnerStatement: Detect = ctx =>
 
 // ------------------------------------------------------------------ détections : en ligne et portails
 
-const hasActiveGateway: Detect = ctx =>
-  exists(ctx.db.paymentGatewayConfig.findFirst({ where: { tenantId: ctx.tenantId, isActive: true }, select: ID_ONLY }));
-
 /**
+ * Lien : paramètres de l'agence (carte « Portail propriétaire », seul écran du portail côté agence).
  * Le portail propriétaire n'a pas d'interrupteur dans l'application : tout propriétaire
  * client reçoit un compte. Il est « ouvert » quand un propriétaire s'y est connecté (ou que
  * le témoin `ownerPortalEnabled` est posé) ; un collaborateur de l'agence, aussi
@@ -216,16 +227,6 @@ const hasOpenedOwnerPortal: Detect = ctx => {
       select: ID_ONLY
     })
   );
-};
-
-/** Créancier de prélèvement des loyers déclaré, ou premier mandat de prélèvement d'un bail. */
-const hasRentalDirectDebit: Detect = async ctx => {
-  const { tenantId } = ctx;
-  const creditor = await exists(
-    ctx.db.directDebitCreditor.findFirst({ where: { tenantId, scope: 'RENTAL_LEASE' }, select: ID_ONLY })
-  );
-  if (creditor) return true;
-  return exists(ctx.db.directDebitMandate.findFirst({ where: { tenantId, scope: 'RENTAL_LEASE' }, select: ID_ONLY }));
 };
 
 const hasSentSignatureRequest: Detect = ctx =>
@@ -274,7 +275,7 @@ const portfolioObjectives: OnboardingObjectiveDefinition[] = [
     description: () => t('Un bien publié est visible des futurs locataires sur vos annonces en ligne.'),
     points: 2,
     detect: hasPublishedProperty,
-    href: linkTo('/properties')
+    href: publishHref
   },
   {
     key: 'locatif.contact.ajoute',
@@ -332,7 +333,7 @@ const leaseObjectives: OnboardingObjectiveDefinition[] = [
     label: () => t('Personnaliser un modèle de document'),
     description: () => t('Vos baux, quittances et relevés sont édités à vos couleurs et avec vos clauses.'),
     points: 2,
-    detect: hasCustomTemplate,
+    detect: hasCustomDocumentTemplate,
     href: linkTo('/documents/templates')
   }
 ];
@@ -378,7 +379,7 @@ const onlineObjectives: OnboardingObjectiveDefinition[] = [
     label: () => t('Activer le paiement en ligne'),
     description: () => t('Vos locataires règlent leur loyer en ligne et le paiement est rapproché tout seul.'),
     points: 2,
-    detect: hasActiveGateway,
+    detect: hasLiveAgencyGateway,
     href: linkTo('/settings/finance')
   },
   {
@@ -387,14 +388,14 @@ const onlineObjectives: OnboardingObjectiveDefinition[] = [
     description: () => t('Vos propriétaires suivent en ligne leurs biens, leurs loyers et leurs relevés.'),
     points: 2,
     detect: hasOpenedOwnerPortal,
-    href: linkTo('/finance/owner-accounts')
+    href: linkTo('/settings')
   },
   {
     key: 'locatif.prelevement.configure',
     label: () => t('Configurer le prélèvement bancaire'),
     description: () => t('Les loyers sont prélevés à chaque échéance sur le compte du locataire.'),
     points: 0.5,
-    detect: hasRentalDirectDebit,
+    detect: hasDirectDebitSetup('RENTAL_LEASE'),
     href: linkTo('/settings/finance')
   },
   {

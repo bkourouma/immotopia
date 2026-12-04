@@ -8179,6 +8179,81 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
       expect(restore.status).toBe(200);
       expect(await skippedRowsOf(tenantA.id)).toHaveLength(0);
     });
+
+    /**
+     * Détection : un bien de A fait passer `locatif.bien.cree` à « fait » chez A
+     * (preuve que la donnée déclenche bien l'objectif) et jamais chez B, dont la
+     * réponse ne contient ni l'identifiant du bien ni celui de A. Agences neuves :
+     * celles du reste de la suite ont déjà des biens, l'objectif y serait déjà fait.
+     */
+    describe('une donnée de A ne fait pas avancer B', () => {
+      const PROPERTY_OBJECTIVE_KEY = 'locatif.bien.cree';
+      const blockTenantIds: string[] = [];
+      let agencyA: TestTenant;
+      let agencyB: TestTenant;
+      let ownerA: TestUser;
+      let ownerB: TestUser;
+      let propertyOfA: string | undefined;
+
+      beforeAll(async () => {
+        agencyA = await createTestTenant('Demarrage-A');
+        blockTenantIds.push(agencyA.id);
+        agencyB = await createTestTenant('Demarrage-B');
+        blockTenantIds.push(agencyB.id);
+        // Supprimées avec les autres agences de la suite (cleanupTenants).
+        createdTenantIds.push(agencyA.id, agencyB.id);
+        ownerA = await createTenantAdminUser(agencyA, 'demarrage-a');
+        ownerB = await createTenantAdminUser(agencyB, 'demarrage-b');
+        await prisma.tenantModule.createMany({
+          data: blockTenantIds.map(tenantId => ({
+            tenantId,
+            moduleKey: 'MODULE_AGENCY',
+            enabled: true,
+            source: 'OVERRIDE',
+            enabledAt: new Date()
+          }))
+        });
+        resetCaches();
+      });
+
+      afterAll(async () => {
+        if (propertyOfA) {
+          await prisma.property.deleteMany({ where: { id: propertyOfA, tenantId: blockTenantIds[0] } });
+        }
+        await prisma.tenantModule.deleteMany({
+          where: { tenantId: { in: blockTenantIds }, moduleKey: 'MODULE_AGENCY', source: 'OVERRIDE' }
+        });
+        resetCaches();
+      });
+
+      const readProgress = (user: TestUser, tenantId: string) =>
+        request(app).get(onboardingPath(tenantId)).set(authed(user));
+
+      it("un bien créé chez A rend l'objectif « fait » chez A seulement ; B ne voit rien de A", async () => {
+        // Avant : l'objectif est à faire des deux côtés.
+        const initialA = await readProgress(ownerA, agencyA.id);
+        const initialB = await readProgress(ownerB, agencyB.id);
+        expect(initialA.status).toBe(200);
+        expect(initialB.status).toBe(200);
+        expect(findObjective(initialA.body, PROPERTY_OBJECTIVE_KEY)?.status).toBe('TODO');
+        expect(findObjective(initialB.body, PROPERTY_OBJECTIVE_KEY)?.status).toBe('TODO');
+
+        propertyOfA = await createPropertyDirect(agencyA.id, 'Bien du parcours de demarrage');
+        // Vide le cache de 30 s (un `fresh` immédiat servirait la valeur de moins de 5 s).
+        clearOnboardingCache();
+
+        const viewOfA = await readProgress(ownerA, agencyA.id);
+        expect(viewOfA.status).toBe(200);
+        expect(findObjective(viewOfA.body, PROPERTY_OBJECTIVE_KEY)?.status).toBe('DONE');
+
+        const viewOfB = await readProgress(ownerB, agencyB.id);
+        expect(viewOfB.status).toBe(200);
+        expect(findObjective(viewOfB.body, PROPERTY_OBJECTIVE_KEY)?.status).toBe('TODO');
+        const bodyOfB = JSON.stringify(viewOfB.body);
+        expect(bodyOfB).not.toContain(propertyOfA);
+        expect(bodyOfB).not.toContain(agencyA.id);
+      });
+    });
   });
 });
 

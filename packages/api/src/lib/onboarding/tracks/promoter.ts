@@ -7,10 +7,13 @@
  * (`tenantId`, ou `tenant_id` pour les modèles de documents). Les données créées d'office
  * (réglages du stock à l'ouverture de l'agence, lieu de chantier créé au passage au stock,
  * modèles de documents copiés pour l'agence) ne rendent aucun objectif « fait ».
+ * Prospect CRM, paiement en ligne et modèle de document suivent les règles communes de
+ * `shared-detections.ts`.
  */
 import { t } from '../../../i18n';
 import { EXTENSION } from '../../subscription/catalog';
 import { exists, hasPack, tenantHref } from '../context';
+import { hasCrmContact, hasCustomDocumentTemplate, hasLiveAgencyGateway } from '../shared-detections';
 import type {
   OnboardingContext,
   OnboardingObjectiveDefinition,
@@ -88,22 +91,6 @@ async function hasFirstSale(ctx: OnboardingContext): Promise<boolean> {
   return exists(ctx.db.property.findFirst({ where: { tenantId, status: 'SOLD' }, select: { id: true } }));
 }
 
-/**
- * Modèle actif déposé par un membre de l'agence. Les modèles livrés copiés d'office
- * (`ensureTenantDefaultDocumentTemplates`, à l'ouverture ou au premier document) sont
- * déposés au nom d'un super-administrateur de la plateforme, qui n'est pas membre.
- */
-const hasCustomTemplate: Detect = found(ctx =>
-  ctx.db.documentTemplate.findFirst({
-    where: {
-      tenant_id: ctx.tenantId,
-      status: 'ACTIVE',
-      createdBy: { memberships: { some: { tenantId: ctx.tenantId } } }
-    },
-    select: { id: true }
-  })
-);
-
 const sitesStage: OnboardingStageDefinition = {
   key: 'promotion.chantiers',
   label: () => t('Chantiers et lots'),
@@ -112,7 +99,7 @@ const sitesStage: OnboardingStageDefinition = {
       key: 'promotion.chantier.cree',
       label: () => t('Créer le premier chantier'),
       description: () =>
-        t('Le chantier rassemble le budget, les achats, les dépenses et l’avancement de votre programme.'),
+        t("Le chantier rassemble le budget, les achats, les dépenses et l'avancement de votre programme."),
       points: 12,
       detect: hasSite,
       href: ctx => tenantHref(ctx, '/finance/chantiers')
@@ -152,12 +139,18 @@ const sitesStage: OnboardingStageDefinition = {
       key: 'promotion.chantier.avancement',
       label: () => t('Saisir un premier avancement'),
       description: () =>
-        t('L’avancement daté des travaux montre où en est le chantier au regard des dépenses déjà engagées.'),
+        t("L'avancement daté des travaux montre où en est le chantier au regard des dépenses déjà engagées."),
       points: 6,
       detect: found(ctx =>
         ctx.db.siteProgressEntry.findFirst({ where: { tenantId: ctx.tenantId }, select: { id: true } })
       ),
-      href: latestSiteHref('')
+      href: latestSiteHref(''),
+      // Non applicable tant qu'aucun écran web ne saisit d'avancement : la route existe
+      // (`recordSiteProgress` de `apps/web/src/services/finance-lot3-service.ts`) mais
+      // aucune page ne l'appelle, l'objectif serait inatteignable. Le moteur retire ses
+      // 6 points et ramène les autres poids sur 100. Quand l'écran de saisie existera :
+      // supprimer cette ligne et pointer `href` sur cet écran (détection inchangée).
+      appliesTo: () => false
     }
   ]
 };
@@ -247,7 +240,7 @@ const stockObjectives: OnboardingObjectiveDefinition[] = [
   },
   {
     key: 'promotion.stock.whatsapp',
-    label: () => t('Inscrire un compteur à l’inventaire WhatsApp'),
+    label: () => t("Inscrire un compteur à l'inventaire WhatsApp"),
     description: () => t('Vos chefs de chantier comptent le stock en envoyant de simples photos par WhatsApp.'),
     points: 1,
     detect: found(ctx =>
@@ -262,9 +255,9 @@ const salesObjectives: OnboardingObjectiveDefinition[] = [
   {
     key: 'promotion.vente.prospect',
     label: () => t('Ajouter un prospect au CRM'),
-    description: () => t('Suivez vos acquéreurs potentiels, leur projet et vos échanges jusqu’à la vente.'),
+    description: () => t("Suivez vos acquéreurs potentiels, leur projet et vos échanges jusqu'à la vente."),
     points: 4,
-    detect: found(ctx => ctx.db.crmContact.findFirst({ where: { tenantId: ctx.tenantId }, select: { id: true } })),
+    detect: hasCrmContact,
     href: ctx => tenantHref(ctx, '/crm/contacts')
   },
   {
@@ -284,7 +277,7 @@ const salesObjectives: OnboardingObjectiveDefinition[] = [
     key: 'promotion.vente.premiere',
     label: () => t('Enregistrer une première vente'),
     description: () =>
-      t('La vente signée suit ses conditions suspensives et ses échéances de paiement jusqu’à l’acte authentique.'),
+      t("La vente signée suit ses conditions suspensives et ses échéances de paiement jusqu'à l'acte authentique."),
     points: 8,
     detect: hasFirstSale,
     href: ctx => tenantHref(ctx, '/sales')
@@ -294,9 +287,7 @@ const salesObjectives: OnboardingObjectiveDefinition[] = [
     label: () => t('Activer le paiement en ligne (compte marchand)'),
     description: () => t('Vos clients règlent en ligne et chaque paiement reçu est rapproché automatiquement.'),
     points: 1.5,
-    detect: found(ctx =>
-      ctx.db.paymentGatewayConfig.findFirst({ where: { tenantId: ctx.tenantId, isActive: true }, select: { id: true } })
-    ),
+    detect: hasLiveAgencyGateway,
     href: ctx => tenantHref(ctx, '/settings/finance')
   },
   {
@@ -304,7 +295,7 @@ const salesObjectives: OnboardingObjectiveDefinition[] = [
     label: () => t('Personnaliser un modèle de document'),
     description: () => t('Vos contrats et vos reçus reprennent votre présentation et vos clauses.'),
     points: 1.5,
-    detect: hasCustomTemplate,
+    detect: hasCustomDocumentTemplate,
     href: ctx => tenantHref(ctx, '/documents/templates')
   }
 ];

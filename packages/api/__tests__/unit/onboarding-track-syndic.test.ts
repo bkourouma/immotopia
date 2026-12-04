@@ -27,6 +27,7 @@ const MODELS = [
   'syndicReceivingNumber',
   'syndicPaymentGatewayConfig',
   'directDebitCreditor',
+  'directDebitMandate',
   'generalMeeting',
   'gMResolution',
   'notificationMarker',
@@ -51,6 +52,7 @@ const TENANT_SCOPE: Record<ModelName, unknown> = {
   syndicReceivingNumber: { tenantId: TENANT_ID },
   syndicPaymentGatewayConfig: { tenantId: TENANT_ID },
   directDebitCreditor: { tenantId: TENANT_ID },
+  directDebitMandate: { tenantId: TENANT_ID },
   generalMeeting: { syndicate: { tenantId: TENANT_ID } },
   gMResolution: { meeting: { syndicate: { tenantId: TENANT_ID } } },
   notificationMarker: { tenantId: TENANT_ID },
@@ -110,6 +112,7 @@ const DONE_CASES: Array<[string, ModelName[]]> = [
   ['syndic.paiement.mobile', ['syndicReceivingNumber']],
   ['syndic.paiement.en-ligne', ['syndicPaymentGatewayConfig']],
   ['syndic.paiement.prelevement', ['directDebitCreditor']],
+  ['syndic.paiement.prelevement', ['directDebitMandate']],
   ['syndic.assemblee.planifiee', ['generalMeeting']],
   ['syndic.assemblee.resolutions', ['gMResolution']],
   ['syndic.assemblee.convocation', ['notificationMarker']],
@@ -276,20 +279,25 @@ describe('syndicTrack — filtres précis', () => {
     });
   });
 
-  it('compte marchand : actif et en mode réel (le test de connexion crée une ligne inactive)', async () => {
+  it('compte marchand : propre à une copropriété, actif, réel et paramétré (règle commune)', async () => {
     expect(await whereOf('syndic.paiement.en-ligne', 'syndicPaymentGatewayConfig')).toEqual({
       tenantId: TENANT_ID,
       isActive: true,
-      mode: 'LIVE'
+      mode: 'LIVE',
+      merchantId: { not: null },
+      apiKeyEncrypted: { not: null }
     });
   });
 
-  it('prélèvement : créancier de copropriété actif', async () => {
+  it('prélèvement : créancier de copropriété actif, puis mandat de portée SYNDIC_LOT', async () => {
     expect(await whereOf('syndic.paiement.prelevement', 'directDebitCreditor')).toEqual({
       tenantId: TENANT_ID,
       scope: 'SYNDIC_LOT',
-      syndicateId: { not: null },
       isActive: true
+    });
+    expect(await whereOf('syndic.paiement.prelevement', 'directDebitMandate')).toEqual({
+      tenantId: TENANT_ID,
+      scope: 'SYNDIC_LOT'
     });
   });
 

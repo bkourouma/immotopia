@@ -143,8 +143,17 @@ describe('promoterTrack — applicabilité', () => {
     expect(await whatsapp.appliesTo?.(avec)).toBe(true);
   });
 
+  it('la saisie d’avancement n’est pas applicable tant qu’aucun écran ne la propose', async () => {
+    const avancement = objective('promotion.chantier.avancement');
+    const ctx = createTestOnboardingContext({ db: emptyDb(), packs: ['PROMOTEUR', 'EXT_INVENTAIRE_WHATSAPP'] });
+    expect(await avancement.appliesTo?.(ctx)).toBe(false);
+    // Poids brut gardé (§5) : le moteur ramène les autres objectifs sur 100.
+    expect(avancement.points).toBe(6);
+  });
+
   it('les autres objectifs métier s’appliquent toujours', () => {
-    const others = businessStages.flatMap(s => s.objectives).filter(o => o.key !== 'promotion.stock.whatsapp');
+    const conditional = new Set(['promotion.stock.whatsapp', 'promotion.chantier.avancement']);
+    const others = businessStages.flatMap(s => s.objectives).filter(o => !conditional.has(o.key));
     for (const o of others) expect(o.appliesTo).toBeUndefined();
   });
 });
@@ -167,7 +176,11 @@ const SIMPLE_CASES: Array<[string, string, Record<string, unknown>]> = [
     'property',
     { tenantId: TENANT_ID, isPublished: true, transactionModes: { has: 'SALE' } }
   ],
-  ['promotion.vente.paiement-en-ligne', 'paymentGatewayConfig', { tenantId: TENANT_ID, isActive: true }]
+  [
+    'promotion.vente.paiement-en-ligne',
+    'paymentGatewayConfig',
+    { tenantId: TENANT_ID, isActive: true, mode: 'LIVE', merchantId: { not: null }, apiKeyEncrypted: { not: null } }
+  ]
 ];
 
 describe('promoterTrack — détections à requête unique', () => {
@@ -263,7 +276,7 @@ describe('promotion.vente.premiere', () => {
 });
 
 describe('promotion.vente.modele-document', () => {
-  it('cherche un modèle actif de l’agence déposé par un de ses membres', async () => {
+  it('cherche un modèle actif de l’agence déposé par un de ses membres, hors nom livré', async () => {
     const db = emptyDb();
     db.documentTemplate.findFirst.mockResolvedValue(ROW);
     expect(await detect('promotion.vente.modele-document', db)).toBe(true);
@@ -271,7 +284,8 @@ describe('promotion.vente.modele-document', () => {
       where: {
         tenant_id: TENANT_ID,
         status: 'ACTIVE',
-        createdBy: { memberships: { some: { tenantId: TENANT_ID } } }
+        createdBy: { memberships: { some: { tenantId: TENANT_ID } } },
+        NOT: { name: { endsWith: '(Par défaut)' } }
       },
       select: { id: true }
     });
