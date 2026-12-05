@@ -3,6 +3,40 @@ import type { HelpEntry } from '../../../types';
 /** Zone « chantiers » du module finance (en). */
 const entries: HelpEntry[] = [
   {
+    id: 'finance.avancement-chantiers.page',
+    kind: 'page',
+    title: 'Site progress',
+    summary:
+      'See your sites with their status, progress percentage and the date of the last entry. No amount is shown: this screen is made for the site manager, on a phone.',
+    purpose:
+      'Each row opens the history of the site progress entries and, with the recording right, the form to add one.',
+    steps: [
+      { title: 'Pick the site', detail: 'Tap the site card (or "View progress" on a computer).' },
+      {
+        title: 'Enter the progress',
+        detail: 'Pick the date, enter a whole number from 0 to 100, then a comment if needed.'
+      },
+      { title: 'Save', detail: 'Tap "Save progress": the list updates.' }
+    ],
+    consequences: [
+      'An entry cannot be edited or deleted: to correct it, record a new one.',
+      'Recording progress posts no accounting entry.'
+    ],
+    faq: [
+      {
+        q: 'Why is the form missing?',
+        a: 'Recording requires the "Record site progress" right (or "Manage sites"). Without it, the history stays readable.'
+      }
+    ],
+    permissions: {
+      roles: ['Agency administrator', 'Site manager'],
+      feature: 'CONSTRUCTION',
+      note: 'Recording an entry requires "Record site progress"; viewing requires that right or "View third-party accounts".'
+    },
+    related: [{ label: 'Site progress', helpId: 'finance.chantier.avancement' }],
+    keywords: ['progress', 'site manager', 'entry', 'percentage', 'phone']
+  },
+  {
     id: 'finance.chantiers.page',
     kind: 'page',
     title: 'Site list',

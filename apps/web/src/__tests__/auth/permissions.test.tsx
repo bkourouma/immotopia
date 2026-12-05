@@ -224,6 +224,33 @@ describe('ProtectedRoute : requiredPermissions', () => {
     expect(await screen.findByText('écran financier')).toBeInTheDocument();
   });
 
+  it('anyPermission : une seule clé de la liste suffit', async () => {
+    getMe.mockResolvedValueOnce({
+      success: true,
+      user: user({ memberships: [membership('t1', ['FINANCE_SITE_PROGRESS_RECORD'])] })
+    });
+    render(
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/tenant/t1/finance/avancement-chantiers']}>
+          <Routes>
+            <Route
+              path="/tenant/:tenantId/finance/avancement-chantiers"
+              element={
+                <ProtectedRoute
+                  requiredPermissions={['FINANCE_SITE_PROGRESS_RECORD', 'FINANCE_ACCOUNTS_READ']}
+                  anyPermission
+                >
+                  <div>écran avancement</div>
+                </ProtectedRoute>
+              }
+            />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    );
+    expect(await screen.findByText('écran avancement')).toBeInTheDocument();
+  });
+
   it('laisse passer le super-admin', async () => {
     monter(user({ globalRole: 'SUPER_ADMIN', memberships: [] }));
     expect(await screen.findByText('écran financier')).toBeInTheDocument();

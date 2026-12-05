@@ -159,7 +159,7 @@ describe('modèle de navigation — intégrité', () => {
       ['Caisse et trésorerie', 'Saisie et validation', 'Comptabilité'],
       ['Facturation et balances', 'Reversements et commissions'],
       ['Fournisseurs et commandes', 'Retenues de garantie'],
-      ['Suivi des chantiers', 'Gestion du stock'],
+      ['Suivi des chantiers', 'Avancement des chantiers', 'Gestion du stock'],
       ['Salaires', 'Tâcherons']
     ]);
 
@@ -186,6 +186,7 @@ describe('modèle de navigation — intégrité', () => {
       'fournisseurs',
       'factures-fournisseurs',
       'bons-de-commande',
+      'avancement-chantiers',
       'fournisseurs/balance',
       'retenues',
       'chantiers',

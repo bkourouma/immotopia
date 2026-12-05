@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { asyncHandler, BadRequestError } from '../middleware/error-middleware';
 import { prisma } from '../utils/database';
-import { recordSiteProgressTx, listSiteProgress } from '../lib/finance/site-progress';
+import { recordSiteProgressTx, listSiteProgress, listSitesProgressBoard } from '../lib/finance/site-progress';
 import {
   acknowledgeBudgetAlertTx,
   listOpenBudgetAlerts,
@@ -121,6 +121,15 @@ export const listSiteProgressHandler = asyncHandler(async (req: Request, res: Re
   const entries = await listSiteProgress(tenantId, siteId);
 
   res.status(200).json({ success: true, data: entries.map(toSiteProgressResponse) });
+});
+
+/** Tableau de tous les chantiers de l'agence, sans aucun montant (saisie du Chef de chantier). */
+export const listSitesProgressBoardHandler = asyncHandler(async (req: Request, res: Response) => {
+  const tenantId = requireTenantId(req);
+
+  const rows = await listSitesProgressBoard(tenantId);
+
+  res.status(200).json({ success: true, data: rows });
 });
 
 // ---------------------------------------------------------------------------

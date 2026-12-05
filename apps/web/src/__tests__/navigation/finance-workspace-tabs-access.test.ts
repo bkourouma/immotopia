@@ -38,7 +38,7 @@ describe('onglets des espaces Finance par pack', () => {
     const m = { MODULE_PROMOTER: 'FULL' } as const;
     expect(keys('fournisseurs-commandes', m)).toHaveLength(3);
     expect(keys('reversements-commissions', m)).toEqual(['associations']);
-    expect(keys('suivi-chantiers', m)).toHaveLength(3);
+    expect(keys('suivi-chantiers', m)).toHaveLength(4);
     // Lot 040 : les six onglets du stock, plus les deux du lot 041 après
     // « Contrôle », tous sous `finance/stock`, donc classés CONSTRUCTION sans
     // rien déclarer de plus.

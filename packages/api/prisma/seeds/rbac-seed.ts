@@ -132,7 +132,8 @@ async function seedRBAC() {
   // Lot 040 : droits du stock et role Magasinier, juste apres les droits
   // financiers et avant l'attribution de tout au PLATFORM_SUPER_ADMIN.
   await seedStockPermissions();
-  // Lot 041 : role Chef de chantier (STOCK_COUNT seul), apres les droits du stock.
+  // Lot 041 : role Chef de chantier (STOCK_COUNT + FINANCE_SITE_PROGRESS_RECORD),
+  // apres les droits du stock et les droits financiers (deja seedes ci-dessus).
   await seedSiteManagerRole();
   await seedSyndicPermissions();
 

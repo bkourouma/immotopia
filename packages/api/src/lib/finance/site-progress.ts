@@ -129,3 +129,45 @@ export const listSiteProgress: ListSiteProgress = async (tenantId, siteId) => {
 
   return rows.map((row: Record<string, any>) => toProgressRecord(row));
 };
+
+/** Une ligne du tableau d'avancement : volontairement sans montant ni tiers. */
+export interface SiteProgressBoardRow {
+  id: string;
+  name: string;
+  zone: string | null;
+  status: string;
+  progressPercent: number;
+  /** `entryDate` du relevé à la date la plus récente, `null` si aucun relevé. */
+  lastEntryDate: string | null;
+}
+
+/**
+ * Tous les chantiers de l'agence, par nom, avec leur avancement et la date du
+ * dernier relevé. Deux requêtes (chantiers, puis un `groupBy` des relevés) :
+ * pas de N+1. `select` explicite : jamais `finalCost`, seuil ni budget.
+ */
+export async function listSitesProgressBoard(tenantId: string): Promise<SiteProgressBoardRow[]> {
+  const [sites, lastEntries] = await Promise.all([
+    prisma.constructionSite.findMany({
+      where: { tenantId },
+      select: { id: true, name: true, zone: true, status: true, progressPercent: true },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }]
+    }),
+    prisma.siteProgressEntry.groupBy({
+      by: ['siteId'],
+      where: { tenantId },
+      _max: { entryDate: true }
+    })
+  ]);
+
+  const lastBySite = new Map<string, Date | null>(lastEntries.map(entry => [entry.siteId, entry._max.entryDate]));
+
+  return sites.map(site => ({
+    id: site.id,
+    name: site.name,
+    zone: site.zone ?? null,
+    status: site.status,
+    progressPercent: site.progressPercent,
+    lastEntryDate: lastBySite.get(site.id)?.toISOString() ?? null
+  }));
+}

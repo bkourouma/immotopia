@@ -37,6 +37,7 @@ import type {
   SiteBudget,
   SiteBudgetAlert,
   SiteEngagement,
+  SiteProgressBoardRow,
   SiteProgressEntry,
   SitesDashboard,
   SitesDashboardFilters
@@ -298,6 +299,12 @@ export async function getSiteEngagement(tenantId: string, siteId: string): Promi
 // ---------------------------------------------------------------------------
 // Avancement physique
 // ---------------------------------------------------------------------------
+
+/** Tableau d'avancement des chantiers, sans aucun montant (droit de saisie ou de lecture des comptes). */
+export async function listSitesProgressBoard(tenantId: string): Promise<SiteProgressBoardRow[]> {
+  const response = await apiClient.get<ApiResponse<SiteProgressBoardRow[]>>(`${base(tenantId)}/sites-progress`);
+  return response.data.data;
+}
 
 export async function listSiteProgress(tenantId: string, siteId: string): Promise<SiteProgressEntry[]> {
   const response = await apiClient.get<ApiResponse<SiteProgressEntry[]>>(`${base(tenantId)}/sites/${siteId}/progress`);

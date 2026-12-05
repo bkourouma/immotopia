@@ -36,6 +36,7 @@ export const routes: HelpRoute[] = [
   { pattern: `${F}/retenues`, helpId: 'finance.retenues.page' },
   // Zone chantiers
   { pattern: `${F}/chantiers`, helpId: 'finance.chantiers.page' },
+  { pattern: `${F}/avancement-chantiers`, helpId: 'finance.avancement-chantiers.page' },
   { pattern: `${F}/chantiers/:siteId`, helpId: 'finance.chantier.page' },
   { pattern: `${F}/chantiers/:siteId/budget`, helpId: 'finance.budget-chantier.page' },
   { pattern: `${F}/chantiers/:siteId/stock`, helpId: 'finance.stock-chantier.page' },

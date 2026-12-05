@@ -142,7 +142,7 @@ describe('Chantiers et stock selon les permissions réelles (lot 040, ecrans §2
     expect(groupKeys(visible(['RENTAL_LEASES_VIEW']))).not.toContain(GROUPE);
   });
 
-  it('le groupe et ses deux entrées existent bien sous les clés testées', () => {
-    expect(leafKeys(nav.tree, GROUPE)).toEqual(['finance-chantiers', 'finance-stock']);
+  it('le groupe et ses trois entrées existent bien sous les clés testées', () => {
+    expect(leafKeys(nav.tree, GROUPE)).toEqual(['finance-chantiers', 'finance-avancement-chantiers', 'finance-stock']);
   });
 });

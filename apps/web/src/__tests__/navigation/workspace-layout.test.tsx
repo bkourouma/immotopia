@@ -73,9 +73,15 @@ describe('FinanceWorkspaceLayout', () => {
     expect(tablist).toBeInTheDocument();
     await screen.findAllByRole('tab');
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map(tab => tab.textContent)).toEqual(['Chantiers', 'Tableau de bord', 'Baux de terrain']);
+    expect(tabs.map(tab => tab.textContent)).toEqual([
+      'Chantiers',
+      'Avancement des chantiers',
+      'Tableau de bord',
+      'Baux de terrain'
+    ]);
     expect(tabs.map(tab => tab.getAttribute('href'))).toEqual([
       `/tenant/${TENANT}/finance/chantiers`,
+      `/tenant/${TENANT}/finance/avancement-chantiers`,
       `/tenant/${TENANT}/finance/tableau-de-bord-chantiers`,
       `/tenant/${TENANT}/finance/baux-terrain`
     ]);

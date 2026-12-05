@@ -337,6 +337,10 @@ export const PERMISSION_LABELS_FR: Record<string, PermissionLabelFr> = localized
     label: t('Gérer les chantiers'),
     description: t('Gérer les chantiers (module financier).')
   },
+  FINANCE_SITE_PROGRESS_RECORD: {
+    label: t("Saisir l'avancement des chantiers"),
+    description: t("Saisir l'avancement physique d'un chantier, sans voir aucun montant.")
+  },
   FINANCE_SETTINGS_MANAGE: {
     label: t('Paramétrer le module financier'),
     description: t('Paramétrer le module financier : plan de comptes, postes de dépense.')
@@ -438,7 +442,7 @@ export const ROLE_LABELS_FR: Record<string, { name: string; description: string 
   TENANT_SITE_MANAGER: {
     name: t('Chef de chantier'),
     description: t(
-      'Compte le stock de ses chantiers, notamment par WhatsApp, sans valider l’inventaire ni voir les valeurs.'
+      'Compte le stock de ses chantiers, notamment par WhatsApp, et saisit leur avancement, sans valider l’inventaire ni voir les valeurs ni aucun montant.'
     )
   }
 }));

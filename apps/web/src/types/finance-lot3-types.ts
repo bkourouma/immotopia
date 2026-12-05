@@ -263,6 +263,21 @@ export interface SiteProgressEntry {
   createdAt: string;
 }
 
+/**
+ * Ligne du tableau d'avancement des chantiers (`GET …/finance/sites-progress`).
+ * Aucun montant : cette forme sert au chef de chantier, qui n'en voit aucun.
+ * `status` est le `ConstructionSiteStatus` tel quel ; `lastEntryDate` la date du
+ * relevé en vigueur, `null` quand aucun relevé n'existe.
+ */
+export interface SiteProgressBoardRow {
+  id: string;
+  name: string;
+  zone: string | null;
+  status: string;
+  progressPercent: number;
+  lastEntryDate: string | null;
+}
+
 export interface RecordSiteProgressInput {
   siteId: string;
   entryDate: string;
