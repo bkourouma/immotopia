@@ -772,6 +772,17 @@
       "sensitive": false
     },
     {
+      "id": "GET /api/tenants/:tenantId/finance/sites-progress",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/finance/sites-progress",
+      "pathParams": [],
+      "module": "finance",
+      "summary": "finance / sites-progress",
+      "permissions": null,
+      "anyOfPermissions": [["FINANCE_ACCOUNTS_READ", "FINANCE_SITE_PROGRESS_RECORD"]],
+      "sensitive": false
+    },
+    {
       "id": "GET /api/tenants/:tenantId/finance/sites/:siteId",
       "method": "GET",
       "path": "/api/tenants/:tenantId/finance/sites/:siteId",
@@ -877,8 +888,8 @@
       "pathParams": ["siteId"],
       "module": "finance",
       "summary": "finance / sites / {siteId} / progress",
-      "permissions": ["FINANCE_ACCOUNTS_READ"],
-      "anyOfPermissions": null,
+      "permissions": null,
+      "anyOfPermissions": [["FINANCE_ACCOUNTS_READ", "FINANCE_SITE_PROGRESS_RECORD"]],
       "sensitive": false
     },
     {
@@ -5716,8 +5727,8 @@
       "pathParams": ["siteId"],
       "module": "finance",
       "summary": "finance / sites / {siteId} / progress",
-      "permissions": ["FINANCE_SITES_MANAGE"],
-      "anyOfPermissions": null,
+      "permissions": null,
+      "anyOfPermissions": [["FINANCE_SITES_MANAGE", "FINANCE_SITE_PROGRESS_RECORD"]],
       "sensitive": false
     },
     {

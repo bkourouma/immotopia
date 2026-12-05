@@ -521,6 +521,34 @@ export function repondreLot3(chemin: string, scenario: Scenario): unknown | null
     return { success: true, data: { rows: scenario === 'vide' ? [] : LIGNES_TABLEAU_DE_BORD, currency: 'XOF' } };
   }
 
+  // --- Tableau d'avancement des chantiers (sans montant) ------------------
+  if (/\/tenants\/[^/]+\/finance\/sites-progress$/.test(chemin)) {
+    return {
+      success: true,
+      data:
+        scenario === 'vide'
+          ? []
+          : [
+              {
+                id: SITE_RICHE,
+                name: 'Villa duplex — Angré Centre',
+                zone: 'Angré, Cocody',
+                status: 'IN_PROGRESS',
+                progressPercent: 40,
+                lastEntryDate: '2026-07-01T00:00:00.000Z'
+              },
+              {
+                id: 'site-sans-releve',
+                name: 'Résidence Les Palmiers',
+                zone: null,
+                status: 'PLANNED',
+                progressPercent: 0,
+                lastEntryDate: null
+              }
+            ]
+    };
+  }
+
   // --- Avancement daté d'un chantier -------------------------------------
   if (/\/tenants\/[^/]+\/finance\/sites\/[^/]+\/progress$/.test(chemin)) {
     return { success: true, data: scenario === 'vide' ? [] : AVANCEMENTS };

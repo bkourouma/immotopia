@@ -276,6 +276,7 @@ const FactureFournisseur = lazy(() => fournisseurPages().then(m => m.loadFacture
 // `pages/finance/chantier-pages.ts` (budget §8.1 du chunk d'entrée).
 const chantierPages = () => import(/* webpackChunkName: "finance" */ './pages/finance/chantier-pages');
 const Chantiers = lazy(() => chantierPages().then(m => m.loadChantiers()));
+const AvancementChantiers = lazy(() => chantierPages().then(m => m.loadAvancementChantiers()));
 const ChantierDetail = lazy(() => chantierPages().then(m => m.loadChantierDetail()));
 const PieceDeCaisse = lazy(() =>
   import(/* webpackChunkName: "finance" */ './pages/finance/PieceDeCaisse').then(m => ({ default: m.PieceDeCaisse }))
@@ -1337,6 +1338,18 @@ function App() {
                           <Route path="/tenant/:tenantId/finance/retenues" element={<RetenuesDeGarantie />} />
                           <Route element={<FinanceWorkspaceLayout family="suivi-chantiers" />}>
                             <Route path="/tenant/:tenantId/finance/chantiers" element={<Chantiers />} />
+                            {/* Chef de chantier : avancement physique, sans aucun montant. */}
+                            <Route
+                              path="/tenant/:tenantId/finance/avancement-chantiers"
+                              element={
+                                <ProtectedRoute
+                                  requiredPermissions={['FINANCE_SITE_PROGRESS_RECORD', 'FINANCE_ACCOUNTS_READ']}
+                                  anyPermission
+                                >
+                                  <AvancementChantiers />
+                                </ProtectedRoute>
+                              }
+                            />
                             <Route path="/tenant/:tenantId/finance/chantiers/:siteId" element={<ChantierDetail />} />
                             <Route
                               path="/tenant/:tenantId/finance/chantiers/:siteId/budget"

@@ -1707,6 +1707,7 @@
   "La date du paiement ne peut pas être dans le futur ni remonter à plus de {days} jours.": "The payment date cannot be in the future nor older than {days} days.",
   "La date du règlement n'existe pas": "The payment date does not exist",
   "La date du règlement ne peut pas être dans le futur": "The payment date cannot be in the future",
+  "La date du relevé ne peut pas être dans le futur.": "The entry date cannot be in the future.",
   "La date du reversement n'existe pas": "The payout date does not exist",
   "La date du reversement ne peut pas être dans le futur": "The payout date cannot be in the future",
   "La date du reversement ne peut pas être dans le futur.": "The payout date cannot be in the future.",

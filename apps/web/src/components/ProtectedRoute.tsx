@@ -24,6 +24,8 @@ interface ProtectedRouteProps {
    * rendu par `<DataView errorCause>`, qui tranche.
    */
   requiredPermissions?: string | string[];
+  /** Avec une liste, UNE seule clé suffit au lieu de toutes. */
+  anyPermission?: boolean;
 }
 
 /**
@@ -36,7 +38,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   children,
   requiredRole,
   requireTenant,
-  requiredPermissions
+  requiredPermissions,
+  anyPermission = false
 }) => {
   const {
     isAuthenticated,
@@ -152,7 +155,11 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   if (requiredPermissions && user?.memberships !== undefined) {
     const tenantId = params.tenantId ?? tenantMembership?.tenantId ?? activeTenantId;
     const known = user.memberships.find(m => m.tenantId === tenantId);
-    if (known && known.permissions.length > 0 && !hasPermission?.(tenantId, requiredPermissions)) {
+    const keys = Array.isArray(requiredPermissions) ? requiredPermissions : [requiredPermissions];
+    const allowed = anyPermission
+      ? keys.some(key => hasPermission?.(tenantId, key))
+      : hasPermission?.(tenantId, requiredPermissions);
+    if (known && known.permissions.length > 0 && !allowed) {
       return (
         <Suspense fallback={null}>
           <AccessDenied reason="role" />

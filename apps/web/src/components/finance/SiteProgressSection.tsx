@@ -88,7 +88,8 @@ function useEnregistrerAvancement(tenantId: string, siteId: string, onSucces: ()
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: detailKey('site-progress', tenantId, siteId) }),
         queryClient.invalidateQueries({ queryKey: entityKeyPrefix('construction-sites', tenantId) }),
-        queryClient.invalidateQueries({ queryKey: entityKeyPrefix('sites-dashboard', tenantId) })
+        queryClient.invalidateQueries({ queryKey: entityKeyPrefix('sites-dashboard', tenantId) }),
+        queryClient.invalidateQueries({ queryKey: entityKeyPrefix('sites-progress-board', tenantId) })
       ]);
     },
     onError: err => setErreur(messageDErreur(err))
@@ -294,7 +295,12 @@ const ListeAvancements: React.FC<{ tenantId: string; siteId: string }> = ({ tena
 
 export const SiteProgressSection: React.FC<{ tenantId: string; siteId: string }> = ({ tenantId, siteId }) => {
   const auth = useContext(AuthContext);
-  const peutSaisir = Boolean(auth?.hasPermission?.(tenantId, 'FINANCE_SITES_MANAGE'));
+  // Gérer les chantiers, ou le droit propre au chef de chantier : saisir
+  // l'avancement physique, sans voir aucun montant.
+  const peutSaisir = Boolean(
+    auth?.hasPermission?.(tenantId, 'FINANCE_SITES_MANAGE') ||
+    auth?.hasPermission?.(tenantId, 'FINANCE_SITE_PROGRESS_RECORD')
+  );
   return (
     <>
       {peutSaisir && <FormulaireAvancement tenantId={tenantId} siteId={siteId} />}

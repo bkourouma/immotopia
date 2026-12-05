@@ -73,6 +73,7 @@ jest.mock('@prisma/client', () => {
 
   return {
     PrismaClient: jest.fn(() => prisma),
+    RoleScope: { TENANT: 'TENANT', PLATFORM: 'PLATFORM' },
     __mockPrisma: prisma
   };
 });
@@ -92,11 +93,19 @@ jest.mock('../../src/services/subscription-service', () => ({
 }));
 
 import { seedFinancePermissions, ALL_KEYS, READ_KEYS } from '../../prisma/seeds/finance-permissions-seed';
-import { requireDocumentsCreate } from '../../src/middleware/finance-rbac-middleware';
+import { SITE_MANAGER_PERMISSION_KEYS } from '../../prisma/seeds/site-manager-role-seed';
+import {
+  requireDocumentsCreate,
+  requireSiteProgressRead,
+  requireSiteProgressRecord
+} from '../../src/middleware/finance-rbac-middleware';
 
 const { __mockPrisma: mockPrisma } = jest.requireMock('@prisma/client') as { __mockPrisma: any };
-const { hasPermission: mockHasPermission } = jest.requireMock('../../src/services/permission-service') as {
+const { hasPermission: mockHasPermission, hasAnyPermission: mockHasAnyPermission } = jest.requireMock(
+  '../../src/services/permission-service'
+) as {
   hasPermission: jest.Mock;
+  hasAnyPermission: jest.Mock;
 };
 
 async function grantedKeysForRole(roleKey: string): Promise<string[]> {
@@ -121,7 +130,7 @@ describe('Finance permissions seed', () => {
     mockPrisma.__seedRole('TENANT_AGENT');
   });
 
-  it('creates the six permissions declared by the finance middleware', async () => {
+  it('creates the seven permissions declared by the finance middleware', async () => {
     await seedFinancePermissions();
 
     const created = await mockPrisma.permission.findMany();
@@ -134,6 +143,7 @@ describe('Finance permissions seed', () => {
         'FINANCE_DOCUMENTS_VALIDATE',
         'FINANCE_REPORTS_READ',
         'FINANCE_SETTINGS_MANAGE',
+        'FINANCE_SITE_PROGRESS_RECORD',
         'FINANCE_SITES_MANAGE'
       ].sort()
     );
@@ -151,14 +161,14 @@ describe('Finance permissions seed', () => {
     const adminLinksAfterSecondRun = mockPrisma.__linksForRole(adminRole.id);
 
     expect(afterSecondRun).toHaveLength(afterFirstRun.length);
-    expect(afterSecondRun).toHaveLength(6);
+    expect(afterSecondRun).toHaveLength(7);
     expect(adminLinksAfterSecondRun).toHaveLength(adminLinksAfterFirstRun.length);
-    expect(adminLinksAfterSecondRun).toHaveLength(6);
+    expect(adminLinksAfterSecondRun).toHaveLength(7);
     // Jamais de creation directe : seul upsert est utilise, cote permission.
     expect(mockPrisma.permission.create).not.toHaveBeenCalled();
   });
 
-  it('grants TENANT_ADMIN all six finance permissions (validateur cible)', async () => {
+  it('grants TENANT_ADMIN all seven finance permissions (validateur cible)', async () => {
     await seedFinancePermissions();
     expect(await grantedKeysForRole('TENANT_ADMIN')).toEqual([...ALL_KEYS].sort());
   });
@@ -171,11 +181,27 @@ describe('Finance permissions seed', () => {
     expect(granted).not.toContain('FINANCE_DOCUMENTS_VALIDATE');
     expect(granted).not.toContain('FINANCE_SITES_MANAGE');
     expect(granted).not.toContain('FINANCE_SETTINGS_MANAGE');
+    expect(granted).not.toContain('FINANCE_SITE_PROGRESS_RECORD');
   });
 
   it('grants TENANT_MANAGER read-only finance access', async () => {
     await seedFinancePermissions();
     expect(await grantedKeysForRole('TENANT_MANAGER')).toEqual([...READ_KEYS].sort());
+  });
+
+  it('grants FINANCE_SITE_PROGRESS_RECORD to TENANT_ADMIN only among the roles seeded here', async () => {
+    await seedFinancePermissions();
+    expect(await grantedKeysForRole('TENANT_ADMIN')).toContain('FINANCE_SITE_PROGRESS_RECORD');
+    for (const roleKey of ['TENANT_MANAGER', 'TENANT_ACCOUNTANT', 'TENANT_AGENT']) {
+      expect(await grantedKeysForRole(roleKey)).not.toContain('FINANCE_SITE_PROGRESS_RECORD');
+    }
+  });
+
+  it('gives the blind site manager role the progress right but no finance read right', () => {
+    // Le role est seede apres les droits financiers (rbac-seed.ts) : son
+    // attribution vit dans site-manager-role-seed.ts, pas dans ce seed-ci.
+    expect([...SITE_MANAGER_PERMISSION_KEYS].sort()).toEqual(['FINANCE_SITE_PROGRESS_RECORD', 'STOCK_COUNT']);
+    expect(SITE_MANAGER_PERMISSION_KEYS.some(key => READ_KEYS.includes(key))).toBe(false);
   });
 
   it('grants TENANT_AGENT no finance permission at all', async () => {
@@ -222,5 +248,60 @@ describe('Finance RBAC guard enforcement', () => {
 
     expect(mockHasPermission).toHaveBeenCalledWith('user-accountant', 'FINANCE_DOCUMENTS_CREATE', 'tenant-1');
     expect(next).toHaveBeenCalled();
+  });
+});
+
+describe('Site progress guards (FINANCE_SITE_PROGRESS_RECORD)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  function buildReqRes() {
+    const req: any = { user: { userId: 'user-chef' }, tenantContext: { tenantId: 'tenant-1' } };
+    const json = jest.fn();
+    const status = jest.fn(() => ({ json }));
+    const res: any = { status, json };
+    const next = jest.fn();
+    return { req, res, status, next };
+  }
+
+  it('record guard accepts FINANCE_SITES_MANAGE or FINANCE_SITE_PROGRESS_RECORD, nothing else', async () => {
+    mockHasAnyPermission.mockResolvedValueOnce(true);
+    const { req, res, next } = buildReqRes();
+
+    await requireSiteProgressRecord(req, res, next);
+
+    expect(mockHasAnyPermission).toHaveBeenCalledWith(
+      'user-chef',
+      ['FINANCE_SITES_MANAGE', 'FINANCE_SITE_PROGRESS_RECORD'],
+      'tenant-1'
+    );
+    expect(next).toHaveBeenCalled();
+  });
+
+  it('read guard accepts FINANCE_ACCOUNTS_READ or FINANCE_SITE_PROGRESS_RECORD, nothing else', async () => {
+    mockHasAnyPermission.mockResolvedValueOnce(true);
+    const { req, res, next } = buildReqRes();
+
+    await requireSiteProgressRead(req, res, next);
+
+    expect(mockHasAnyPermission).toHaveBeenCalledWith(
+      'user-chef',
+      ['FINANCE_ACCOUNTS_READ', 'FINANCE_SITE_PROGRESS_RECORD'],
+      'tenant-1'
+    );
+    expect(next).toHaveBeenCalled();
+  });
+
+  it('both guards answer 403 without any of the two rights', async () => {
+    for (const guard of [requireSiteProgressRecord, requireSiteProgressRead]) {
+      mockHasAnyPermission.mockResolvedValueOnce(false);
+      const { req, res, status, next } = buildReqRes();
+
+      await guard(req, res, next);
+
+      expect(status).toHaveBeenCalledWith(403);
+      expect(next).not.toHaveBeenCalled();
+    }
   });
 });

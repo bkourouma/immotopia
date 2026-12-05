@@ -1707,6 +1707,7 @@
   "La date du paiement ne peut pas être dans le futur ni remonter à plus de {days} jours.": "لا يمكن أن يكون تاريخ الدفع في المستقبل ولا أقدم من {days} يوماً.",
   "La date du règlement n'existe pas": "تاريخ السداد غير موجود",
   "La date du règlement ne peut pas être dans le futur": "لا يمكن أن يكون تاريخ السداد في المستقبل",
+  "La date du relevé ne peut pas être dans le futur.": "لا يمكن أن يكون تاريخ البيان في المستقبل.",
   "La date du reversement n'existe pas": "تاريخ التحويل غير موجود",
   "La date du reversement ne peut pas être dans le futur": "لا يمكن أن يكون تاريخ التحويل في المستقبل",
   "La date du reversement ne peut pas être dans le futur.": "لا يمكن أن يكون تاريخ التحويل في المستقبل.",

@@ -3,6 +3,43 @@ import type { HelpEntry } from '../../../types';
 /** Zone « chantiers » du module finance (fr). */
 const entries: HelpEntry[] = [
   {
+    id: 'finance.avancement-chantiers.page',
+    kind: 'page',
+    title: 'Avancement des chantiers',
+    summary:
+      "Retrouvez ici vos chantiers avec leur statut, leur pourcentage d'avancement et la date du dernier relevé. Aucun montant n'est affiché : l'écran est fait pour le chef de chantier, sur téléphone.",
+    purpose:
+      "Chaque ligne ouvre l'historique des relevés d'avancement du chantier et, avec le droit de saisie, le formulaire pour en ajouter un.",
+    steps: [
+      {
+        title: 'Choisir le chantier',
+        detail: "Touchez la carte du chantier (ou « Voir l'avancement » sur ordinateur)."
+      },
+      {
+        title: "Indiquer l'avancement",
+        detail: 'Choisissez la date, saisissez un nombre entier de 0 à 100, puis un commentaire si besoin.'
+      },
+      { title: 'Enregistrer', detail: "Touchez « Enregistrer l'avancement » : la liste se met à jour." }
+    ],
+    consequences: [
+      'Un relevé ne se modifie ni ne se supprime : pour corriger, saisissez-en un nouveau.',
+      'Saisir un avancement ne passe aucune écriture comptable.'
+    ],
+    faq: [
+      {
+        q: 'Pourquoi le formulaire est-il absent ?',
+        a: "La saisie demande le droit « Saisir l'avancement des chantiers » (ou « Gérer les chantiers »). Sans lui, l'historique reste consultable."
+      }
+    ],
+    permissions: {
+      roles: ["Administrateur de l'agence", 'Chef de chantier'],
+      feature: 'CONSTRUCTION',
+      note: "Saisir un relevé demande « Saisir l'avancement des chantiers » ; consulter demande ce droit ou « Voir les comptes de tiers »."
+    },
+    related: [{ label: "Avancement d'un chantier", helpId: 'finance.chantier.avancement' }],
+    keywords: ['avancement', 'chef de chantier', 'relevé', 'pourcentage', 'téléphone']
+  },
+  {
     id: 'finance.chantiers.page',
     kind: 'page',
     title: 'Liste des chantiers',

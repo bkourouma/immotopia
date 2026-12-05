@@ -12,6 +12,8 @@ import type { ComponentType } from 'react';
 type LazyPage = Promise<{ default: ComponentType }>;
 
 export const loadChantiers = (): LazyPage => import('./Chantiers').then(m => ({ default: m.Chantiers }));
+export const loadAvancementChantiers = (): LazyPage =>
+  import('./AvancementChantiers').then(m => ({ default: m.AvancementChantiers }));
 export const loadChantierDetail = (): LazyPage => import('./ChantierDetail').then(m => ({ default: m.ChantierDetail }));
 export const loadBudgetChantier = (): LazyPage => import('./BudgetChantier').then(m => ({ default: m.BudgetChantier }));
 export const loadClotureChantier = (): LazyPage =>

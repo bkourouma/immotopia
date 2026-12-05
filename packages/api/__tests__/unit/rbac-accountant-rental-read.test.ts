@@ -81,6 +81,11 @@ jest.mock('../../prisma/seeds/communication-permissions-seed', () => ({
 jest.mock('../../prisma/seeds/finance-permissions-seed', () => ({
   seedFinancePermissions: jest.fn(async () => undefined)
 }));
+// Le rôle Chef de chantier exige un droit créé par le seed financier, doublé
+// ci-dessus : sans ce double-ci, `seedSiteManagerRole` lève « permission absente ».
+jest.mock('../../prisma/seeds/site-manager-role-seed', () => ({
+  seedSiteManagerRole: jest.fn(async () => undefined)
+}));
 
 import { seedRBAC } from '../../prisma/seeds/rbac-seed';
 

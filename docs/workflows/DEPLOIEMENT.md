@@ -1794,8 +1794,14 @@ chantier, leurs inscriptions et le bloc d'option du Promoteur.
 10. Couper les menus hors stock du rôle « Chef de chantier »
     (`TENANT_SITE_MANAGER`) par l'écran des accès aux menus par rôle, en
     choisissant « Toutes les agences (défaut) », comme pour le Magasinier du
-    lot 040. Le rôle ne porte que `STOCK_COUNT` : sans
+    lot 040. Côté stock, le rôle ne porte que `STOCK_COUNT` : sans
     `STOCK_VIEW`, la Gestion du stock lui est de toute façon fermée.
+    Laisser ouverts le groupe « Chantiers et stock » et son entrée
+    « Avancement des chantiers » : depuis la migration
+    `20261205100000_finance_site_progress_record_permission`, le rôle porte
+    aussi `FINANCE_SITE_PROGRESS_RECORD` et saisit l'avancement de ses
+    chantiers sur cet écran, sans aucun montant. Si le groupe a déjà été
+    coupé pour ce rôle, le rouvrir par le même écran.
 11. **Retour arrière** : `WHATSAPP_INVENTORY_TRANSPORT=disabled` coupe la
     fonction sans redéployer (webhook en `404`, minuteries et reprise des
     événements arrêtées ; l'effacement des copies et les purges nocturnes

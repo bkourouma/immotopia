@@ -1,4 +1,4 @@
-import { requirePermission } from './rbac-middleware';
+import { requireAnyPermission, requirePermission } from './rbac-middleware';
 
 /**
  * Droits du module financier operationnel — lot 1.
@@ -35,3 +35,18 @@ export const requireSitesManage = requirePermission('FINANCE_SITES_MANAGE');
 
 /** Parametrer le module : plan de comptes, postes de depense. Lot 2. */
 export const requireSettingsManage = requirePermission('FINANCE_SETTINGS_MANAGE');
+
+/**
+ * Saisir l'avancement physique d'un chantier : le droit de gerer les chantiers
+ * OU le droit dedie `FINANCE_SITE_PROGRESS_RECORD`, porte par le Chef de
+ * chantier (aveugle : aucun montant, aucun solde). Ne pas generaliser a une
+ * autre route : ce droit n'ouvre que l'avancement.
+ */
+export const requireSiteProgressRecord = requireAnyPermission(['FINANCE_SITES_MANAGE', 'FINANCE_SITE_PROGRESS_RECORD']);
+
+/**
+ * Lire l'avancement physique (historique d'un chantier, tableau de tous les
+ * chantiers) : le droit de lecture des comptes OU `FINANCE_SITE_PROGRESS_RECORD`.
+ * Les deux routes gardees ne renvoient aucun montant.
+ */
+export const requireSiteProgressRead = requireAnyPermission(['FINANCE_ACCOUNTS_READ', 'FINANCE_SITE_PROGRESS_RECORD']);
