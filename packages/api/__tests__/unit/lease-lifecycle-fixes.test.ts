@@ -202,13 +202,14 @@ describe('getFinalSettlement — impayés', () => {
   });
 
   it('une échéance échue restée DRAFT compte ; annulée, soldée ou à venir ne comptent pas', async () => {
-    const past = new Date(Date.UTC(2026, 8, 5));
+    const DAY = 24 * 60 * 60 * 1000;
+    const past = new Date(Date.now() - 90 * DAY);
     store.installments = [
       row('DRAFT', past),
       row('OVERDUE', past, 100000, 40000),
       row('PAID', past, 100000, 100000),
       row('CANCELED', past),
-      row('DRAFT', new Date(Date.UTC(2026, 11, 5)))
+      row('DRAFT', new Date(Date.now() + 90 * DAY))
     ];
     const settlement = await getFinalSettlement('tenant-A', 'lease-1');
     expect(settlement.arrears).toBe(160000);
