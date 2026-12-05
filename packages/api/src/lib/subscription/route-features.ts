@@ -226,6 +226,11 @@ export const TENANT_ROUTE_FEATURES: readonly RouteFeatureRule[] = [
     feature: 'CONSTRUCTION',
     note: 'Chantiers, avancement, budgets, lots, cloture, stock de chantier.'
   },
+  {
+    prefix: '/finance/sites-progress',
+    feature: 'CONSTRUCTION',
+    note: 'Avancement de tous les chantiers, sans montant (ecran du Chef de chantier).'
+  },
   { prefix: '/finance/stock', feature: 'CONSTRUCTION' },
   {
     prefix: '/finance/cash-vouchers',
