@@ -144,13 +144,7 @@ const sitesStage: OnboardingStageDefinition = {
       detect: found(ctx =>
         ctx.db.siteProgressEntry.findFirst({ where: { tenantId: ctx.tenantId }, select: { id: true } })
       ),
-      href: latestSiteHref(''),
-      // Non applicable tant qu'aucun écran web ne saisit d'avancement : la route existe
-      // (`recordSiteProgress` de `apps/web/src/services/finance-lot3-service.ts`) mais
-      // aucune page ne l'appelle, l'objectif serait inatteignable. Le moteur retire ses
-      // 6 points et ramène les autres poids sur 100. Quand l'écran de saisie existera :
-      // supprimer cette ligne et pointer `href` sur cet écran (détection inchangée).
-      appliesTo: () => false
+      href: latestSiteHref('?onglet=avancement')
     }
   ]
 };

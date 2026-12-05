@@ -290,9 +290,9 @@ describe('assemblage — règles propres à un parcours', () => {
     }
   );
 
-  it.each(['pack Promoteur', 'Opérateur intégré'])('%s : la saisie d’avancement n’est jamais proposée', async label => {
+  it.each(['pack Promoteur', 'Opérateur intégré'])('%s : la saisie d’avancement est proposée', async label => {
     const keys = keysOf((await run(byLabel(label), false, [EXTENSION.INVENTAIRE_WHATSAPP])).progress);
-    expect(keys).not.toContain('promotion.chantier.avancement');
+    expect(keys).toContain('promotion.chantier.avancement');
   });
 
   it('Promoteur : l’inventaire WhatsApp n’apparaît qu’avec son extension, total toujours à 100', async () => {

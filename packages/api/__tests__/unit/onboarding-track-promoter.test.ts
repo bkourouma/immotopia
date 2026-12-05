@@ -143,16 +143,20 @@ describe('promoterTrack — applicabilité', () => {
     expect(await whatsapp.appliesTo?.(avec)).toBe(true);
   });
 
-  it('la saisie d’avancement n’est pas applicable tant qu’aucun écran ne la propose', async () => {
+  it('la saisie d’avancement s’applique toujours et mène à l’onglet « Avancement » du chantier le plus récent', async () => {
     const avancement = objective('promotion.chantier.avancement');
-    const ctx = createTestOnboardingContext({ db: emptyDb(), packs: ['PROMOTEUR', 'EXT_INVENTAIRE_WHATSAPP'] });
-    expect(await avancement.appliesTo?.(ctx)).toBe(false);
-    // Poids brut gardé (§5) : le moteur ramène les autres objectifs sur 100.
+    expect(avancement.appliesTo).toBeUndefined();
     expect(avancement.points).toBe(6);
+    const db = emptyDb();
+    db.constructionSite.findFirst.mockResolvedValue({ id: SITE_ID });
+    expect(await href('promotion.chantier.avancement', db)).toBe(
+      `/tenant/tenant-1/finance/chantiers/${SITE_ID}?onglet=avancement`
+    );
+    expect(await href('promotion.chantier.avancement', emptyDb())).toBe('/tenant/tenant-1/finance/chantiers');
   });
 
   it('les autres objectifs métier s’appliquent toujours', () => {
-    const conditional = new Set(['promotion.stock.whatsapp', 'promotion.chantier.avancement']);
+    const conditional = new Set(['promotion.stock.whatsapp']);
     const others = businessStages.flatMap(s => s.objectives).filter(o => !conditional.has(o.key));
     for (const o of others) expect(o.appliesTo).toBeUndefined();
   });
@@ -334,7 +338,7 @@ describe('promoterTrack — liens', () => {
     ],
     [
       'promotion.chantier.avancement',
-      `/tenant/tenant-1/finance/chantiers/${SITE_ID}`,
+      `/tenant/tenant-1/finance/chantiers/${SITE_ID}?onglet=avancement`,
       '/tenant/tenant-1/finance/chantiers'
     ],
     [
