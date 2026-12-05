@@ -20,6 +20,7 @@ import {
   StatCard,
   StatusTag
 } from '../../components/primitives';
+import { SiteProgressSection } from '../../components/finance/SiteProgressSection';
 import { t } from '../../i18n/t';
 
 import { activeLocale } from '../../i18n/format';
@@ -49,7 +50,7 @@ const { Text } = Typography;
  * n'est jamais recalculé : une seule source de vérité.
  *
  * Construit sur le modèle de `Releve.tsx` : un en-tête qui porte les totaux,
- * `<DataView>` pour chaque tableau, en onglets (`?onglet=postes|imputations`).
+ * `<DataView>` pour chaque tableau, en onglets (`?onglet=postes|imputations|avancement`).
  * Le contrat rend le détail entier d'un chantier en une requête : la
  * pagination (20 par page) est locale.
  *
@@ -184,10 +185,12 @@ export const ChantierDetail: React.FC = () => {
   const { tenantId, siteId } = useParams<{ tenantId: string; siteId: string }>();
   const navigate = useNavigate();
 
-  // Onglet actif dans l'URL (?onglet=postes|imputations) ; inconnu -> postes.
-  // Une seule requête alimente les deux : changer d'onglet n'en lance aucune.
+  // Onglet actif dans l'URL (?onglet=postes|imputations|avancement) ; inconnu
+  // -> postes. Une seule requête alimente postes et imputations ; l'avancement
+  // a la sienne, lancée à l'ouverture de son onglet.
   const [searchParams, setSearchParams] = useSearchParams();
-  const onglet = searchParams.get('onglet') === 'imputations' ? 'imputations' : 'postes';
+  const ongletUrl = searchParams.get('onglet');
+  const onglet = ongletUrl === 'imputations' || ongletUrl === 'avancement' ? ongletUrl : 'postes';
   const changerOnglet = (cle: string) => {
     const suivants = new URLSearchParams(searchParams);
     suivants.set('onglet', cle);
@@ -373,6 +376,11 @@ export const ChantierDetail: React.FC = () => {
             key: 'imputations',
             label: t('Imputations'),
             children: <SectionImputations allocations={allocations} />
+          },
+          {
+            key: 'avancement',
+            label: t('Avancement'),
+            children: <SiteProgressSection tenantId={tenantId} siteId={siteId} />
           }
         ]}
       />

@@ -276,6 +276,11 @@ const entries: HelpEntry[] = [
           "L'onglet « Imputations » liste chaque dépense avec sa date, son poste, sa nature et sa pièce d'origine."
       },
       {
+        title: "Suivre l'avancement",
+        detail:
+          "L'onglet « Avancement » liste les relevés datés et, avec le droit « Gérer les chantiers », permet d'en saisir un nouveau."
+      },
+      {
         title: 'Saisir une dépense de caisse',
         detail: '« Nouvelle pièce de caisse » ouvre la caisse avec ce chantier déjà choisi.'
       },
@@ -285,7 +290,7 @@ const entries: HelpEntry[] = [
       }
     ],
     consequences: [
-      'La fiche est en lecture : rien ne se modifie ici.',
+      "Aucun montant ne se modifie ici. Seul l'onglet « Avancement » permet une saisie : un relevé daté, qui ne se modifie ni ne se supprime ensuite.",
       "Un chantier clôturé n'accepte plus de dépense : « Nouvelle pièce de caisse » est alors grisé, et il faut d'abord rouvrir le chantier."
     ],
     faq: [
@@ -336,7 +341,7 @@ const entries: HelpEntry[] = [
     howToRead: {
       notes: [
         "Coût réel : somme des dépenses imputées au chantier, validées et non annulées. Une pièce en brouillon ou annulée n'y entre pas. C'est le même chiffre que dans la liste des chantiers.",
-        "Avancement : le pourcentage du dernier relevé d'avancement enregistré pour le chantier (0 % s'il n'y en a pas). Cet écran ne permet pas d'en saisir.",
+        "Avancement : le pourcentage du dernier relevé d'avancement enregistré pour le chantier (0 % s'il n'y en a pas). Pour en saisir un, ouvrez l'onglet « Avancement » plus bas.",
         'Début : la date de début du chantier. Fin prévue : la date prévue à la création, ou un tiret (—) si elle est vide.',
         'Sur un chantier clôturé, la dernière carte devient « Clôturé le » et donne la date de clôture.'
       ]
@@ -344,7 +349,7 @@ const entries: HelpEntry[] = [
     faq: [
       {
         q: "Pourquoi l'avancement n'évolue-t-il pas ?",
-        a: "Il reprend le dernier relevé d'avancement enregistré. Cet écran ne le modifie pas."
+        a: "Il reprend le relevé dont la date est la plus récente. Saisissez un nouveau relevé dans l'onglet « Avancement » : un relevé antérieur au dernier ne change pas la carte."
       },
       {
         q: 'Le coût réel inclut-il ce qui est commandé mais pas encore facturé ?',
@@ -495,6 +500,88 @@ const entries: HelpEntry[] = [
       }
     ],
     keywords: ['imputation', 'dépense', 'pièce', 'nature', 'facture', 'pièce de caisse']
+  },
+  {
+    id: 'finance.chantier.avancement',
+    kind: 'table',
+    title: 'Avancement du chantier',
+    summary:
+      "Chaque ligne est un relevé d'avancement daté du chantier, du plus récent au plus ancien. Le formulaire au-dessus permet d'en ajouter un.",
+    howToRead: {
+      columns: [
+        {
+          key: 'date',
+          label: 'Date du relevé',
+          description: "Le jour auquel l'avancement a été constaté. « Dernier relevé » marque celui qui est en vigueur."
+        },
+        {
+          key: 'percent',
+          label: 'Avancement',
+          description: "Le pourcentage d'avancement constaté ce jour-là, de 0 à 100 %."
+        },
+        {
+          key: 'note',
+          label: 'Commentaire',
+          description: "Le commentaire saisi avec le relevé, ou un tiret (—) s'il n'y en a pas."
+        },
+        {
+          key: 'auteur',
+          label: 'Saisi par',
+          description: 'Le collaborateur qui a enregistré le relevé.'
+        },
+        {
+          key: 'saisi',
+          label: 'Saisi le',
+          description: 'Le jour où le relevé a été enregistré, qui peut différer de sa date.'
+        }
+      ],
+      notes: [
+        "La carte « Avancement » de la fiche reprend le relevé dont la date est la plus récente, pas le dernier saisi : un relevé daté d'avant le dernier ne la change pas.",
+        "L'historique est en ajout seul : un relevé ne se modifie ni ne se supprime. Pour corriger, saisissez-en un nouveau.",
+        'Un avancement peut reculer. La date du relevé ne peut pas être dans le futur.'
+      ]
+    },
+    steps: [
+      {
+        title: 'Choisir la date',
+        detail: "Aujourd'hui par défaut ; choisissez le jour où l'avancement a été constaté."
+      },
+      {
+        title: "Indiquer l'avancement",
+        detail: 'Un nombre entier de 0 à 100. Le commentaire est facultatif.'
+      },
+      {
+        title: 'Enregistrer',
+        detail:
+          "Cliquez sur « Enregistrer l'avancement ». Le relevé apparaît en tête de liste si sa date est la plus récente."
+      }
+    ],
+    faq: [
+      {
+        q: "Pourquoi la carte « Avancement » n'a-t-elle pas changé ?",
+        a: "Le relevé saisi est daté d'avant le dernier relevé : la carte suit la date la plus récente."
+      },
+      {
+        q: 'Puis-je corriger ou supprimer un relevé ?',
+        a: 'Non. Saisissez un nouveau relevé à la même date ou à une date plus récente.'
+      },
+      {
+        q: 'Pourquoi le formulaire est-il absent ?',
+        a: 'La saisie demande le droit « Gérer les chantiers ». Sans lui, la liste reste consultable.'
+      }
+    ],
+    permissions: {
+      roles: ["Administrateur de l'agence", 'Gestionnaire', 'Comptable'],
+      feature: 'CONSTRUCTION',
+      note: 'Consulter la liste demande le droit « Voir les comptes de tiers » ; saisir un relevé demande « Gérer les chantiers ».'
+    },
+    related: [
+      {
+        label: 'Les chiffres du chantier',
+        helpId: 'finance.chantier.indicateurs'
+      }
+    ],
+    keywords: ['avancement', 'relevé', 'pourcentage', 'progression', 'chantier', 'suivi des travaux']
   },
   {
     id: 'finance.budget-chantier.page',
