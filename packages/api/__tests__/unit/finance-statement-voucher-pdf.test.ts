@@ -102,7 +102,9 @@ describe('relevé de compte financier (PDF)', () => {
     );
     expect((await PDFDocument.load(buffer)).getPageCount()).toBeGreaterThanOrEqual(2);
     if (process.env.PDF_AR_QA_OUTPUT) writeFileSync(process.env.PDF_AR_QA_OUTPUT, buffer);
-  });
+    // Premier test de la suite : il paie le chargement de la police arabe et la
+    // mise en forme de 72 lignes (3 s seul, plus de 10 s sur une CI chargée).
+  }, 30_000);
   it('nomme les mouvements selon la nature du tiers et la langue du document', async () => {
     const base = {
       tenantId: TENANT,
