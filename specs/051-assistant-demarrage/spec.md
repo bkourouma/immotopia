@@ -24,9 +24,8 @@ passe à « Fait ». Personne ne coche rien à la main. Seule exception : un adm
 - **Décimales** : un poids accepte une décimale (0,5 point pour un petit réglage).
 - **Arrondi** : l'API garde une décimale (`percent`). L'affichage arrondit à l'entier
   inférieur : 100 % n'apparaît que lorsque tout est fait.
-- **Objectif impossible** (option non souscrite, bloc « Mon agence » pour un espace particulier,
-  « Saisir un premier avancement » tant qu'aucun écran ne le saisit, H9) : il est retiré et les
-  autres poids sont ramenés à 100.
+- **Objectif impossible** (option non souscrite, bloc « Mon agence » pour un espace particulier) :
+  il est retiré et les autres poids sont ramenés à 100.
 - **« Non concerné »** (H1, décidé le 2026-12-04) : un administrateur de l'agence peut écarter
   tout objectif, et le réactiver ensuite. Un objectif écarté sort du calcul et les autres poids
   sont ramenés à 100. Si la donnée existe malgré tout, l'objectif reste « Fait ».
@@ -49,7 +48,7 @@ passe à « Fait ». Personne ne coche rien à la main. Seule exception : un adm
 | H6  | Poids                                          | Ceux des tableaux ci-dessous, modifiables dans un fichier par parcours.               | Validé le 2026-12-04 |
 | H7  | Lien « Faire maintenant »                      | Affiché à tous les collaborateurs ; l'écran cible applique ses propres droits.        | À valider            |
 | H8  | Données créées d'office                        | Les règles du bloc commun écartent ce que la plateforme crée seule (voir détections). | À valider            |
-| H9  | « Saisir un premier avancement »               | Non applicable : aucun écran web ne saisit d'avancement ; à rétablir avec l'écran.    | À valider            |
+| H9  | « Saisir un premier avancement »               | Rétabli : la fiche d'un chantier porte l'onglet « Avancement » qui le saisit.         | Livré                |
 | H10 | Paiement en ligne                              | « Fait » seulement avec un compte marchand actif en mode réel ; pas le simulateur.    | À valider            |
 
 ## Modèle
@@ -192,10 +191,10 @@ baux, comptes, documents…).
 |                            | Ouvrir un accès à un tiers de confiance                |      6 |
 
 Dans le parcours Promotion, « Saisir un premier avancement » (`promotion.chantier.avancement`,
-6 points bruts) n'est pas applicable (`appliesTo: () => false`, `tracks/promoter.ts`) : la route
-`recordSiteProgress` existe mais aucun écran web ne l'appelle, l'objectif serait inatteignable.
-Il n'est pas renvoyé, et les autres objectifs du parcours sont ramenés à 100 (H9). À rétablir
-quand l'écran de saisie existera : supprimer `appliesTo` et pointer `href` sur cet écran.
+6 points) est rétabli (H9) depuis que la fiche d'un chantier porte l'onglet « Avancement »
+(`/finance/chantiers/<id>?onglet=avancement`, saisie réservée au droit `FINANCE_SITES_MANAGE`).
+Son lien mène à cet onglet pour le chantier le plus récent, ou à la liste des chantiers si
+l'agence n'en a aucun. Il passe à « fait » dès le premier relevé d'avancement enregistré.
 
 Somme de contrôle : bloc commun 12 ; chaque parcours 100, bloc « Mon agence » compris (poids
 bruts ; la somme des poids applicables est ramenée à 100 par le moteur).
@@ -262,7 +261,7 @@ Règles :
   parcours sont à 100.
 - `points` renvoyé = poids brut × 100 ÷ somme des poids applicables, arrondi à 2 décimales.
   Écarté : 0. Dès qu'un objectif n'est pas applicable ou est écarté (extension WhatsApp absente,
-  avancement de chantier masqué), les points effectifs ne sont plus ronds (« 12,1 / 38,4 points »
+  objectif écarté par l'agence), les points effectifs ne sont plus ronds (« 12,1 / 38,4 points »
   pour le bloc commun et une étape) : c'est voulu, la règle ci-dessus est gardée.
 - Un parcours sans aucun objectif applicable n'est pas renvoyé ; `completed` vaut `true` quand au
   moins un parcours est renvoyé et qu'aucun objectif n'est à faire (donc aussi quand tout est
