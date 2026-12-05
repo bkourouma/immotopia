@@ -258,6 +258,7 @@ export interface SiteProgressEntry {
   entryDate: string;
   percent: number;
   note: string | null;
+  createdByUserId: string;
   createdByLabel: string;
   createdAt: string;
 }

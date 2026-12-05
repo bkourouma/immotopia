@@ -17,6 +17,15 @@ import { sanitizeDocx } from '../../src/lib/pdf-convert/sanitize-docx';
 
 const PDF = Buffer.from('%PDF-1.7 fake');
 
+/** Attend qu'une condition devienne vraie (test toutes les 10 ms), sinon échoue après `timeoutMs`. */
+async function waitUntil(condition: () => boolean, timeoutMs = 5000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error(`Condition non atteinte après ${timeoutMs} ms`);
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+}
+
 const DOCUMENT_XML =
   '<w:document xmlns:w="w"><w:body>' +
   '<w:p><w:r><w:t>Contrat de bail</w:t></w:r></w:p>' +
@@ -210,26 +219,43 @@ describe('conversion', () => {
 
   it('borne les conversions simultanées (503 au-delà) et libère les emplacements', async () => {
     const releases: Array<() => void> = [];
+    // Une fois levé, toute conversion qui atteint execFile se termine tout de suite :
+    // rien ne reste en vol si une assertion échoue avant la libération normale.
+    let releaseNow = false;
     execFileMock.mockImplementation((_b: string, args: string[], _o: unknown, cb: (e: Error | null) => void) => {
-      releases.push(() => {
-        fs.writeFile(path.join(args[args.indexOf('--outdir') + 1], 'document.pdf'), PDF).then(() => cb(null));
-      });
+      const finish = () => {
+        fs.writeFile(path.join(args[args.indexOf('--outdir') + 1], 'document.pdf'), PDF).then(
+          () => cb(null),
+          error => cb(error as Error)
+        );
+      };
+      if (releaseNow) finish();
+      else releases.push(finish);
     });
     const running = Array.from({ length: MAX_CONCURRENT_CONVERSIONS }, () => convertDocxToPdf(trappedDocx()));
-    await new Promise(resolve => setTimeout(resolve, 50));
-    expect(activeConversionCount()).toBe(MAX_CONCURRENT_CONVERSIONS);
-    await expect(convertDocxToPdf(trappedDocx())).rejects.toMatchObject({ statusCode: 503 });
-    expect(execFileMock).toHaveBeenCalledTimes(MAX_CONCURRENT_CONVERSIONS);
+    // Évite tout rejet non intercepté si le test sort avant d'attendre ces promesses.
+    const settled = running.map(promise => promise.catch(() => undefined));
+    try {
+      // mkdir/writeFile précèdent execFile : on attend la condition réelle, pas une durée fixe.
+      await waitUntil(() => execFileMock.mock.calls.length >= MAX_CONCURRENT_CONVERSIONS, 10_000);
+      expect(activeConversionCount()).toBe(MAX_CONCURRENT_CONVERSIONS);
+      await expect(convertDocxToPdf(trappedDocx())).rejects.toMatchObject({ statusCode: 503 });
+      expect(execFileMock).toHaveBeenCalledTimes(MAX_CONCURRENT_CONVERSIONS);
 
-    releases.forEach(release => release());
-    await Promise.all(running);
-    expect(activeConversionCount()).toBe(0);
-    // Un emplacement est de nouveau libre.
-    execFileMock.mockImplementation((_b: string, args: string[], _o: unknown, cb: (e: Error | null) => void) => {
-      fs.writeFile(path.join(args[args.indexOf('--outdir') + 1], 'document.pdf'), PDF).then(() => cb(null));
-    });
-    await expect(convertDocxToPdf(trappedDocx())).resolves.toBeInstanceOf(Buffer);
-  });
+      releases.splice(0).forEach(release => release());
+      await Promise.all(running);
+      expect(activeConversionCount()).toBe(0);
+      // Un emplacement est de nouveau libre.
+      execFileMock.mockImplementation((_b: string, args: string[], _o: unknown, cb: (e: Error | null) => void) => {
+        fs.writeFile(path.join(args[args.indexOf('--outdir') + 1], 'document.pdf'), PDF).then(() => cb(null));
+      });
+      await expect(convertDocxToPdf(trappedDocx())).resolves.toBeInstanceOf(Buffer);
+    } finally {
+      releaseNow = true;
+      releases.splice(0).forEach(release => release());
+      await Promise.all(settled);
+    }
+  }, 20_000);
 
   it("libère l'emplacement après un échec de conversion", async () => {
     execFileMock.mockImplementation((_b: string, _a: string[], _o: unknown, cb: (e: Error) => void) =>

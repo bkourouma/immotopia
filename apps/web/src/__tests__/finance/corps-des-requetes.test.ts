@@ -58,6 +58,7 @@ import {
   createBudgetAmendment,
   getSiteBudget,
   getSitesDashboard,
+  listSiteProgress,
   recordSiteProgress
 } from '../../services/finance-lot3-service';
 import {
@@ -221,6 +222,17 @@ describe('Le corps ne répète jamais un identifiant que le chemin porte déjà'
     expect(adresse).toBe(`/tenants/${TENANT}/finance/sites/${SITE}/progress`);
     expect(corps).not.toHaveProperty('siteId');
     expect(Object.keys(corps).sort()).toEqual(['entryDate', 'note', 'percent']);
+  });
+
+  it("historique d'avancement : lit l'adresse du chantier et rend les données de la réponse", async () => {
+    const get = apiClient.get as unknown as ReturnType<typeof vi.fn>;
+    const lignes = [{ id: 'rel-1', siteId: SITE, entryDate: '2026-06-30T00:00:00.000Z', percent: 40, note: null }];
+    get.mockResolvedValueOnce({ data: { success: true, data: lignes } });
+
+    const rendu = await listSiteProgress(TENANT, SITE);
+
+    expect(get).toHaveBeenLastCalledWith(`/tenants/${TENANT}/finance/sites/${SITE}/progress`);
+    expect(rendu).toEqual(lignes);
   });
 });
 

@@ -51,6 +51,17 @@ export const TENANT_ROUTE_FEATURES: readonly RouteFeatureRule[] = [
     note: 'Factures PLATFORM (vague 3) : une agence en lecture seule doit voir, telecharger et payer ses factures.'
   },
   {
+    prefix: '/onboarding',
+    exact: true,
+    feature: 'EXEMPT',
+    note: "Assistant de démarrage : lecture ouverte quel que soit l'état de l'abonnement."
+  },
+  {
+    prefix: '/onboarding/objectives',
+    feature: 'CORE',
+    note: "Assistant de démarrage : l'écriture suit la règle normale, refusée en lecture seule."
+  },
+  {
     prefix: '/public-profile',
     feature: 'EXEMPT',
     note: "Fiche publique reduite de l'agence, lue par un client (nom, logo, coordonnees) : jamais bloquee."

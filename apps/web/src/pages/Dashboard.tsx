@@ -37,6 +37,7 @@ import { t } from '../i18n/t';
 
 import { activeLocale } from '../i18n/format';
 const PinnedAnalyses = React.lazy(() => import('../components/home/PinnedAnalyses'));
+const OnboardingCard = React.lazy(() => import('../components/onboarding/OnboardingCard'));
 const { Text } = Typography;
 
 /**
@@ -727,6 +728,9 @@ export const Dashboard: React.FC = () => {
         />
       ) : (
         <>
+          <React.Suspense fallback={null}>
+            <OnboardingCard key={`${tenantId}:${user.id}`} tenantId={tenantId} />
+          </React.Suspense>
           <React.Suspense fallback={null}>
             <PinnedAnalyses key={`${tenantId}:${user.id}`} tenantId={tenantId} />
           </React.Suspense>

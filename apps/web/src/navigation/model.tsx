@@ -18,6 +18,7 @@ import {
   MenuOutlined,
   MessageOutlined,
   RobotOutlined,
+  RocketOutlined,
   RiseOutlined,
   SafetyOutlined,
   ShopOutlined,
@@ -710,6 +711,15 @@ function buildNavigation(): Record<PersonaId, PersonaNav> {
           zone: 'more',
           section: 'parametrage',
           href: '/messages'
+        },
+        {
+          // Ouvert à tous les rôles : aucune exigence dans MENU_REQUIREMENTS.
+          key: 'demarrage',
+          label: t('Objectifs de démarrage'),
+          icon: <RocketOutlined />,
+          zone: 'more',
+          section: 'parametrage',
+          href: '/tenant/:tenantId/demarrage'
         },
         {
           key: 'agence',
