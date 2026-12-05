@@ -24,7 +24,7 @@ import type { SiteProgressBoardRow } from '../../types/finance-lot3-types';
  *
  * Une ligne ouvre un tiroir qui reprend `SiteProgressSection` : l'historique
  * des relevés et, pour qui en a le droit, le formulaire de saisie. La liste est
- * rangée sous l'entité `construction-sites` : l'enregistrement d'un relevé
+ * rangée sous sa propre entité `sites-progress-board` : l'enregistrement d'un relevé
  * invalide ce préfixe (voir `SiteProgressSection`) et la liste se rafraîchit.
  */
 
@@ -49,17 +49,19 @@ export const AvancementChantiers: React.FC = () => {
   const { tenantId } = useParams<{ tenantId: string }>();
   const { isMobile } = useBreakpoint();
   const [chantier, setChantier] = useState<SiteProgressBoardRow | null>(null);
-  const [page, setPage] = useState(1);
+  const [pageDemandee, setPage] = useState(1);
   const [taillePage, setTaillePage] = useState(20);
 
   const { data, isPending, isFetching, error, refetch } = useQuery({
-    queryKey: queryKey('construction-sites', tenantId, { vue: 'avancement' }),
+    queryKey: queryKey('sites-progress-board', tenantId),
     queryFn: () => listSitesProgressBoard(tenantId as string),
     enabled: Boolean(tenantId),
     staleTime: STALE_TIME.list
   });
 
   const chantiers = data ?? [];
+  // La liste peut rétrécir pendant qu'on est sur une page élevée : on revient dans les bornes.
+  const page = Math.min(pageDemandee, Math.max(1, Math.ceil(chantiers.length / taillePage)));
   const ouvrir = (ligne: SiteProgressBoardRow) => setChantier(ligne);
 
   const colonnes: ColumnsType<SiteProgressBoardRow> = [

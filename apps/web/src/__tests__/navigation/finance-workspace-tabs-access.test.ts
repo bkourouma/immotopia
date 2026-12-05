@@ -4,6 +4,8 @@ import type { ModuleAccessLevel } from '../../navigation/feature-access';
 import {
   FINANCE_WORKSPACES,
   filterWorkspaceTabsByAccess,
+  filterWorkspaceTabsByPermission,
+  financeWorkspaceActiveFor,
   financeWorkspaceTabs
 } from '../../navigation/finance-workspaces';
 import type { FinanceWorkspaceFamily } from '../../navigation/finance-workspaces';
@@ -95,5 +97,36 @@ describe('Gestion du stock — onglets du lot 041', () => {
     expect(keys('gestion-stock', { MODULE_PROMOTER: 'FULL' })).toEqual(
       expect.arrayContaining(['stock-comptages-terrain', 'stock-whatsapp'])
     );
+  });
+});
+
+describe('onglets du suivi des chantiers par droit', () => {
+  const tabs = () => financeWorkspaceTabs('suivi-chantiers', 't1');
+  const visibles = (granted: string[] | null) =>
+    filterWorkspaceTabsByPermission('suivi-chantiers', tabs(), granted).map(tab => tab.key);
+
+  it('la seule saisie d’avancement ne laisse que l’onglet Avancement', () => {
+    expect(visibles(['FINANCE_SITE_PROGRESS_RECORD'])).toEqual(['avancement-chantiers']);
+  });
+
+  it('la seule lecture des rapports ne laisse que le Tableau de bord', () => {
+    expect(visibles(['FINANCE_REPORTS_READ'])).toEqual(['tableau-de-bord-chantiers']);
+  });
+
+  it('la seule lecture des comptes laisse Chantiers et Baux de terrain', () => {
+    expect(visibles(['FINANCE_ACCOUNTS_READ'])).toEqual(['chantiers', 'baux-terrain']);
+  });
+
+  it('droits inconnus (null) ou liste vide : tout reste visible', () => {
+    const tous = ['chantiers', 'avancement-chantiers', 'tableau-de-bord-chantiers', 'baux-terrain'];
+    expect(visibles(null)).toEqual(tous);
+    expect(visibles([])).toEqual(tous);
+  });
+
+  it('l’onglet Avancement n’allume pas l’entrée « Suivi des chantiers »', () => {
+    const activeFor = financeWorkspaceActiveFor('suivi-chantiers');
+    expect(activeFor).not.toContain('/tenant/:tenantId/finance/avancement-chantiers');
+    expect(activeFor).toContain('/tenant/:tenantId/finance/tableau-de-bord-chantiers');
+    expect(activeFor).toContain('/tenant/:tenantId/finance/baux-terrain');
   });
 });

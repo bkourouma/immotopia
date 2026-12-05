@@ -233,7 +233,7 @@ export const FINANCE_WORKSPACES: Record<FinanceWorkspaceFamily, FinanceWorkspace
         label: () => t('Avancement des chantiers'),
         href: `${FINANCE}/avancement-chantiers`,
         icon: <PercentageOutlined />,
-        anyOf: ['FINANCE_SITE_PROGRESS_RECORD', 'FINANCE_ACCOUNTS_READ'],
+        anyOf: ['FINANCE_SITE_PROGRESS_RECORD'],
         ownMenuEntry: true
       },
       {
@@ -241,7 +241,7 @@ export const FINANCE_WORKSPACES: Record<FinanceWorkspaceFamily, FinanceWorkspace
         label: () => t('Tableau de bord'),
         href: `${FINANCE}/tableau-de-bord-chantiers`,
         icon: <DashboardOutlined />,
-        anyOf: ['FINANCE_ACCOUNTS_READ']
+        anyOf: ['FINANCE_REPORTS_READ']
       },
       {
         key: 'baux-terrain',

@@ -34,6 +34,7 @@
 
 import { prisma } from '../../utils/database';
 import { NotFoundError, BadRequestError } from '../../middleware/error-middleware';
+import { t } from '../../i18n';
 import type { RecordSiteProgressTx, ListSiteProgress, SiteProgressEntryRecord } from './types-lot3';
 
 interface CreatorLike {
@@ -42,7 +43,11 @@ interface CreatorLike {
 }
 
 /** Nom lisible de l'auteur de la saisie, même convention que `validation-queue.ts` (`labelCreator`). */
-function labelCreator(user: CreatorLike | null | undefined, userId: string): string {
+function labelCreator(user: CreatorLike | null | undefined, userId: string, revealEmail: boolean): string {
+  if (!revealEmail) {
+    // Porteur du seul droit de saisie : jamais l'e-mail d'un collègue.
+    return user?.fullName || t('Collaborateur');
+  }
   return user?.fullName || user?.email || `Utilisateur ${userId.slice(0, 8)}`;
 }
 
@@ -51,7 +56,7 @@ const CREATOR_SELECT = { select: { fullName: true, email: true } } as const;
 /** Même tri partout : la ligne la plus récente au sens de la date de saisie, en départageant par date d'enregistrement. */
 const MOST_RECENT_FIRST = [{ entryDate: 'desc' as const }, { createdAt: 'desc' as const }, { id: 'desc' as const }];
 
-function toProgressRecord(row: Record<string, any>): SiteProgressEntryRecord {
+function toProgressRecord(row: Record<string, any>, revealEmail: boolean): SiteProgressEntryRecord {
   return {
     id: row.id,
     siteId: row.siteId,
@@ -59,7 +64,7 @@ function toProgressRecord(row: Record<string, any>): SiteProgressEntryRecord {
     percent: row.percent,
     note: row.note ?? null,
     createdByUserId: row.createdByUserId,
-    createdByLabel: labelCreator(row.createdBy, row.createdByUserId),
+    createdByLabel: labelCreator(row.createdBy, row.createdByUserId, revealEmail),
     createdAt: row.createdAt
   };
 }
@@ -111,11 +116,11 @@ export const recordSiteProgressTx: RecordSiteProgressTx = async (tx, tenantId, p
     });
   }
 
-  return toProgressRecord(created as Record<string, any>);
+  return toProgressRecord(created as Record<string, any>, params.revealCreatorEmail ?? true);
 };
 
 /** Voir `ListSiteProgress` dans `./types-lot3.ts`. */
-export const listSiteProgress: ListSiteProgress = async (tenantId, siteId) => {
+export const listSiteProgress: ListSiteProgress = async (tenantId, siteId, options) => {
   const site = await prisma.constructionSite.findFirst({ where: { id: siteId, tenantId } });
   if (!site) {
     throw new NotFoundError('Chantier introuvable.');
@@ -127,7 +132,7 @@ export const listSiteProgress: ListSiteProgress = async (tenantId, siteId) => {
     orderBy: MOST_RECENT_FIRST
   });
 
-  return rows.map((row: Record<string, any>) => toProgressRecord(row));
+  return rows.map((row: Record<string, any>) => toProgressRecord(row, options?.revealCreatorEmail ?? true));
 };
 
 /** Une ligne du tableau d'avancement : volontairement sans montant ni tiers. */

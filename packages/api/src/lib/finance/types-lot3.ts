@@ -431,11 +431,17 @@ export type RecordSiteProgressTx = (
     percent: number;
     note?: string | null;
     createdByUserId: string;
+    /** Faux : le libellé de l'auteur ne retombe jamais sur son e-mail. Vrai par défaut. */
+    revealCreatorEmail?: boolean;
   }
 ) => Promise<SiteProgressEntryRecord>;
 
 /** L'historique d'un chantier, du plus récent au plus ancien. */
-export type ListSiteProgress = (tenantId: string, siteId: string) => Promise<SiteProgressEntryRecord[]>;
+export type ListSiteProgress = (
+  tenantId: string,
+  siteId: string,
+  options?: { revealCreatorEmail?: boolean }
+) => Promise<SiteProgressEntryRecord[]>;
 
 // ---------------------------------------------------------------------------
 // Alerte de dépassement

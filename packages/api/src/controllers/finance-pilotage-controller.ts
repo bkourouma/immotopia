@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { asyncHandler, BadRequestError } from '../middleware/error-middleware';
 import { prisma } from '../utils/database';
+import { hasPermission } from '../services/permission-service';
 import { recordSiteProgressTx, listSiteProgress, listSitesProgressBoard } from '../lib/finance/site-progress';
 import {
   acknowledgeBudgetAlertTx,
@@ -57,6 +58,16 @@ function requireActorUserId(req: Request): string {
     throw new BadRequestError('Utilisateur authentifié requis pour cette opération.');
   }
   return actorUserId;
+}
+
+/**
+ * L'e-mail d'un collègue n'est montré qu'à un appelant qui lit les comptes
+ * (`FINANCE_ACCOUNTS_READ`) ; le porteur du seul droit de saisie d'avancement
+ * (Chef de chantier) ne le voit jamais. Même service que `requireAnyPermission`.
+ */
+async function canRevealCreatorEmail(req: Request, tenantId: string): Promise<boolean> {
+  const userId = req.user?.userId;
+  return userId ? hasPermission(userId, 'FINANCE_ACCOUNTS_READ', tenantId) : false;
 }
 
 // ---------------------------------------------------------------------------
@@ -118,7 +129,8 @@ export const listSiteProgressHandler = asyncHandler(async (req: Request, res: Re
   const tenantId = requireTenantId(req);
   const siteId = requireUuidParam(req, 'siteId');
 
-  const entries = await listSiteProgress(tenantId, siteId);
+  const revealCreatorEmail = await canRevealCreatorEmail(req, tenantId);
+  const entries = await listSiteProgress(tenantId, siteId, { revealCreatorEmail });
 
   res.status(200).json({ success: true, data: entries.map(toSiteProgressResponse) });
 });
@@ -141,6 +153,7 @@ export const recordSiteProgressHandler = asyncHandler(async (req: Request, res: 
   const siteId = requireUuidParam(req, 'siteId');
   const body = recordSiteProgressSchema.parse(req.body ?? {});
   const actorUserId = requireActorUserId(req);
+  const revealCreatorEmail = await canRevealCreatorEmail(req, tenantId);
 
   const entry = await prisma.$transaction(tx =>
     recordSiteProgressTx(tx, tenantId, {
@@ -148,7 +161,8 @@ export const recordSiteProgressHandler = asyncHandler(async (req: Request, res: 
       entryDate: body.entryDate,
       percent: body.percent,
       note: body.note ?? null,
-      createdByUserId: actorUserId
+      createdByUserId: actorUserId,
+      revealCreatorEmail
     })
   );
 

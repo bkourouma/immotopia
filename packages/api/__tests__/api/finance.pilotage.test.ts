@@ -69,6 +69,10 @@ jest.mock('../../src/middleware/finance-rbac-middleware', () => ({
   }
 }));
 
+jest.mock('../../src/services/permission-service', () => ({
+  hasPermission: jest.fn(async () => true)
+}));
+
 const recordSiteProgressTx = jest.fn();
 const listSiteProgress = jest.fn();
 
@@ -181,7 +185,7 @@ describe('GET /tenants/:tenantId/finance/sites/:siteId/progress', () => {
     expect(response.body.data).toHaveLength(1);
     expect(response.body.data[0].percent).toBe(45);
     expect(response.body.data[0].createdByLabel).toBe('Fatoumata Diallo');
-    expect(listSiteProgress).toHaveBeenCalledWith(TENANT_A, SITE_A);
+    expect(listSiteProgress).toHaveBeenCalledWith(TENANT_A, SITE_A, { revealCreatorEmail: true });
     expect(guardCalls).toEqual(['siteProgressRead']);
   });
 
@@ -237,7 +241,8 @@ describe('POST /tenants/:tenantId/finance/sites/:siteId/progress', () => {
         siteId: SITE_A,
         percent: 45,
         note: 'Coulage de la dalle terminé',
-        createdByUserId: 'user-1'
+        createdByUserId: 'user-1',
+        revealCreatorEmail: true
       })
     );
     expect(guardCalls).toEqual(['siteProgressRecord']);

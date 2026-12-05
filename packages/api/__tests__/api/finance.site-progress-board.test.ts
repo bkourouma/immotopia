@@ -178,6 +178,20 @@ describe("gardes de l'avancement physique", () => {
   });
 });
 
+describe("e-mail de l'auteur d'un relevé (M1)", () => {
+  it('ne le révèle pas au porteur du seul droit de saisie, le révèle à qui lit les comptes', async () => {
+    heldPermissions = ['FINANCE_SITE_PROGRESS_RECORD'];
+    await request(app).get(HISTORY);
+    await request(app).post(HISTORY).send({ entryDate: '2026-10-05', percent: 50 });
+    expect(listSiteProgress).toHaveBeenLastCalledWith('tenant-A', SITE_ID, { revealCreatorEmail: false });
+    expect(recordSiteProgressTx.mock.calls[0][2].revealCreatorEmail).toBe(false);
+
+    heldPermissions = ['FINANCE_SITE_PROGRESS_RECORD', 'FINANCE_ACCOUNTS_READ'];
+    await request(app).get(HISTORY);
+    expect(listSiteProgress).toHaveBeenLastCalledWith('tenant-A', SITE_ID, { revealCreatorEmail: true });
+  });
+});
+
 describe('GET /tenants/:tenantId/finance/sites-progress', () => {
   it('ne renvoie que les six champs du contrat, triés par nom, sans montant', async () => {
     heldPermissions = ['FINANCE_SITE_PROGRESS_RECORD'];

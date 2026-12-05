@@ -2,6 +2,8 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router-dom';
+import AuthContext from '../../context/AuthContext';
+import type { AuthContextType } from '../../types/auth-types';
 import { FinanceWorkspaceLayout } from '../../components/navigation/FinanceWorkspaceLayout';
 import {
   DECLARATIONS_CHANGED_EVENT,
@@ -85,6 +87,29 @@ describe('FinanceWorkspaceLayout', () => {
       `/tenant/${TENANT}/finance/tableau-de-bord-chantiers`,
       `/tenant/${TENANT}/finance/baux-terrain`
     ]);
+  });
+
+  it('avec le seul droit de saisie de l’avancement (appartenance réelle), un seul onglet est visible', async () => {
+    const auth = {
+      user: {
+        id: 'u1',
+        globalRole: 'USER',
+        memberships: [{ tenantId: TENANT, permissions: ['FINANCE_SITE_PROGRESS_RECORD'] }]
+      }
+    } as unknown as AuthContextType;
+    render(
+      <AuthContext.Provider value={auth}>
+        <MemoryRouter initialEntries={[`/tenant/${TENANT}/finance/avancement-chantiers`]}>
+          <Routes>
+            <Route element={<FinanceWorkspaceLayout family="suivi-chantiers" />}>
+              <Route path="/tenant/:tenantId/finance/*" element={<p>Écran rendu</p>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    );
+    await screen.findAllByRole('tab');
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Avancement des chantiers']);
   });
 
   it('garde l’onglet de la liste actif sur ses fiches de détail', async () => {

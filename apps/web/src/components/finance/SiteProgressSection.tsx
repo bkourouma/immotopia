@@ -88,7 +88,8 @@ function useEnregistrerAvancement(tenantId: string, siteId: string, onSucces: ()
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: detailKey('site-progress', tenantId, siteId) }),
         queryClient.invalidateQueries({ queryKey: entityKeyPrefix('construction-sites', tenantId) }),
-        queryClient.invalidateQueries({ queryKey: entityKeyPrefix('sites-dashboard', tenantId) })
+        queryClient.invalidateQueries({ queryKey: entityKeyPrefix('sites-dashboard', tenantId) }),
+        queryClient.invalidateQueries({ queryKey: entityKeyPrefix('sites-progress-board', tenantId) })
       ]);
     },
     onError: err => setErreur(messageDErreur(err))

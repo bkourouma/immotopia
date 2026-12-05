@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { t } from '../../i18n';
 import { typeErrors, type RawZodIssue } from '../zod-compat';
 import { uuidPathParamSchema } from './schemas';
 
@@ -51,10 +52,18 @@ export { uuidPathParamSchema };
  * `progressPercent` qui viserait `ConstructionSite` directement — est rejeté
  * plutôt qu'ignoré, même principe qu'au lot 2 pour `actualCost`.
  */
+/** Tolérance de fuseau sur la date d'un relevé : 24 h. */
+const ENTRY_DATE_TOLERANCE_MS = 24 * 60 * 60 * 1000;
+
 export const recordSiteProgressSchema = z
   .object(
     {
-      entryDate: z.coerce.date(),
+      // Pas de relevé futur : un relevé de 2099 deviendrait « le plus récent »,
+      // figerait `progressPercent` et aucune route ne permet de le corriger.
+      // Tolérance de 24 h pour les fuseaux ; horloge lue à chaque requête.
+      entryDate: z.coerce.date().refine(date => date.getTime() <= Date.now() + ENTRY_DATE_TOLERANCE_MS, {
+        error: () => t('La date du relevé ne peut pas être dans le futur.')
+      }),
       percent: z.coerce
         .number({ error: typeErrors({ required: "Le pourcentage d'avancement est obligatoire." }) })
         .int("Le pourcentage d'avancement doit être un nombre entier.")
