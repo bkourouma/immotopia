@@ -36,6 +36,7 @@ export function particulierNavigation(base: PersonaNav): PersonaNav {
   const patrimoine = pick(base.tree, 'patrimoine');
   const biens = pick(base.tree, 'biens');
   const baux = pick(base.tree, 'baux');
+  const demarrage = pick(base.tree, 'demarrage');
 
   const tree: NavGroup[] = [
     {
@@ -58,6 +59,7 @@ export function particulierNavigation(base: PersonaNav): PersonaNav {
     });
   }
   if (baux) tree.push(baux);
+  if (demarrage) tree.push(demarrage);
 
   tree.push({
     key: 'particulier-parametres',

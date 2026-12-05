@@ -73,6 +73,13 @@ const TENANT_SECTION_TARGETS: Record<string, string | null> = {
   '/syndics/:id/prelevements/remises': null
 };
 
+/**
+ * Écrans de premier niveau (groupe-feuille du menu) dont le fil, réduit à un
+ * seul élément, reste affiché sur ordinateur. Les autres écrans de premier
+ * niveau (`/properties`…) n'en ont pas : le titre suffit.
+ */
+const SINGLE_LEVEL_CRUMB_SEGMENTS: ReadonlySet<string> = new Set(['demarrage']);
+
 /** Cible du lien d'un segment intermédiaire, `undefined` s'il n'en a pas. */
 function crumbTarget(acc: string): string | undefined {
   if (SECTION_ROOT_TARGETS[acc]) return SECTION_ROOT_TARGETS[acc];
@@ -163,10 +170,15 @@ export const Breadcrumbs: React.FC = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const crumbs = useMemo(() => buildCrumbs(location.pathname), [location.pathname, language]);
 
-  // Un seul niveau : le titre de l'écran suffit, le fil n'apprend rien.
-  if (crumbs.length < 2) return null;
+  // Un seul niveau : le titre de l'écran suffit, le fil n'apprend rien —
+  // sauf pour les écrans de premier niveau qui demandent explicitement un fil.
+  const lastSegment = location.pathname.split('/').filter(Boolean).pop() ?? '';
+  const keepSingle = crumbs.length === 1 && SINGLE_LEVEL_CRUMB_SEGMENTS.has(lastSegment);
+  if (crumbs.length < 2 && !keepSingle) return null;
 
   if (!isDesktop) {
+    // Un fil à un seul élément n'a pas de parent vers lequel revenir.
+    if (crumbs.length < 2) return null;
     const parent = crumbs[crumbs.length - 2];
     return (
       <Button

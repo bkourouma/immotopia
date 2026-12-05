@@ -47,6 +47,12 @@ vi.mock('../../services/entitlements-service', () => ({
   getMenuEntitlements: (...args: unknown[]) => getMenuEntitlements(...args)
 }));
 
+// Carte « Objectifs de démarrage » : sa propre requête, sans parcours ici (la carte ne s'affiche pas).
+vi.mock('../../services/onboarding-service', () => ({
+  getOnboardingProgress: vi.fn().mockRejectedValue(new Error('hors sujet pour ce test')),
+  ONBOARDING_QUERY_ENTITY: 'onboarding-progress'
+}));
+
 let estDesktop = true;
 vi.mock('../../hooks/useBreakpoint', () => ({
   useBreakpoint: () => ({
