@@ -92,8 +92,33 @@ import { getFinalSettlement, renewLease, terminateLease } from '../../src/lib/le
 
 const NOW = new Date(Date.UTC(2026, 10, 3, 12));
 
+// Le service lit l'heure par `Date.now()` ET `new Date()` : on fige donc `Date` entier,
+// sans toucher aux minuteries (le code asynchrone du service doit continuer à tourner).
+beforeAll(() => {
+  jest.useFakeTimers({
+    now: NOW,
+    doNotFake: [
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'requestIdleCallback',
+      'cancelIdleCallback',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval',
+      'setTimeout',
+      'clearTimeout'
+    ]
+  });
+});
+
+afterAll(() => jest.useRealTimers());
+
 beforeEach(() => {
-  jest.spyOn(Date, 'now').mockReturnValue(NOW.getTime());
   store.created = [];
   store.installments = [];
   store.revisions = [];
