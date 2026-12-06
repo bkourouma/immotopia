@@ -110,6 +110,29 @@ describe('relevé de compte financier (PDF)', () => {
     // (111 appels mesurés ; 7 045 quand la mise en forme était refaite à chaque mesure).
     expect(layouts.reduce((total, spy) => total + spy.mock.calls.length, 0)).toBeLessThan(300);
   });
+  it('génère un relevé arabe dont un libellé vocalisé est coupé juste après « فِ »', async () => {
+    // Remplissage de 33 à 38 « ب » : la colonne Libellé (120 pt) coupe ces libellés autour de
+    // « فِ » (les coupes des remplissages 35 à 38 mesurent « …فِ… », kasra comprise).
+    const movements = Array.from({ length: 6 }, (_, index) => ({
+      ...movement(index + 1),
+      label: `${'ب'.repeat(33 + index)} فِي البيت ${'ا'.repeat(40)}`
+    }));
+    const kits = await embedUnicodeFamily(await PDFDocument.create(), 'arabic');
+    const layouts = [kits.regular.kit, kits.bold.kit].map(kit => jest.spyOn(kit, 'layout'));
+    const buffer = await runWithLanguage('ar', () =>
+      buildAccountStatementPdf({
+        tenantId: TENANT,
+        accountLabel: 'السيدة مريم ديوماندي',
+        currency: 'XOF',
+        openingBalance: 0,
+        closingBalance: 0,
+        movements
+      })
+    );
+    expect((await PDFDocument.load(buffer)).getPageCount()).toBeGreaterThanOrEqual(1);
+    const measured = layouts.flatMap(spy => spy.mock.calls.map(call => String(call[0])));
+    expect(measured.some(text => text.endsWith('فِ…'))).toBe(true);
+  });
   it('nomme les mouvements selon la nature du tiers et la langue du document', async () => {
     const base = {
       tenantId: TENANT,

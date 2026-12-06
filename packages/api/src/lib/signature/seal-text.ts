@@ -23,6 +23,7 @@ import {
   showText
 } from 'pdf-lib';
 import { logger } from '../../utils/logger';
+import { guardMissingAnchors } from './fontkit-anchor-guard';
 
 /**
  * Texte du PDF scellé : latin en police standard, tout le reste (arabe, lettres
@@ -46,6 +47,9 @@ import { logger } from '../../utils/logger';
  * il n'a pas la largeur des formes contextuelles. Les glyphes sont donc posés un
  * par un à la position calculée par fontkit (décalages GPOS compris) ; pdf-lib ne
  * sert qu'à embarquer le sous-ensemble et à numéroter les glyphes (`encodeText`).
+ * Fontkit 1.1.1 plante sur les ancres GPOS nulles que la police laisse volontairement
+ * (« فِ », espace + voyelle brève…) : `fontkit-anchor-guard.ts` les traite comme
+ * HarfBuzz, sur le prototype partagé avec la copie fontkit de pdf-lib.
  */
 
 /** Chemins résolus par Node, quel que soit l'emplacement réel de `node_modules`. */
@@ -342,6 +346,7 @@ function loadKit(file: string, bytes: Buffer): fontkit.Font {
   let kit = fontKitCache.get(file);
   if (!kit) {
     kit = fontkit.create(new Uint8Array(bytes));
+    guardMissingAnchors(kit);
     fontKitCache.set(file, kit);
   }
   return kit;
@@ -367,7 +372,9 @@ export async function embedChineseUnicodeFonts(doc: PDFDocument, characters: str
   const { default: subsetFont } = await import('subset-font');
   const embed = async (weight: UnicodeWeight): Promise<UnicodeFace> => {
     const bytes = await subsetFont(await loadUnicodeFontBytes(weight, 'chinese'), characters, { targetFormat: 'sfnt' });
-    return { pdf: await doc.embedFont(bytes), kit: fontkit.create(bytes) };
+    const kit = fontkit.create(bytes);
+    guardMissingAnchors(kit);
+    return { pdf: await doc.embedFont(bytes), kit };
   };
   const [regular, bold] = await Promise.all([embed('regular'), embed('bold')]);
   return { regular, bold };
