@@ -42,7 +42,7 @@ function prepare(
     },
     async execute(input, ctx) {
       assertToolPermission(ctx, permission);
-      const rule = rentalAlertRule.parse({ ...input, kind });
+      const rule = rentalAlertRule.parse({ ...(input as Record<string, unknown>), kind });
       const property = rule.propertyId ? await alertProperty(ctx.tenantId, rule.propertyId) : undefined;
       const propertyLabel = property
         ? [property.internalReference, property.title].filter(Boolean).join(' — ')

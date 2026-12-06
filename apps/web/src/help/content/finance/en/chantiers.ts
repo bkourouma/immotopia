@@ -3,6 +3,40 @@ import type { HelpEntry } from '../../../types';
 /** Zone « chantiers » du module finance (en). */
 const entries: HelpEntry[] = [
   {
+    id: 'finance.avancement-chantiers.page',
+    kind: 'page',
+    title: 'Site progress',
+    summary:
+      'See your sites with their status, progress percentage and the date of the last entry. No amount is shown: this screen is made for the site manager, on a phone.',
+    purpose:
+      'Each row opens the history of the site progress entries and, with the recording right, the form to add one.',
+    steps: [
+      { title: 'Pick the site', detail: 'Tap the site card (or "View progress" on a computer).' },
+      {
+        title: 'Enter the progress',
+        detail: 'Pick the date, enter a whole number from 0 to 100, then a comment if needed.'
+      },
+      { title: 'Save', detail: 'Tap "Save progress": the list updates.' }
+    ],
+    consequences: [
+      'An entry cannot be edited or deleted: to correct it, record a new one.',
+      'Recording progress posts no accounting entry.'
+    ],
+    faq: [
+      {
+        q: 'Why is the form missing?',
+        a: 'Recording requires the "Record site progress" right (or "Manage sites"). Without it, the history stays readable.'
+      }
+    ],
+    permissions: {
+      roles: ['Agency administrator', 'Site manager'],
+      feature: 'CONSTRUCTION',
+      note: 'Recording an entry requires "Record site progress"; viewing requires that right or "View third-party accounts".'
+    },
+    related: [{ label: 'Site progress', helpId: 'finance.chantier.avancement' }],
+    keywords: ['progress', 'site manager', 'entry', 'percentage', 'phone']
+  },
+  {
     id: 'finance.chantiers.page',
     kind: 'page',
     title: 'Site list',
@@ -260,6 +294,11 @@ const entries: HelpEntry[] = [
         detail: 'The "Cost allocations" tab lists each expense with its date, cost line, nature and source document.'
       },
       {
+        title: 'Track progress',
+        detail:
+          'The "Progress" tab lists the dated progress entries and, with the "Manage construction sites" right, lets you record a new one.'
+      },
+      {
         title: 'Enter a cash expense',
         detail: '"New cash voucher" opens the cash desk with this site already chosen.'
       },
@@ -269,7 +308,7 @@ const entries: HelpEntry[] = [
       }
     ],
     consequences: [
-      'The page is read-only: nothing is changed here.',
+      'No amount is changed here. Only the "Progress" tab allows an entry: a dated progress entry, which cannot be edited or deleted afterwards.',
       'A closed site accepts no further expense: "New cash voucher" is then greyed out, and you must reopen the site first.'
     ],
     faq: [
@@ -320,7 +359,7 @@ const entries: HelpEntry[] = [
     howToRead: {
       notes: [
         'Actual cost: the sum of the expenses allocated to the site, validated and not cancelled. A draft or cancelled document does not enter it. It is the same figure as in the site list.',
-        'Progress: the percentage of the latest progress entry recorded for the site (0% if there is none). This screen cannot record one.',
+        'Progress: the percentage of the latest progress entry recorded for the site (0% if there is none). To record one, open the "Progress" tab below.',
         'Start: the start date of the site. Planned end: the date given at creation, or a dash (—) if empty.',
         'On a closed site, the last card becomes "Closed on" and gives the closing date.'
       ]
@@ -328,7 +367,7 @@ const entries: HelpEntry[] = [
     faq: [
       {
         q: 'Why does progress not change?',
-        a: 'It takes the latest progress entry recorded. This screen does not modify it.'
+        a: 'It takes the entry with the most recent date. Record a new entry in the "Progress" tab: an entry dated before the latest one does not change the card.'
       },
       {
         q: 'Does the actual cost include what is ordered but not yet invoiced?',
@@ -478,6 +517,87 @@ const entries: HelpEntry[] = [
       }
     ],
     keywords: ['allocation', 'expense', 'document', 'nature', 'invoice', 'cash voucher']
+  },
+  {
+    id: 'finance.chantier.avancement',
+    kind: 'table',
+    title: 'Site progress',
+    summary:
+      'Each row is a dated progress entry for the site, from the most recent to the oldest. The form above lets you add one.',
+    howToRead: {
+      columns: [
+        {
+          key: 'date',
+          label: 'Entry date',
+          description: 'The day the progress was observed. "Latest entry" marks the one currently in effect.'
+        },
+        {
+          key: 'percent',
+          label: 'Progress',
+          description: 'The progress percentage observed that day, from 0 to 100%.'
+        },
+        {
+          key: 'note',
+          label: 'Comment',
+          description: 'The comment entered with the entry, or a dash (—) if there is none.'
+        },
+        {
+          key: 'auteur',
+          label: 'Entered by',
+          description: 'The team member who recorded the entry.'
+        },
+        {
+          key: 'saisi',
+          label: 'Entered on',
+          description: 'The day the entry was recorded, which may differ from its date.'
+        }
+      ],
+      notes: [
+        'The "Progress" card of the page takes the entry with the most recent date, not the last one entered: an entry dated before the latest one does not change it.',
+        'The history is append-only: an entry cannot be edited or deleted. To correct, enter a new one.',
+        'Progress may go down. The entry date cannot be in the future.'
+      ]
+    },
+    steps: [
+      {
+        title: 'Choose the date',
+        detail: 'Today by default; choose the day the progress was observed.'
+      },
+      {
+        title: 'Enter the progress',
+        detail: 'A whole number from 0 to 100. The comment is optional.'
+      },
+      {
+        title: 'Save',
+        detail: 'Click "Save progress". The entry appears at the top of the list if its date is the most recent.'
+      }
+    ],
+    faq: [
+      {
+        q: 'Why did the "Progress" card not change?',
+        a: 'The entry you recorded is dated before the latest entry: the card follows the most recent date.'
+      },
+      {
+        q: 'Can I correct or delete an entry?',
+        a: 'No. Record a new entry on the same date or a more recent one.'
+      },
+      {
+        q: 'Why is the form missing?',
+        a: 'Recording requires the "Manage construction sites" right. Without it, the list can still be read.'
+      }
+    ],
+    permissions: {
+      roles: ['Agency administrator', 'Manager', 'Accountant'],
+      feature: 'CONSTRUCTION',
+      note: 'Viewing the list requires "View third-party accounts"; recording an entry requires "Manage construction sites".'
+    },
+    related: [
+      {
+        label: "The site's figures",
+        helpId: 'finance.chantier.indicateurs'
+      }
+    ],
+    keywords: ['progress', 'entry', 'percentage', 'site progress', 'works follow-up']
   },
   {
     id: 'finance.budget-chantier.page',

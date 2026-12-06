@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typeErrors } from '../zod-compat';
 import {
   ASSET_CLASSES,
   MAX_VALUATION_AMOUNT,
@@ -76,7 +77,7 @@ export function parseStrictDate(value: string): Date | null {
 
 /** Remplace `z.coerce.date()` : refuse `null`, nombres et booléens, n'accepte qu'une chaîne de date valide. */
 const strictDate = z
-  .string({ invalid_type_error: DATE_ERROR, required_error: 'Champ obligatoire' })
+  .string({ error: typeErrors({ required: 'Champ obligatoire', invalid: DATE_ERROR }) })
   .transform((value, ctx) => {
     const date = parseStrictDate(value);
     if (!date) {
@@ -114,8 +115,8 @@ const assetFields = {
   exchangeRateToXof: z.number().finite().min(MIN_EXCHANGE_RATE).max(MAX_EXCHANGE_RATE).nullable().optional(),
   acquisitionCost: nonNegativeMoney.nullable().optional(),
   acquisitionDate: optionalNullableDate,
-  holdingEntityId: z.string().uuid().nullable().optional(),
-  details: z.record(z.unknown()).optional(),
+  holdingEntityId: z.string().guid().nullable().optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
   notes: optionalNullableText
 };
 
@@ -196,7 +197,7 @@ const debtFields = {
 };
 
 export const createDebtSchema = z
-  .object({ ...debtFields, assetId: z.string().uuid().nullable().optional() })
+  .object({ ...debtFields, assetId: z.string().guid().nullable().optional() })
   .strict()
   // Une date déjà invalide (z.NEVER) est signalée par son propre champ : pas de second message ici.
   .refine(
@@ -215,7 +216,7 @@ export const updateDebtSchema = z
 
 export const listDebtsQuerySchema = z
   .object({
-    assetId: z.string().uuid().optional(),
+    assetId: z.string().guid().optional(),
     unattached: z.enum(['true', 'false']).optional()
   })
   .strict();

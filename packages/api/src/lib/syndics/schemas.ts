@@ -2,9 +2,10 @@ import { z } from 'zod';
 import { dayEnd, dayStart, dayOrderRefinement, zCsvEnum, zDay, zSearch } from '../../utils/list-query-schemas';
 import { checkPeriodBounds, periodBoundsFields } from './charge-allocation-schemas';
 import { httpUrl } from '../safe-url';
+import { unlessFieldsFailed } from '../zod-compat';
 import { MAX_MONTHLY_PENALTY_RATE } from './finance-utils';
 
-const uuidSchema = z.string().uuid();
+const uuidSchema = z.string().guid();
 
 /**
  * Formulaires paramétrables : un champ facultatif envoyé vide ('' ou null, cas
@@ -55,7 +56,7 @@ export const syndicLotsQuerySchema = z.object({
 export type SyndicLotsQuery = z.infer<typeof syndicLotsQuerySchema>;
 
 export const createSyndicateSchema = z.object({
-  propertyId: z.string().uuid().optional(),
+  propertyId: z.string().guid().optional(),
   name: z
     .string()
     .min(1, 'Le nom de la copropriete est obligatoire')
@@ -67,19 +68,19 @@ export const createSyndicateSchema = z.object({
     .optional(),
   registrationNo: z.string().max(100, "Le numero d'immatriculation ne doit pas depasser 100 caracteres").optional(),
   fiscalYear: z.number().int().min(1).max(12).optional().default(1),
-  syndicManagerId: blankAsAbsent(z.string().uuid().optional()),
+  syndicManagerId: blankAsAbsent(z.string().guid().optional()),
   cadastralReference: z.string().max(100, 'La reference cadastrale ne doit pas depasser 100 caracteres').optional(),
   totalLots: z.number().int().nonnegative().default(0),
   totalBuildings: z.number().int().positive().default(1),
   // H7 : total de reference des tantiemes (facultatif), compare a la somme des lots.
   totalGeneralShares: blankAsAbsent(z.number().int().positive().optional()),
   // Lot S1 : agence mandante (facultative) dont l'identite figure sur les documents.
-  mandatingAgencyId: z.string().uuid().nullable().optional()
+  mandatingAgencyId: z.string().guid().nullable().optional()
 });
 
 export const updateSyndicateSchema = z
   .object({
-    propertyId: z.string().uuid().optional(),
+    propertyId: z.string().guid().optional(),
     name: z
       .string()
       .min(1, 'Le nom de la copropriete est obligatoire')
@@ -96,7 +97,7 @@ export const updateSyndicateSchema = z
       .nullable()
       .optional(),
     fiscalYear: z.number().int().min(1).max(12).optional(),
-    syndicManagerId: z.string().uuid().nullable().optional(),
+    syndicManagerId: z.string().guid().nullable().optional(),
     cadastralReference: z
       .string()
       .max(100, 'La reference cadastrale ne doit pas depasser 100 caracteres')
@@ -109,22 +110,22 @@ export const updateSyndicateSchema = z
     status: z.enum(['ACTIVE', 'IN_LIQUIDATION', 'IN_DISPUTE']).optional(),
     regulationDocUrl: httpUrl('Le lien du reglement doit etre une URL valide').nullable().optional(),
     // Lot S1 : null detache la copropriete de son mandant.
-    mandatingAgencyId: z.string().uuid().nullable().optional()
+    mandatingAgencyId: z.string().guid().nullable().optional()
   })
   .refine(value => Object.keys(value).length > 0, {
     message: 'Au moins un champ doit etre fourni pour la mise a jour'
   });
 
 export const createLotSchema = z.object({
-  syndicateId: z.string().uuid(),
+  syndicateId: z.string().guid(),
   // Facultatif : un lot de copropriete (parking, cave...) peut exister sans
   // bien lie, cree directement au niveau de la copropriete (voir le modele
   // Prisma SyndicateLot.propertyId, deja optionnel, et
   // docs/recette/SCENARIO_SYNDIC_ABONNEMENT.md, MC1). Seuls les lots
   // principaux (Appartement, Bureau, Commercial) comptent dans le quota de
   // lots, que le bien soit renseigne ou non (voir lot-registry-service.ts).
-  propertyId: blankAsAbsent(z.string().uuid().optional()),
-  coownerId: z.string().uuid().optional(),
+  propertyId: blankAsAbsent(z.string().guid().optional()),
+  coownerId: z.string().guid().optional(),
   lotNumber: z.string().trim().min(1, 'Le numero de lot est obligatoire'),
   lotType: z.enum(['APARTMENT', 'PARKING', 'CELLAR', 'OFFICE', 'COMMERCIAL', 'OTHER']),
   // 0 accepte : un lot sans tantieme est exclu de la cle de repartition (BUG-078).
@@ -146,8 +147,8 @@ export const importLotsFromPropertiesSchema = z.object({
 
 export const updateLotSchema = z
   .object({
-    propertyId: z.string().uuid().nullable().optional(),
-    coownerId: z.string().uuid().nullable().optional(),
+    propertyId: z.string().guid().nullable().optional(),
+    coownerId: z.string().guid().nullable().optional(),
     lotNumber: z.string().trim().min(1, 'Le numero de lot est obligatoire').optional(),
     lotType: z.enum(['APARTMENT', 'PARKING', 'CELLAR', 'OFFICE', 'COMMERCIAL', 'OTHER']).optional(),
     tantiemes: z.number().nonnegative().optional(),
@@ -163,9 +164,9 @@ export const updateLotSchema = z
 
 export const createChargeCallSchema = z
   .object({
-    syndicateId: z.string().uuid(),
-    lotId: z.string().uuid().optional(),
-    lotIds: z.array(z.string().uuid()).optional(),
+    syndicateId: z.string().guid(),
+    lotId: z.string().guid().optional(),
+    lotIds: z.array(z.string().guid()).optional(),
     applyToAllLots: z.boolean().optional().default(false),
     period: z.string().min(1, 'La periode est obligatoire'),
     // Lot S2 : bornes facultatives ; deduites du libelle quand elles manquent.
@@ -178,41 +179,45 @@ export const createChargeCallSchema = z
     currency: z.string().default('XOF'),
     dueDate: z.coerce.date(),
     // Appel verse en entier a ce fonds (appel de fonds travaux).
-    fundId: z.string().uuid().nullable().optional(),
+    fundId: z.string().guid().nullable().optional(),
     isRecurring: z.boolean().optional().default(false),
     recurrenceFrequency: z.enum(['MONTHLY', 'QUARTERLY', 'ANNUAL']).optional(),
     recurrenceCount: z.number().int().min(1).max(24).optional()
   })
-  .superRefine((value, ctx) => {
-    checkPeriodBounds(value, ctx);
-    if (value.allocationMethod !== 'BY_LOT_TYPE' && value.amount === undefined) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: value.allocationMethod
-          ? 'Le montant total a repartir est obligatoire pour ce mode de repartition'
-          : 'Le montant est obligatoire',
-        path: ['amount']
-      });
-    }
-    if (!value.applyToAllLots && !value.lotId && (!value.lotIds || value.lotIds.length === 0)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Selectionnez un lot, plusieurs lots ou tous les lots',
-        path: ['lotId']
-      });
-    }
+  .superRefine(
+    (value, ctx) => {
+      checkPeriodBounds(value, ctx);
+      if (value.allocationMethod !== 'BY_LOT_TYPE' && value.amount === undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: value.allocationMethod
+            ? 'Le montant total a repartir est obligatoire pour ce mode de repartition'
+            : 'Le montant est obligatoire',
+          path: ['amount']
+        });
+      }
+      if (!value.applyToAllLots && !value.lotId && (!value.lotIds || value.lotIds.length === 0)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Selectionnez un lot, plusieurs lots ou tous les lots',
+          path: ['lotId']
+        });
+      }
 
-    if (value.isRecurring && !value.recurrenceFrequency) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'La frequence de recurrence est obligatoire',
-        path: ['recurrenceFrequency']
-      });
-    }
-  });
+      if (value.isRecurring && !value.recurrenceFrequency) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'La frequence de recurrence est obligatoire',
+          path: ['recurrenceFrequency']
+        });
+      }
+    },
+    // Comme zod 3 : pas de raffinement tant qu'une borne n'a pas été transformée en `Date`.
+    { when: unlessFieldsFailed('periodStart', 'periodEnd') }
+  );
 
 export const createChargePaymentSchema = z.object({
-  chargeCallId: z.string().uuid(),
+  chargeCallId: z.string().guid(),
   amount: z.number().positive(),
   paidAt: z.coerce.date(),
   method: z.string().optional(),
@@ -220,7 +225,7 @@ export const createChargePaymentSchema = z.object({
 });
 
 export const createMeetingSchema = z.object({
-  syndicateId: z.string().uuid(),
+  syndicateId: z.string().guid(),
   type: z.enum(['ORDINARY', 'EXTRAORDINARY']),
   scheduledAt: z.coerce.date(),
   startTime: blankAsAbsent(z.coerce.date().optional()),
@@ -262,26 +267,26 @@ export const updateMeetingSchema = z
   });
 
 export const createResolutionSchema = z.object({
-  meetingId: z.string().uuid(),
+  meetingId: z.string().guid(),
   title: z.string().min(1, 'Le titre de la resolution est obligatoire'),
   description: z.string().optional(),
   majorityRule: z.string().optional()
 });
 
 export const createMeetingProxySchema = z.object({
-  meetingId: z.string().uuid(),
+  meetingId: z.string().guid(),
   grantorContactId: z.string().min(1, 'Le mandant est obligatoire'),
   representativeContactId: z.string().min(1, 'Le mandataire est obligatoire')
 });
 
 export const castVoteSchema = z.object({
-  resolutionId: z.string().uuid(),
-  lotId: z.string().uuid(),
+  resolutionId: z.string().guid(),
+  lotId: z.string().guid(),
   vote: z.enum(['FOR', 'AGAINST', 'ABSTAIN'])
 });
 
 export const createAgendaItemSchema = z.object({
-  meetingId: z.string().uuid(),
+  meetingId: z.string().guid(),
   title: z.string().min(1, "Le titre du point d'ordre du jour est obligatoire"),
   orderIndex: z.number().int().positive().optional(),
   discussions: z.array(z.string().min(1)).optional().default([])
@@ -316,8 +321,8 @@ export const updateServiceProviderSchema = z
   });
 
 export const createContractSchema = z.object({
-  syndicateId: z.string().uuid(),
-  providerId: z.string().uuid(),
+  syndicateId: z.string().guid(),
+  providerId: z.string().guid(),
   nature: z.string().min(1, 'La nature du contrat est obligatoire'),
   startDate: z.coerce.date(),
   endDate: blankAsAbsent(z.coerce.date().optional()),
@@ -346,7 +351,7 @@ const formBooleanSchema = z.preprocess(value => {
 }, z.boolean());
 
 export const createDocumentSchema = z.object({
-  syndicateId: z.string().uuid(),
+  syndicateId: z.string().guid(),
   title: z.string().min(1, 'Le titre du document est obligatoire'),
   type: documentTypeSchema,
   fileUrl: httpUrl('Le lien du document doit etre une URL valide').optional(),
@@ -395,7 +400,7 @@ export const linkMaintenanceContractSchema = z.object({
 
 export const updateContractSchema = z
   .object({
-    providerId: z.string().uuid().optional(),
+    providerId: z.string().guid().optional(),
     nature: z.string().min(1, 'La nature du contrat est obligatoire').optional(),
     startDate: z.coerce.date().optional(),
     endDate: z.coerce.date().nullable().optional(),
@@ -420,7 +425,7 @@ export const createChargeCallBatchSchema = z
     totalAmount: z.number().positive(),
     currency: z.string().default('XOF')
   })
-  .superRefine(checkPeriodBounds);
+  .superRefine(checkPeriodBounds, { when: unlessFieldsFailed('periodStart', 'periodEnd') });
 
 export const createReminderSchema = z.object({
   chargeCallId: uuidSchema,
@@ -508,23 +513,27 @@ export const generateBudgetChargeCallsSchema = z
       .default(1),
     periodIndex: z.number().int().min(1).max(12).optional()
   })
-  .superRefine((value, ctx) => {
-    checkPeriodBounds(value, ctx);
-    if (value.periodsPerYear === 1 && /^\d{4}-\d{2}$/.test(value.period.trim())) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Pour un appel annuel (1 période par an), la période doit être l'année (AAAA), pas un mois (AAAA-MM).",
-        path: ['period']
-      });
-    }
-    if (value.periodIndex !== undefined && value.periodIndex > value.periodsPerYear) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Le rang de la periode depasse le nombre de periodes par an',
-        path: ['periodIndex']
-      });
-    }
-  });
+  .superRefine(
+    (value, ctx) => {
+      checkPeriodBounds(value, ctx);
+      if (value.periodsPerYear === 1 && /^\d{4}-\d{2}$/.test(value.period.trim())) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "Pour un appel annuel (1 période par an), la période doit être l'année (AAAA), pas un mois (AAAA-MM).",
+          path: ['period']
+        });
+      }
+      if (value.periodIndex !== undefined && value.periodIndex > value.periodsPerYear) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Le rang de la periode depasse le nombre de periodes par an',
+          path: ['periodIndex']
+        });
+      }
+    },
+    { when: unlessFieldsFailed('periodStart', 'periodEnd') }
+  );
 
 export const budgetListQuerySchema = z.object({
   fiscalYear: z.coerce.number().int().min(2000).optional(),
@@ -599,7 +608,7 @@ export const createLotOwnerProfileSchema = z
     ownedSince: z.coerce.date(),
     ownedUntil: z.coerce.date().optional(),
     portalAccessEnabled: z.boolean().optional().default(false),
-    notificationPrefs: z.record(z.any()).optional(),
+    notificationPrefs: z.record(z.string(), z.any()).optional(),
     isActive: z.boolean().optional().default(true),
     previousOwnersHandling: z.enum(['CLOSE', 'KEEP']).optional()
   })
@@ -615,7 +624,7 @@ export const updateLotOwnerProfileSchema = z
     ownedSince: z.coerce.date().optional(),
     ownedUntil: z.coerce.date().nullable().optional(),
     portalAccessEnabled: z.boolean().optional(),
-    notificationPrefs: z.record(z.any()).nullable().optional(),
+    notificationPrefs: z.record(z.string(), z.any()).nullable().optional(),
     isActive: z.boolean().optional()
   })
   .refine(value => Object.keys(value).length > 0, {
@@ -761,7 +770,7 @@ const optionalQuery = <T extends z.ZodTypeAny>(schema: T) =>
 const searchQuery = optionalQuery(z.string().trim().min(1).max(100));
 
 /** Liste de valeurs d'enum separees par des virgules (une seule valeur reste valide). */
-const csvEnumQuery = <E extends z.ZodEnum<[string, ...string[]]>>(values: E) =>
+const csvEnumQuery = <E extends z.ZodEnum>(values: E) =>
   optionalQuery(
     z
       .string()
@@ -771,7 +780,7 @@ const csvEnumQuery = <E extends z.ZodEnum<[string, ...string[]]>>(values: E) =>
           .map(part => part.trim())
           .filter(Boolean)
       )
-      .pipe(z.array(values).min(1).max(values.options.length))
+      .pipe(z.array(values).min(1).max(values.options.length) as z.ZodType<z.output<E>[], string[]>)
   );
 
 // Jour aaaa-mm-jj RÉEL (2026-02-31 et 2026-13-45 → 400) : `from` = début du jour,
@@ -783,6 +792,8 @@ const checkDateOrder = (value: { from?: Date; to?: Date }) => !value.from || !va
 // Message relayé par le middleware d'erreurs (traduit à la requête) ; marqueur = extraction i18n.
 // @i18n-keys
 const dateOrderMessage = { message: 'La date de début doit être antérieure ou égale à la date de fin.' };
+// `from` / `to` portent une transformation : si l'un est refusé, il garde sa valeur brute et la comparaison n'a pas de sens.
+const dateOrderRefine = { ...dateOrderMessage, when: unlessFieldsFailed('from', 'to') };
 
 export const paymentReminderListQuerySchema = z
   .object({
@@ -792,30 +803,30 @@ export const paymentReminderListQuerySchema = z
     level: optionalQuery(z.coerce.number().int().min(1).max(1000)),
     from: fromDayQuery,
     to: toDayQuery,
-    lotId: optionalQuery(z.string().uuid())
+    lotId: optionalQuery(z.string().guid())
   })
-  .refine(checkDateOrder, dateOrderMessage);
+  .refine(checkDateOrder, dateOrderRefine);
 
 export const latePenaltyListQuerySchema = z.object({
   search: searchQuery,
   waived: optionalQuery(z.enum(['true', 'false']).transform(value => value === 'true')),
-  lotId: optionalQuery(z.string().uuid())
+  lotId: optionalQuery(z.string().guid())
 });
 
 export const paymentScheduleListQuerySchema = z.object({
   search: searchQuery,
   status: csvEnumQuery(z.enum(['ACTIVE', 'COMPLETED', 'DEFAULTED'])),
-  lotId: optionalQuery(z.string().uuid())
+  lotId: optionalQuery(z.string().guid())
 });
 
 export const chargeCallListQuerySchema = z.object({
   search: searchQuery,
-  lotId: optionalQuery(z.string().uuid()),
+  lotId: optionalQuery(z.string().guid()),
   status: csvEnumQuery(z.enum(['PENDING', 'PARTIAL', 'PAID', 'OVERDUE'])),
   period: optionalQuery(z.string().trim().min(1).max(100)),
   // Un identifiant d'un autre syndic ou d'une autre agence ne ramène aucun appel : la requête reste bornée à la copropriété.
-  budgetId: optionalQuery(z.string().uuid()),
-  fundId: optionalQuery(z.string().uuid())
+  budgetId: optionalQuery(z.string().guid()),
+  fundId: optionalQuery(z.string().guid())
 });
 
 /** `GET .../charges/batch?status=&period=` : un statut inconnu est refuse (400) au lieu d'atteindre Prisma (500). */
@@ -831,7 +842,7 @@ export const ownerAccountTransactionListQuerySchema = z
     type: csvEnumQuery(z.enum(['CHARGE_CALL', 'PAYMENT', 'PENALTY', 'WAIVER', 'ADJUSTMENT', 'FUND_TRANSFER'])),
     search: searchQuery
   })
-  .refine(checkDateOrder, dateOrderMessage);
+  .refine(checkDateOrder, dateOrderRefine);
 
 export const createOwnerAccountAdjustmentSchema = z.object({
   direction: z.enum(['DEBIT', 'CREDIT']),

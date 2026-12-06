@@ -17,11 +17,11 @@ const inviteCollaboratorSchema = z.object({
   // de casse (`SuperAdmin@…` invite alors que le compte est `superadmin@…`),
   // et `Invitation.email` finissait a casse variable au fil du temps.
   email: z.string().email().toLowerCase().trim(),
-  roleIds: z.array(z.string().uuid()).min(1)
+  roleIds: z.array(z.string().guid()).min(1)
 });
 
 const acceptInvitationSchema = z.object({
-  token: z.string().uuid(),
+  token: z.string().guid(),
   // Requis uniquement pour un NOUVEAU compte ; un compte existant n'en a pas
   // besoin (voir acceptInvitation, qui n'accepte jamais de reecrire un mot
   // de passe existant). La validation de sa presence/force reste faite par

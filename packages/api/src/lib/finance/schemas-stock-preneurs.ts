@@ -32,8 +32,8 @@ const teamSchema = z
 
 const phoneSchema = z.string().trim().max(30, 'Le téléphone compte au plus 30 caractères.').nullable().optional();
 
-const employeeIdSchema = z.string().uuid('Identifiant d’employé invalide.').nullable().optional();
-const contractorIdSchema = z.string().uuid('Identifiant de tâcheron invalide.').nullable().optional();
+const employeeIdSchema = z.string().guid('Identifiant d’employé invalide.').nullable().optional();
+const contractorIdSchema = z.string().guid('Identifiant de tâcheron invalide.').nullable().optional();
 
 /** Un preneur se lie à un employé OU à un tâcheron, jamais aux deux. */
 function refineSingleLink(

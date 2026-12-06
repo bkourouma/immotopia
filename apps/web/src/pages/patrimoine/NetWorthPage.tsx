@@ -29,6 +29,7 @@ import { AssetUsageBanner } from '../../components/patrimoine/AssetUsageBanner';
 import { ASSET_USAGE_QUERY_KEY } from '../../services/personal-space-service';
 import { t } from '../../i18n/t';
 import { HelpButton, HelpSectionTitle } from '../../help';
+import { useTenantType } from '../../hooks/useTenantType';
 
 const HISTORY_MONTHS = 12;
 
@@ -73,6 +74,8 @@ const ExclusionBanner: React.FC<{ tenantId: string; result: NetWorthResult; asse
   );
 };
 
+const OnboardingCard = React.lazy(() => import('../../components/onboarding/OnboardingCard'));
+
 /**
  * Tableau de bord de la valeur nette : total des actifs, total des dettes,
  * valeur nette, répartition par classe, évolution et éléments exclus.
@@ -81,8 +84,10 @@ export const NetWorthPage: React.FC = () => {
   const { tenantId } = useParams<{ tenantId: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { tenantMembership } = useAuth();
+  const { user, tenantMembership } = useAuth();
   const agence = tenantId || tenantMembership?.tenantId;
+  // Le tableau de bord d'un espace particulier redirige ici : la carte d'accueil s'y place (type en cache, sans requête).
+  const tenantType = useTenantType(agence, Boolean(agence), tenantMembership?.tenant?.type ?? null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const netWorth = useQuery({
@@ -132,6 +137,12 @@ export const NetWorthPage: React.FC = () => {
         primaryAction={{ label: t('Ajouter un actif'), icon: <PlusOutlined />, onClick: openDrawer }}
         extra={data && !empty ? <NetWorthExportButtons tenantId={agence} /> : undefined}
       />
+
+      {tenantType === 'PARTICULIER' && agence && user ? (
+        <React.Suspense fallback={null}>
+          <OnboardingCard key={`${agence}:${user.id}`} tenantId={agence} />
+        </React.Suspense>
+      ) : null}
 
       <AssetUsageBanner tenantId={agence} />
 

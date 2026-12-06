@@ -177,8 +177,10 @@ const MENU_REQUIREMENTS: Record<string, string[]> = {
   // Chantiers et stock (lot 040, écrans §2.3) : les six onglets du stock exigent
   // STOCK_VIEW, les trois du suivi des chantiers FINANCE_ACCOUNTS_READ ; le
   // groupe s'ouvre avec l'une ou l'autre (un magasinier ne voit que le stock).
-  'finance-chantiers-stock': ['STOCK_VIEW', 'FINANCE_ACCOUNTS_READ'],
+  'finance-chantiers-stock': ['STOCK_VIEW', 'FINANCE_ACCOUNTS_READ', 'FINANCE_SITE_PROGRESS_RECORD'],
   'finance-chantiers': ['FINANCE_ACCOUNTS_READ'],
+  // Chef de chantier : avancement physique sans montant (droit de saisie seul).
+  'finance-avancement-chantiers': ['FINANCE_SITE_PROGRESS_RECORD'],
   'finance-stock': ['STOCK_VIEW'],
   'finance-main-oeuvre': ['FINANCE_ACCOUNTS_READ'],
   'finance-salaires': ['FINANCE_ACCOUNTS_READ'],

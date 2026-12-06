@@ -9,10 +9,10 @@ import { sha256Hex } from './plan-hash';
 
 export const colleagueNotificationInput = z
   .object({
-    requestId: z.string().uuid(),
-    recipientIds: z.array(z.string().uuid()).min(1).max(20),
+    requestId: z.string().guid(),
+    recipientIds: z.array(z.string().guid()).min(1).max(20),
     message: z.string().trim().min(1).max(1000),
-    analysis: z.object({ conversationId: z.string().uuid(), artifactId: z.string().uuid() }).strict().optional(),
+    analysis: z.object({ conversationId: z.string().guid(), artifactId: z.string().guid() }).strict().optional(),
     share: z.literal(true).optional()
   })
   .strict();

@@ -208,6 +208,10 @@ n'est écrit dans le stock ni dans l'inventaire, aucun quota n'est consommé.
   à l'aveugle strict (W-D2), le chef ne doit lire aucun solde, même hors
   comptage ; il n'utilise pas les écrans du stock. Une agence qui veut lui
   ouvrir le web lui attribue en plus un rôle qui porte `STOCK_VIEW`.
+  **Ajout du 05/12/2026** : le rôle porte aussi
+  `FINANCE_SITE_PROGRESS_RECORD` (saisie de l'avancement physique, spec 018),
+  qui lui ouvre le seul écran web « Avancement des chantiers ». Le principe
+  aveugle tient : ce droit n'ouvre aucun solde ni aucun montant.
 - **W2-R2.** Libellé « Chef de chantier » dans `TENANT_ROLE_LABELS_FR`
   (`src/services/invitation-service.ts:26-31`) et dans les libellés web.
 - **W2-R3.** Créé par le seed et par une migration de données idempotente
@@ -1052,7 +1056,9 @@ Aucune décision n'est renversée.
 ## 14. Questions ouvertes
 
 1. **`STOCK_VIEW` du chef** (§3.3) : **tranché par le Pilote le 04/10** — retiré
-   (aveugle strict W-D2). Le rôle ne porte que `STOCK_COUNT`.
+   (aveugle strict W-D2). Côté stock, le rôle ne porte que `STOCK_COUNT` ;
+   il a reçu le 05/12/2026 `FINANCE_SITE_PROGRESS_RECORD` (avancement
+   physique, sans montant, voir W2-R1).
 2. **Comptes sans e-mail** : un chef doit être membre, donc avoir un compte
    invité par e-mail. Beaucoup de chefs n'en ont pas. Faut-il une invitation
    sans e-mail (hors lot) ?

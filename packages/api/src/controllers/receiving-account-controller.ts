@@ -123,7 +123,7 @@ function coOwnerScope(req: Request) {
   return req.coOwnerPortal.scope;
 }
 
-const coOwnerQuerySchema = z.object({ syndicId: z.string().uuid().optional() }).strict();
+const coOwnerQuerySchema = z.object({ syndicId: z.string().guid().optional() }).strict();
 
 export const listTenantPortalReceivingAccountsHandler = asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await listTenantPortalReceivingAccounts(tenantPortalTenantId(req)) });

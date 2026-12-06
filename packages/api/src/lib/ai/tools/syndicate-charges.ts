@@ -15,8 +15,8 @@ const maxCalls = 20_000;
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 const inputSchema = z
   .object({
-    syndicateId: z.string().uuid(),
-    lotId: z.string().uuid().optional(),
+    syndicateId: z.string().guid(),
+    lotId: z.string().guid().optional(),
     year: z.number().int().min(1900).max(9998),
     month: z.string().regex(monthPattern).optional(),
     batchType: z.nativeEnum(BatchType).optional()

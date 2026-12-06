@@ -8,7 +8,7 @@ import { RENTAL_DECLARATION_PAYMENT_METHODS } from './types';
  * `mobileOperator`, `transactionPhone`), jamais d'identifiant d'agence.
  */
 
-const uuid = z.string().uuid();
+const uuid = z.string().guid();
 const emptyToUndefined = (value: unknown) => (value === '' || value === null ? undefined : value);
 
 export const declareBodySchema = z

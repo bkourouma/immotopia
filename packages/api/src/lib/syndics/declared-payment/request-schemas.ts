@@ -13,7 +13,7 @@ import { zSearch } from '../../../utils/list-query-schemas';
  * Les montants sont des entiers de FCFA (aucune décimale acceptée).
  */
 
-const uuid = z.string().uuid();
+const uuid = z.string().guid();
 
 const lineSchema = z
   .object({

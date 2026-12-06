@@ -17,6 +17,7 @@ import { sendOwnerStatement } from '../lib/patrimoine/notifications';
 import { OWNER_STATEMENT_COMPUTATION_VERSION } from '../lib/patrimoine/owner-statement-computation';
 import { listOwnerStatementEligibleProperties } from '../lib/patrimoine/owner-statement-eligible-properties';
 import { z } from 'zod';
+import { visibleIssues } from '../lib/zod-compat';
 
 function resolveTenantId(req: Request): string {
   const tenantId = req.params.tenantId || req.tenantContext?.tenantId;
@@ -30,7 +31,7 @@ export function parseListOwnerStatementsQuery(query: Request['query']) {
   if (!parsed.success) {
     throw new BadRequestError(
       t('Paramètres de recherche invalides.'),
-      parsed.error.issues.map(issue => ({ field: issue.path.join('.'), message: issue.message }))
+      visibleIssues(parsed.error.issues).map(issue => ({ field: issue.path.join('.'), message: issue.message }))
     );
   }
   return parsed.data;
@@ -60,7 +61,7 @@ export const listOwnerStatementsHandler = asyncHandler(async (req: Request, res:
 /** GET /owner-statements/eligible-properties — sélection limitée au propriétaire choisi. */
 export const listOwnerStatementEligiblePropertiesHandler = asyncHandler(async (req: Request, res: Response) => {
   const tenantId = resolveTenantId(req);
-  const { ownerContactId } = z.object({ ownerContactId: z.string().uuid() }).parse(req.query);
+  const { ownerContactId } = z.object({ ownerContactId: z.string().guid() }).parse(req.query);
   const data = await listOwnerStatementEligibleProperties(tenantId, ownerContactId);
   res.json({ success: true, data });
 });

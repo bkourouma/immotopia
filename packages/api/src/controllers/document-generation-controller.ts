@@ -10,6 +10,7 @@ import { toRentalDocumentDto } from '../services/rental-document-service';
 import { DocumentType } from '@prisma/client';
 import { AppError, BadRequestError, asyncHandler, UnauthorizedError } from '../middleware/error-middleware';
 import { t } from '../i18n';
+import { visibleIssues } from '../lib/zod-compat';
 
 const UNSUPPORTED_DOC_TYPES = ['LEASE_ADDENDUM', 'RENT_QUITTANCE', 'DEPOSIT_RECEIPT', 'OTHER'] as const;
 
@@ -24,9 +25,9 @@ const generateDocumentSchema = z.object({
     // Types connus mais sans générateur : refusés par une 400 explicite (BUG-2026-11-04-028/029).
     ...UNSUPPORTED_DOC_TYPES
   ]),
-  sourceKey: z.string().uuid(), // leaseId or paymentId
-  templateId: z.string().uuid().optional(),
-  installmentId: z.string().uuid().optional(),
+  sourceKey: z.string().guid(), // leaseId or paymentId
+  templateId: z.string().guid().optional(),
+  installmentId: z.string().guid().optional(),
   startDate: z.string().optional(), // For RENT_STATEMENT
   endDate: z.string().optional(), // For RENT_STATEMENT
   title: z.string().trim().max(200).optional(),
@@ -34,7 +35,7 @@ const generateDocumentSchema = z.object({
 });
 
 /** Corps de la régénération : `templateId` UUID ou absent (jamais un objet de filtre Prisma). */
-const regenerateDocumentSchema = z.object({ templateId: z.string().uuid().nullish() }).strict();
+const regenerateDocumentSchema = z.object({ templateId: z.string().guid().nullish() }).strict();
 
 /** Période d'un relevé : deux dates valides, fin >= début. */
 function parseStatementPeriod(startDate?: string, endDate?: string): { startDate: Date; endDate: Date } {
@@ -116,7 +117,7 @@ export async function generateDocumentHandler(req: Request, res: Response): Prom
       res.status(400).json({
         success: false,
         message: 'Données invalides',
-        errors: error.errors
+        errors: visibleIssues(error.issues)
       });
       return;
     }

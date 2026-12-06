@@ -13,7 +13,7 @@ const STEP_STATUSES = ['A_FAIRE', 'EN_COURS', 'TERMINEE', 'BLOQUEE'] as const;
 export const MAX_CUSTOM_STEPS = 30;
 const MAX_COST_XOF = 999_999_999_999;
 
-const uuid = z.string().uuid();
+const uuid = z.string().guid();
 const label = z.string().trim().min(1).max(200);
 const notes = z.string().trim().max(5000);
 const reason = z.string().trim().max(500);

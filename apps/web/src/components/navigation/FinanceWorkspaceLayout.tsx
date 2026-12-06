@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import { useParams } from 'react-router-dom';
+import AuthContext from '../../context/AuthContext';
 import { WorkspaceLayout } from './WorkspaceLayout';
 import {
   FINANCE_WORKSPACES,
   filterWorkspaceTabsByAccess,
+  filterWorkspaceTabsByPermission,
   financeWorkspaceTabs
 } from '../../navigation/finance-workspaces';
 import { CORE_ONLY_ACCESS, useFeatureAccessState } from '../../hooks/useMenuAccess';
@@ -29,8 +31,14 @@ export const FinanceWorkspaceLayout: React.FC<FinanceWorkspaceLayoutProps> = ({ 
   const { tenantId } = useParams<{ tenantId: string }>();
   const label = FINANCE_WORKSPACES[family].label();
   const { access, loading } = useFeatureAccessState(tenantId, true);
+  const user = useContext(AuthContext)?.user;
+  const granted = user?.memberships?.find(m => m.tenantId === tenantId)?.permissions ?? null;
   const tabs = tenantId
-    ? filterWorkspaceTabsByAccess(financeWorkspaceTabs(family, tenantId), loading ? CORE_ONLY_ACCESS : access)
+    ? filterWorkspaceTabsByPermission(
+        family,
+        filterWorkspaceTabsByAccess(financeWorkspaceTabs(family, tenantId), loading ? CORE_ONLY_ACCESS : access),
+        user?.globalRole === 'SUPER_ADMIN' ? null : granted
+      )
     : [];
 
   return <WorkspaceLayout eyebrow={t('Finance')} title={label} tabs={tabs} tabsLabel={label} />;

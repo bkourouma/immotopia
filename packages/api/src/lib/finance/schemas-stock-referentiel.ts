@@ -63,7 +63,7 @@ const booleanQueryParam = z
  * lire sans ouvrir `node_modules`.
  */
 export const stockLocationKindSchema = z.enum(['WAREHOUSE', 'SITE'], {
-  errorMap: () => ({ message: 'Nature de lieu de stockage invalide.' })
+  error: () => ({ message: 'Nature de lieu de stockage invalide.' })
 });
 
 /**
@@ -72,7 +72,7 @@ export const stockLocationKindSchema = z.enum(['WAREHOUSE', 'SITE'], {
  * qu'une autre méthode est disponible.
  */
 export const stockValuationMethodSchema = z.enum(['WEIGHTED_AVERAGE'], {
-  errorMap: () => ({ message: 'Méthode de valorisation invalide.' })
+  error: () => ({ message: 'Méthode de valorisation invalide.' })
 });
 
 // ---------------------------------------------------------------------------
@@ -85,7 +85,7 @@ export const createStockItemSchema = z
     label: z.string().min(1, 'La désignation de l’article est obligatoire.'),
     unit: z.string().min(1, 'L’unité de l’article est obligatoire.'),
     category: z.string().min(1, 'La famille ne peut pas être une chaîne vide.').nullable().optional(),
-    defaultCostCategoryId: z.string().uuid('Identifiant de poste de dépense invalide.').nullable().optional()
+    defaultCostCategoryId: z.string().guid('Identifiant de poste de dépense invalide.').nullable().optional()
   })
   .strict();
 
@@ -106,7 +106,7 @@ export const updateStockItemSchema = z
     // reconvertie (contrat). Le domaine laisse faire, l'écran prévient.
     unit: z.string().min(1, 'L’unité de l’article ne peut pas être vide.').optional(),
     category: z.string().min(1, 'La famille ne peut pas être une chaîne vide.').nullable().optional(),
-    defaultCostCategoryId: z.string().uuid('Identifiant de poste de dépense invalide.').nullable().optional(),
+    defaultCostCategoryId: z.string().guid('Identifiant de poste de dépense invalide.').nullable().optional(),
     isActive: z.boolean().optional()
   })
   .strict()
@@ -127,7 +127,7 @@ export const listStockItemsQuerySchema = z
     search: zSearch(),
     unit: zSearch(100),
     category: zSearch(100),
-    defaultCostCategoryId: z.string().uuid().optional(),
+    defaultCostCategoryId: z.string().guid().optional(),
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(20)
   })
@@ -143,7 +143,7 @@ export const createStockLocationSchema = z
   .object({
     kind: stockLocationKindSchema,
     label: z.string().min(1, 'Le libellé du lieu de stockage est obligatoire.'),
-    siteId: z.string().uuid('Identifiant de chantier invalide.').nullable().optional()
+    siteId: z.string().guid('Identifiant de chantier invalide.').nullable().optional()
   })
   .strict()
   // Vérification de forme, redondante avec le domaine

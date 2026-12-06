@@ -305,7 +305,7 @@ describe('Chantiers et stock — lot 040 (ecrans §2.3)', () => {
     const entree = catalogForPersona(persona)
       .flatMap(section => section.entries)
       .find(entry => entry.menuKey === groupe);
-    expect(entree?.requires).toEqual(['STOCK_VIEW', 'FINANCE_ACCOUNTS_READ']);
+    expect(entree?.requires).toEqual(['STOCK_VIEW', 'FINANCE_ACCOUNTS_READ', 'FINANCE_SITE_PROGRESS_RECORD']);
     expect(entree?.children.find(child => child.menuKey === stock)?.requires).toEqual(['STOCK_VIEW']);
     expect(entree?.children.find(child => child.menuKey === chantiers)?.requires).toEqual(['FINANCE_ACCOUNTS_READ']);
   });
@@ -330,5 +330,22 @@ describe('Chantiers et stock — lot 040 (ecrans §2.3)', () => {
     ).result.current;
     const entree = nav?.tree.find(group => group.key === 'finance-chantiers-stock');
     expect(entree?.children?.map(child => child.key)).toEqual(['finance-stock']);
+  });
+
+  it('le chef de chantier (STOCK_COUNT + saisie d’avancement) voit « Avancement des chantiers » sans « Suivi des chantiers »', () => {
+    const droits = new Set(['STOCK_COUNT', 'FINANCE_SITE_PROGRESS_RECORD']);
+    const nav = renderHook(() => useFilteredNavigation(NAVIGATION.collaborateur, new Set(), null, false, droits)).result
+      .current;
+    const entree = nav?.tree.find(group => group.key === 'finance-chantiers-stock');
+    expect(entree?.children?.map(child => child.key)).toEqual(['finance-avancement-chantiers']);
+    expect(entree?.href).toBe('/tenant/:tenantId/finance/avancement-chantiers');
+  });
+
+  it('sans le droit de saisie, l’entrée « Avancement des chantiers » est absente', () => {
+    const nav = renderHook(() =>
+      useFilteredNavigation(NAVIGATION.collaborateur, new Set(), null, false, new Set(MAGASINIER))
+    ).result.current;
+    const entree = nav?.tree.find(group => group.key === 'finance-chantiers-stock');
+    expect(entree?.children?.map(child => child.key)).not.toContain('finance-avancement-chantiers');
   });
 });

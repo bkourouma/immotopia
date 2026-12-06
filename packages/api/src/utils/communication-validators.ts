@@ -5,13 +5,13 @@
 import { z } from 'zod';
 
 const communicationTypeEnum = z.enum(['ANNOUNCEMENT', 'ALERT', 'NOTIFICATION'], {
-  errorMap: () => ({ message: 'Type invalide. Valeurs: ANNOUNCEMENT, ALERT, NOTIFICATION' })
+  error: () => ({ message: 'Type invalide. Valeurs: ANNOUNCEMENT, ALERT, NOTIFICATION' })
 });
 const communicationChannelEnum = z.enum(['EMAIL', 'WHATSAPP', 'SMS'], {
-  errorMap: () => ({ message: 'Canal invalide. Valeurs: EMAIL, WHATSAPP, SMS' })
+  error: () => ({ message: 'Canal invalide. Valeurs: EMAIL, WHATSAPP, SMS' })
 });
 const recipientTypeEnum = z.enum(['OWNER', 'RENTER', 'AGENCY_USER', 'CONTACT'], {
-  errorMap: () => ({ message: 'Type destinataire invalide. Valeurs: OWNER, RENTER, AGENCY_USER, CONTACT' })
+  error: () => ({ message: 'Type destinataire invalide. Valeurs: OWNER, RENTER, AGENCY_USER, CONTACT' })
 });
 const eventTriggerEnum = z.enum(
   [
@@ -32,7 +32,7 @@ const eventTriggerEnum = z.enum(
     'PASSWORD_RESET',
     'CUSTOM'
   ],
-  { errorMap: () => ({ message: 'Événement déclencheur invalide' }) }
+  { error: () => ({ message: 'Événement déclencheur invalide' }) }
 );
 
 /** Create template */
@@ -62,9 +62,9 @@ export const createRuleSchema = z.object({
   name: z.string().min(1, 'Le nom est requis').max(200),
   eventTrigger: eventTriggerEnum,
   recipientTypes: z.array(recipientTypeEnum).min(1, 'Au moins un type de destinataire'),
-  templateIdEmail: z.string().uuid().optional().nullable(),
-  templateIdWhatsapp: z.string().uuid().optional().nullable(),
-  templateIdSms: z.string().uuid().optional().nullable(),
+  templateIdEmail: z.string().guid().optional().nullable(),
+  templateIdWhatsapp: z.string().guid().optional().nullable(),
+  templateIdSms: z.string().guid().optional().nullable(),
   copyAgency: z.boolean().optional().default(false),
   active: z.boolean().optional().default(true)
 });
@@ -74,9 +74,9 @@ export const updateRuleSchema = z.object({
   name: z.string().min(1).max(200).optional(),
   eventTrigger: eventTriggerEnum.optional(),
   recipientTypes: z.array(recipientTypeEnum).optional(),
-  templateIdEmail: z.string().uuid().optional().nullable(),
-  templateIdWhatsapp: z.string().uuid().optional().nullable(),
-  templateIdSms: z.string().uuid().optional().nullable(),
+  templateIdEmail: z.string().guid().optional().nullable(),
+  templateIdWhatsapp: z.string().guid().optional().nullable(),
+  templateIdSms: z.string().guid().optional().nullable(),
   copyAgency: z.boolean().optional(),
   active: z.boolean().optional()
 });

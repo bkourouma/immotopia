@@ -109,7 +109,7 @@ describe('particulierNavigation (modèle)', () => {
   const keys = nav.tree.map(group => group.key);
 
   it('ne garde que patrimoine, biens, baux et paramètres', () => {
-    expect(keys).toEqual(['accueil', 'patrimoine', 'biens', 'baux', 'particulier-parametres']);
+    expect(keys).toEqual(['accueil', 'patrimoine', 'biens', 'baux', 'demarrage', 'particulier-parametres']);
   });
 
   it('accueille sur la valeur nette, sans copropriété, chantiers, ventes ni mandats', () => {

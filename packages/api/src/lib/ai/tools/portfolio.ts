@@ -11,7 +11,7 @@ import { assertToolPermission, isoDay, outcome } from './tool-utils';
 
 const propertyPermission = 'PROPERTIES_VIEW';
 const leasePermission = 'RENTAL_LEASES_VIEW';
-const propertyIdSchema = z.string().uuid();
+const propertyIdSchema = z.string().guid();
 const portfolioSchema = z
   .object({
     propertyType: z.nativeEnum(PropertyType).optional(),

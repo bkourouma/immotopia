@@ -115,6 +115,7 @@ function buildRouteLabels(): Record<string, string> {
     nouveau: t('Nouveau'),
     retenues: t('Retenues de garantie'),
     chantiers: t('Chantiers'),
+    'avancement-chantiers': t('Avancement des chantiers'),
     budget: t('Budget du chantier'),
     cloture: t('Lots et clôture'),
     'tableau-de-bord-chantiers': t('Tableau de bord chantiers'),
@@ -165,6 +166,7 @@ function buildRouteLabels(): Record<string, string> {
 
     // Administration d'agence
     tenant: t('Agence'),
+    demarrage: t('Objectifs de démarrage'),
     collaborators: t('Collaborateurs'),
     invite: t('Inviter'),
     invitations: t('Invitations'),

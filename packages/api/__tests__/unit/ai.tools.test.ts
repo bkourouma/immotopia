@@ -273,11 +273,13 @@ describe('registre', () => {
 
   it.each(ALL_TOOLS.map(t => [t.name]))('%s : le schéma JSON écrit à la main correspond au schéma Zod', name => {
     const definition = tool(name);
-    // Un schéma affiné (superRefine, ex. show_artifact) enveloppe l'objet dans un ZodEffects.
-    const schema = definition.inputSchema as unknown as z.ZodTypeAny;
-    const base = schema instanceof z.ZodEffects ? schema.innerType() : schema;
-    const variants: z.ZodObject<z.ZodRawShape>[] =
-      base instanceof z.ZodDiscriminatedUnion ? base.options : [base as z.ZodObject<z.ZodRawShape>];
+    // Zod 4 : un schéma affiné (superRefine, ex. show_artifact) reste un ZodObject, sans enveloppe.
+    type ObjectVariant = z.ZodObject<Record<string, z.ZodTypeAny>>;
+    const base = definition.inputSchema as unknown as z.ZodTypeAny;
+    const variants: ObjectVariant[] =
+      base instanceof z.ZodDiscriminatedUnion
+        ? [...(base.options as unknown as ObjectVariant[])]
+        : [base as ObjectVariant];
     const json = definition.jsonSchema as {
       type: string;
       additionalProperties: boolean;

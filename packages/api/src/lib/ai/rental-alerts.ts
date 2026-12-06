@@ -7,7 +7,7 @@ import { propertyTenantWhere } from '../../utils/property-tenant-guard';
 import { isOverdue } from '../payment-proof/business-days';
 import type { AssistantOwner } from './conversations';
 
-const propertyId = z.string().uuid().optional();
+const propertyId = z.string().guid().optional();
 const days = z.number().int().min(1).max(3660);
 export const rentalAlertRule = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('lease_expiry'), propertyId, days }).strict(),

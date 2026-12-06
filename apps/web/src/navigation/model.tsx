@@ -18,6 +18,7 @@ import {
   MenuOutlined,
   MessageOutlined,
   RobotOutlined,
+  RocketOutlined,
   RiseOutlined,
   SafetyOutlined,
   ShopOutlined,
@@ -422,6 +423,13 @@ function buildNavigation(): Record<PersonaId, PersonaNav> {
           href: financeWorkspaceHref('suivi-chantiers'),
           children: [
             financeLeaf('finance-chantiers', t('Suivi des chantiers'), 'suivi-chantiers'),
+            // Entrée du chef de chantier : il n'a pas « Suivi des chantiers »
+            // (comptes de tiers), seulement la saisie de l'avancement.
+            {
+              key: 'finance-avancement-chantiers',
+              label: t('Avancement des chantiers'),
+              href: '/tenant/:tenantId/finance/avancement-chantiers'
+            },
             financeLeaf('finance-stock', t('Gestion du stock'), 'gestion-stock')
           ]
         },
@@ -710,6 +718,15 @@ function buildNavigation(): Record<PersonaId, PersonaNav> {
           zone: 'more',
           section: 'parametrage',
           href: '/messages'
+        },
+        {
+          // Ouvert à tous les rôles : aucune exigence dans MENU_REQUIREMENTS.
+          key: 'demarrage',
+          label: t('Objectifs de démarrage'),
+          icon: <RocketOutlined />,
+          zone: 'more',
+          section: 'parametrage',
+          href: '/tenant/:tenantId/demarrage'
         },
         {
           key: 'agence',

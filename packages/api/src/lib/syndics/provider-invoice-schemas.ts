@@ -9,8 +9,17 @@ import { dayOrderRefinement, zCsvEnum, zDay, zSearch } from '../../utils/list-qu
  * dont tous les champs arrivent en texte.
  */
 
+/**
+ * Zod 4 rend requises, dans le type de sortie, les clés dont le schéma finit par
+ * `undefined` (`.optional().transform(...)`, `zSearch()`...). Pour un paramètre de
+ * service construit à la main, une clé qui accepte `undefined` reste omissible.
+ */
+type OmissibleWhenUndefined<T> = { [K in keyof T as undefined extends T[K] ? K : never]?: T[K] } & {
+  [K in keyof T as undefined extends T[K] ? never : K]: T[K];
+};
+
 const optionalUuid = z
-  .union([z.string().uuid(), z.literal(''), z.null()])
+  .union([z.string().guid(), z.literal(''), z.null()])
   .optional()
   .transform(value => (value ? value : undefined));
 
@@ -42,7 +51,7 @@ export const INVOICE_STATUSES = ['RECORDED', 'PARTIALLY_PAID', 'PAID', 'CANCELLE
 
 export const createProviderInvoiceSchema = z
   .object({
-    providerId: z.string().uuid(),
+    providerId: z.string().guid(),
     contractId: optionalUuid,
     incidentId: optionalUuid,
     budgetLineItemId: optionalUuid,
@@ -69,7 +78,7 @@ export const updateProviderInvoiceSchema = z
     number: z.string().trim().min(1).max(100).optional(),
     label: z.string().trim().min(1).max(300).optional(),
     dueDate: z.union([z.coerce.date(), z.null()]).optional(),
-    fundId: z.union([z.string().uuid(), z.null()]).optional()
+    fundId: z.union([z.string().guid(), z.null()]).optional()
   })
   .refine(value => Object.values(value).some(field => field !== undefined), {
     message: 'Aucune modification demandée'
@@ -94,9 +103,9 @@ export const createProviderPaymentSchema = z.object({
 
 export const listProviderInvoicesQuerySchema = z
   .object({
-    providerId: z.string().uuid().optional(),
-    contractId: z.string().uuid().optional(),
-    incidentId: z.string().uuid().optional(),
+    providerId: z.string().guid().optional(),
+    contractId: z.string().guid().optional(),
+    incidentId: z.string().guid().optional(),
     /** Numéro de facture, libellé ou nom du prestataire. */
     search: zSearch(),
     /** Un statut ou une liste séparée par des virgules. */
@@ -116,5 +125,5 @@ export const fundMovementsQuerySchema = z.object({
 
 export type CreateProviderInvoiceInput = z.infer<typeof createProviderInvoiceSchema>;
 export type UpdateProviderInvoiceInput = z.infer<typeof updateProviderInvoiceSchema>;
-export type CreateProviderPaymentInput = z.infer<typeof createProviderPaymentSchema>;
+export type CreateProviderPaymentInput = OmissibleWhenUndefined<z.infer<typeof createProviderPaymentSchema>>;
 export type ListProviderInvoicesQuery = z.infer<typeof listProviderInvoicesQuerySchema>;

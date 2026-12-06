@@ -19,11 +19,11 @@ const summary = {
   updatedAt: true
 } as const;
 
-export const conversationParams = z.object({ id: z.string().uuid() });
+export const conversationParams = z.object({ id: z.string().guid() });
 export const historyQuery = z.object({
   archived: z.enum(['true', 'false']).default('false'),
   q: z.string().trim().max(200).default(''),
-  cursor: z.string().uuid().optional()
+  cursor: z.string().guid().optional()
 });
 export const conversationPatch = z
   .object({

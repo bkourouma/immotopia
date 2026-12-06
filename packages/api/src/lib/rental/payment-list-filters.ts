@@ -31,6 +31,7 @@ import {
 } from '../../utils/list-query-schemas';
 import { t } from '../../i18n';
 import { escapeLike } from '../../utils/like-escape';
+import { visibleIssues } from '../zod-compat';
 
 export interface PaymentListExtras {
   search?: string;
@@ -90,7 +91,7 @@ function parseOrThrow<S extends z.ZodTypeAny>(schema: S, query: Request['query']
   if (!parsed.success) {
     throw new BadRequestError(
       t('Paramètres de recherche invalides.'),
-      parsed.error.issues.map(issue => ({ field: issue.path.join('.'), message: issue.message }))
+      visibleIssues(parsed.error.issues).map(issue => ({ field: issue.path.join('.'), message: issue.message }))
     );
   }
   return parsed.data;

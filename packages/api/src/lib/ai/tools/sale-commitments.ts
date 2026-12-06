@@ -11,7 +11,7 @@ import { assertToolPermission, isoDay, outcome } from './tool-utils';
 const permission = 'CRM_DEALS_VIEW';
 const inputSchema = z
   .object({
-    programId: z.string().uuid().optional(),
+    programId: z.string().guid().optional(),
     signedFrom: z.string().date().optional(),
     signedTo: z.string().date().optional(),
     onlyOverdue: z.boolean().optional()

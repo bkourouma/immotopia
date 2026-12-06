@@ -8,7 +8,7 @@ const PERMISSION = 'PROPERTIES_VIEW';
 
 const inputSchema = z
   .object({
-    propertyId: z.string().uuid(),
+    propertyId: z.string().guid(),
     includeExpired: z.boolean().optional()
   })
   .strict();

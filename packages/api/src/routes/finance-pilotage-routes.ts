@@ -2,10 +2,11 @@ import { Router } from 'express';
 import { authenticate } from '../middleware/auth-middleware';
 import { requireTenantAccess } from '../middleware/tenant-middleware';
 import {
-  requireAccountsRead,
   requireDocumentsValidate,
   requireReportsRead,
-  requireSitesManage
+  requireSitesManage,
+  requireSiteProgressRead,
+  requireSiteProgressRecord
 } from '../middleware/finance-rbac-middleware';
 import {
   acknowledgeBudgetAlertHandler,
@@ -14,6 +15,7 @@ import {
   setSiteBudgetThresholdHandler,
   listOpenBudgetAlertsHandler,
   listSiteProgressHandler,
+  listSitesProgressBoardHandler,
   recordSiteProgressHandler
 } from '../controllers/finance-pilotage-controller';
 
@@ -25,8 +27,9 @@ import {
  * hors du territoire de cet agent (fichier-registre monté à l'intégration).
  * Modèle : `routes/finance-sites-routes.ts` (lot 2).
  *
- * Aucune permission neuve : les cinq routes réutilisent les droits des lots 1
- * et 2 (`finance-rbac-middleware.ts`), comme le veut le contrat.
+ * Les routes réutilisent les droits des lots 1 et 2 (`finance-rbac-middleware.ts`),
+ * sauf l'avancement physique, ouvert aussi au droit dédié
+ * `FINANCE_SITE_PROGRESS_RECORD` (Chef de chantier, sans aucun montant).
  *
  * **Attention à l'ordre de montage** (hors du territoire de cet agent, signalé
  * ici pour l'intégrateur) : `GET /sites/dashboard` a la même forme que
@@ -50,9 +53,13 @@ router.use('/tenants/:tenantId/finance', authenticate, requireTenantAccess);
 // Avancement physique
 // ---------------------------------------------------------------------------
 
-router.get('/tenants/:tenantId/finance/sites/:siteId/progress', requireAccountsRead, listSiteProgressHandler);
+// Tableau des chantiers pour la saisie d'avancement du Chef de chantier. Chemin
+// a plat expres : `/finance/sites/:siteId` existe deja (lot 2). Aucun montant.
+router.get('/tenants/:tenantId/finance/sites-progress', requireSiteProgressRead, listSitesProgressBoardHandler);
 
-router.post('/tenants/:tenantId/finance/sites/:siteId/progress', requireSitesManage, recordSiteProgressHandler);
+router.get('/tenants/:tenantId/finance/sites/:siteId/progress', requireSiteProgressRead, listSiteProgressHandler);
+
+router.post('/tenants/:tenantId/finance/sites/:siteId/progress', requireSiteProgressRecord, recordSiteProgressHandler);
 
 // ---------------------------------------------------------------------------
 // Alertes de dépassement

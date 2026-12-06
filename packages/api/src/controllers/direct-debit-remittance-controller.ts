@@ -27,7 +27,7 @@ import {
  * Les erreurs typées remontent au gestionnaire central (asyncHandler).
  */
 
-const uuid = z.string().uuid();
+const uuid = z.string().guid();
 
 function tenantOf(req: Request): string {
   const tenantId = req.tenantContext?.tenantId || req.params.tenantId;

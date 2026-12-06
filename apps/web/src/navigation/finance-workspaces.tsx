@@ -66,6 +66,14 @@ export interface FinanceWorkspaceTab {
   icon: React.ReactNode;
   /** Chemins hors du préfixe de l'onglet qui l'allument quand même. */
   activeFor?: string[];
+  /**
+   * Droits dont UN SEUL ouvre l'onglet. Absent : aucun filtre par droit. Le
+   * filtre est tolérant (droits inconnus ou liste vide : l'onglet reste) ; le
+   * serveur reste l'autorité.
+   */
+  anyOf?: string[];
+  /** L'onglet a sa propre entrée de menu : il n'allume pas celle de l'espace. */
+  ownMenuEntry?: boolean;
 }
 
 export interface FinanceWorkspace {
@@ -212,18 +220,35 @@ export const FINANCE_WORKSPACES: Record<FinanceWorkspaceFamily, FinanceWorkspace
   'suivi-chantiers': {
     label: () => t('Suivi des chantiers'),
     tabs: [
-      { key: 'chantiers', label: () => t('Chantiers'), href: `${FINANCE}/chantiers`, icon: <BuildOutlined /> },
+      {
+        key: 'chantiers',
+        label: () => t('Chantiers'),
+        href: `${FINANCE}/chantiers`,
+        icon: <BuildOutlined />,
+        anyOf: ['FINANCE_ACCOUNTS_READ']
+      },
+      // Le chef de chantier y saisit l'avancement physique, sans aucun montant.
+      {
+        key: 'avancement-chantiers',
+        label: () => t('Avancement des chantiers'),
+        href: `${FINANCE}/avancement-chantiers`,
+        icon: <PercentageOutlined />,
+        anyOf: ['FINANCE_SITE_PROGRESS_RECORD'],
+        ownMenuEntry: true
+      },
       {
         key: 'tableau-de-bord-chantiers',
         label: () => t('Tableau de bord'),
         href: `${FINANCE}/tableau-de-bord-chantiers`,
-        icon: <DashboardOutlined />
+        icon: <DashboardOutlined />,
+        anyOf: ['FINANCE_REPORTS_READ']
       },
       {
         key: 'baux-terrain',
         label: () => t('Baux de terrain'),
         href: `${FINANCE}/baux-terrain`,
-        icon: <EnvironmentOutlined />
+        icon: <EnvironmentOutlined />,
+        anyOf: ['FINANCE_ACCOUNTS_READ']
       }
     ]
   },
@@ -298,7 +323,7 @@ export function financeWorkspaceHref(family: FinanceWorkspaceFamily): string {
  * chacun de ses onglets.
  */
 export function financeWorkspaceActiveFor(family: FinanceWorkspaceFamily): string[] {
-  const [first, ...rest] = FINANCE_WORKSPACES[family].tabs;
+  const [first, ...rest] = FINANCE_WORKSPACES[family].tabs.filter(tab => !tab.ownMenuEntry);
   return [...(first.activeFor ?? []), ...rest.flatMap(tab => [tab.href, ...(tab.activeFor ?? [])])];
 }
 
@@ -330,5 +355,22 @@ export function filterWorkspaceTabsByAccess(
   return tabs.filter(tab => {
     const feature = featureForAgencyPath(tab.href);
     return feature === null || access[feature] !== 'NONE';
+  });
+}
+
+/**
+ * Retire les onglets dont aucun droit (`anyOf`) n'est détenu. `granted` nul ou
+ * vide : droits inconnus, tout reste visible (voir `ProtectedRoute`).
+ */
+export function filterWorkspaceTabsByPermission(
+  family: FinanceWorkspaceFamily,
+  tabs: WorkspaceTabItem[],
+  granted: readonly string[] | null
+): WorkspaceTabItem[] {
+  if (!granted || granted.length === 0) return tabs;
+  const required = new Map(FINANCE_WORKSPACES[family].tabs.map(tab => [tab.key, tab.anyOf]));
+  return tabs.filter(tab => {
+    const anyOf = required.get(tab.key);
+    return !anyOf || anyOf.some(key => granted.includes(key));
   });
 }

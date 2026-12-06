@@ -57,7 +57,8 @@ import type {
   SiteBudget,
   SiteBudgetAlert,
   SiteDashboardRow,
-  SiteEngagement
+  SiteEngagement,
+  SiteProgressEntry
 } from '../../types/finance-lot3-types';
 import type { Scenario } from './mock-api';
 
@@ -489,10 +490,68 @@ const LIGNES_TABLEAU_DE_BORD: SiteDashboardRow[] = [
   }
 ];
 
+// Historique d'avancement (plus récent d'abord, comme le serveur). GET et POST
+// partagent leur chemin : la fausse API rend la liste dans les deux cas.
+const AVANCEMENTS: SiteProgressEntry[] = [
+  {
+    id: 'avancement-01',
+    siteId: SITE_RICHE,
+    entryDate: '2026-09-15T00:00:00.000Z',
+    percent: 70,
+    note: 'Toiture posée, début des finitions.',
+    createdByUserId: 'user-konan',
+    createdByLabel: 'Mamadou Konan',
+    createdAt: '2026-09-15T16:30:00.000Z'
+  },
+  {
+    id: 'avancement-02',
+    siteId: SITE_RICHE,
+    entryDate: '2026-07-01T00:00:00.000Z',
+    percent: 40,
+    note: null,
+    createdByUserId: 'user-konan',
+    createdByLabel: 'Mamadou Konan',
+    createdAt: '2026-07-01T09:10:00.000Z'
+  }
+];
+
 export function repondreLot3(chemin: string, scenario: Scenario): unknown | null {
   // --- Tableau de bord ---------------------------------------------------
   if (/\/tenants\/[^/]+\/finance\/sites\/dashboard$/.test(chemin)) {
     return { success: true, data: { rows: scenario === 'vide' ? [] : LIGNES_TABLEAU_DE_BORD, currency: 'XOF' } };
+  }
+
+  // --- Tableau d'avancement des chantiers (sans montant) ------------------
+  if (/\/tenants\/[^/]+\/finance\/sites-progress$/.test(chemin)) {
+    return {
+      success: true,
+      data:
+        scenario === 'vide'
+          ? []
+          : [
+              {
+                id: SITE_RICHE,
+                name: 'Villa duplex — Angré Centre',
+                zone: 'Angré, Cocody',
+                status: 'IN_PROGRESS',
+                progressPercent: 40,
+                lastEntryDate: '2026-07-01T00:00:00.000Z'
+              },
+              {
+                id: 'site-sans-releve',
+                name: 'Résidence Les Palmiers',
+                zone: null,
+                status: 'PLANNED',
+                progressPercent: 0,
+                lastEntryDate: null
+              }
+            ]
+    };
+  }
+
+  // --- Avancement daté d'un chantier -------------------------------------
+  if (/\/tenants\/[^/]+\/finance\/sites\/[^/]+\/progress$/.test(chemin)) {
+    return { success: true, data: scenario === 'vide' ? [] : AVANCEMENTS };
   }
 
   // --- Budget d'un chantier (singulier : GET seul, pas de collision) -----

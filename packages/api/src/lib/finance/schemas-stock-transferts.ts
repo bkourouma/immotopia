@@ -25,11 +25,11 @@ import {
  */
 export const createStockTransferSchema = z
   .object({
-    fromLocationId: z.string().uuid('Identifiant de lieu d’origine invalide.'),
-    toLocationId: z.string().uuid('Identifiant de lieu d’arrivée invalide.'),
-    itemId: z.string().uuid('Identifiant d’article invalide.'),
+    fromLocationId: z.string().guid('Identifiant de lieu d’origine invalide.'),
+    toLocationId: z.string().guid('Identifiant de lieu d’arrivée invalide.'),
+    itemId: z.string().guid('Identifiant d’article invalide.'),
     quantity: stockQuantitySchema,
-    transferDate: z.coerce.date({ errorMap: () => ({ message: 'Date de transfert invalide.' }) }),
+    transferDate: z.coerce.date({ error: () => ({ message: 'Date de transfert invalide.' }) }),
     reasonCode: stockReasonCodeSchema,
     reason: stockReasonTextSchema,
     ...requesterFieldsSchema,

@@ -35,8 +35,8 @@ function ownerLabel(owner: { firstName: string | null; lastName: string | null; 
 
 const statementsSchema = periodSchema
   .extend({
-    ownerContactId: z.string().uuid().optional(),
-    propertyId: z.string().uuid().optional(),
+    ownerContactId: z.string().guid().optional(),
+    propertyId: z.string().guid().optional(),
     status: z.nativeEnum(StatementStatus).optional()
   })
   .strict();
@@ -128,9 +128,9 @@ export const ownerStatementsTool: CopilotToolDefinition<typeof statementsSchema>
   }
 };
 
-const payoutsSchema = periodSchema.extend({ ownerClientId: z.string().uuid().optional() }).strict();
+const payoutsSchema = periodSchema.extend({ ownerClientId: z.string().guid().optional() }).strict();
 
-const balancesSchema = z.object({ ownerClientId: z.string().uuid().optional() }).strict();
+const balancesSchema = z.object({ ownerClientId: z.string().guid().optional() }).strict();
 
 export const ownerBalancesTool: CopilotToolDefinition<typeof balancesSchema> = {
   name: 'owner_balances',

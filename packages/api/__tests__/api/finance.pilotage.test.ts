@@ -58,7 +58,19 @@ jest.mock('../../src/middleware/finance-rbac-middleware', () => ({
   requireSettingsManage: (_req: any, _res: any, next: any) => {
     guardCalls.push('settingsManage');
     next();
+  },
+  requireSiteProgressRead: (_req: any, _res: any, next: any) => {
+    guardCalls.push('siteProgressRead');
+    next();
+  },
+  requireSiteProgressRecord: (_req: any, _res: any, next: any) => {
+    guardCalls.push('siteProgressRecord');
+    next();
   }
+}));
+
+jest.mock('../../src/services/permission-service', () => ({
+  hasPermission: jest.fn(async () => true)
 }));
 
 const recordSiteProgressTx = jest.fn();
@@ -173,8 +185,8 @@ describe('GET /tenants/:tenantId/finance/sites/:siteId/progress', () => {
     expect(response.body.data).toHaveLength(1);
     expect(response.body.data[0].percent).toBe(45);
     expect(response.body.data[0].createdByLabel).toBe('Fatoumata Diallo');
-    expect(listSiteProgress).toHaveBeenCalledWith(TENANT_A, SITE_A);
-    expect(guardCalls).toEqual(['accountsRead']);
+    expect(listSiteProgress).toHaveBeenCalledWith(TENANT_A, SITE_A, { revealCreatorEmail: true });
+    expect(guardCalls).toEqual(['siteProgressRead']);
   });
 
   it('rejette en 400 un identifiant de chantier malformé', async () => {
@@ -229,10 +241,11 @@ describe('POST /tenants/:tenantId/finance/sites/:siteId/progress', () => {
         siteId: SITE_A,
         percent: 45,
         note: 'Coulage de la dalle terminé',
-        createdByUserId: 'user-1'
+        createdByUserId: 'user-1',
+        revealCreatorEmail: true
       })
     );
-    expect(guardCalls).toEqual(['sitesManage']);
+    expect(guardCalls).toEqual(['siteProgressRecord']);
     expect(guardCalls).not.toContain('accountsRead');
   });
 

@@ -8,9 +8,9 @@ import { nextReportRun, reportSchedule, reportScheduleInput, type ReportSchedule
 import { createAnalysisSharesInTransaction } from './analysis-shares';
 
 const reportInput = z.object({
-  conversationId: z.string().uuid(),
-  artifactId: z.string().uuid(),
-  recipientIds: z.array(z.string().uuid()).min(1).max(20),
+  conversationId: z.string().guid(),
+  artifactId: z.string().guid(),
+  recipientIds: z.array(z.string().guid()).min(1).max(20),
   formats: z
     .array(z.enum(['xlsx', 'pdf', 'csv']))
     .min(1)
@@ -19,7 +19,7 @@ const reportInput = z.object({
 export const scheduledReportInput = reportInput.extend({ schedule: reportScheduleInput }).strict();
 export const immediateReportInput = reportInput
   .extend({
-    requestId: z.string().uuid(),
+    requestId: z.string().guid(),
     share: z.literal(true),
     message: z.string().trim().max(2000).optional()
   })

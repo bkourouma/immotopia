@@ -33,6 +33,7 @@ const RULES: readonly PathFeatureRule[] = [
   { prefix: 'patrimoine/statements', feature: 'RENTAL' },
   { prefix: 'syndics', feature: 'SYNDIC' },
   { prefix: 'finance/chantiers', feature: 'CONSTRUCTION' },
+  { prefix: 'finance/avancement-chantiers', feature: 'CONSTRUCTION' },
   { prefix: 'finance/tableau-de-bord-chantiers', feature: 'CONSTRUCTION' },
   { prefix: 'finance/baux-terrain', feature: 'CONSTRUCTION' },
   { prefix: 'finance/stock', feature: 'CONSTRUCTION' },

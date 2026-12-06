@@ -20,7 +20,7 @@ import {
 import { assistantTaskInput, createAssistantTaskInTransaction } from './tasks';
 
 const recipients = z.array(z.string().trim().min(1).max(160)).min(1).max(20);
-const artifactId = z.string().uuid();
+const artifactId = z.string().guid();
 const formats = z
   .array(z.enum(['pdf', 'xlsx', 'csv']))
   .min(1)
@@ -58,7 +58,7 @@ export const followUpInput = z.discriminatedUnion('kind', [
 ]);
 export type FollowUpInput = z.infer<typeof followUpInput>;
 const storedInput = z
-  .object({ action: followUpInput, recipientIds: z.array(z.string().uuid()).min(1).max(20) })
+  .object({ action: followUpInput, recipientIds: z.array(z.string().guid()).min(1).max(20) })
   .strict();
 
 const fold = (name: string) => name.normalize('NFKC').trim().toLowerCase();

@@ -92,8 +92,33 @@ import { getFinalSettlement, renewLease, terminateLease } from '../../src/lib/le
 
 const NOW = new Date(Date.UTC(2026, 10, 3, 12));
 
+// Le service lit l'heure par `Date.now()` ET `new Date()` : on fige donc `Date` entier,
+// sans toucher aux minuteries (le code asynchrone du service doit continuer à tourner).
+beforeAll(() => {
+  jest.useFakeTimers({
+    now: NOW,
+    doNotFake: [
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'requestIdleCallback',
+      'cancelIdleCallback',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval',
+      'setTimeout',
+      'clearTimeout'
+    ]
+  });
+});
+
+afterAll(() => jest.useRealTimers());
+
 beforeEach(() => {
-  jest.spyOn(Date, 'now').mockReturnValue(NOW.getTime());
   store.created = [];
   store.installments = [];
   store.revisions = [];
@@ -177,13 +202,14 @@ describe('getFinalSettlement — impayés', () => {
   });
 
   it('une échéance échue restée DRAFT compte ; annulée, soldée ou à venir ne comptent pas', async () => {
-    const past = new Date(Date.UTC(2026, 8, 5));
+    const DAY = 24 * 60 * 60 * 1000;
+    const past = new Date(Date.now() - 90 * DAY);
     store.installments = [
       row('DRAFT', past),
       row('OVERDUE', past, 100000, 40000),
       row('PAID', past, 100000, 100000),
       row('CANCELED', past),
-      row('DRAFT', new Date(Date.UTC(2026, 11, 5)))
+      row('DRAFT', new Date(Date.now() + 90 * DAY))
     ];
     const settlement = await getFinalSettlement('tenant-A', 'lease-1');
     expect(settlement.arrears).toBe(160000);

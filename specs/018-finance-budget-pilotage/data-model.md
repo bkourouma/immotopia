@@ -84,29 +84,34 @@ Deux index partiels, posés en SQL brut parce que le langage de Prisma ne conna�
 
 Dix-neuf routes, toutes sous `/tenants/{tenantId}/finance`. Les permissions sont celles des lots 1 et 2 : **aucune permission neuve**.
 
-| Méthode | Chemin                                  | Permission           | Rend                    |
-| ------- | --------------------------------------- | -------------------- | ----------------------- |
-| GET     | `sites/{siteId}/budgets`                | `accounts.read`      | `SiteBudget[]`          |
-| POST    | `sites/{siteId}/budgets`                | `sites.manage`       | `SiteBudget`            |
-| GET     | `sites/{siteId}/budget`                 | `accounts.read`      | `SiteBudget` ou 404     |
-| POST    | `site-budgets/{budgetId}/validate`      | `documents.validate` | `SiteBudget`            |
-| GET     | `site-budgets/{budgetId}/amendments`    | `accounts.read`      | `BudgetAmendment[]`     |
-| POST    | `site-budgets/{budgetId}/amendments`    | `sites.manage`       | `BudgetAmendment`       |
-| POST    | `budget-amendments/{id}/validate`       | `documents.validate` | `BudgetAmendment`       |
-| GET     | `purchase-orders`                       | `accounts.read`      | `PurchaseOrder[]`       |
-| POST    | `purchase-orders`                       | `documents.create`   | `PurchaseOrder`         |
-| GET     | `purchase-orders/{orderId}`             | `accounts.read`      | `PurchaseOrder`         |
-| POST    | `purchase-orders/{orderId}/issue`       | `documents.validate` | `PurchaseOrder`         |
-| POST    | `purchase-orders/{orderId}/cancel`      | `documents.validate` | `PurchaseOrder`         |
-| POST    | `supplier-invoices/{id}/purchase-order` | `documents.create`   | `PurchaseOrder` ou null |
-| GET     | `sites/{siteId}/engagement`             | `accounts.read`      | `SiteEngagement`        |
-| GET     | `sites/{siteId}/progress`               | `accounts.read`      | `SiteProgressEntry[]`   |
-| POST    | `sites/{siteId}/progress`               | `sites.manage`       | `SiteProgressEntry`     |
-| GET     | `budget-alerts`                         | `reports.read`       | `SiteBudgetAlert[]`     |
-| POST    | `budget-alerts/{alertId}/acknowledge`   | `documents.validate` | `SiteBudgetAlert`       |
-| GET     | `sites/dashboard`                       | `reports.read`       | `SitesDashboard`        |
+| Méthode | Chemin                                  | Permission           | Rend                     |
+| ------- | --------------------------------------- | -------------------- | ------------------------ |
+| GET     | `sites/{siteId}/budgets`                | `accounts.read`      | `SiteBudget[]`           |
+| POST    | `sites/{siteId}/budgets`                | `sites.manage`       | `SiteBudget`             |
+| GET     | `sites/{siteId}/budget`                 | `accounts.read`      | `SiteBudget` ou 404      |
+| POST    | `site-budgets/{budgetId}/validate`      | `documents.validate` | `SiteBudget`             |
+| GET     | `site-budgets/{budgetId}/amendments`    | `accounts.read`      | `BudgetAmendment[]`      |
+| POST    | `site-budgets/{budgetId}/amendments`    | `sites.manage`       | `BudgetAmendment`        |
+| POST    | `budget-amendments/{id}/validate`       | `documents.validate` | `BudgetAmendment`        |
+| GET     | `purchase-orders`                       | `accounts.read`      | `PurchaseOrder[]`        |
+| POST    | `purchase-orders`                       | `documents.create`   | `PurchaseOrder`          |
+| GET     | `purchase-orders/{orderId}`             | `accounts.read`      | `PurchaseOrder`          |
+| POST    | `purchase-orders/{orderId}/issue`       | `documents.validate` | `PurchaseOrder`          |
+| POST    | `purchase-orders/{orderId}/cancel`      | `documents.validate` | `PurchaseOrder`          |
+| POST    | `supplier-invoices/{id}/purchase-order` | `documents.create`   | `PurchaseOrder` ou null  |
+| GET     | `sites/{siteId}/engagement`             | `accounts.read`      | `SiteEngagement`         |
+| GET     | `sites-progress`                        | voir ci-dessous      | `SiteProgressBoardRow[]` |
+| GET     | `sites/{siteId}/progress`               | voir ci-dessous      | `SiteProgressEntry[]`    |
+| POST    | `sites/{siteId}/progress`               | voir ci-dessous      | `SiteProgressEntry`      |
+| GET     | `budget-alerts`                         | `reports.read`       | `SiteBudgetAlert[]`      |
+| POST    | `budget-alerts/{alertId}/acknowledge`   | `documents.validate` | `SiteBudgetAlert`        |
+| GET     | `sites/dashboard`                       | `reports.read`       | `SitesDashboard`         |
 
 Le rapprochement d'une facture à un bon prend `{ "purchaseOrderId": "<uuid>" | null }` : passer `null` défait le rapprochement.
+
+**Avancement physique et droit dédié (2026-12-05).** Les trois routes d'avancement s'ouvrent aussi au droit `FINANCE_SITE_PROGRESS_RECORD` (« Saisir l'avancement physique d'un chantier »), porté par défaut par l'administrateur d'agence et le Chef de chantier (`TENANT_SITE_MANAGER`). La lecture (`sites-progress`, `sites/{siteId}/progress`) demande `accounts.read` OU ce droit ; la saisie (`POST sites/{siteId}/progress`) demande `sites.manage` OU ce droit. `sites-progress` liste tous les chantiers de l'agence, par nom, avec six champs et pas un de plus : `id`, `name`, `zone`, `status`, `progressPercent`, `lastEntryDate` (date du relevé en vigueur, nulle sans relevé). Aucune de ces trois routes ne renvoie de montant : le Chef de chantier reste « à l'aveugle » (spec 041, W2). Le chemin est à plat pour ne pas entrer en collision avec `sites/{siteId}`. L'écran correspondant est « Avancement des chantiers » (`/tenant/:tenantId/finance/avancement-chantiers`). Ce droit n'ouvre aucune autre route.
+
+Deux garde-fous viennent avec lui. La saisie refuse (400) une `entryDate` au-delà du lendemain : un relevé daté de 2099 resterait « le plus récent », figerait `progressPercent`, et aucune route ne le corrige ni ne le supprime ; les 24 heures de tolérance couvrent les fuseaux. Et le libellé de l'auteur d'un relevé (`createdByLabel`) ne retombe sur son e-mail que pour un appelant qui a `accounts.read` : le porteur du seul droit de saisie lit le nom, ou « Collaborateur » quand le nom manque.
 
 **Les gardes se posent avec leur chemin**, jamais en `router.use(authenticate)` nu. Un routeur monté sur `/api` tout entier ferait sinon traverser son garde à toute requête `/api/*` — le défaut corrigé au lot 2, qui rendait le sélecteur de commune muet.
 

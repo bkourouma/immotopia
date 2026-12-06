@@ -118,7 +118,7 @@ export async function tenantPortalTicketFilter(
   });
 }
 
-const ticketIdSchema = z.string().uuid();
+const ticketIdSchema = z.string().guid();
 
 /**
  * Le ticket `ticketId` s'il est visible dans ce portail, sinon `null` — y

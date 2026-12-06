@@ -71,7 +71,7 @@ import { syndicCtx } from '../lib/direct-debit/syndic/scope';
  * gestionnaire central (`asyncHandler`).
  */
 
-const uuid = z.string().uuid();
+const uuid = z.string().guid();
 
 function tenantOf(req: Request): string {
   const tenantId = req.tenantContext?.tenantId || req.params.tenantId;
@@ -194,7 +194,11 @@ export const listRemittancesHandler = asyncHandler(async (req: Request, res: Res
   const data =
     search || from || to
       ? await listSyndicRemittancesFiltered(tenantOf(req), syndicOf(req), { ...base, search, from, to })
-      : await listRemittances(tenantOf(req), base, ctxOf(req));
+      : await listRemittances(
+          tenantOf(req),
+          { ...base, search: undefined, collectionFrom: undefined, collectionTo: undefined },
+          ctxOf(req)
+        );
   res.json({ success: true, data });
 });
 

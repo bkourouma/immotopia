@@ -22,6 +22,7 @@ import {
 } from '../services/subscription-v2-service';
 import { reconcileLotActivations } from '../services/lot-registry-service';
 import { estimateMonthly, annualPrice } from '../lib/subscription';
+import { visibleIssues } from '../lib/zod-compat';
 
 /**
  * Abonnements par packs — routes super-admin (/api/admin, permissions
@@ -41,7 +42,7 @@ function parse<T extends z.ZodTypeAny>(schema: T, value: unknown): z.infer<T> {
   if (!result.success) {
     throw new BadRequestError(
       'Données invalides',
-      result.error.errors.map(e => ({ field: e.path.join('.') || '(racine)', message: e.message }))
+      visibleIssues(result.error.issues).map(e => ({ field: e.path.join('.') || '(racine)', message: e.message }))
     );
   }
   return result.data;

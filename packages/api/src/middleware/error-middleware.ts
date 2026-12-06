@@ -8,6 +8,7 @@ import { t } from '../i18n';
 // systématiquement chargé avant qu'une erreur de validation ne soit formatée
 // — pour qu'aucun appelant n'ait à s'en souvenir.
 import '../lib/zod-error-map';
+import { visibleIssues } from '../lib/zod-compat';
 
 // @i18n-keys
 const MESSAGE_VALEUR_HORS_LIMITES = 'Une valeur dépasse la limite autorisée.';
@@ -476,7 +477,7 @@ function toErrorResponse(err: unknown): { status: number; body: ErrorResponse } 
         success: false,
         message: 'Les données fournies sont invalides.',
         code: ErrorCode.VALIDATION_ERROR,
-        errors: anyErr.errors?.map((e: any) => ({
+        errors: visibleIssues(anyErr.issues ?? []).map((e: any) => ({
           field: Array.isArray(e.path) ? e.path.join('.') : String(e.path ?? ''),
           message: e.message
         }))

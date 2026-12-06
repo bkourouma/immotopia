@@ -15,9 +15,9 @@ const decimalString = z
 
 export const cashPlanQuerySchema = z
   .object({
-    months: z.enum(['12', '24']).transform(Number).default('12'),
+    months: z.enum(['12', '24']).transform(Number).default(12),
     openingBalance: decimalString.optional(),
-    propertyId: z.string().uuid().optional()
+    propertyId: z.string().guid().optional()
   })
   .strict();
 

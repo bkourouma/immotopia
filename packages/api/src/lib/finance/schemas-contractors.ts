@@ -74,8 +74,8 @@ export type CreateContractorInput = z.infer<typeof createContractorSchema>;
 
 export const listContractorContractsQuerySchema = z
   .object({
-    contractorId: z.string().uuid('Identifiant de tâcheron invalide.').optional(),
-    siteId: z.string().uuid('Identifiant de chantier invalide.').optional()
+    contractorId: z.string().guid('Identifiant de tâcheron invalide.').optional(),
+    siteId: z.string().guid('Identifiant de chantier invalide.').optional()
   })
   .strict();
 
@@ -89,13 +89,13 @@ export type ListContractorContractsQuery = z.infer<typeof listContractorContract
 
 export const createContractorContractSchema = z
   .object({
-    siteId: z.string().uuid('Identifiant de chantier invalide.'),
+    siteId: z.string().guid('Identifiant de chantier invalide.'),
     // Exigé, jamais deviné : voir `CreateContractorContractTx.costCategoryId`
     // (types-lot4-contractors.ts) et `contractors.ts`, `createContractorContractTx`.
-    costCategoryId: z.string().uuid('Identifiant de poste de dépense invalide.'),
+    costCategoryId: z.string().guid('Identifiant de poste de dépense invalide.'),
     reference: z.string().min(1, 'La référence du marché est obligatoire.'),
     agreedAmount: z.number().positive('Le montant convenu du marché doit être strictement positif.'),
-    signedDate: z.coerce.date({ errorMap: () => ({ message: 'Date de signature du marché invalide.' }) })
+    signedDate: z.coerce.date({ error: () => ({ message: 'Date de signature du marché invalide.' }) })
   })
   .strict();
 
@@ -110,7 +110,7 @@ export type CreateContractorContractInput = z.infer<typeof createContractorContr
 
 export const createProgressStatementSchema = z
   .object({
-    statementDate: z.coerce.date({ errorMap: () => ({ message: 'Date de situation invalide.' }) }),
+    statementDate: z.coerce.date({ error: () => ({ message: 'Date de situation invalide.' }) }),
     // Positif, jamais borné par le marché : un dépassement est accepté, pas
     // refusé (contrat, en-tête). La borne « > 0 » n'est qu'une contrainte de
     // forme, la seule que ce niveau doit poser.
@@ -130,7 +130,7 @@ export type CreateProgressStatementInput = z.infer<typeof createProgressStatemen
 
 export const createContractorPaymentSchema = z
   .object({
-    paymentDate: z.coerce.date({ errorMap: () => ({ message: 'Date de règlement invalide.' }) }),
+    paymentDate: z.coerce.date({ error: () => ({ message: 'Date de règlement invalide.' }) }),
     amount: z.number().positive('Le montant du règlement doit être strictement positif.')
   })
   .strict();

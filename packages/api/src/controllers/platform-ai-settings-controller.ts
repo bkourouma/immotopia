@@ -45,7 +45,7 @@ const connectionProbe: LlmToolSpec = {
     additionalProperties: false
   }
 };
-const connectionProbeInput = z.object({ nonce: z.string().uuid() }).strict();
+const connectionProbeInput = z.object({ nonce: z.string().guid() }).strict();
 
 export const testAiConnectionHandler = asyncHandler(async (req, res) => {
   const { mode } = z

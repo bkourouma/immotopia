@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { typeErrors } from '../zod-compat';
 
 /**
  * Validation Zod des lectures du journal des mouvements et du terrain —
@@ -16,11 +17,11 @@ import { z } from 'zod';
 /** Les six natures de mouvement (`StockMovementType`, A5-R2). */
 export const stockJournalMovementTypeSchema = z.enum(
   ['RECEIPT', 'ISSUE', 'TRANSFER', 'ADJUSTMENT', 'SUPPLIER_RETURN', 'SCRAP'],
-  { errorMap: () => ({ message: 'Nature de mouvement de stock invalide.' }) }
+  { error: () => ({ message: 'Nature de mouvement de stock invalide.' }) }
 );
 
 /** Jour `AAAA-MM-JJ` (ou date ISO complète), lu en UTC. */
-const dateQueryParam = (message: string) => z.coerce.date({ errorMap: () => ({ message }) });
+const dateQueryParam = (message: string) => z.coerce.date({ error: () => ({ message }) });
 
 // ---------------------------------------------------------------------------
 // GET /stock/movements et /stock/movements/export.csv
@@ -28,13 +29,13 @@ const dateQueryParam = (message: string) => z.coerce.date({ errorMap: () => ({ m
 
 /** Les filtres communs au journal et à son export (A5-R2). */
 const movementFilterShape = {
-  itemId: z.string().uuid('Identifiant d’article invalide.').optional(),
-  locationId: z.string().uuid('Identifiant de lieu de stockage invalide.').optional(),
-  siteId: z.string().uuid('Identifiant de chantier invalide.').optional(),
+  itemId: z.string().guid('Identifiant d’article invalide.').optional(),
+  locationId: z.string().guid('Identifiant de lieu de stockage invalide.').optional(),
+  siteId: z.string().guid('Identifiant de chantier invalide.').optional(),
   type: stockJournalMovementTypeSchema.optional(),
-  slipId: z.string().uuid('Identifiant de bon invalide.').optional(),
-  movementId: z.string().uuid('Identifiant de mouvement invalide.').optional(),
-  takerId: z.string().uuid('Identifiant de preneur invalide.').optional(),
+  slipId: z.string().guid('Identifiant de bon invalide.').optional(),
+  movementId: z.string().guid('Identifiant de mouvement invalide.').optional(),
+  takerId: z.string().guid('Identifiant de preneur invalide.').optional(),
   createdByUserId: z.string().trim().min(1, 'Identifiant d’utilisateur invalide.').max(64).optional(),
   requestedBy: z.string().trim().min(1, 'Le demandeur recherché est vide.').max(120).optional(),
   /**
@@ -56,7 +57,7 @@ export const listStockMovementsQuerySchema = z
     ...movementFilterShape,
     cursor: z.string().max(512, 'Curseur invalide.').optional(),
     limit: z.coerce
-      .number({ invalid_type_error: 'La taille de page doit être un nombre.' })
+      .number({ error: typeErrors({ invalid: 'La taille de page doit être un nombre.' }) })
       .int('La taille de page doit être un entier.')
       .min(1, 'La taille de page va de 1 à 200.')
       .max(200, 'La taille de page va de 1 à 200.')
@@ -79,7 +80,7 @@ export const listReceivableInvoicesQuerySchema = z
     search: z.string().trim().max(120, 'La recherche compte au plus 120 caractères.').optional(),
     cursor: z.string().max(512, 'Curseur invalide.').optional(),
     limit: z.coerce
-      .number({ invalid_type_error: 'La taille de page doit être un nombre.' })
+      .number({ error: typeErrors({ invalid: 'La taille de page doit être un nombre.' }) })
       .int('La taille de page doit être un entier.')
       .min(1, 'La taille de page va de 1 à 50.')
       .max(50, 'La taille de page va de 1 à 50.')

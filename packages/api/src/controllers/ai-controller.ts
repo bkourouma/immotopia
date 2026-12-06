@@ -160,8 +160,8 @@ export const getConversationHandler = asyncHandler(async (req: Request, res: Res
 export const downloadConversationAttachmentHandler = asyncHandler(async (req: Request, res: Response) => {
   const { id, turnId, position } = z
     .object({
-      id: z.string().uuid(),
-      turnId: z.string().uuid(),
+      id: z.string().guid(),
+      turnId: z.string().guid(),
       position: z
         .string()
         .regex(/^[0-4]$/)
@@ -177,15 +177,21 @@ export const downloadConversationAttachmentHandler = asyncHandler(async (req: Re
   res.send(Buffer.from(file.bytes));
 });
 
-const artifactExportParams = z.object({ id: z.string().uuid(), artifactId: z.string().uuid() });
+const artifactExportParams = z.object({ id: z.string().guid(), artifactId: z.string().guid() });
 
-const analysisReference = z.object({ conversationId: z.string().uuid(), artifactId: z.string().uuid() });
-const analysisListQuery = z.union([analysisReference.strict(), z.object({}).strict()]);
+const analysisReference = z.object({ conversationId: z.string().guid(), artifactId: z.string().guid() });
+const analysisListQuery = z.union([
+  analysisReference.strict(),
+  z
+    .object({})
+    .strict()
+    .transform(() => undefined)
+]);
 
 export const listSavedAnalysesHandler = asyncHandler(async (req, res) => {
   const query = analysisListQuery.parse(req.query);
   const { owner, scopeKey } = await conversationScope(req);
-  const data = await listSavedAnalyses(owner, scopeKey, 'artifactId' in query ? query : undefined);
+  const data = await listSavedAnalyses(owner, scopeKey, query);
   res.set('Cache-Control', 'private, no-store').json({ success: true, data });
 });
 
@@ -235,7 +241,7 @@ export const getSavedAnalysisPinHandler = asyncHandler(async (req, res) => {
 
 const versionNumber = z.number().int().positive().max(2147483647);
 export const saveResponseFeedbackHandler = asyncHandler(async (req, res) => {
-  const { id, turnId } = z.object({ id: z.string().uuid(), turnId: z.string().uuid() }).parse(req.params);
+  const { id, turnId } = z.object({ id: z.string().guid(), turnId: z.string().guid() }).parse(req.params);
   const vote = z
     .object({
       revision: z.number().int().min(0).max(2147483647),
@@ -323,7 +329,7 @@ const artifactExporters = {
 type ShareParty = Pick<Awaited<ReturnType<typeof resolveAvailableTools>>, 'permissions' | 'tools'>;
 
 export const listScheduledReportsHandler = asyncHandler(async (req, res) => {
-  const { cursor } = z.object({ cursor: z.string().uuid().optional() }).strict().parse(req.query);
+  const { cursor } = z.object({ cursor: z.string().guid().optional() }).strict().parse(req.query);
   const { owner, scopeKey } = await conversationScope(req);
   const page = await listScheduledReports(owner, scopeKey, cursor);
   const members = page.items.some(report => report.schedule && !report.sharesCreated)
@@ -346,8 +352,8 @@ export const listScheduledReportsHandler = asyncHandler(async (req, res) => {
 export const listAssistantTasksHandler = asyncHandler(async (req, res) => {
   const { cursor, focus } = z
     .object({
-      cursor: z.string().uuid().optional(),
-      focus: z.string().uuid().optional()
+      cursor: z.string().guid().optional(),
+      focus: z.string().guid().optional()
     })
     .strict()
     .parse(req.query);
@@ -510,7 +516,7 @@ export const listAnalysisSharesHandler = asyncHandler(async (req, res) => {
   const { direction, cursor } = z
     .object({
       direction: z.enum(['incoming', 'outgoing']).default('incoming'),
-      cursor: z.string().uuid().optional()
+      cursor: z.string().guid().optional()
     })
     .strict()
     .parse(req.query);
@@ -530,13 +536,13 @@ export const listAnalysisRecipientsHandler = asyncHandler(async (req, res) => {
 
 export const createAnalysisShareHandler = asyncHandler(async (req, res) => {
   const shareInput = analysisReference.extend({
-    artifactId: z.string().uuid().optional(),
+    artifactId: z.string().guid().optional(),
     message: z.string().trim().max(2000).optional()
   });
   const reference = z
     .union([
-      shareInput.extend({ recipientId: z.string().uuid() }).strict(),
-      shareInput.extend({ recipientIds: z.array(z.string().uuid()).min(1).max(20) }).strict()
+      shareInput.extend({ recipientId: z.string().guid() }).strict(),
+      shareInput.extend({ recipientIds: z.array(z.string().guid()).min(1).max(20) }).strict()
     ])
     .parse(req.body);
   const source = await conversationScope(req);
@@ -663,7 +669,7 @@ export const downloadSharedAnalysisHandler = asyncHandler(async (req, res) => {
   const { tenantId, userId } = requireContext(req);
   const { id } = conversationParams.parse(req.params);
   const format = artifactExportFormat.parse(req.params.format);
-  const { artifactId } = z.object({ artifactId: z.string().uuid().optional() }).strict().parse(req.query);
+  const { artifactId } = z.object({ artifactId: z.string().guid().optional() }).strict().parse(req.query);
   const data = await getSharedAnalysis(tenantId, userId, id, artifactId);
   if (!('artifact' in data)) throw new NotFoundError();
   await sendArtifactExport(res, data.artifact, format, userId);

@@ -1,5 +1,6 @@
-import { z, ZodIssueCode, ZodParsedType } from 'zod';
+import { z } from 'zod';
 import { t } from '../i18n';
+import { isWrongEnumType } from './zod-compat';
 
 /**
  * Messages Zod par défaut, en français.
@@ -19,7 +20,7 @@ import { t } from '../i18n';
  * commande sans `reason` (voir `apps/web/src/utils/api-client.ts`,
  * `detaillerErreurDeValidation`).
  *
- * Posée une fois globalement (`z.setErrorMap`, appelé par effet de bord à
+ * Posée une fois globalement (`z.config({ customError })`, appelé par effet de bord à
  * l'import de ce module) plutôt que schéma par schéma : les ~90 schémas Zod
  * du module financier, entre autres, n'ont pas à être touchés un par un pour
  * en bénéficier.
@@ -34,111 +35,162 @@ import { t } from '../i18n';
  * retombe alors sur un texte déjà dans la bonne langue : `t()` est sans
  * effet sur un texte qui n'est plus une clé française.
  */
-const frenchZodErrorMap: z.ZodErrorMap = (issue, ctx) => {
+/**
+ * Nom du type d'une valeur, avec le vocabulaire de zod 3 (`ZodParsedType`) :
+ * zod 4 n'expose plus `received` sur `invalid_type`, on le recalcule.
+ */
+function parsedType(input: unknown): string {
+  switch (typeof input) {
+    case 'undefined':
+      return 'undefined';
+    case 'number':
+      return Number.isNaN(input) ? 'nan' : 'number';
+    case 'string':
+    case 'boolean':
+    case 'bigint':
+    case 'symbol':
+    case 'function':
+      return typeof input;
+    default:
+      if (input === null) return 'null';
+      if (Array.isArray(input)) return 'array';
+      if (input instanceof Date) return 'date';
+      if (input instanceof Map) return 'map';
+      if (input instanceof Set) return 'set';
+      if (input instanceof Promise) return 'promise';
+      return 'object';
+  }
+}
+
+/** Anomalie brute de zod 4, lue de façon lâche : les champs varient selon le code. */
+type LooseIssue = Record<string, unknown> & { code?: string; input?: unknown };
+
+const frenchZodErrorMap: z.core.$ZodErrorMap = rawIssue => {
+  const issue = rawIssue as unknown as LooseIssue;
   switch (issue.code) {
-    case ZodIssueCode.invalid_type: {
-      if (issue.received === ZodParsedType.undefined) {
+    case 'invalid_type': {
+      const input = issue.input;
+      if (input === undefined) {
         return { message: t('Ce champ est obligatoire.') };
       }
+      // Zod 3 acceptait Infinity pour z.number() (sauf `.finite()`) ; zod 4 le
+      // refuse en `invalid_type`. On reprend le message de `.finite()` de zod 3.
+      if (input === Infinity || input === -Infinity) {
+        return { message: t('Le nombre doit être fini.') };
+      }
+      // Zod 3 : une date invalide levait `invalid_date`.
+      if (input instanceof Date && Number.isNaN(input.getTime())) {
+        return { message: t('Date invalide.') };
+      }
+      // Zod 4 nomme `record` ce que zod 3 appelait `object`.
+      const expected =
+        issue.expected === 'int' ? 'integer' : issue.expected === 'record' ? 'object' : String(issue.expected);
+      const received = issue.expected === 'int' && typeof input === 'number' ? 'float' : parsedType(input);
       return {
-        message: t('Type invalide : {{expected}} attendu, {{received}} reçu.', {
-          expected: issue.expected,
-          received: issue.received
+        message: t('Type invalide : {{expected}} attendu, {{received}} reçu.', { expected, received })
+      };
+    }
+
+    case 'invalid_value': {
+      const values = (issue.values as unknown[] | undefined) ?? [];
+      const def = (issue.inst as { _zod?: { def?: { type?: string } } } | undefined)?._zod?.def;
+      if (def?.type === 'literal') {
+        return {
+          message: t('Valeur invalide, {{expected}} attendu.', {
+            expected: values.map(value => JSON.stringify(value)).join(' | ')
+          })
+        };
+      }
+      // Zod 3 signalait `invalid_type` (et non `invalid_enum_value`) pour une
+      // énumération qui reçoit `undefined` ou une valeur d'un autre type.
+      if (issue.input === undefined) {
+        return { message: t('Ce champ est obligatoire.') };
+      }
+      if (isWrongEnumType(issue.input, values)) {
+        return {
+          message: t('Type invalide : {{expected}} attendu, {{received}} reçu.', {
+            expected: values.map(value => (typeof value === 'string' ? `'${value}'` : String(value))).join(' | '),
+            received: parsedType(issue.input)
+          })
+        };
+      }
+      return {
+        message: t('Valeur invalide. Attendu : {{options}}, reçu « {{received}} ».', {
+          options: values.join(', '),
+          received: String(issue.input)
         })
       };
     }
 
-    case ZodIssueCode.invalid_literal:
-      return {
-        message: t('Valeur invalide, {{expected}} attendu.', { expected: JSON.stringify(issue.expected) })
-      };
+    case 'unrecognized_keys':
+      return { message: t('Clé(s) non reconnue(s) : {{keys}}.', { keys: (issue.keys as string[]).join(', ') }) };
 
-    case ZodIssueCode.unrecognized_keys:
-      return { message: t('Clé(s) non reconnue(s) : {{keys}}.', { keys: issue.keys.join(', ') }) };
-
-    case ZodIssueCode.invalid_union:
-      return { message: t('Entrée invalide.') };
-
-    case ZodIssueCode.invalid_union_discriminator:
-      return {
-        message: t('Valeur de discrimination invalide. Attendu : {{options}}.', {
-          options: issue.options.map(String).join(', ')
-        })
-      };
-
-    case ZodIssueCode.invalid_enum_value:
-      return {
-        message: t('Valeur invalide. Attendu : {{options}}, reçu « {{received}} ».', {
-          options: issue.options.join(', '),
-          received: String(issue.received)
-        })
-      };
-
-    case ZodIssueCode.invalid_arguments:
-      return { message: t('Arguments de fonction invalides.') };
-
-    case ZodIssueCode.invalid_return_type:
-      return { message: t('Type de retour de fonction invalide.') };
-
-    case ZodIssueCode.invalid_date:
-      return { message: t('Date invalide.') };
-
-    case ZodIssueCode.invalid_string: {
-      if (typeof issue.validation === 'object') {
-        if ('includes' in issue.validation) {
-          return { message: t('Doit contenir « {{valeur}} ».', { valeur: issue.validation.includes }) };
-        }
-        if ('startsWith' in issue.validation) {
-          return { message: t('Doit commencer par « {{valeur}} ».', { valeur: issue.validation.startsWith }) };
-        }
-        if ('endsWith' in issue.validation) {
-          return { message: t('Doit se terminer par « {{valeur}} ».', { valeur: issue.validation.endsWith }) };
-        }
-        return { message: t('Format invalide.') };
+    case 'invalid_union': {
+      if (issue.discriminator !== undefined && Array.isArray(issue.options)) {
+        return {
+          message: t('Valeur de discrimination invalide. Attendu : {{options}}.', {
+            options: (issue.options as unknown[]).map(String).join(', ')
+          })
+        };
       }
-      switch (issue.validation) {
+      return { message: t('Entrée invalide.') };
+    }
+
+    case 'invalid_format': {
+      switch (issue.format) {
+        case 'includes':
+          return { message: t('Doit contenir « {{valeur}} ».', { valeur: String(issue.includes) }) };
+        case 'starts_with':
+          return { message: t('Doit commencer par « {{valeur}} ».', { valeur: String(issue.prefix) }) };
+        case 'ends_with':
+          return { message: t('Doit se terminer par « {{valeur}} ».', { valeur: String(issue.suffix) }) };
         case 'email':
           return { message: t('Adresse email invalide.') };
         case 'url':
           return { message: t('URL invalide.') };
+        // `guid` est le format souple (`.guid()`) qui remplace `.uuid()` pour garder
+        // le comportement de zod 3 (voir la note de migration zod 4).
         case 'uuid':
+        case 'guid':
         case 'cuid':
         case 'cuid2':
         case 'ulid':
           return { message: t('Identifiant invalide.') };
         case 'datetime':
           return { message: t('Date et heure invalides.') };
-        case 'ip':
+        case 'ipv4':
+        case 'ipv6':
           return { message: t('Adresse IP invalide.') };
         case 'regex':
           return { message: t('Format invalide.') };
         default:
-          return { message: t('Format invalide ({{validation}}).', { validation: issue.validation }) };
+          return { message: t('Format invalide ({{validation}}).', { validation: String(issue.format) }) };
       }
     }
 
-    case ZodIssueCode.too_small: {
+    case 'too_small': {
       const minimum = String(issue.minimum);
-      if (issue.type === 'array') {
+      const origin = issue.origin;
+      if (origin === 'array') {
         if (issue.exact)
           return { message: t('Le tableau doit contenir exactement {{minimum}} élément(s).', { minimum }) };
         if (issue.inclusive)
           return { message: t('Le tableau doit contenir au moins {{minimum}} élément(s).', { minimum }) };
         return { message: t('Le tableau doit contenir plus de {{minimum}} élément(s).', { minimum }) };
       }
-      if (issue.type === 'string') {
+      if (origin === 'string') {
         if (issue.exact)
           return { message: t('Le texte doit contenir exactement {{minimum}} caractère(s).', { minimum }) };
         if (issue.inclusive)
           return { message: t('Le texte doit contenir au moins {{minimum}} caractère(s).', { minimum }) };
         return { message: t('Le texte doit contenir plus de {{minimum}} caractère(s).', { minimum }) };
       }
-      if (issue.type === 'number' || issue.type === 'bigint') {
+      if (origin === 'number' || origin === 'int' || origin === 'bigint') {
         if (issue.exact) return { message: t('Le nombre doit être exactement égal à {{minimum}}.', { minimum }) };
         if (issue.inclusive) return { message: t('Le nombre doit être supérieur ou égal à {{minimum}}.', { minimum }) };
         return { message: t('Le nombre doit être supérieur à {{minimum}}.', { minimum }) };
       }
-      if (issue.type === 'date') {
+      if (origin === 'date') {
         const date = new Date(Number(issue.minimum)).toISOString();
         if (issue.exact) return { message: t('La date doit être exactement égale au {{date}}.', { date }) };
         if (issue.inclusive) return { message: t('La date doit être postérieure ou égale au {{date}}.', { date }) };
@@ -147,28 +199,29 @@ const frenchZodErrorMap: z.ZodErrorMap = (issue, ctx) => {
       return { message: t('Entrée invalide.') };
     }
 
-    case ZodIssueCode.too_big: {
+    case 'too_big': {
       const maximum = String(issue.maximum);
-      if (issue.type === 'array') {
+      const origin = issue.origin;
+      if (origin === 'array') {
         if (issue.exact)
           return { message: t('Le tableau doit contenir exactement {{maximum}} élément(s).', { maximum }) };
         if (issue.inclusive)
           return { message: t('Le tableau doit contenir au plus {{maximum}} élément(s).', { maximum }) };
         return { message: t('Le tableau doit contenir moins de {{maximum}} élément(s).', { maximum }) };
       }
-      if (issue.type === 'string') {
+      if (origin === 'string') {
         if (issue.exact)
           return { message: t('Le texte doit contenir exactement {{maximum}} caractère(s).', { maximum }) };
         if (issue.inclusive)
           return { message: t('Le texte doit contenir au plus {{maximum}} caractère(s).', { maximum }) };
         return { message: t('Le texte doit contenir moins de {{maximum}} caractère(s).', { maximum }) };
       }
-      if (issue.type === 'number' || issue.type === 'bigint') {
+      if (origin === 'number' || origin === 'int' || origin === 'bigint') {
         if (issue.exact) return { message: t('Le nombre doit être exactement égal à {{maximum}}.', { maximum }) };
         if (issue.inclusive) return { message: t('Le nombre doit être inférieur ou égal à {{maximum}}.', { maximum }) };
         return { message: t('Le nombre doit être inférieur à {{maximum}}.', { maximum }) };
       }
-      if (issue.type === 'date') {
+      if (origin === 'date') {
         const date = new Date(Number(issue.maximum)).toISOString();
         if (issue.exact) return { message: t('La date doit être exactement égale au {{date}}.', { date }) };
         if (issue.inclusive) return { message: t('La date doit être antérieure ou égale au {{date}}.', { date }) };
@@ -177,27 +230,38 @@ const frenchZodErrorMap: z.ZodErrorMap = (issue, ctx) => {
       return { message: t('Entrée invalide.') };
     }
 
-    case ZodIssueCode.invalid_intersection_types:
-      return { message: t("Les résultats de l'intersection n'ont pas pu être fusionnés.") };
-
-    case ZodIssueCode.not_multiple_of:
+    case 'not_multiple_of':
       return {
-        message: t('Le nombre doit être un multiple de {{multipleOf}}.', { multipleOf: String(issue.multipleOf) })
+        message: t('Le nombre doit être un multiple de {{multipleOf}}.', { multipleOf: String(issue.divisor) })
       };
 
-    case ZodIssueCode.not_finite:
-      return { message: t('Le nombre doit être fini.') };
+    case 'custom':
+      return {
+        message: (issue.params as { message?: string } | undefined)?.message ?? t('Entrée invalide.')
+      };
 
-    case ZodIssueCode.custom:
-      return { message: (issue.params?.message as string | undefined) ?? t('Entrée invalide.') };
+    // Clé de `z.record` refusée : zod 3 signalait directement l'anomalie de la
+    // clé (ex. longueur) au chemin de la clé ; zod 4 l'enveloppe dans
+    // `invalid_key` et garde le détail dans `issues`. On reprend le message de
+    // la première anomalie de la clé, déjà finalisé par cette même carte.
+    case 'invalid_key': {
+      const nested = issue.issues as Array<{ message?: unknown }> | undefined;
+      const inner = nested?.[0]?.message;
+      return { message: typeof inner === 'string' ? inner : t('Entrée invalide.') };
+    }
+
+    // Autre code nouveau de zod 4 (élément invalide d'une map / d'un set) :
+    // texte générique existant plutôt qu'une nouvelle clé française.
+    case 'invalid_element':
+      return { message: t('Entrée invalide.') };
 
     default:
-      // Filet de sécurité : un code Zod encore inconnu de cette carte garde le
-      // message par défaut de Zod plutôt que de casser la validation.
-      return { message: ctx.defaultError };
+      // Filet de sécurité : un code Zod inconnu de cette carte garde le message
+      // par défaut de Zod plutôt que de casser la validation.
+      return undefined;
   }
 };
 
-z.setErrorMap(frenchZodErrorMap);
+z.config({ customError: frenchZodErrorMap });
 
 export { frenchZodErrorMap };

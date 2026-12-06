@@ -39,7 +39,7 @@ const listQuerySchema = z
       .enum(['AMOUNT_MISMATCH', 'CONTRARY_STATE', 'DUPLICATE_TRANSACTION', 'INSTALLMENT_UNAVAILABLE'])
       .optional(),
     search: z.string().trim().max(100).optional(),
-    leaseId: z.string().uuid().optional(),
+    leaseId: z.string().guid().optional(),
     from: z.string().regex(dayRegex).optional(),
     to: z.string().regex(dayRegex).optional(),
     page: z.coerce.number().int().min(1).default(1),

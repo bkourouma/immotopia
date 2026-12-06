@@ -484,7 +484,10 @@ lot 040 (pas `STOCK_VIEW` : aveugle strict, décision du Pilote du 04/10, spec W
 `prisma/seeds/rbac-seed.ts` juste après le seed du stock du lot 040 (lui-même
 après `seedFinancePermissions`, `:127`) et avant l'attribution au super-admin
 (`:134`). Crée `TENANT_SITE_MANAGER` (`name: 'Tenant Site Manager'`,
-`scope: TENANT`) et son unique droit `STOCK_COUNT`.
+`scope: TENANT`) et son droit `STOCK_COUNT`. Depuis le 05/12/2026, le seed
+lui attribue aussi `FINANCE_SITE_PROGRESS_RECORD` (avancement physique, sans
+montant), créé par `seedFinancePermissions` ; la migration de données
+correspondante est `20261205100000_finance_site_progress_record_permission`.
 
 **Migration de données** `<horodatage>_inventaire_whatsapp_role/migration.sql`,
 additive et idempotente, sur le modèle de

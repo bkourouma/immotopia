@@ -772,6 +772,17 @@
       "sensitive": false
     },
     {
+      "id": "GET /api/tenants/:tenantId/finance/sites-progress",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/finance/sites-progress",
+      "pathParams": [],
+      "module": "finance",
+      "summary": "finance / sites-progress",
+      "permissions": null,
+      "anyOfPermissions": [["FINANCE_ACCOUNTS_READ", "FINANCE_SITE_PROGRESS_RECORD"]],
+      "sensitive": false
+    },
+    {
       "id": "GET /api/tenants/:tenantId/finance/sites/:siteId",
       "method": "GET",
       "path": "/api/tenants/:tenantId/finance/sites/:siteId",
@@ -877,8 +888,8 @@
       "pathParams": ["siteId"],
       "module": "finance",
       "summary": "finance / sites / {siteId} / progress",
-      "permissions": ["FINANCE_ACCOUNTS_READ"],
-      "anyOfPermissions": null,
+      "permissions": null,
+      "anyOfPermissions": [["FINANCE_ACCOUNTS_READ", "FINANCE_SITE_PROGRESS_RECORD"]],
       "sensitive": false
     },
     {
@@ -1657,6 +1668,17 @@
       "pathParams": [],
       "module": "notifications",
       "summary": "notifications / unread-count",
+      "permissions": null,
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "GET /api/tenants/:tenantId/onboarding",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/onboarding",
+      "pathParams": [],
+      "module": "onboarding",
+      "summary": "onboarding",
       "permissions": null,
       "anyOfPermissions": null,
       "sensitive": false
@@ -5705,8 +5727,8 @@
       "pathParams": ["siteId"],
       "module": "finance",
       "summary": "finance / sites / {siteId} / progress",
-      "permissions": ["FINANCE_SITES_MANAGE"],
-      "anyOfPermissions": null,
+      "permissions": null,
+      "anyOfPermissions": [["FINANCE_SITES_MANAGE", "FINANCE_SITE_PROGRESS_RECORD"]],
       "sensitive": false
     },
     {
@@ -8777,6 +8799,17 @@
       "module": "finance",
       "summary": "finance / stock / settings",
       "permissions": ["FINANCE_SETTINGS_MANAGE"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "PUT /api/tenants/:tenantId/onboarding/objectives/:objectiveKey",
+      "method": "PUT",
+      "path": "/api/tenants/:tenantId/onboarding/objectives/:objectiveKey",
+      "pathParams": ["objectiveKey"],
+      "module": "onboarding",
+      "summary": "onboarding / objectives / {objectiveKey}",
+      "permissions": ["TENANT_SETTINGS_EDIT"],
       "anyOfPermissions": null,
       "sensitive": false
     },

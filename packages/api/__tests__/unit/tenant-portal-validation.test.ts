@@ -100,7 +100,7 @@ describe('déclaration de paiement : montant', () => {
   it('refuse un montant énorme', () => {
     const r = declarePaymentSchema.safeParse({ ...valid, amount: 999_999_999_999 });
     expect(r.success).toBe(false);
-    expect(JSON.stringify((r as any).error.errors)).toContain('trop élevé');
+    expect(JSON.stringify((r as any).error.issues)).toContain('trop élevé');
   });
 
   it('accepte un montant normal', () => {

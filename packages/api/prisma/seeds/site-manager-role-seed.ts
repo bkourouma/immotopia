@@ -2,16 +2,20 @@
  * Seed du rôle « Chef de chantier » — lot 041 (spec 041, W2, data-model §3).
  *
  * Crée le rôle global `TENANT_SITE_MANAGER` (portée `TENANT`) et lui attribue
- * son UNIQUE droit `STOCK_COUNT` (lot 040). Pas `STOCK_VIEW` : à l'aveugle
- * strict (W-D2, décision du Pilote du 04/10), le chef ne lit aucun solde ; il
- * compte par WhatsApp. Une agence qui veut lui ouvrir le web lui attribue en
- * plus un rôle qui porte `STOCK_VIEW` (spec W2-R1).
+ * ses DEUX droits : `STOCK_COUNT` (lot 040) et `FINANCE_SITE_PROGRESS_RECORD`
+ * (saisie de l'avancement physique, sans aucun montant). Pas `STOCK_VIEW` : à
+ * l'aveugle strict (W-D2, décision du Pilote du 04/10), le chef ne lit aucun
+ * solde ni aucun montant ; il compte par WhatsApp et saisit l'avancement sur
+ * l'écran web « Avancement des chantiers ». Une agence qui veut lui ouvrir le
+ * stock au web lui attribue en plus un rôle qui porte `STOCK_VIEW` (spec W2-R1).
  *
  * Suppose les permissions `STOCK_*` déjà créées par `stock-permissions-seed.ts`
- * (appelé juste avant dans `rbac-seed.ts`).
+ * et `FINANCE_SITE_PROGRESS_RECORD` créée par `finance-permissions-seed.ts`
+ * (tous deux appelés avant dans `rbac-seed.ts`).
  *
- * La migration de données `20261009090300_inventaire_whatsapp_role` fait la
- * même chose pour une base qui applique les migrations.
+ * Les migrations de données `20261009090300_inventaire_whatsapp_role` (rôle et
+ * `STOCK_COUNT`) et `20261205100000_finance_site_progress_record_permission`
+ * (avancement) font la même chose pour une base qui applique les migrations.
  */
 import { PrismaClient, RoleScope } from '@prisma/client';
 
@@ -25,8 +29,8 @@ const SITE_MANAGER_ROLE = {
   scope: RoleScope.TENANT
 };
 
-/** Les droits du rôle : `STOCK_COUNT` seulement (spec W2-R1). */
-const SITE_MANAGER_PERMISSION_KEYS = ['STOCK_COUNT'] as const;
+/** Les droits du rôle : `STOCK_COUNT` (spec W2-R1) et la saisie d'avancement. Aucun droit de lecture de montant. */
+const SITE_MANAGER_PERMISSION_KEYS = ['STOCK_COUNT', 'FINANCE_SITE_PROGRESS_RECORD'] as const;
 
 async function seedSiteManagerRole() {
   console.log('🦺 Seeding TENANT_SITE_MANAGER role...');
@@ -43,7 +47,7 @@ async function seedSiteManagerRole() {
   });
   if (permissions.length !== SITE_MANAGER_PERMISSION_KEYS.length) {
     throw new Error(
-      'Spec 041 : permission STOCK_COUNT absente — seedStockPermissions (lot 040) doit tourner avant ce seed.'
+      `Spec 041 : permission absente parmi [${SITE_MANAGER_PERMISSION_KEYS.join(', ')}] — seedStockPermissions (lot 040) et seedFinancePermissions doivent tourner avant ce seed.`
     );
   }
 

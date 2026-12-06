@@ -14,6 +14,7 @@ import type { z } from 'zod';
 import { BadRequestError } from '../middleware/error-middleware';
 import { t } from '../i18n';
 import { dayEnd, dayStart, zAmount, zCsvEnum, zDay, zId, zSearch } from './list-query-schemas';
+import { visibleIssues } from '../lib/zod-compat';
 
 /** Longueur maximale d'un texte de recherche libre. */
 export const MAX_SEARCH_LENGTH = 100;
@@ -25,9 +26,9 @@ function invalid(name: string, detail: string): BadRequestError {
 }
 
 /** Applique un schéma partagé ; toute erreur Zod devient un 400 nommant le paramètre. */
-function run<Out>(schema: z.ZodType<Out, z.ZodTypeDef, unknown>, raw: unknown, name: string): Out {
+function run<Out>(schema: z.ZodType<Out, unknown>, raw: unknown, name: string): Out {
   const parsed = schema.safeParse(raw);
-  if (!parsed.success) throw invalid(name, parsed.error.issues[0]?.message ?? t('Valeur non reconnue.'));
+  if (!parsed.success) throw invalid(name, visibleIssues(parsed.error.issues)[0]?.message ?? t('Valeur non reconnue.'));
   return parsed.data;
 }
 

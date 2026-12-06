@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { z, ZodError } from 'zod';
 import { ValidationError } from './error-middleware';
+import { visibleIssues } from '../lib/zod-compat';
 
 /**
  * Sanitize string input to prevent XSS
@@ -146,7 +147,7 @@ export function validate(schema: z.ZodSchema) {
       next();
     } catch (error) {
       if (error instanceof ZodError) {
-        const errors = error.errors.map(err => ({
+        const errors = visibleIssues(error.issues).map(err => ({
           field: err.path.join('.'),
           message: err.message
         }));

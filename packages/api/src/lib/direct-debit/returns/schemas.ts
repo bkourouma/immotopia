@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { OmissibleWhenUndefined } from '../schemas';
 import { t } from '../../../i18n';
 import { parseIsoDate } from '../business-days';
 import { zDay, zSearch } from '../../../utils/list-query-schemas';
@@ -58,7 +59,7 @@ export const listReturnImportsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20)
 });
-export type ListReturnImportsQuery = z.infer<typeof listReturnImportsQuerySchema>;
+export type ListReturnImportsQuery = OmissibleWhenUndefined<z.infer<typeof listReturnImportsQuerySchema>>;
 
 /** Format du fichier de retour ; absent : GENERIC_CSV. */
 export const returnFormatSchema = z.enum(['GENERIC_CSV']).optional();

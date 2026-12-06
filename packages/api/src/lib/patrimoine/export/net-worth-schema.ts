@@ -6,7 +6,7 @@ import { z } from 'zod';
  */
 export const netWorthExportQuerySchema = z
   .object({
-    format: z.enum(['pdf', 'xlsx'], { errorMap: () => ({ message: "Format attendu : 'pdf' ou 'xlsx'" }) }),
+    format: z.enum(['pdf', 'xlsx'], { error: () => ({ message: "Format attendu : 'pdf' ou 'xlsx'" }) }),
     asOf: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date AAAA-MM-JJ attendue')

@@ -2,7 +2,7 @@
 import { PDFDocument, rgb, type PDFPage } from 'pdf-lib';
 import { t } from '../../i18n';
 import { drawDocumentHeader, resolveDocumentBranding } from '../documents/document-branding';
-import { arabicFaces, drawArabicNumber } from '../documents/pdf-arabic';
+import { arabicFaces, drawArabicNumber, truncateWithEllipsis } from '../documents/pdf-arabic';
 import { TextFace } from '../signature/seal-text';
 import type { AccountStatementPdfPayload } from './statement-pdf';
 import { money } from './statement-pdf';
@@ -19,11 +19,9 @@ type Faces = { regular: TextFace; bold: TextFace };
 
 function fit(face: TextFace, value: string, size: number, maxWidth: number): string {
   const chars = Array.from(value.replace(/[\r\n\t]+/g, ' ')).slice(0, 300);
-  let result = chars.join('');
+  const result = chars.join('');
   if (face.width(result, size) <= maxWidth) return result;
-  while (chars.length && face.width(`${chars.join('')}…`, size) > maxWidth) chars.pop();
-  result = `${chars.join('')}…`;
-  return result;
+  return truncateWithEllipsis(face, chars, size, maxWidth);
 }
 
 function right(page: PDFPage, face: TextFace, value: string, x: number, y: number, size = 9, maxWidth = 450) {
