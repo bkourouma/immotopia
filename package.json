@@ -50,11 +50,11 @@
   },
   "devDependencies": {
     "ajv": "^8.17.1",
-    "chrome-devtools-mcp": "^1.13.0",
+    "chrome-devtools-mcp": "^1.14.0",
     "concurrently": "^8.2.2",
     "dependency-cruiser": "16.10.4",
-    "lefthook": "2.2.2",
-    "lint-staged": "^17.6.0",
+    "lefthook": "2.2.4",
+    "lint-staged": "^17.6.3",
     "repomix": "1.19.0"
   }
 }
