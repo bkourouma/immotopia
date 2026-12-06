@@ -15,6 +15,7 @@ import { PDFDocument, PDFPage } from 'pdf-lib';
 import { writeFileSync } from 'fs';
 import { runWithLanguage } from '../../src/i18n';
 import { buildAccountStatementPdf } from '../../src/lib/finance/statement-pdf';
+import { embedUnicodeFamily } from '../../src/lib/signature/seal-text';
 import { printCashVoucherHandler } from '../../src/controllers/finance-sites-controller';
 
 const TENANT = 'tenant-a';
@@ -87,6 +88,9 @@ describe('relevé de compte financier (PDF)', () => {
       documentStampPath: null,
       financeSettings: null
     });
+    // Les copies fontkit des polices sont partagées par processus : on les espionne ici.
+    const kits = await embedUnicodeFamily(await PDFDocument.create(), 'arabic');
+    const layouts = [kits.regular.kit, kits.bold.kit].map(kit => jest.spyOn(kit, 'layout'));
     const buffer = await runWithLanguage('ar', () =>
       buildAccountStatementPdf({
         tenantId: TENANT,
@@ -102,9 +106,10 @@ describe('relevé de compte financier (PDF)', () => {
     );
     expect((await PDFDocument.load(buffer)).getPageCount()).toBeGreaterThanOrEqual(2);
     if (process.env.PDF_AR_QA_OUTPUT) writeFileSync(process.env.PDF_AR_QA_OUTPUT, buffer);
-    // Premier test de la suite : il paie le chargement de la police arabe et la
-    // mise en forme de 72 lignes (3 s seul, plus de 10 s sur une CI chargée).
-  }, 30_000);
+    // Garde-fou compté, pas chronométré : chaque texte n'est mis en forme qu'une fois
+    // (111 appels mesurés ; 7 045 quand la mise en forme était refaite à chaque mesure).
+    expect(layouts.reduce((total, spy) => total + spy.mock.calls.length, 0)).toBeLessThan(300);
+  });
   it('nomme les mouvements selon la nature du tiers et la langue du document', async () => {
     const base = {
       tenantId: TENANT,

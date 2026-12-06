@@ -125,6 +125,12 @@ export type UnicodeFace = { pdf: PDFFont; kit: fontkit.Font };
 /** `face` vide : police standard. */
 type Run = { face: UnicodeFace | null; text: string };
 
+/** Mise en forme fontkit d'un segment (jamais modifiée après mémorisation). */
+type Shaped = ReturnType<fontkit.Font['layout']>;
+
+/** Plafond des mises en forme mémorisées par `TextFace` : au-delà, la plus ancienne est évincée. */
+const SHAPE_CACHE_LIMIT = 2000;
+
 /**
  * Une famille de caractères : police standard (latin WinAnsi, sans changement)
  * et, quand le document en a besoin, police Unicode pour les textes que la
@@ -132,6 +138,9 @@ type Run = { face: UnicodeFace | null; text: string };
  */
 export class TextFace {
   private runsCache = new Map<string, Run[]>();
+  // Mémoire liée à la face (donc au document) et plafonnée : éviction FIFO via l'ordre d'insertion de Map.
+  private shapeCache = new Map<UnicodeFace, Map<string, Shaped>>();
+  private shapeCount = 0;
   private alternateDirection?: TextFace;
   private readonly unicode: readonly UnicodeFace[];
 
@@ -204,10 +213,36 @@ export class TextFace {
     return runs;
   }
 
+  /** Mise en forme d'un segment, calculée une seule fois par face et par texte. */
+  private shape(face: UnicodeFace, text: string): Shaped {
+    let byText = this.shapeCache.get(face);
+    const cached = byText?.get(text);
+    if (cached) return cached;
+    if (this.shapeCount >= SHAPE_CACHE_LIMIT) this.evictOldestShape();
+    const layout = face.kit.layout(text);
+    if (!byText) this.shapeCache.set(face, (byText = new Map()));
+    byText.set(text, layout);
+    this.shapeCount++;
+    return layout;
+  }
+
+  private evictOldestShape(): void {
+    for (const [face, byText] of this.shapeCache) {
+      const oldest = byText.keys().next();
+      if (oldest.done) {
+        this.shapeCache.delete(face);
+        continue;
+      }
+      byText.delete(oldest.value);
+      this.shapeCount--;
+      return;
+    }
+  }
+
   private runWidth(run: Run, size: number): number {
     if (!run.face) return this.standard.widthOfTextAtSize(run.text, size);
     const scale = size / run.face.kit.unitsPerEm;
-    return run.face.kit.layout(run.text).positions.reduce((sum, position) => sum + position.xAdvance * scale, 0);
+    return this.shape(run.face, run.text).positions.reduce((sum, position) => sum + position.xAdvance * scale, 0);
   }
 
   width(text: string, size: number): number {
@@ -229,7 +264,7 @@ export class TextFace {
     }
     let x = options.x;
     for (const run of runs) {
-      if (run.face) drawShaped(page, run.face, run.text, { ...options, x });
+      if (run.face) drawShaped(page, run.face, this.shape(run.face, run.text), run.text, { ...options, x });
       else page.drawText(run.text, { x, y: options.y, size: options.size, font: this.standard, color: options.color });
       x += this.runWidth(run, options.size);
     }
@@ -241,10 +276,10 @@ export class TextFace {
 function drawShaped(
   page: PDFPage,
   face: UnicodeFace,
+  layout: Shaped,
   text: string,
   options: { x: number; y: number; size: number; color: RGB }
 ): void {
-  const layout = face.kit.layout(text);
   // `encodeText` inscrit les glyphes dans le sous-ensemble et rend leurs numéros, dans l'ordre de `layout`.
   const ids = face.pdf.encodeText(text).asBytes();
   if (ids.length !== layout.glyphs.length * 2) throw new Error('Glyphes du PDF incohérents');

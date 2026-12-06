@@ -25,6 +25,41 @@ export async function arabicFaces(pdf: PDFDocument): Promise<ArabicFaces> {
   return faces;
 }
 
+/** Nombre de préfixes plus longs sondés après la dichotomie (la largeur arabe n'est pas strictement monotone). */
+const PREFIX_PROBE = 4;
+
+/**
+ * Plus long préfixe (en unités) accepté par `fits`, sans `fits(0)`. Dichotomie,
+ * puis sonde des `PREFIX_PROBE` préfixes juste au-dessus de la frontière, car une
+ * forme finale large (ي) peut dépasser alors que le préfixe suivant (يا) tient.
+ * Le résultat est celui du balayage descendant d'origine tant qu'un creux de
+ * largeur ne s'étend pas sur plus de `PREFIX_PROBE` unités ; au-delà, le préfixe
+ * rendu tient toujours dans la largeur mais peut être plus court que celui de
+ * l'ancien balayage. Rend 0 si aucun préfixe non vide ne tient.
+ */
+export function longestFittingPrefix(units: readonly string[], fits: (prefix: string) => boolean): number {
+  const test = (count: number): boolean => fits(units.slice(0, count).join(''));
+  if (units.length === 0) return 0;
+  if (test(units.length)) return units.length;
+  let low = 0;
+  let high = units.length;
+  while (high - low > 1) {
+    const mid = (low + high) >> 1;
+    if (test(mid)) low = mid;
+    else high = mid;
+  }
+  for (let count = Math.min(units.length - 1, high + PREFIX_PROBE); count > high; count--) {
+    if (test(count)) return count;
+  }
+  return low;
+}
+
+/** Début du texte (par unités) suivi de « … », le plus long qui tient dans `maxWidth`. */
+export function truncateWithEllipsis(face: TextFace, units: readonly string[], size: number, maxWidth: number): string {
+  const count = longestFittingPrefix(units, prefix => face.width(`${prefix}…`, size) <= maxWidth);
+  return `${units.slice(0, count).join('')}…`;
+}
+
 /** Texte Unicode lié et bidirectionnel, mesuré avant placement. */
 export function drawArabicText(
   page: PDFPage,
@@ -35,8 +70,7 @@ export function drawArabicText(
   const chars = Array.from(value.replace(/[\r\n\t]+/g, ' ')).slice(0, 300);
   let shown = chars.join('');
   if (face.width(shown, options.size) > options.maxWidth) {
-    while (chars.length && face.width(`${chars.join('')}…`, options.size) > options.maxWidth) chars.pop();
-    shown = `${chars.join('')}…`;
+    shown = truncateWithEllipsis(face, chars, options.size, options.maxWidth);
   }
   const x = options.align === 'start' ? options.x : options.x - face.width(shown, options.size);
   face.draw(page, shown, { x, y: options.y, size: options.size, color: options.color ?? rgb(0.12, 0.15, 0.2) });
@@ -93,9 +127,8 @@ export function wrapArabicText(face: TextFace, value: string, size: number, maxW
 }
 
 export function withPdfEllipsis(face: TextFace, line: string, size: number, maxWidth: number): string {
-  const clusters = [...graphemes(line)];
-  while (clusters.length && face.width(clusters.join('') + '…', size) > maxWidth) clusters.pop();
-  return face.width('…', size) <= maxWidth ? clusters.join('') + '…' : '';
+  if (face.width('…', size) > maxWidth) return '';
+  return truncateWithEllipsis(face, [...graphemes(line)], size, maxWidth);
 }
 
 export function drawArabicHeader(
