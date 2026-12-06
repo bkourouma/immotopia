@@ -1,7 +1,9 @@
 name: Déploiement
 
-# Déploiement continu (non éprouvé : voir docs/workflows/DEPLOIEMENT.md, section
-# « Déploiement continu (GitHub Actions) » ; décision : ADR-008).
+# Déploiement continu (voir docs/workflows/DEPLOIEMENT.md, section « Déploiement
+# continu (GitHub Actions) » ; décision : ADR-008). Le lancement manuel est
+# éprouvé (staging puis production le 2026-12-06) ; le déclenchement automatique
+# (`workflow_run` avec AUTO_DEPLOY_STAGING à `true`) ne l'est pas encore.
 #
 #   - tout push sur `main` dont la CI est verte déploie le STAGING, tant que la
 #     variable de dépôt AUTO_DEPLOY_STAGING vaut `true` (interrupteur et arrêt
@@ -49,11 +51,30 @@ permissions:
 # Un groupe par environnement, jamais annulé en cours (une migration à moitié
 # appliquée). Dans un groupe, l'exécution en attente est remplacée par la plus
 # récente : un groupe commun aux deux environnements laisserait un push sur main
-# annuler en silence un déploiement de production en attente. Le serveur, lui,
-# n'exécute qu'un déploiement à la fois quel que soit l'environnement (verrou de
-# ci-deploy.sh, un seul checkout pour les deux piles).
+# annuler en silence un déploiement de production en attente. Pour la même
+# raison, une exécution automatique (`workflow_run`) qui ne déploiera rien
+# (interrupteur absent, CI en échec, autre évènement, autre dépôt) reçoit un
+# groupe à elle, `deploiement-ecarte-<identifiant d'exécution>` : sinon elle
+# entrerait dans `deploiement-staging` et remplacerait un déploiement manuel en
+# attente (constaté le 2026-12-06). Cette condition doit rester identique à la
+# garde des jobs `cible` et `deploy` : trois endroits à modifier ensemble. Un
+# seul cas lui échappe : une exécution automatique acceptée par cette garde, puis
+# écartée par le job `cible` parce que son commit n'est plus la tête de main,
+# reste dans `deploiement-staging` (interrupteur actif seulement). Le serveur,
+# lui, n'exécute qu'un déploiement à la fois quel que soit l'environnement
+# (verrou de ci-deploy.sh, un seul checkout pour les deux piles).
 concurrency:
-  group: deploiement-${{ github.event_name == 'workflow_dispatch' && inputs.environment == 'prod' && 'production' || 'staging' }}
+  group: >-
+    ${{
+      github.event_name == 'workflow_run' && !(
+        vars.AUTO_DEPLOY_STAGING == 'true' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository
+      ) && format('deploiement-ecarte-{0}', github.run_id)
+      || (github.event_name == 'workflow_dispatch' && inputs.environment == 'prod' && 'deploiement-production' || 'deploiement-staging')
+    }}
   cancel-in-progress: false
 
 env:

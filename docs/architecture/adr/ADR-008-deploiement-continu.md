@@ -2,7 +2,13 @@
 
 ## Statut
 
-Proposé (non éprouvé : aucun essai réel à la date de rédaction)
+Proposé (non éprouvé : aucun essai réel à la date de rédaction ; voir la mise à
+jour ci-dessous)
+
+Mise à jour du 2026-12-06 : le lancement manuel (`workflow_dispatch`) est éprouvé,
+staging puis production ; le déclenchement automatique (`workflow_run`) ne l'est
+pas, la variable `AUTO_DEPLOY_STAGING` n'ayant jamais été posée. Détail dans
+[DEPLOIEMENT.md](../../workflows/DEPLOIEMENT.md), section « Déploiement continu ».
 
 ## Date
 
@@ -70,6 +76,10 @@ Faits qui pèsent sur la décision :
    un déploiement de production en attente) ; le verrou de `ci-deploy.sh` garde
    un seul déploiement à la fois sur le serveur. Une exécution automatique dont le commit n'est plus la
    tête de `main` est écartée : on ne recule jamais le staging.
+   Complément du 2026-12-06 : GitHub ne gardant qu'une exécution en attente par
+   groupe, une exécution automatique qui ne déploiera pas reçoit un groupe à elle
+   (`deploiement-ecarte-<identifiant d'exécution>`), sans quoi elle remplaçait un
+   déploiement manuel du staging en attente.
 7. Le déploiement automatique n'accepte que le même dépôt, un `push`, la branche
    `main` et une CI réussie (un fork ne déclenche rien avec les secrets).
    `workflow_dispatch` exécute le fichier de la branche choisie : la barrière est la
@@ -98,9 +108,10 @@ Faits qui pèsent sur la décision :
 
 ## Conséquences négatives
 
-- **Non éprouvé.** Clés, `known_hosts`, environnements GitHub, détachement et
-  filtre n'ont jamais tourné pour de vrai ; la mise en service se fait pas à pas,
-  staging d'abord.
+- **Non éprouvé à la date de rédaction.** Clés, `known_hosts`, environnements
+  GitHub, détachement et filtre n'avaient jamais tourné pour de vrai ; la mise en
+  service se fait pas à pas, staging d'abord. Depuis, le lancement manuel a tourné
+  (voir « Statut ») ; le déclenchement automatique reste à éprouver.
 - **Un essai manuel sur le serveur bloque le déploiement automatique** tant que le
   checkout n'est pas remis sur `origin/main` : c'est voulu (on n'écrase pas un
   travail manuel), mais il faut le savoir.
