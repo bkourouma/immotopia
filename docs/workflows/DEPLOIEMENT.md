@@ -110,8 +110,10 @@ Dans ce document : [éprouvé ou non](#éprouvé-et-non-éprouvé) ·
     exécutées avec un `DATABASE_URL` invalide, sortie en code 1 avant toute
     connexion.
 - **Non éprouvé** (à la date de rédaction) :
-  - le déploiement continu (`deploy.yml`, `ci-deploy.sh`, clés SSH de la CI,
-    environnements et secrets GitHub) : écrit et testé en local seulement ;
+  - le déclenchement automatique du déploiement continu (`workflow_run` avec
+    `AUTO_DEPLOY_STAGING` à `true`) : la variable n'a jamais été posée. Le
+    lancement manuel (`workflow_dispatch`) est, lui, éprouvé : voir
+    [Déploiement continu](#déploiement-continu-github-actions) ;
   - la copie hors serveur (rclone), la restauration réelle d'une sauvegarde, le
     retour arrière par étiquette d'image, le fichier temporaire de
     `set-google-oauth.sh`, la connexion Google et le paiement en mode `LIVE` ;
@@ -220,7 +222,7 @@ de paiement) : un essai y enverrait de vrais messages à de vrais clients.
 | `backup.sh <staging\|prod>`                               | Sauvegarde la base et le volume des documents, avec rotation et copie hors serveur facultative.                                                                                                                                     |
 | `restore-check.sh <dump.sql.gz>`                          | Vérifie qu'un dump se restaure, dans un conteneur jetable sans réseau. Ne touche aucune pile.                                                                                                                                       |
 | `seed-pack-tests.sh staging [--dry-run] [--repair-files]` | Crée ou resynchronise 12 agences de test (deux par pack, avec 6 mois ou 3 ans de données) à mot de passe public ; `--repair-files` répare les fichiers déjà semés hors du volume. Refuse `prod`. Voir « Comptes de test par pack ». |
-| `ci-deploy.sh <staging\|prod> [sha]`                      | Entrée imposée aux clés SSH de la CI (`command=`, `restrict`) : contrôles git, sauvegarde (prod), `deploy.sh`, détaché de SSH. **Non éprouvé.** Voir « Déploiement continu ».                                                       |
+| `ci-deploy.sh <staging\|prod> [sha]`                      | Entrée imposée aux clés SSH de la CI (`command=`, `restrict`) : contrôles git, sauvegarde (prod), `deploy.sh`, détaché de SSH. Éprouvé en lancement manuel. Voir « Déploiement continu ».                                           |
 | `check-infra.sh`                                          | Contrôle statique sans secret (syntaxe, rendu Compose, ports, modes 100755), lancé par la CI (`bash infra/scripts/check-infra.sh` aussi en local).                                                                                  |
 | `exploitation-syndic.ps1` (poste Windows)                 | Diagnostic puis correction de la clé IBAN, du simulateur, du SMTP, du pool Prisma et du proxy, par ssh. Voir « Script d'exploitation Windows ».                                                                                     |
 
@@ -897,13 +899,18 @@ déployé le staging), `127.0.0.1:3019->80` et `127.0.0.1:5436->5432`, et `200`.
 
 ## Déploiement continu (GitHub Actions)
 
-**Non éprouvé : aucun essai réel n'a eu lieu.** Le workflow
-`.github/workflows/deploy.yml` et le script `infra/scripts/ci-deploy.sh` sont
-écrits et contrôlés en local (refus d'arguments, enchaînement sur un faux dépôt),
-mais jamais exécutés par GitHub ni sur le serveur. Décision :
-[ADR-008](../architecture/adr/ADR-008-deploiement-continu.md). Tant que la mise en
-service ci-dessous n'est pas faite, rien ne change : le déploiement manuel
-(« Cycle courant ») reste la référence.
+**Le lancement manuel est éprouvé ; le déclenchement automatique ne l'est pas.**
+Le workflow `.github/workflows/deploy.yml` et le script
+`infra/scripts/ci-deploy.sh` ont été exécutés par GitHub et sur le serveur le
+2026-12-06 : le staging, puis la production, ont été déployés par « Run workflow »
+(`workflow_dispatch`) sur le commit `adaf37d7` (exécutions 47675524166 pour le
+staging et 47683326718 pour la production, celle-ci approuvée par le propriétaire
+dans GitHub ; la sauvegarde et les étiquettes d'images ont été faites par le
+worker). Reste **non éprouvé** le déclenchement automatique (`workflow_run` avec
+`AUTO_DEPLOY_STAGING` à `true`) : la variable n'a jamais été posée. Décision :
+[ADR-008](../architecture/adr/ADR-008-deploiement-continu.md). Tant que la variable
+n'est pas posée, le staging ne part que par lancement manuel ; le déploiement
+manuel par SSH (« Cycle courant ») reste le repli.
 
 ### Ce qui part tout seul, ce qui reste manuel
 
@@ -998,10 +1005,17 @@ déploie **sans sauvegarde préalable**.
 - **Jamais annulé en cours** : un groupe `concurrency` par environnement
   (`deploiement-staging`, `deploiement-production`), sans annulation. Un groupe
   commun laisserait un push sur `main` remplacer, donc annuler, un déploiement de
-  production en attente. Sur le serveur, un seul déploiement à la fois quel que
-  soit l'environnement (verrou de `ci-deploy.sh`). Le job `deploy` a un plafond de
-  90 minutes : 20 d'attente du verrou CI, 20 d'attente d'un `deploy.sh` manuel, le
-  déploiement lui-même et une marge.
+  production en attente. GitHub ne garde qu'une exécution en attente par groupe :
+  la plus récente remplace l'autre. Pour cette raison, une exécution automatique
+  qui ne déploiera pas (interrupteur absent, CI en échec, autre évènement, autre
+  dépôt) reçoit un groupe à elle, `deploiement-ecarte-<identifiant d'exécution>`,
+  et ne prend la place d'aucun déploiement en attente. Un seul cas lui échappe,
+  quand l'interrupteur est actif : une exécution automatique dont le commit n'est
+  plus la tête de `main` n'est écartée que par le job `cible`, donc après être
+  entrée dans `deploiement-staging`. Sur le serveur, un seul déploiement à la fois
+  quel que soit l'environnement (verrou de `ci-deploy.sh`). Le job `deploy` a un
+  plafond de 90 minutes : 20 d'attente du verrou CI, 20 d'attente d'un `deploy.sh`
+  manuel, le déploiement lui-même et une marge.
 - **Dépôt public, journaux publics : un canal public dédié, pas un filtre.** Le
   worker écrit, à côté du journal complet, un fichier `<journal>.public` que l'entrée
   seule suit (ANSI et caractères de contrôle retirés). Il ne reçoit que les messages
@@ -1199,7 +1213,8 @@ n'arrive qu'ensuite, et le workflow n'existe pas avant pour `workflow_dispatch` 
 
 Le staging d'abord, la production ensuite, **sur le même commit**. Deux voies
 coexistent : la voie automatisée par GitHub Actions
-([Déploiement continu](#déploiement-continu-github-actions), **non éprouvée**) et
+([Déploiement continu](#déploiement-continu-github-actions) ; lancement manuel
+éprouvé, déclenchement automatique non éprouvé) et
 la voie manuelle par SSH, qui reste valable et qui sert de repli.
 
 1. **Fusionner** la pull request dans `main` (décision de l'utilisateur), CI
@@ -2353,6 +2368,28 @@ ls -lh /home/deployer/backups/immotopia-prod
 - **Les ports de développement (8001, 3000, 5432) ne sont pas ceux du serveur.**
   Le `docker-compose.yml` de la racine est un outil de développement : ne jamais
   le déployer.
+- **Un déploiement manuel en attente annulé par la fin de la CI (2026-12-06).**
+  Un déploiement du staging lancé à la main (exécution 47672307963), en attente
+  derrière un déploiement du staging en cours (exécution 47672082473), a été annulé
+  à 16:49:55 UTC : la CI de `main` venait de se terminer et avait créé l'exécution
+  `workflow_run` 47675409738, qui n'aurait rien déployé. Cette exécution entrait
+  dans le groupe `deploiement-staging` et, GitHub ne gardant qu'une exécution en
+  attente par groupe, remplaçait donc la manuelle. Il a fallu relancer (exécution
+  47675524166, réussie). Remède : une exécution `workflow_run` qui ne déploiera pas
+  reçoit son propre groupe, `deploiement-ecarte-<identifiant d'exécution>` (même
+  condition que la garde des jobs `cible` et `deploy`, à modifier ensemble). Reste
+  vrai après la correction : un déploiement réel plus récent du même groupe (un
+  second lancement manuel, ou une exécution automatique quand l'interrupteur est
+  actif) remplace toujours celui qui attend. Après un lancement fait derrière un
+  déploiement en cours, regarder l'onglet Actions.
+- **Un déploiement de production en attente d'approbation tient le groupe
+  `deploiement-production`.** Un nouveau lancement de production reste en attente
+  derrière lui tant qu'il n'est ni approuvé, ni rejeté, ni annulé (il expire au
+  bout de 30 jours). Constaté le 2026-12-06 : l'exécution 46538393396 du
+  2026-11-30 (commit `ed2d478e`, jamais approuvée) a dû être annulée avant de lancer
+  la production (exécution 47683326718). Remède : annuler ou rejeter une exécution
+  de production périmée avant d'en lancer une autre, et ne jamais approuver une
+  vieille exécution.
 
 ## Fichiers livrés et fichiers générés
 
@@ -2460,10 +2497,10 @@ Non résolus à la date de rédaction :
   e-mail). Restent : Yousign sandbox (cette PR, puis
   [Lot 044](#lot-044--signature-électronique--yousign-sandbox-sur-le-staging)) et
   `SMS_PROVIDER`, absent donc `disabled`.
-- **Déploiement continu non éprouvé.** Aucun essai réel du workflow
-  `deploy.yml` ni de `ci-deploy.sh` (clés, `known_hosts`, environnements GitHub,
-  détachement de la session, filtre de sortie, étiquettes d'images). Le premier
-  essai se fait à la main, staging d'abord ([mise en service](#mise-en-service-par-le-propriétaire-pas-à-pas)).
+- **Déclenchement automatique du déploiement continu non éprouvé.** Le lancement
+  manuel de `deploy.yml` et de `ci-deploy.sh` l'est (staging puis production le
+  2026-12-06, voir « Déploiement continu »), mais la variable `AUTO_DEPLOY_STAGING`
+  n'a jamais été posée : aucune exécution `workflow_run` n'a encore déployé.
 - **Le staging se déploie sans sauvegarde préalable** par le déploiement continu
   (seule la production en fait une). Une migration destructrice ou mal écrite se
   verrait sur le staging avant la production, mais ses données de test ne seraient
