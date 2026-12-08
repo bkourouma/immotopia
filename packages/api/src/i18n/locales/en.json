@@ -2971,6 +2971,7 @@
   "Seules les invitations en attente peuvent être révoquées.": "Only pending invitations can be revoked.",
   "Seules les photos peuvent être définies comme photo principale": "Only photos can be set as the primary media",
   "Seules les retenues d'un état des lieux de sortie peuvent être imputées sur le dépôt": "Only the deductions of an exit inspection can be applied to the deposit.",
+  "Seules les retenues du dernier état des lieux de sortie peuvent être imputées sur le dépôt": "Only the deductions of the latest move-out inspection can be applied to the deposit",
   "Seuls les chantiers dont l’écart est négatif sont affichés.": "Only construction sites with a negative variance are shown.",
   "Seuls les compromis signés et encore en cours sont inclus. Le dépôt prévu est le montant inscrit au compromis.": "Only active signed sale agreements are included. The agreed deposit is the amount stated in the agreement.",
   "Seuls les fichiers DOCX sont acceptés.": "Only DOCX files are accepted.",

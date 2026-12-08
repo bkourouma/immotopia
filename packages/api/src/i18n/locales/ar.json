@@ -2971,6 +2971,7 @@
   "Seules les invitations en attente peuvent être révoquées.": "لا يمكن إلغاء سوى الدعوات المعلّقة.",
   "Seules les photos peuvent être définies comme photo principale": "لا يمكن تعيين إلا الصور كصورة رئيسية",
   "Seules les retenues d'un état des lieux de sortie peuvent être imputées sur le dépôt": "لا يمكن تطبيق إلا اقتطاعات محضر معاينة الخروج على مبلغ التأمين.",
+  "Seules les retenues du dernier état des lieux de sortie peuvent être imputées sur le dépôt": "لا يمكن خصم سوى اقتطاعات آخر محضر معاينة عند الخروج من مبلغ الضمان",
   "Seuls les chantiers dont l’écart est négatif sont affichés.": "تُعرض المشاريع ذات الانحراف السالب فقط.",
   "Seuls les compromis signés et encore en cours sont inclus. Le dépôt prévu est le montant inscrit au compromis.": "يشمل الجدول اتفاقيات البيع الموقعة قيد التنفيذ فقط. ومبلغ العربون هو المبلغ المذكور في الاتفاقية.",
   "Seuls les fichiers DOCX sont acceptés.": "لا تُقبل إلا ملفات DOCX.",
