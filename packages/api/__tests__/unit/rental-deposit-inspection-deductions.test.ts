@@ -158,6 +158,24 @@ describe('applyInspectionDeductionsToDeposit', () => {
   });
 });
 
+describe('applyInspectionDeductionsToDeposit — revue', () => {
+  it('un ancien état des lieux de sortie (pas le dernier finalisé) : conflit, aucun mouvement', async () => {
+    mockPrisma.leaseInspection.findFirst
+      .mockImplementationOnce(async () => db.inspection)
+      .mockImplementationOnce(async () => ({ id: 'insp-recent' }));
+    await expect(apply()).rejects.toBeInstanceOf(ConflictError);
+    expect(mockCreateMovement).not.toHaveBeenCalled();
+  });
+
+  it('retenues avec centimes sur un dépôt en FCFA : montant entier imputé, centimes en reliquat', async () => {
+    db.inspection = exitInspection({ deductions: [{ id: 'd1', label: 'Mur', amount: 12500.5 }] });
+    db.deposit = { ...db.deposit, currency: 'XOF' };
+    const r = await apply();
+    expect(mockCreateMovement.mock.calls[0][3]).toBe(12500);
+    expect(r.uncoveredAmount).toBe(0.5);
+  });
+});
+
 describe('getExitInspectionDeductions', () => {
   it('null sans état des lieux de sortie finalisé', async () => {
     db.inspection = null;

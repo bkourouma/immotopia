@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { BadRequestError, ConflictError, NotFoundError } from '../middleware/error-middleware';
 import { normalizeDeductions } from '../lib/lease-inspections/inventory';
 import { computeDepositBalance, createDepositMovement } from './rental-deposit-service';
+import { hasForbiddenDecimals } from '../lib/rental/payment-schemas';
 
 /** Marque posée sur le mouvement de dépôt créé à partir d'un état des lieux de sortie. */
 export const LEASE_INSPECTION_SOURCE = 'LEASE_INSPECTION';
@@ -108,6 +109,19 @@ export async function applyInspectionDeductionsToDeposit(
     throw new BadRequestError(t("L'état des lieux de sortie doit être finalisé avant d'imputer ses retenues"));
   }
 
+  // Seul le dernier état des lieux de sortie finalisé (celui qu'annonce la
+  // lecture du dépôt) s'impute : un ancien ne doit pas s'ajouter au récent.
+  const latest = await prisma.leaseInspection.findFirst({
+    where: { tenantId, leaseId, type: LeaseInspectionType.EXIT, status: LeaseInspectionStatus.FINALIZED },
+    orderBy: [{ finalizedAt: 'desc' }, { inspectionDate: 'desc' }],
+    select: { id: true }
+  });
+  if (latest?.id !== inspection.id) {
+    throw new ConflictError(
+      t('Seules les retenues du dernier état des lieux de sortie peuvent être imputées sur le dépôt')
+    );
+  }
+
   const total = sumInspectionDeductions(inspection.deductions);
   if (total <= 0) {
     throw new BadRequestError(t('Cet état des lieux ne comporte aucune retenue à imputer'));
@@ -128,7 +142,13 @@ export async function applyInspectionDeductionsToDeposit(
   if (balance <= 0) {
     throw new BadRequestError(t('Le dépôt ne détient plus rien : aucune retenue ne peut être imputée'));
   }
-  const appliedAmount = Math.min(total, balance);
+  // En FCFA, un mouvement est entier : les centimes éventuels des retenues
+  // restent dans le reliquat non couvert renvoyé à l'écran.
+  const plafond = Math.min(total, balance);
+  const appliedAmount = hasForbiddenDecimals(plafond, deposit.currency) ? Math.floor(plafond) : plafond;
+  if (appliedAmount <= 0) {
+    throw new BadRequestError(t('Le dépôt ne détient plus rien : aucune retenue ne peut être imputée'));
+  }
   const uncoveredAmount = Math.round((total - appliedAmount + Number.EPSILON) * 100) / 100;
 
   const movement = await createDepositMovement(
