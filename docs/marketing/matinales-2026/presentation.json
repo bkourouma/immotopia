@@ -116,8 +116,12 @@
               "texte": "Retenues chiffrées : placards, murs, clés manquantes"
             },
             {
+              "capture": "v03-imputer.png",
+              "texte": "Les 180 000 F de retenues s'imputent sur le dépôt en un clic"
+            },
+            {
               "capture": "v03-depot.png",
-              "texte": "Dépôt de 400 000 F : 180 000 F de retenues imputées, 220 000 F remboursés au locataire"
+              "texte": "Dépôt soldé : 180 000 F retenus, 220 000 F remboursés au locataire"
             }
           ]
         }
