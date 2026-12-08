@@ -101,8 +101,19 @@ task('v03-comparaison.png','gestionnaire',false,async p=>{
   console.log(p.url()); await shot(p,'v03-comparaison.png');
   console.log(await p.locator('button:visible').allInnerTexts());
 });
+// Solde du dépôt de M. Yao : les 180 000 F de retenues de l'état des lieux de
+// sortie sont imputés sur le dépôt (confiscation), le reste lui est remboursé.
+// Idempotent : rien n'est reposté si une confiscation existe déjà.
+async function solderDepotYao(p,leaseIdYao){
+  const d=await api(p,`/tenants/${T}/rental/leases/${leaseIdYao}/deposit`); const dep=d.data||d;
+  const mv=await api(p,`/tenants/${T}/rental/deposits/${dep.id}/movements`); const list=mv.data||mv;
+  if((Array.isArray(list)?list:[]).some(m=>m.type==='FORFEIT')){ console.log('dépôt déjà soldé'); return; }
+  const post=(body)=>p.evaluate(async([u,b])=>{const r=await fetch('http://localhost:8800/api'+u,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.status+' '+(await r.text()).slice(0,200)},[`/tenants/${T}/rental/deposits/${dep.id}/movements`,body]);
+  console.log(await post({type:'FORFEIT',amount:180000,note:"Retenues de l'état des lieux de sortie : murs, placards, clé manquante"}));
+  console.log(await post({type:'REFUND',amount:220000,note:'Solde du dépôt remboursé au locataire'}));
+}
 task('v03-depot.png','gestionnaire',false,async p=>{
-  const id=await leaseId(p,'BAIL-2026-0002'); await leaseTab(p,id,'Dépôt de garantie');
+  const id=await leaseId(p,'BAIL-2026-0002'); await solderDepotYao(p,id); await leaseTab(p,id,'Dépôt de garantie');
   await shot(p,'v03-depot.png'); console.log(await p.locator('.ant-tabs-tabpane-active button:visible').allInnerTexts());
 });
 task('v03-retenues.png','gestionnaire',false,async p=>{
