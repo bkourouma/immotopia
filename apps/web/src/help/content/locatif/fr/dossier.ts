@@ -49,7 +49,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Où voir les retenues proposées après la visite de sortie ?',
-        a: 'Dans l’onglet « États des lieux », au bloc « Retenues sur le dépôt de garantie » de l’état des lieux de sortie. Elles ne créent aucun mouvement ici : c’est à vous de les enregistrer.'
+        a: 'Dans l’onglet « États des lieux », au bloc « Retenues sur le dépôt de garantie » de l’état des lieux de sortie. Une fois l’état des lieux finalisé, un bandeau apparaît ici avec le bouton « Imputer sur le dépôt ».'
       }
     ],
     permissions: {
@@ -213,7 +213,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Les retenues de l’état des lieux de sortie sont-elles enregistrées ici ?',
-        a: 'Non. Elles servent de base au calcul du solde de tout compte. Pour les appliquer au dépôt, enregistrez une « Retenue définitive » ou un « Remboursement » vous-même.'
+        a: 'Pas automatiquement. Quand l’état des lieux de sortie est finalisé et comporte des retenues, un bandeau s’affiche en haut de l’onglet : cliquez sur « Imputer sur le dépôt » et confirmez. Une « Retenue définitive » du total est alors enregistrée (plafonnée au solde du dépôt, le reste est signalé), une seule fois par état des lieux.'
       }
     ],
     permissions: {
@@ -761,8 +761,8 @@ const entries: HelpEntry[] = [
     ],
     consequences: [
       'Rien n’est ajouté sans votre clic, et chaque ligne reste modifiable jusqu’à la finalisation.',
-      'Ces retenues ne créent aucun mouvement dans l’onglet « Dépôt de garantie » : elles alimentent le calcul du solde de tout compte du bail (dépôt détenu, moins les impayés, moins les retenues).',
-      'Pour appliquer réellement une retenue au dépôt, enregistrez ensuite une « Retenue définitive » ou un « Remboursement » dans l’onglet « Dépôt de garantie ».',
+      'Ces retenues alimentent le calcul du solde de tout compte du bail (dépôt détenu, moins les impayés, moins les retenues).',
+      'Une fois l’état des lieux finalisé, l’onglet « Dépôt de garantie » propose le bouton « Imputer sur le dépôt » : il enregistre une « Retenue définitive » du total des retenues, une seule fois, avec votre confirmation.',
       'Une fois l’état des lieux finalisé, les retenues sont en lecture seule.'
     ],
     faq: [
@@ -776,7 +776,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Les retenues sont-elles prélevées automatiquement sur le dépôt ?',
-        a: 'Non. Elles servent de base au solde de tout compte ; le dépôt ne bouge que si vous enregistrez un mouvement.'
+        a: 'Non, pas sans votre accord. Elles servent de base au solde de tout compte ; le dépôt ne bouge que lorsque vous cliquez sur « Imputer sur le dépôt » (onglet « Dépôt de garantie ») ou que vous enregistrez un mouvement.'
       }
     ],
     permissions: { feature: 'RENTAL', note: 'Demande le droit « Modifier les baux ».' },

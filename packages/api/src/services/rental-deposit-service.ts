@@ -465,7 +465,13 @@ async function assertDepositMovementAllowedTx(
   }
 }
 
-function depositAggregateUpdate(type: RentalDepositMovementType, amount: number) {
+/**
+ * Cumuls à mettre à jour pour un mouvement. `heldAmount` (part bloquée par un
+ * HOLD, relue sous verrou) sert à la retenue définitive : elle solde d'abord ce
+ * qui était bloqué, sinon `held_amount` resterait figé au-dessus du détenu et
+ * le remboursement du reste serait refusé (« Une partie du dépôt est bloquée »).
+ */
+function depositAggregateUpdate(type: RentalDepositMovementType, amount: number, heldAmount = 0) {
   const updateData: Record<string, unknown> = {};
   if (type === RentalDepositMovementType.COLLECT) {
     updateData.collected_amount = { increment: amount };
@@ -477,6 +483,10 @@ function depositAggregateUpdate(type: RentalDepositMovementType, amount: number)
     updateData.refunded_amount = { increment: amount };
   } else if (type === RentalDepositMovementType.FORFEIT) {
     updateData.forfeited_amount = { increment: amount };
+    const consumedHeld = Math.min(amount, Math.max(0, roundCents(Number(heldAmount))));
+    if (consumedHeld > 0) {
+      updateData.held_amount = { decrement: consumedHeld };
+    }
   } else if (type === RentalDepositMovementType.ADJUSTMENT) {
     // Adjustment can be positive or negative - handled by amount sign
     updateData.collected_amount = amount > 0 ? { increment: amount } : { decrement: Math.abs(amount) };
@@ -556,7 +566,9 @@ export async function createDepositMovement(
    * `treasury_account_id` a ete ajoutee au lot 10) : il ne sert qu'a la
    * verification, `CASH` par defaut quand il manque.
    */
-  method?: PaymentMethodLike
+  method?: PaymentMethodLike,
+  /** Provenance du mouvement (ex. `{ source: 'LEASE_INSPECTION', inspectionId }`). */
+  metadata?: Record<string, string> | null
 ) {
   assertMovementAmount(amount);
 
@@ -642,6 +654,22 @@ export async function createDepositMovement(
         await assertTreasuryAccountUsableTx(tx, tenantId, treasuryAccountId, method ?? 'CASH');
       }
 
+      // Une retenue d'état des lieux ne s'impute qu'une fois : le contrôle se
+      // fait sous le verrou du dépôt, donc deux clics simultanés ne passent pas.
+      if (metadata?.inspectionId) {
+        const already = await tx.rentalDepositMovement.findFirst({
+          where: {
+            deposit_id: depositId,
+            tenant_id: tenantId,
+            metadata: { path: ['inspectionId'], equals: metadata.inspectionId }
+          },
+          select: { id: true }
+        });
+        if (already) {
+          throw new ConflictError(t('Les retenues de cet état des lieux ont déjà été imputées sur le dépôt'));
+        }
+      }
+
       const created = await tx.rentalDepositMovement.create({
         data: {
           tenant_id: tenantId,
@@ -653,6 +681,7 @@ export async function createDepositMovement(
           installment_id: installmentId || null,
           treasury_account_id: treasuryAccountId || null,
           note: note || null,
+          ...(metadata ? { metadata } : {}),
           created_by_user_id: actorUserId || null
         }
       });
@@ -662,7 +691,7 @@ export async function createDepositMovement(
           id: depositId,
           tenant_id: tenantId
         },
-        data: depositAggregateUpdate(type, amount)
+        data: depositAggregateUpdate(type, amount, Number(locked.held_amount))
       });
 
       await postDepositAccountingTx(tx, tenantId, type, created.id, paymentId);

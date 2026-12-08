@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { App as AntApp } from 'antd';
 import { Deposits } from '../../pages/rental/Deposits';
@@ -18,6 +18,7 @@ vi.mock('../../components/rental/DepositMovementForm', () => ({ DepositMovementF
 import apiClient from '../../utils/api-client';
 
 const get = apiClient.get as unknown as ReturnType<typeof vi.fn>;
+const post = apiClient.post as unknown as ReturnType<typeof vi.fn>;
 
 const DEPOT = {
   id: 'dep-1',
@@ -172,5 +173,62 @@ describe('Deposits — revue lot 3', () => {
     expect(await screen.findByText('Soldé', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByText('En attente')).not.toBeInTheDocument();
     expect(await screen.findByText('Retenue définitive', {}, { timeout: 5000 })).toBeInTheDocument();
+  });
+  describe('retenues de l’état des lieux de sortie', () => {
+    const RETENUES = {
+      inspectionId: 'edl-1',
+      inspectionDate: '2026-12-05T00:00:00.000Z',
+      total: 50000,
+      applied: false
+    };
+
+    const servir = (exit: unknown) =>
+      get.mockImplementation((url: string) =>
+        String(url ?? '').includes('/movements')
+          ? Promise.resolve({ data: { success: true, data: [] } })
+          : Promise.resolve({ data: { success: true, data: { ...DEPOT, exit_inspection_deductions: exit } } })
+      );
+
+    beforeEach(() => post.mockReset());
+
+    it('affiche l’alerte avec le montant, puis imputer appelle la route après confirmation', async () => {
+      servir(RETENUES);
+      post.mockResolvedValue({
+        data: { success: true, data: { movement: { id: 'm1' }, appliedAmount: 50000, uncoveredAmount: 0 } }
+      });
+      monter();
+
+      const alerte = await screen.findByText(/de retenues à imputer sur le dépôt/, {}, { timeout: 5000 });
+      expect(alerte.textContent).toMatch(/État des lieux de sortie du .*50\s?000/);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Imputer sur le dépôt' }));
+      // Confirmation : rien n'est parti tant que l'utilisateur n'a pas validé.
+      expect(post).not.toHaveBeenCalled();
+      const boutons = await screen.findAllByRole('button', { name: 'Imputer sur le dépôt' });
+      fireEvent.click(boutons[boutons.length - 1]);
+
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+      expect(post).toHaveBeenCalledWith('/tenants/agence-1/rental/leases/bail-1/deposit/apply-inspection-deductions', {
+        inspectionId: 'edl-1'
+      });
+    });
+
+    it('pas d’alerte quand les retenues sont déjà imputées', async () => {
+      servir({ ...RETENUES, applied: true });
+      monter();
+
+      await screen.findByText('Montant cible', {}, { timeout: 5000 });
+      expect(screen.queryByText(/de retenues à imputer/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Imputer sur le dépôt' })).not.toBeInTheDocument();
+      expect(screen.getByText('Retenues de l’état des lieux imputées')).toBeInTheDocument();
+    });
+
+    it('pas d’alerte sans retenues d’état des lieux de sortie', async () => {
+      servir(null);
+      monter();
+
+      await screen.findByText('Montant cible', {}, { timeout: 5000 });
+      expect(screen.queryByText(/de retenues à imputer/)).not.toBeInTheDocument();
+    });
   });
 });
