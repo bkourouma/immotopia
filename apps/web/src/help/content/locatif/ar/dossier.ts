@@ -153,7 +153,7 @@ const entries: HelpEntry[] = [
         },
         {
           value: 'FORFEIT',
-          label: 'مصادرة',
+          label: 'خصم نهائي',
           description: 'تحتفظ الوكالة بجزء من مبلغ التأمين، مثلًا مقابل أضرار. يخفض الرصيد.'
         },
         {
@@ -292,7 +292,7 @@ const entries: HelpEntry[] = [
         },
         {
           value: 'FORFEIT',
-          label: 'مصادرة',
+          label: 'خصم نهائي',
           description: 'مبلغ احتفظت به الوكالة.'
         },
         {

@@ -158,7 +158,7 @@ const entries: HelpEntry[] = [
         },
         {
           value: 'FORFEIT',
-          label: 'Forfeiture',
+          label: 'Final deduction',
           description: 'The agency keeps part of the deposit, for example for damage. Lowers the balance.'
         },
         {
@@ -226,7 +226,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Are the exit inspection deductions recorded here?',
-        a: 'No. They are the basis for the final settlement calculation. To apply them to the deposit, record a "Forfeiture" or a "Refund" yourself.'
+        a: 'No. They are the basis for the final settlement calculation. To apply them to the deposit, record a "Final deduction" or a "Refund" yourself.'
       }
     ],
     permissions: {
@@ -307,7 +307,7 @@ const entries: HelpEntry[] = [
         },
         {
           value: 'FORFEIT',
-          label: 'Forfeiture',
+          label: 'Final deduction',
           description: 'Amount kept by the agency.'
         },
         {
@@ -963,7 +963,7 @@ const entries: HelpEntry[] = [
     consequences: [
       'Nothing is added without your click, and each line stays editable until finalisation.',
       'These deductions do not create any movement in the "Security deposit" tab: they feed the lease final settlement calculation (deposit held, minus unpaid amounts, minus deductions).',
-      'To actually apply a deduction to the deposit, then record a "Forfeiture" or a "Refund" in the "Security deposit" tab.',
+      'To actually apply a deduction to the deposit, then record a "Final deduction" or a "Refund" in the "Security deposit" tab.',
       'Once the inspection is finalised, the deductions are read-only.'
     ],
     faq: [

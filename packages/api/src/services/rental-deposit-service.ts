@@ -711,7 +711,7 @@ const MOVEMENT_TYPE_LABELS: Record<string, string> = {
   HOLD: 'Mise en retenue',
   RELEASE: 'Libération',
   REFUND: 'Remboursement',
-  FORFEIT: 'Confiscation',
+  FORFEIT: 'Retenue définitive',
   ADJUSTMENT: 'Ajustement'
 };
 

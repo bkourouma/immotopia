@@ -142,4 +142,35 @@ describe('Deposits — revue lot 3', () => {
       await screen.findByText('Aucun dépôt de garantie configuré pour ce bail', {}, { timeout: 5000 })
     ).toBeInTheDocument();
   });
+
+  it('un dépôt restitué (retenue définitive + remboursement, solde nul) est « Soldé », pas « En attente »', async () => {
+    const solde = {
+      ...DEPOT,
+      target_amount: '400000',
+      collected_amount: '400000',
+      held_amount: '0',
+      refunded_amount: '220000',
+      forfeited_amount: '180000',
+      current_balance: 0
+    };
+    get.mockImplementation((url: string) =>
+      String(url ?? '').includes('/movements')
+        ? Promise.resolve({
+            data: {
+              success: true,
+              data: [
+                mouvement('c', 'COLLECT', '400000'),
+                mouvement('f', 'FORFEIT', '180000'),
+                mouvement('r', 'REFUND', '220000')
+              ]
+            }
+          })
+        : Promise.resolve({ data: { success: true, data: solde } })
+    );
+    monter();
+
+    expect(await screen.findByText('Soldé', {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByText('En attente')).not.toBeInTheDocument();
+    expect(await screen.findByText('Retenue définitive', {}, { timeout: 5000 })).toBeInTheDocument();
+  });
 });

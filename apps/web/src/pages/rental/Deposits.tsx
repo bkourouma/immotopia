@@ -27,12 +27,27 @@ const { Text, Title } = Typography;
  * Le dépôt renvoyé par l'API porte aussi les cumuls (`held_amount`, …), que
  * l'interface du service ne déclare pas ; les décimaux Prisma arrivent en chaîne.
  */
-type DepositWithHold = RentalSecurityDeposit & { held_amount?: number | string | null };
+type DepositWithHold = RentalSecurityDeposit & {
+  held_amount?: number | string | null;
+  refunded_amount?: number | string | null;
+  forfeited_amount?: number | string | null;
+};
+
+/**
+ * Statut affiché : « Soldé » quand le dépôt a été entièrement restitué ou
+ * retenu (solde nul après remboursement ou retenue), « Complet » quand le
+ * montant cible est atteint, « En attente » sinon.
+ */
+function depositStatus(deposit: DepositWithHold): 'SETTLED' | 'COMPLETE' | 'PENDING' {
+  const sorti = (Number(deposit.refunded_amount ?? 0) || 0) + (Number(deposit.forfeited_amount ?? 0) || 0);
+  if (sorti > 0 && Number(deposit.current_balance) <= 0) return 'SETTLED';
+  return Number(deposit.current_balance) >= Number(deposit.target_amount) ? 'COMPLETE' : 'PENDING';
+}
 
 /**
  * Sens d'un mouvement sur le montant REMBOURSABLE (détenu moins bloqué) : la
  * collecte, l'ajustement et la libération l'augmentent ; le blocage, le
- * remboursement et la confiscation le réduisent.
+ * remboursement et la retenue définitive le réduisent.
  */
 const MOUVEMENTS_POSITIFS = new Set(['COLLECT', 'ADJUSTMENT', 'RELEASE']);
 
@@ -142,7 +157,7 @@ export const Deposits: React.FC<DepositsProps> = ({ leaseId: propLeaseId }) => {
       HOLD: t('Blocage'),
       RELEASE: t('Libération'),
       REFUND: t('Remboursement'),
-      FORFEIT: t('Confiscation'),
+      FORFEIT: t('Retenue définitive'),
       ADJUSTMENT: t('Ajustement')
     };
     return typeMap[type] || type;
@@ -240,8 +255,12 @@ export const Deposits: React.FC<DepositsProps> = ({ leaseId: propLeaseId }) => {
                   <div>
                     <Text type="secondary">{t('Statut')}</Text>
                     <div style={{ marginTop: 8 }}>
-                      <Tag color={deposit.current_balance >= deposit.target_amount ? 'success' : 'default'}>
-                        {deposit.current_balance >= deposit.target_amount ? t('Complet') : t('En attente')}
+                      <Tag color={depositStatus(deposit) === 'PENDING' ? 'default' : 'success'}>
+                        {depositStatus(deposit) === 'SETTLED'
+                          ? t('Soldé')
+                          : depositStatus(deposit) === 'COMPLETE'
+                            ? t('Complet')
+                            : t('En attente')}
                       </Tag>
                     </div>
                   </div>
