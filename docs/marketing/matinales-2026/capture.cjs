@@ -101,10 +101,6 @@ task('v03-comparaison.png','gestionnaire',false,async p=>{
   console.log(p.url()); await shot(p,'v03-comparaison.png');
   console.log(await p.locator('button:visible').allInnerTexts());
 });
-task('v03-depot.png','gestionnaire',false,async p=>{
-  const id=await leaseId(p,'BAIL-2026-0002'); await leaseTab(p,id,'Dépôt de garantie');
-  await shot(p,'v03-depot.png'); console.log(await p.locator('.ant-tabs-tabpane-active button:visible').allInnerTexts());
-});
 task('v03-retenues.png','gestionnaire',false,async p=>{
   const id=await leaseId(p,'BAIL-2026-0002'); await leaseTab(p,id,'États des lieux');
   await p.getByRole('button',{name:'Continuer'}).click(); await settle(p,2000);
@@ -116,6 +112,26 @@ task('v03-retenues.png','gestionnaire',false,async p=>{
     const v=/Placards/.test(lab)?'45000':/Murs/.test(lab)?'30000':/Clés/.test(lab)?'15000':''; if(v){ await amt.click(); await amt.fill(v); } }
   await b.evaluate(e=>e.scrollIntoView({block:'center'})); await p.waitForTimeout(500);
   await shot(p,'v03-retenues.png');
+  // la gestionnaire enregistre puis finalise l'état des lieux de sortie
+  await p.getByRole('button',{name:'Enregistrer'}).last().click(); await settle(p,1500);
+  await p.getByRole('button',{name:'Finaliser'}).last().click(); await settle(p,800);
+  await p.locator('.ant-modal-confirm .ant-btn-primary').last().click(); await settle(p,2500);
+});
+// Onglet Dépôt : l'application propose d'imputer les retenues de l'EDL finalisé.
+task('v03-imputer.png','gestionnaire',false,async p=>{
+  const id=await leaseId(p,'BAIL-2026-0002'); await leaseTab(p,id,'Dépôt de garantie');
+  const btn=p.getByRole('button',{name:'Imputer sur le dépôt'}).first(); await btn.evaluate(e=>e.scrollIntoView({block:'center'})); await p.waitForTimeout(400);
+  await shot(p,'v03-imputer.png');
+  await btn.click(); await settle(p,800);
+  await p.locator('.ant-modal-confirm .ant-btn-primary').last().click(); await settle(p,2500);
+});
+// Solde : la gestionnaire rembourse le reste au locataire (idempotent).
+task('v03-depot.png','gestionnaire',false,async p=>{
+  const id=await leaseId(p,'BAIL-2026-0002');
+  const d=await api(p,`/tenants/${T}/rental/leases/${id}/deposit`); const dep=d.data||d;
+  const reste=Number(dep.current_balance);
+  if(reste>0){ console.log(await p.evaluate(async([u,b])=>{const r=await fetch('http://localhost:8800/api'+u,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.status+' '+(await r.text()).slice(0,160)},[`/tenants/${T}/rental/deposits/${dep.id}/movements`,{type:'REFUND',amount:reste,note:'Solde du dépôt remboursé au locataire'}])); }
+  await leaseTab(p,id,'Dépôt de garantie'); await shot(p,'v03-depot.png');
 });
 task('_vie-bail.png','gestionnaire',false,async p=>{
   const id=await leaseId(p,'BAIL-2026-0002'); await leaseTab(p,id,'Vie du bail'); await shot(p,'_vie-bail.png');
