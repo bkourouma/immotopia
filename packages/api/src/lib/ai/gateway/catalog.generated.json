@@ -7043,6 +7043,17 @@
       "sensitive": false
     },
     {
+      "id": "POST /api/tenants/:tenantId/rental/leases/:leaseId/deposit/apply-inspection-deductions",
+      "method": "POST",
+      "path": "/api/tenants/:tenantId/rental/leases/:leaseId/deposit/apply-inspection-deductions",
+      "pathParams": ["leaseId"],
+      "module": "rental",
+      "summary": "rental / leases / {leaseId} / deposit / apply-inspection-deductions",
+      "permissions": ["RENTAL_DEPOSITS_EDIT"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
       "id": "POST /api/tenants/:tenantId/rental/leases/:leaseId/events/amendment",
       "method": "POST",
       "path": "/api/tenants/:tenantId/rental/leases/:leaseId/events/amendment",
