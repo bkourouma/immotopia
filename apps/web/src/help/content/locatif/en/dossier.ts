@@ -43,7 +43,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Where can I see the deductions proposed after the exit inspection?',
-        a: 'In the "Inspection reports" tab, in the "Deductions from the security deposit" block of the exit inspection. They do not create any movement here: you record them yourself.'
+        a: 'In the "Inspection reports" tab, in the "Deductions from the security deposit" block of the exit inspection. Once the inspection is finalised, a banner with an "Apply to the deposit" button appears here.'
       }
     ],
     permissions: {
@@ -158,7 +158,7 @@ const entries: HelpEntry[] = [
         },
         {
           value: 'FORFEIT',
-          label: 'Forfeiture',
+          label: 'Final deduction',
           description: 'The agency keeps part of the deposit, for example for damage. Lowers the balance.'
         },
         {
@@ -226,7 +226,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Are the exit inspection deductions recorded here?',
-        a: 'No. They are the basis for the final settlement calculation. To apply them to the deposit, record a "Forfeiture" or a "Refund" yourself.'
+        a: 'Not automatically. When the exit inspection is finalised and has deductions, a banner appears at the top of the tab: click "Apply to the deposit" and confirm. A "Final deduction" for the total is then recorded (capped at the deposit balance, any remainder is reported), once per inspection.'
       }
     ],
     permissions: {
@@ -307,7 +307,7 @@ const entries: HelpEntry[] = [
         },
         {
           value: 'FORFEIT',
-          label: 'Forfeiture',
+          label: 'Final deduction',
           description: 'Amount kept by the agency.'
         },
         {
@@ -962,8 +962,8 @@ const entries: HelpEntry[] = [
     ],
     consequences: [
       'Nothing is added without your click, and each line stays editable until finalisation.',
-      'These deductions do not create any movement in the "Security deposit" tab: they feed the lease final settlement calculation (deposit held, minus unpaid amounts, minus deductions).',
-      'To actually apply a deduction to the deposit, then record a "Forfeiture" or a "Refund" in the "Security deposit" tab.',
+      'These deductions feed the lease final settlement calculation (deposit held, minus unpaid amounts, minus deductions).',
+      'Once the inspection is finalised, the "Security deposit" tab offers an "Apply to the deposit" button: it records a "Final deduction" for the total of the deductions, once only, after your confirmation.',
       'Once the inspection is finalised, the deductions are read-only.'
     ],
     faq: [
@@ -977,7 +977,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Are deductions taken automatically from the deposit?',
-        a: 'No. They are the basis for the final settlement; the deposit only changes if you record a movement.'
+        a: 'Not without your consent. They are the basis for the final settlement; the deposit only changes when you click "Apply to the deposit" ("Security deposit" tab) or record a movement.'
       }
     ],
     permissions: {

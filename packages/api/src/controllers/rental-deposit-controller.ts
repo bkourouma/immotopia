@@ -9,7 +9,13 @@ import {
   listDepositMovements,
   computeDepositBalance
 } from '../services/rental-deposit-service';
+import {
+  applyInspectionDeductionsToDeposit,
+  getExitInspectionDeductions
+} from '../services/rental-deposit-inspection-service';
 import { RentalDepositMovementType } from '@prisma/client';
+
+const applyInspectionDeductionsSchema = z.object({ inspectionId: z.string().uuid() }).strict();
 
 const createDepositMovementSchema = z.object({
   type: z.enum(['COLLECT', 'HOLD', 'RELEASE', 'REFUND', 'FORFEIT', 'ADJUSTMENT']),
@@ -46,13 +52,36 @@ export const getDepositHandler = asyncHandler(async (req: Request, res: Response
 
   const currentBalance = computeDepositBalance(deposit);
 
+  // Retenues du dernier état des lieux de sortie finalisé : à imputer (ou déjà imputées).
+  const exitDeductions = await getExitInspectionDeductions(tenantId, leaseId, deposit.id);
+
   res.json({
     success: true,
     data: {
       ...deposit,
-      current_balance: currentBalance
+      current_balance: currentBalance,
+      exit_inspection_deductions: exitDeductions
     }
   });
+});
+
+/**
+ * Impute sur le dépôt les retenues de l'état des lieux de sortie
+ * POST /tenants/:tenantId/rental/leases/:leaseId/deposit/apply-inspection-deductions
+ */
+export const applyInspectionDeductionsHandler = asyncHandler(async (req: Request, res: Response) => {
+  const tenantId = getTenantIdFromRequest(req);
+  const { leaseId } = req.params;
+  const actorUserId = req.user?.userId;
+
+  if (!actorUserId) {
+    throw new UnauthorizedError();
+  }
+
+  const { inspectionId } = applyInspectionDeductionsSchema.parse(req.body ?? {});
+  const result = await applyInspectionDeductionsToDeposit(tenantId, leaseId, inspectionId, actorUserId);
+
+  res.status(201).json({ success: true, data: result });
 });
 
 /**

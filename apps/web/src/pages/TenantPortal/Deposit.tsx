@@ -134,7 +134,7 @@ export default function TenantDeposit() {
       HOLD: { label: t('Mise en retenue'), color: 'warning' },
       RELEASE: { label: t('Libération'), color: 'processing' },
       REFUND: { label: t('Remboursement'), color: 'success' },
-      FORFEIT: { label: t('Confiscation'), color: 'error' },
+      FORFEIT: { label: t('Retenue définitive'), color: 'error' },
       ADJUSTMENT: { label: t('Ajustement'), color: 'default' }
     };
     const config = labels[type] || { label: type, color: 'default' };

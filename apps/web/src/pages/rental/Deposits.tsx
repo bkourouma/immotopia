@@ -7,6 +7,7 @@ import {
   getDeposit,
   createDeposit,
   createDepositMovement,
+  applyInspectionDeductions,
   listDepositMovements,
   RentalSecurityDeposit,
   RentalDepositMovement,
@@ -27,12 +28,27 @@ const { Text, Title } = Typography;
  * Le dépôt renvoyé par l'API porte aussi les cumuls (`held_amount`, …), que
  * l'interface du service ne déclare pas ; les décimaux Prisma arrivent en chaîne.
  */
-type DepositWithHold = RentalSecurityDeposit & { held_amount?: number | string | null };
+type DepositWithHold = RentalSecurityDeposit & {
+  held_amount?: number | string | null;
+  refunded_amount?: number | string | null;
+  forfeited_amount?: number | string | null;
+};
+
+/**
+ * Statut affiché : « Soldé » quand le dépôt a été entièrement restitué ou
+ * retenu (solde nul après remboursement ou retenue), « Complet » quand le
+ * montant cible est atteint, « En attente » sinon.
+ */
+function depositStatus(deposit: DepositWithHold): 'SETTLED' | 'COMPLETE' | 'PENDING' {
+  const sorti = (Number(deposit.refunded_amount ?? 0) || 0) + (Number(deposit.forfeited_amount ?? 0) || 0);
+  if (sorti > 0 && Number(deposit.current_balance) <= 0) return 'SETTLED';
+  return Number(deposit.current_balance) >= Number(deposit.target_amount) ? 'COMPLETE' : 'PENDING';
+}
 
 /**
  * Sens d'un mouvement sur le montant REMBOURSABLE (détenu moins bloqué) : la
  * collecte, l'ajustement et la libération l'augmentent ; le blocage, le
- * remboursement et la confiscation le réduisent.
+ * remboursement et la retenue définitive le réduisent.
  */
 const MOUVEMENTS_POSITIFS = new Set(['COLLECT', 'ADJUSTMENT', 'RELEASE']);
 
@@ -41,7 +57,7 @@ interface DepositsProps {
 }
 
 export const Deposits: React.FC<DepositsProps> = ({ leaseId: propLeaseId }) => {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
 
   const { tenantId, leaseId: paramLeaseId } = useParams<{ tenantId: string; leaseId?: string }>();
   const leaseId = propLeaseId || paramLeaseId;
@@ -130,6 +146,45 @@ export const Deposits: React.FC<DepositsProps> = ({ leaseId: propLeaseId }) => {
     }
   };
 
+  const handleApplyInspectionDeductions = async () => {
+    const info = deposit?.exit_inspection_deductions;
+    if (!tenantId || !leaseId || !info) return;
+    try {
+      const response = await applyInspectionDeductions(tenantId, leaseId, info.inspectionId);
+      await loadDeposit();
+      await loadMovements();
+      const uncovered = Number(response.data?.uncoveredAmount ?? 0) || 0;
+      const currency = deposit?.currency;
+      if (uncovered > 0) {
+        message.success(
+          t('Retenues imputées sur le dépôt : {{applied}}. Reste non couvert par le dépôt : {{uncovered}}.', {
+            applied: formatMontantLocatif(response.data.appliedAmount, currency),
+            uncovered: formatMontantLocatif(uncovered, currency)
+          })
+        );
+      } else {
+        message.success(t('Retenues de l’état des lieux imputées sur le dépôt.'));
+      }
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || t("Erreur lors de l'imputation des retenues."));
+    }
+  };
+
+  const confirmApplyInspectionDeductions = () => {
+    const info = deposit?.exit_inspection_deductions;
+    if (!info) return;
+    modal.confirm({
+      title: t('Imputer sur le dépôt'),
+      content: t(
+        'Une retenue définitive de {{montant}} sera enregistrée sur le dépôt, au titre de l’état des lieux de sortie du {{date}}.',
+        { montant: formatMontantLocatif(info.total, deposit?.currency), date: formatDate(info.inspectionDate) }
+      ),
+      okText: t('Imputer sur le dépôt'),
+      cancelText: t('Annuler'),
+      onOk: handleApplyInspectionDeductions
+    });
+  };
+
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString(activeLocale());
   };
@@ -142,7 +197,7 @@ export const Deposits: React.FC<DepositsProps> = ({ leaseId: propLeaseId }) => {
       HOLD: t('Blocage'),
       RELEASE: t('Libération'),
       REFUND: t('Remboursement'),
-      FORFEIT: t('Confiscation'),
+      FORFEIT: t('Retenue définitive'),
       ADJUSTMENT: t('Ajustement')
     };
     return typeMap[type] || type;
@@ -240,8 +295,12 @@ export const Deposits: React.FC<DepositsProps> = ({ leaseId: propLeaseId }) => {
                   <div>
                     <Text type="secondary">{t('Statut')}</Text>
                     <div style={{ marginTop: 8 }}>
-                      <Tag color={deposit.current_balance >= deposit.target_amount ? 'success' : 'default'}>
-                        {deposit.current_balance >= deposit.target_amount ? t('Complet') : t('En attente')}
+                      <Tag color={depositStatus(deposit) === 'PENDING' ? 'default' : 'success'}>
+                        {depositStatus(deposit) === 'SETTLED'
+                          ? t('Soldé')
+                          : depositStatus(deposit) === 'COMPLETE'
+                            ? t('Complet')
+                            : t('En attente')}
                       </Tag>
                     </div>
                   </div>
@@ -264,6 +323,27 @@ export const Deposits: React.FC<DepositsProps> = ({ leaseId: propLeaseId }) => {
                 </Row>
               )}
             </Card>
+
+            {deposit.exit_inspection_deductions && !deposit.exit_inspection_deductions.applied && (
+              <Alert
+                type="info"
+                showIcon
+                message={t('État des lieux de sortie du {{date}} : {{montant}} de retenues à imputer sur le dépôt.', {
+                  date: formatDate(deposit.exit_inspection_deductions.inspectionDate),
+                  montant: formatCurrency(deposit.exit_inspection_deductions.total, deposit.currency)
+                })}
+                action={
+                  peutModifierDepot ? (
+                    <Button type="primary" size="small" onClick={confirmApplyInspectionDeductions}>
+                      {t('Imputer sur le dépôt')}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )}
+            {deposit.exit_inspection_deductions?.applied && (
+              <Text type="secondary">{t('Retenues de l’état des lieux imputées')}</Text>
+            )}
 
             {showMovementForm && peutModifierDepot && (
               <Card>

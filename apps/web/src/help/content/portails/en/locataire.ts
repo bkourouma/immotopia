@@ -1173,7 +1173,7 @@ const entries: HelpEntry[] = [
         { value: 'HOLD', label: 'Withholding', description: 'A sum set aside by the agency.' },
         { value: 'RELEASE', label: 'Release', description: 'A hold lifted.' },
         { value: 'REFUND', label: 'Refund', description: 'A sum returned to the tenant.' },
-        { value: 'FORFEIT', label: 'Forfeiture', description: 'A sum definitively taken by the agency.' },
+        { value: 'FORFEIT', label: 'Final deduction', description: 'A sum definitively taken by the agency.' },
         { value: 'ADJUSTMENT', label: 'Adjustment', description: 'A correction of the collected amount.' }
       ],
       notes: [

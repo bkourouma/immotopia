@@ -25,7 +25,8 @@ const entries: HelpEntry[] = [
       },
       {
         title: 'Enregistrer une autre opération',
-        detail: 'Blocage, libération, remboursement, confiscation ou ajustement : voir la fiche « Nouveau mouvement ».'
+        detail:
+          'Blocage, libération, remboursement, retenue définitive ou ajustement : voir la fiche « Nouveau mouvement ».'
       },
       {
         title: 'Relire l’historique',
@@ -48,7 +49,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Où voir les retenues proposées après la visite de sortie ?',
-        a: 'Dans l’onglet « États des lieux », au bloc « Retenues sur le dépôt de garantie » de l’état des lieux de sortie. Elles ne créent aucun mouvement ici : c’est à vous de les enregistrer.'
+        a: 'Dans l’onglet « États des lieux », au bloc « Retenues sur le dépôt de garantie » de l’état des lieux de sortie. Une fois l’état des lieux finalisé, un bandeau apparaît ici avec le bouton « Imputer sur le dépôt ».'
       }
     ],
     permissions: {
@@ -95,7 +96,7 @@ const entries: HelpEntry[] = [
       ],
       notes: [
         'Montant cible : Le montant du dépôt de garantie prévu au bail, en FCFA.',
-        'Solde actuel : Ce que l’agence détient : tout ce qui a été encaissé (et ajusté), moins les remboursements et les confiscations. Un blocage ne change pas ce solde.',
+        'Solde actuel : Ce que l’agence détient : tout ce qui a été encaissé (et ajusté), moins les remboursements et les retenues définitives. Un blocage ne change pas ce solde.',
         'Après un remboursement complet, le statut repasse à « En attente » : il compare seulement le solde au montant cible.',
         'Le « Blocage » met une partie du dépôt de côté (par exemple pour des réparations) sans la sortir du solde.'
       ]
@@ -107,7 +108,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Le solde baisse-t-il quand je bloque une somme ?',
-        a: 'Non. Seuls un remboursement et une confiscation diminuent le solde actuel.'
+        a: 'Non. Seuls un remboursement et une retenue définitive diminuent le solde actuel.'
       }
     ],
     permissions: { feature: 'RENTAL', note: 'Visible avec « Voir les dépôts de garantie ».' },
@@ -119,7 +120,7 @@ const entries: HelpEntry[] = [
     kind: 'section',
     title: 'Enregistrer un mouvement du dépôt',
     summary:
-      'Le formulaire « Nouveau mouvement » enregistre une opération sur le dépôt : encaissement, blocage, libération, remboursement, confiscation ou ajustement.',
+      'Le formulaire « Nouveau mouvement » enregistre une opération sur le dépôt : encaissement, blocage, libération, remboursement, retenue définitive ou ajustement.',
     purpose:
       'À chaque opération, l’agence choisit un type et un montant. Le solde est mis à jour tout de suite et l’opération reste visible dans l’historique.',
     howToRead: {
@@ -150,7 +151,7 @@ const entries: HelpEntry[] = [
         },
         {
           value: 'FORFEIT',
-          label: 'Confiscation',
+          label: 'Retenue définitive',
           description: 'L’agence conserve une somme du dépôt, par exemple pour des dégâts. Diminue le solde.'
         },
         {
@@ -161,7 +162,7 @@ const entries: HelpEntry[] = [
         }
       ],
       notes: [
-        'Un remboursement ou une confiscation ne peut pas dépasser le solde actuel : l’écran affiche alors le solde disponible.',
+        'Un remboursement ou une retenue définitive ne peut pas dépasser le solde actuel : l’écran affiche alors le solde disponible.',
         'Le champ « Paiement associé » n’apparaît que pour une collecte. Il ne propose que des paiements encaissés dont le montant libre couvre le dépôt.'
       ]
     },
@@ -182,7 +183,7 @@ const entries: HelpEntry[] = [
       },
       {
         title: 'Ajouter une note',
-        detail: 'Facultatif : expliquez par exemple la raison d’un blocage ou d’une confiscation.'
+        detail: 'Facultatif : expliquez par exemple la raison d’un blocage ou d’une retenue définitive.'
       },
       {
         title: 'Enregistrer',
@@ -194,7 +195,7 @@ const entries: HelpEntry[] = [
       'Le solde, le montant bloqué et le statut du dépôt sont recalculés aussitôt.',
       'Le locataire et le propriétaire sont prévenus par e-mail si cette notification est activée pour votre agence et si leur adresse est connue. Le locataire reçoit aussi un message WhatsApp si l’envoi WhatsApp est activé. Un échec d’envoi n’annule pas le mouvement.',
       'Collecte : le paiement utilisé est reconnu comme dépôt de garantie. S’il avait créé une avance sur le compte du locataire, cette avance est retirée : un dépôt ne sert jamais à payer un loyer.',
-      'Pour un bail en gestion directe, la collecte, le remboursement et la confiscation sont aussi inscrits en comptabilité automatiquement.',
+      'Pour un bail en gestion directe, la collecte, le remboursement et la retenue définitive sont aussi inscrits en comptabilité automatiquement.',
       'Aucun document n’est généré par cette action.'
     ],
     faq: [
@@ -212,7 +213,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Les retenues de l’état des lieux de sortie sont-elles enregistrées ici ?',
-        a: 'Non. Elles servent de base au calcul du solde de tout compte. Pour les appliquer au dépôt, enregistrez une « Confiscation » ou un « Remboursement » vous-même.'
+        a: 'Pas automatiquement. Quand l’état des lieux de sortie est finalisé et comporte des retenues, un bandeau s’affiche en haut de l’onglet : cliquez sur « Imputer sur le dépôt » et confirmez. Une « Retenue définitive » du total est alors enregistrée (plafonnée au solde du dépôt, le reste est signalé), une seule fois par état des lieux.'
       }
     ],
     permissions: {
@@ -253,7 +254,7 @@ const entries: HelpEntry[] = [
           key: 'amount',
           label: 'Montant',
           description:
-            'Le montant en FCFA. Une collecte et un ajustement comptent « + ». Un blocage, une libération, un remboursement et une confiscation s’affichent avec « - ».'
+            'Le montant en FCFA. Une collecte et un ajustement comptent « + ». Un blocage, une libération, un remboursement et une retenue définitive s’affichent avec « - ».'
         },
         {
           key: 'note',
@@ -266,7 +267,7 @@ const entries: HelpEntry[] = [
         { value: 'HOLD', label: 'Blocage', description: 'Somme mise de côté.' },
         { value: 'RELEASE', label: 'Libération', description: 'Blocage levé.' },
         { value: 'REFUND', label: 'Remboursement', description: 'Argent rendu au locataire.' },
-        { value: 'FORFEIT', label: 'Confiscation', description: 'Somme conservée par l’agence.' },
+        { value: 'FORFEIT', label: 'Retenue définitive', description: 'Somme conservée par l’agence.' },
         { value: 'ADJUSTMENT', label: 'Ajustement', description: 'Correction ajoutée au solde.' }
       ],
       notes: [
@@ -760,8 +761,8 @@ const entries: HelpEntry[] = [
     ],
     consequences: [
       'Rien n’est ajouté sans votre clic, et chaque ligne reste modifiable jusqu’à la finalisation.',
-      'Ces retenues ne créent aucun mouvement dans l’onglet « Dépôt de garantie » : elles alimentent le calcul du solde de tout compte du bail (dépôt détenu, moins les impayés, moins les retenues).',
-      'Pour appliquer réellement une retenue au dépôt, enregistrez ensuite une « Confiscation » ou un « Remboursement » dans l’onglet « Dépôt de garantie ».',
+      'Ces retenues alimentent le calcul du solde de tout compte du bail (dépôt détenu, moins les impayés, moins les retenues).',
+      'Une fois l’état des lieux finalisé, l’onglet « Dépôt de garantie » propose le bouton « Imputer sur le dépôt » : il enregistre une « Retenue définitive » du total des retenues, une seule fois, avec votre confirmation.',
       'Une fois l’état des lieux finalisé, les retenues sont en lecture seule.'
     ],
     faq: [
@@ -775,7 +776,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Les retenues sont-elles prélevées automatiquement sur le dépôt ?',
-        a: 'Non. Elles servent de base au solde de tout compte ; le dépôt ne bouge que si vous enregistrez un mouvement.'
+        a: 'Non, pas sans votre accord. Elles servent de base au solde de tout compte ; le dépôt ne bouge que lorsque vous cliquez sur « Imputer sur le dépôt » (onglet « Dépôt de garantie ») ou que vous enregistrez un mouvement.'
       }
     ],
     permissions: { feature: 'RENTAL', note: 'Demande le droit « Modifier les baux ».' },

@@ -26,7 +26,7 @@ interface DepositListItem {
   depositAmount: number;
   /** Détenu : ce que l'agence garde pour le locataire (collecté - rendu - confisqué). */
   currentHeldAmount: number;
-  /** Retenu : retenues réelles (mises en retenue + confiscations). */
+  /** Retenu : retenues réelles (mises en retenue + retenues définitives). */
   withheldAmount: number;
   status: string;
 }
@@ -78,7 +78,7 @@ const getMovementTypeLabel = (type: string) => {
     HOLD: { label: t('Mise en retenue'), color: 'warning' },
     RELEASE: { label: t('Libération'), color: 'processing' },
     REFUND: { label: t('Remboursement'), color: 'success' },
-    FORFEIT: { label: t('Confiscation'), color: 'error' },
+    FORFEIT: { label: t('Retenue définitive'), color: 'error' },
     ADJUSTMENT: { label: t('Ajustement'), color: 'default' }
   };
   const config = labels[type] || { label: type, color: 'default' };

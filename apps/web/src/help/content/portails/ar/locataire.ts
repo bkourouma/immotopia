@@ -1078,7 +1078,7 @@ const entries: HelpEntry[] = [
         { value: 'HOLD', label: 'احتجاز', description: 'مبلغ وضعته الوكالة جانبًا.' },
         { value: 'RELEASE', label: 'إفراج', description: 'احتجاز رُفع.' },
         { value: 'REFUND', label: 'استرداد', description: 'مبلغ أُعيد إلى المستأجر.' },
-        { value: 'FORFEIT', label: 'مصادرة', description: 'مبلغ اقتطعته الوكالة نهائيًا.' },
+        { value: 'FORFEIT', label: 'خصم نهائي', description: 'مبلغ اقتطعته الوكالة نهائيًا.' },
         { value: 'ADJUSTMENT', label: 'تسوية', description: 'تصحيح للمبلغ المحصَّل.' }
       ],
       notes: [

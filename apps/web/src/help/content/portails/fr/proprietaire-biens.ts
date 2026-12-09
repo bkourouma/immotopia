@@ -894,7 +894,7 @@ const entries: HelpEntry[] = [
         'Montant cible : le dépôt prévu au bail.',
         "Montant détenu : le solde actuel du dépôt, c'est-à-dire ce qui a été collecté moins ce qui a été remboursé ou confisqué.",
         'Montant remboursé : la somme déjà rendue au locataire.',
-        "Historique des mouvements : types Collecte, Détention, Libération, Remboursement, Confiscation et Ajustement, avec montant, date et note éventuelle. Le cadre n'apparaît que s'il y a des mouvements."
+        "Historique des mouvements : types Collecte, Détention, Libération, Remboursement, Retenue définitive et Ajustement, avec montant, date et note éventuelle. Le cadre n'apparaît que s'il y a des mouvements."
       ]
     },
     faq: [

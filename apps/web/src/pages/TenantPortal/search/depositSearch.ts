@@ -52,7 +52,7 @@ export function useDepositSearch<T extends MouvementRecherche>(
           { value: 'HOLD', label: t('Mise en retenue') },
           { value: 'RELEASE', label: t('Libération') },
           { value: 'REFUND', label: t('Remboursement') },
-          { value: 'FORFEIT', label: t('Confiscation') },
+          { value: 'FORFEIT', label: t('Retenue définitive') },
           { value: 'ADJUSTMENT', label: t('Ajustement') }
         ]
       },
