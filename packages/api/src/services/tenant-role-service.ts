@@ -48,6 +48,10 @@ export const CUSTOM_ROLES_FEATURE = 'CUSTOM_ROLES' as const satisfies Feature;
  * Noms de profils standards interdits aux profils personnalisés (comparaison
  * sans casse). Les `name` en base des profils standards s'y ajoutent au
  * moment de la vérification d'unicité.
+ *
+ * Reprend aussi les libellés de `ROLE_LABELS_FR`
+ * (apps/web/src/constants/permissions-labels.ts) pour les profils standards de
+ * scope TENANT : à tenir alignée avec ce fichier.
  */
 export const STANDARD_ROLE_LABELS_FR: readonly string[] = Object.freeze([
   'Administrateur',
@@ -57,7 +61,38 @@ export const STANDARD_ROLE_LABELS_FR: readonly string[] = Object.freeze([
   'Agent immobilier',
   'Comptable',
   'Chef de chantier',
-  'Magasinier'
+  'Magasinier',
+  'Administrateur tenant',
+  'Gestionnaire tenant',
+  'Agent tenant',
+  'Comptable tenant'
+]);
+
+/**
+ * Libellés ANGLAIS et ARABES sous lesquels le web affiche les six profils
+ * standards d'agence (TENANT_ADMIN, TENANT_MANAGER, TENANT_AGENT,
+ * TENANT_ACCOUNTANT, TENANT_STOREKEEPER, TENANT_SITE_MANAGER). Valeurs relevées
+ * dans les catalogues web (apps/web/src/i18n/locales/en et ar) pour les textes
+ * français de `ROLE_LABELS_FR` (apps/web/src/constants/permissions-labels.ts) et
+ * des libellés courts « Administrateur », « Gestionnaire », « Agent ».
+ * Sans traduction dans les catalogues : « Administrateur tenant »,
+ * « Gestionnaire tenant », « Agent tenant », « Comptable tenant » et
+ * « Comptable » (affichés en français, donc couverts par
+ * `STANDARD_ROLE_LABELS_FR`). À tenir alignée avec ces catalogues.
+ */
+export const STANDARD_ROLE_LABELS_TRANSLATED: readonly string[] = Object.freeze([
+  // en
+  'Administrator',
+  'Manager',
+  'Agent',
+  'Site manager',
+  'Storekeeper',
+  // ar
+  'مدير',
+  'المدير',
+  'الوكيل',
+  'رئيس موقع',
+  'أمين المخزن'
 ]);
 
 /** Profil tel que la liste l'expose (contrat §3) ; dates en ISO 8601. */
@@ -125,26 +160,50 @@ type RoleClient = Pick<PrismaTransactionClient, 'role'>;
 type UserRoleClient = Pick<PrismaTransactionClient, 'userRole'>;
 
 /**
- * Vrai si le nom, une fois nettoyé, a 2 à 60 caractères, sans virgule (les
- * noms de profils se concatènent dans des listes), sans `<` ni `>` et sans
- * caractère de contrôle. Le nom est ensuite affiché tel quel : pas de balisage.
+ * Caractères de format interdits dans un nom : tout `\p{Cf}` sauf U+200C (ZWNJ)
+ * et U+200D (ZWJ), employés par l'écriture arabe et persane. Liste explicite :
+ * U+200B, marques de direction U+200E/U+200F, U+202A à U+202E, isolats U+2066 à
+ * U+2069 et U+FEFF (que `trim()` avalerait en bord s'il n'était pas refusé).
  */
-export function isValidRoleName(name: string): boolean {
+const FORBIDDEN_FORMAT_CHARS = /[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]|(?![\u200C\u200D])\p{Cf}/u;
+
+/** Suite d'espaces ordinaires ou Unicode (`\p{Z}`, dont U+00A0, U+2028 et U+2029). */
+const SPACE_RUN = /[\s\p{Z}]+/gu;
+
+/**
+ * Vrai si le texte BRUT (avant tout nettoyage : `trim()` avalerait U+FEFF en
+ * bord) ne contient ni virgule, ni `<`, ni `>`, ni caractère de contrôle, ni
+ * caractère de format ou de direction interdit.
+ */
+export function hasValidRoleNameCharacters(name: string): boolean {
   if (typeof name !== 'string') return false;
-  const trimmed = name.trim();
-  if (trimmed.length < ROLE_NAME_MIN || trimmed.length > ROLE_NAME_MAX) return false;
-  return !/[,<>]/.test(trimmed) && !/\p{Cc}/u.test(trimmed);
+  return !/[,<>]/.test(name) && !/\p{Cc}/u.test(name) && !FORBIDDEN_FORMAT_CHARS.test(name);
 }
 
-/** Comparaison de noms : sans espaces de bord, en NFC, sans casse. */
-function normalizeName(name: string): string {
-  return name.trim().normalize('NFC').toLowerCase();
+/** Nom nettoyé : toute suite d'espaces (Unicode compris) devient un espace ordinaire, sans espace de bord. */
+export function cleanRoleName(name: string): string {
+  return name.replace(SPACE_RUN, ' ').trim();
+}
+
+/**
+ * Vrai si le nom a des caractères autorisés (texte brut) et, une fois nettoyé,
+ * 2 à 60 caractères. Le nom est ensuite affiché tel quel : pas de balisage.
+ */
+export function isValidRoleName(name: string): boolean {
+  if (!hasValidRoleNameCharacters(name)) return false;
+  const cleaned = cleanRoleName(name);
+  return cleaned.length >= ROLE_NAME_MIN && cleaned.length <= ROLE_NAME_MAX;
+}
+
+/** Squelette de comparaison : NFKC, sans caractères de format, espaces réduits, sans casse. */
+function nameSkeleton(name: string): string {
+  return cleanRoleName(name.normalize('NFKC').replace(/\p{Cf}/gu, '')).toLowerCase();
 }
 
 /** Nom validé et nettoyé, sinon 400 (défense en profondeur : le contrôleur valide déjà). */
 function requireValidName(name: string): string {
   if (!isValidRoleName(name)) throw new BadRequestError(t('Nom de profil invalide.'));
-  return name.trim();
+  return cleanRoleName(name);
 }
 
 /** Description nettoyée : vide ou null devient null ; trop longue, 400. */
@@ -248,15 +307,18 @@ function invalidateCaches(userIds: readonly string[], tenantId: string): void {
  * À appeler sous le verrou de l'agence.
  */
 async function assertNameAvailable(tx: RoleClient, tenantId: string, name: string, excludeId?: string): Promise<void> {
-  const wanted = normalizeName(name);
+  const wanted = nameSkeleton(name);
   const conflict = () => new ConflictError(t('Un profil porte déjà ce nom.'));
-  if (STANDARD_ROLE_LABELS_FR.some(label => normalizeName(label) === wanted)) throw conflict();
+  const knownLabels = [...STANDARD_ROLE_LABELS_FR, ...STANDARD_ROLE_LABELS_TRANSLATED];
+  if (knownLabels.some(label => nameSkeleton(label) === wanted)) throw conflict();
 
+  // Tous les profils standards (tenantId null), quel que soit leur scope : les
+  // rôles de plateforme (PLATFORM_*) sont aussi interdits comme noms.
   const rows = await tx.role.findMany({
-    where: { scope: RoleScope.TENANT, OR: [{ tenantId: null }, { tenantId }] },
+    where: { OR: [{ tenantId: null }, { tenantId }] },
     select: { id: true, name: true, tenantId: true }
   });
-  if (rows.some(row => row.id !== excludeId && normalizeName(row.name) === wanted)) throw conflict();
+  if (rows.some(row => row.id !== excludeId && nameSkeleton(row.name) === wanted)) throw conflict();
 }
 
 /**
@@ -460,9 +522,9 @@ interface UpdateOutcome {
 async function replacePermissions(
   tx: PrismaTransactionClient,
   roleId: string,
-  requestedKeys: readonly string[]
+  resolved: { keys: string[]; ids: string[] }
 ): Promise<string[]> {
-  const { keys, ids } = await resolvePermissionIds(tx, requestedKeys);
+  const { keys, ids } = resolved;
   await tx.rolePermission.deleteMany({ where: { roleId } });
   await tx.rolePermission.createMany({ data: ids.map(permissionId => ({ roleId, permissionId })) });
   return keys;
@@ -496,11 +558,23 @@ async function applyUpdate(
   await lockTenantRolesTx(tx, tenantId);
   const current = await loadRoleInScope(tx, tenantId, roleId);
   assertCustomRole(current);
-  if (input.name !== undefined) await assertNameAvailable(tx, tenantId, input.name, roleId);
 
   const beforeKeys = permissionKeysOf(current);
+  const requestedKeys =
+    input.permissionKeys === undefined ? undefined : await resolvePermissionIds(tx, input.permissionKeys);
+  const nameChanged = input.name !== undefined && input.name !== current.name;
+  const descriptionChanged = input.description !== undefined && input.description !== current.description;
+  const permissionsDiffer =
+    requestedKeys !== undefined && requestedKeys.keys.join('\u0000') !== beforeKeys.join('\u0000');
+
+  // Aucun changement réel : ni écriture, ni audit, ni invalidation ; le détail courant.
+  if (!nameChanged && !descriptionChanged && !permissionsDiffer) {
+    return { detail: toDetail(current, await countMembers(tx, tenantId, roleId)), permissionsChanged: false };
+  }
+
+  if (nameChanged) await assertNameAvailable(tx, tenantId, input.name as string, roleId);
   const afterKeys =
-    input.permissionKeys === undefined ? beforeKeys : await replacePermissions(tx, roleId, input.permissionKeys);
+    requestedKeys !== undefined && permissionsDiffer ? await replacePermissions(tx, roleId, requestedKeys) : beforeKeys;
 
   // Toujours appelé : `updatedAt` bouge même si seules les permissions changent.
   const updated = await tx.role.update({

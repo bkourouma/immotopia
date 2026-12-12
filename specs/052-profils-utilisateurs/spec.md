@@ -45,14 +45,15 @@ Exemple : un profil « Assistante de direction » qui voit les contacts et les b
 
 ### Hypothèses métier
 
-| Id  | Question                                      | Réponse appliquée                                                                                                         | Statut               |
-| --- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------- |
-| H1  | Qui gère les profils ?                        | Les administrateurs de l'agence seulement ; la gestion des profils n'est pas attribuable.                                 | Validé le 2026-12-12 |
-| H2  | Dans quels packs ?                            | Agence, Syndic, Promoteur, Opérateur intégré ; ni Patrimoine ni Particulier ; aucune extension ; plafond technique de 50. | Décidé le 2026-12-12 |
-| H3  | Supprimer un profil encore attribué ?         | Refusé tant qu'un collaborateur ou une invitation en attente le porte.                                                    | Validé le 2026-12-12 |
-| H4  | Notifications adressées par profil standard   | Inchangées ; un profil personnalisé ne les reçoit pas (limite connue).                                                    | Validé le 2026-12-12 |
-| H5  | Agence qui perd l'option (changement de pack) | Profils conservés actifs et attribuables mais figés : lecture et suppression permises, création et modification refusées. | Validé le 2026-12-12 |
-| H6  | Écran d'une agence hors pack                  | Menu visible, profils standards consultables, encart qui nomme les packs à la place du bouton de création.                | Validé le 2026-12-12 |
+| Id  | Question                                                                                                                   | Réponse appliquée                                                                                                                                       | Statut                                       |
+| --- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| H1  | Qui gère les profils ?                                                                                                     | Les administrateurs de l'agence seulement ; la gestion des profils n'est pas attribuable.                                                               | Validé le 2026-12-12                         |
+| H2  | Dans quels packs ?                                                                                                         | Agence, Syndic, Promoteur, Opérateur intégré ; ni Patrimoine ni Particulier ; aucune extension ; plafond technique de 50.                               | Décidé le 2026-12-12                         |
+| H3  | Supprimer un profil encore attribué ?                                                                                      | Refusé tant qu'un collaborateur ou une invitation en attente le porte.                                                                                  | Validé le 2026-12-12                         |
+| H4  | Notifications adressées par profil standard                                                                                | Inchangées ; un profil personnalisé ne les reçoit pas (limite connue).                                                                                  | Validé le 2026-12-12                         |
+| H5  | Agence qui perd l'option (changement de pack)                                                                              | Profils conservés actifs et attribuables mais figés : lecture et suppression permises, création et modification refusées.                               | Validé le 2026-12-12                         |
+| H6  | Écran d'une agence hors pack                                                                                               | Menu visible, profils standards consultables, encart qui nomme les packs à la place du bouton de création.                                              | Validé le 2026-12-12                         |
+| H7  | Un profil personnalisé peut-il donner le droit de gérer les collaborateurs (inviter, modifier leurs profils, désactiver) ? | Non : `USERS_CREATE`, `USERS_EDIT`, `USERS_DISABLE` ne sont pas attribuables ; ces droits restent aux profils standards Administrateur et Gestionnaire. | Hypothèse appliquée le 2026-12-12, à valider |
 
 ## Modèle de données
 
@@ -74,7 +75,10 @@ profils d'agence »).
   nom stocké et au libellé français affiché : Administrateur, Gestionnaire, Agent, Comptable,
   Chef de chantier, Magasinier).
 - Nom : 2 à 60 caractères après suppression des espaces de bord, sans virgule, `<`, `>` ni
-  caractère de contrôle. Description : 500 caractères au plus.
+  caractère de contrôle. Les suites d'espaces sont ramenées à un seul espace ; les caractères
+  invisibles et de direction sont refusés (sauf les liaisons U+200C et U+200D de l'écriture arabe
+  et persane) ; l'unicité se compare sans tenir compte de la casse ni des variantes de forme
+  (pleine chasse, espaces insécables). Description : 500 caractères au plus.
 - Nouvelle permission `TENANT_ROLES_MANAGE` (« Gérer les profils d'utilisateurs »), accordée à
   `TENANT_ADMIN` et `PLATFORM_SUPER_ADMIN`.
 - Migration écrite à la main, additive et idempotente :
@@ -171,13 +175,27 @@ fonctionnalité ; cette spec n'en cite pas d'autre.
   profil standard `TENANT_ADMIN`, moins les droits jamais attribuables et toute clé `PLATFORM_*`
   (`getAssignablePermissionKeys`).
 - **Droits jamais attribuables** (`NON_ASSIGNABLE_PERMISSION_KEYS`) : `TENANT_ROLES_MANAGE` (pas
-  d'auto-escalade), `PATRIMOINE_PERSONAL_VIEW` et `PATRIMOINE_PERSONAL_EDIT` (données
-  personnelles du dirigeant).
+  d'auto-escalade), `USERS_CREATE`, `USERS_EDIT` et `USERS_DISABLE` (hypothèse métier H7 du
+  2026-12-12, à valider : inviter, modifier et désactiver des collaborateurs restent aux profils
+  standards Administrateur et Gestionnaire), `PATRIMOINE_PERSONAL_VIEW` et
+  `PATRIMOINE_PERSONAL_EDIT` (données personnelles du dirigeant). Toute clé `PLATFORM_*` l'est
+  aussi ; `USERS_VIEW` reste attribuable. Le refus a lieu à la création et à la modification
+  (400) et à l'exécution : le calcul des permissions ignore ces clés pour un profil
+  personnalisé, même posées après coup en base.
 - **Non-escalade à l'attribution** d'un profil personnalisé : l'acteur est super-admin, ou
   administrateur ACTIF de l'agence, ou détient lui-même toutes les permissions du profil ; sinon
   `ForbiddenError` (« Vous ne pouvez pas attribuer un profil qui donne plus de droits que les
   vôtres. »). Les profils standards gardent le comportement existant, garde administrateur
-  comprise.
+  comprise. La règle porte sur les profils ajoutés lors d'une attribution, pas sur ceux que le
+  collaborateur porte déjà ni sur ceux qui sont retirés. Elle ne contrôle que les profils
+  personnalisés : un gestionnaire standard (`USERS_EDIT`) peut toujours donner à un autre
+  collaborateur tout profil standard hors administrateur (écart assumé, comportement antérieur
+  conservé).
+- **Pas de prise de compte par réinitialisation du mot de passe.** Un collaborateur qui n'est ni
+  super-admin ni administrateur actif de l'agence ne peut pas imposer un mot de passe à un membre
+  dont les permissions effectives dans l'agence ne sont pas toutes incluses dans les siennes ; il
+  peut seulement envoyer le lien de réinitialisation, qui part vers l'adresse du membre. Un
+  administrateur reste protégé comme avant ; administrateur actif et super-admin sont inchangés.
 - **Revalidation à l'acceptation d'une invitation** : les `roleIds` sont revérifiés dans le
   périmètre de l'agence ; un profil supprimé entre-temps est ignoré, jamais remplacé par
   l'identifiant d'une autre agence.
@@ -203,8 +221,8 @@ fonctionnalité ; cette spec n'en cite pas d'autre.
   qui sont dans le catalogue attribuable.
 - Nom affiché d'un rôle partout : le nom saisi pour un profil personnalisé, le libellé français
   du catalogue pour un profil standard.
-- Listes de choix de profil (invitation, fiche d'un collaborateur, dialogue des rôles, écrans
-  du super-admin sur une agence) : elles lisent `GET /api/tenants/:tenantId/roles` et non plus
+- Listes de choix de profil (invitation, fiche d'un collaborateur, écrans du super-admin sur
+  une agence) : elles lisent `GET /api/tenants/:tenantId/roles` et non plus
   `GET /api/roles?scope=TENANT`.
 - **Hors pack** (`customRolesAvailable` faux, mode `enforce`) : profils standards consultables ;
   profils personnalisés existants listés, suppression possible, modification et duplication
@@ -221,6 +239,13 @@ fonctionnalité ; cette spec n'en cite pas d'autre.
   alertes du comptable.
 - **Droits en cache** : un changement de droits peut mettre jusqu'à 5 minutes à s'appliquer sur
   une autre instance de l'API que celle qui a écrit.
+- **Entre profils standards** : un gestionnaire peut toujours donner à un autre collaborateur tout
+  profil standard hors administrateur (comportement antérieur : la non-escalade ne porte que sur
+  les profils personnalisés).
+- **Canal WhatsApp du stock** : il exige le profil standard Chef de chantier
+  (`lib/stock-whatsapp/registrations/access.ts`) ; un profil personnalisé ne l'ouvre pas.
+- **Acceptation d'une invitation par un nouveau compte** : le compte est créé avant la transaction
+  et subsiste sans appartenance si elle est refusée (comportement antérieur).
 - **`npm run test:isolation`** (étanchéité de bout en bout, base dédiée `DATABASE_URL_TEST`) n'a
   pas été joué en local, Docker étant éteint sur le poste : il est laissé à la CI.
 

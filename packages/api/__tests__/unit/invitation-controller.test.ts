@@ -227,3 +227,28 @@ describe('acceptInvitationHandler', () => {
     expect(res.body.code).toBe('INVITATION_REQUIRES_LOGIN');
   });
 });
+
+describe('inviteCollaboratorHandler : borne de roleIds', () => {
+  const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const send = (count: number) =>
+    request(buildApp({ userId: 'admin-1', globalRole: 'USER' }))
+      .post(`/tenants/${TENANT_A}/users/invite`)
+      .send({ email: 'e@example.com', roleIds: Array.from({ length: count }, (_, i) => uuid(i + 1)) });
+
+  beforeEach(() => {
+    inviteCollaborator.mockResolvedValue({
+      invitation: { id: 'inv-1', email: 'e@example.com', expiresAt: new Date('2026-01-01'), status: 'PENDING' },
+      emailSent: true
+    });
+  });
+
+  it("21 profils -> 400, le service n'est pas appelé", async () => {
+    await send(21).expect(400);
+    expect(inviteCollaborator).not.toHaveBeenCalled();
+  });
+
+  it('20 profils -> accepté', async () => {
+    await send(20).expect(201);
+    expect(inviteCollaborator).toHaveBeenCalledTimes(1);
+  });
+});

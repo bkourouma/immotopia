@@ -418,3 +418,81 @@ describe('(f) flux super-admin : regenerateInvitationLinkForPlatform', () => {
     expect(mockGetUserPermissions).not.toHaveBeenCalled();
   });
 });
+
+describe('(g) espace particulier : invitation [TENANT_ADMIN, PERSONAL_SPACE_OWNER] posée par le provisionnement', () => {
+  const OWNER_ROLES = ['r-admin', 'r-owner'];
+
+  beforeEach(() => {
+    mockPrisma.role.rows.push({
+      id: 'r-owner',
+      key: 'PERSONAL_SPACE_OWNER',
+      name: 'Propriétaire',
+      scope: 'TENANT',
+      tenantId: null,
+      permissions: []
+    });
+  });
+
+  it("renvoi : accepté, l'invitation garde ses deux ids, nouveau jeton et e-mail", async () => {
+    const invitation = seedInvitation({ roleIds: [...OWNER_ROLES] });
+    await resendInvitation(invitation.id, TENANT_A, ADMIN);
+    expect(invitation.roleIds).toEqual(OWNER_ROLES);
+    expect(invitation.tokenHash).not.toBe(TOKEN_HASH);
+    expect(mockSendInviteEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("régénération par le super-admin : acceptée, l'invitation garde ses deux ids", async () => {
+    const invitation = seedInvitation({ roleIds: [...OWNER_ROLES] });
+    const result = await regenerateInvitationLinkForPlatform(TENANT_A, SUPER, invitation.id);
+    expect(result.acceptUrl).toContain('/auth/accept-invite?token=');
+    expect(invitation.roleIds).toEqual(OWNER_ROLES);
+    expect(invitation.tokenHash).not.toBe(TOKEN_HASH);
+  });
+
+  it('renvoi : le tri des ids réservés ne lit que les profils standards de clé réservée (jamais un Role par id seul)', async () => {
+    const invitation = seedInvitation({ roleIds: [...OWNER_ROLES] });
+    const original = mockPrisma.role.findMany;
+    const calls: any[] = [];
+    mockPrisma.role.findMany = ((args: any) => {
+      calls.push(args);
+      return original(args);
+    }) as typeof original;
+    try {
+      await resendInvitation(invitation.id, TENANT_A, ADMIN);
+    } finally {
+      mockPrisma.role.findMany = original;
+    }
+    const where = calls[0].where;
+    expect(where).toEqual({
+      tenantId: null,
+      id: { in: OWNER_ROLES },
+      key: { in: expect.arrayContaining(['PERSONAL_SPACE_OWNER']) }
+    });
+  });
+
+  it("renvoi : un id réservé n'exempte pas le reste (profil d'une autre agence -> 404)", async () => {
+    const invitation = seedInvitation({ roleIds: ['r-admin', 'r-owner', 'r-custom-b'] });
+    await expect(resendInvitation(invitation.id, TENANT_A, ADMIN)).rejects.toMatchObject(NOT_FOUND);
+    expect(invitation.tokenHash).toBe(TOKEN_HASH);
+  });
+
+  it('renvoi : un profil personnalisé disparu reste refusé (404), même avec un id réservé', async () => {
+    const invitation = seedInvitation({ roleIds: ['r-admin', 'r-owner', 'r-disparu'] });
+    await expect(resendInvitation(invitation.id, TENANT_A, ADMIN)).rejects.toMatchObject(NOT_FOUND);
+    expect(invitation.tokenHash).toBe(TOKEN_HASH);
+  });
+
+  it('création par un acteur avec un id réservé -> 404 « Profil introuvable. » (inchangé)', async () => {
+    await expect(invite(['r-owner'], ADMIN)).rejects.toMatchObject(NOT_FOUND);
+    await expect(invite(['r-admin', 'r-owner'], SUPER)).rejects.toMatchObject(NOT_FOUND);
+    expect(mockPrisma.invitation.rows).toHaveLength(0);
+  });
+
+  it("acceptation : fonctionne de bout en bout, TENANT_ADMIN attribué, le rôle réservé n'est pas réattribué par l'API", async () => {
+    seedInvitation({ roleIds: [...OWNER_ROLES] });
+    const result = await accept();
+    expect(result.membership.status).toBe(MembershipStatus.ACTIVE);
+    expect(assignedRoleIds()).toEqual(['r-admin']);
+    expect(mockPrisma.invitation.rows[0].status).toBe(InvitationStatus.ACCEPTED);
+  });
+});

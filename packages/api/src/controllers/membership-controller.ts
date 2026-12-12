@@ -28,7 +28,7 @@ export const listAssignableMembersHandler = asyncHandler(async (req: Request, re
 
 // Validation schemas
 const updateMemberRolesSchema = z.object({
-  roleIds: z.array(z.string().guid()).min(1)
+  roleIds: z.array(z.string().guid()).min(1).max(20)
 });
 
 const resetPasswordSchema = z.object({
