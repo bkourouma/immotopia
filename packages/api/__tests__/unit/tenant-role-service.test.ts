@@ -602,6 +602,64 @@ describe('createTenantRole', () => {
     expect(mockTx.role.create).not.toHaveBeenCalled();
   });
 
+  describe('squelette de comparaison : accents, marques et caractères invisibles', () => {
+    const conflict = async (name: string) => {
+      const error = await rejection(createTenantRole(T, ACTOR, { ...input, name }));
+      expect(error.statusCode).toBe(409);
+      expect(error.message).toBe('Un profil porte déjà ce nom.');
+      expect(mockTx.role.create).not.toHaveBeenCalled();
+    };
+
+    it.each([
+      ['İ turc (ADMİNİSTRATEUR)', 'ADMİNİSTRATEUR'],
+      ['U+034F (combining grapheme joiner)', 'Administrateur\u034F'],
+      ['U+FE0F (sélecteur de variation)', 'Administrateur\uFE0F'],
+      ['U+180B (sélecteur mongol)', 'Administrateur\u180B'],
+      ['marque combinante', 'Administrateur\u0301'],
+      ['accent décomposé', 'Admini\u0301strateur'],
+      ['marque au milieu', 'Admin\u034Fistrateur']
+    ])('homographe d’un profil standard : %s -> 409', async (_label, name) => {
+      setExistingRoles([]);
+      await conflict(name);
+    });
+
+    it('« Gerant » alors que « Gérant » existe dans l’agence : 409', async () => {
+      setExistingRoles([{ id: 'c1', name: 'Gérant', tenantId: T }]);
+      await conflict('Gerant');
+    });
+
+    it('« Gérant » alors que « Gerant » existe dans l’agence : 409 (sens inverse)', async () => {
+      setExistingRoles([{ id: 'c1', name: 'Gerant', tenantId: T }]);
+      await conflict('GÉRANT');
+    });
+
+    it.each(['Chef d’équipe', 'Équipe', 'Régisseur'])('« %s » reste créable et stocké avec ses accents', async name => {
+      setExistingRoles([]);
+      await createTenantRole(T, ACTOR, { ...input, name });
+      expect(mockTx.role.create.mock.calls[0][0].data.name).toBe(name);
+    });
+
+    it('un nom arabe avec voyelles brèves reste créable, stocké tel quel', async () => {
+      setExistingRoles([]);
+      const name = 'مُشْرِفُ الصِّيَانَةِ';
+      await createTenantRole(T, ACTOR, { ...input, name });
+      expect(mockTx.role.create.mock.calls[0][0].data.name).toBe(name);
+    });
+
+    it.each([
+      ['U+3164', 'Chef\u3164'],
+      ['U+2800', 'Chef\u2800'],
+      ['U+115F', 'Ch\u115Fef'],
+      ['U+1160', 'Ch\u1160ef'],
+      ['U+FFA0', 'Ch\uFFA0ef']
+    ])('blanc invisible refusé à la saisie (%s) : 400', async (_label, name) => {
+      setExistingRoles([]);
+      const error = await rejection(createTenantRole(T, ACTOR, { ...input, name }));
+      expect(error.statusCode).toBe(400);
+      expect(mockTx.role.create).not.toHaveBeenCalled();
+    });
+  });
+
   it('lit les profils standards sans filtre de scope (tenantId null ou agence)', async () => {
     await createTenantRole(T, ACTOR, input);
 
@@ -1017,7 +1075,7 @@ describe('createTenantRole : nom durci', () => {
 
 describe('schémas zod du nom de profil', () => {
   const body = (name: unknown) => ({ name, permissionKeys: ['A_VIEW'] });
-  const MSG_CHARS = 'Le nom du profil ne doit contenir ni virgule, ni « < », ni « > », ni caractère de contrôle.';
+  const MSG_CHARS = 'Le nom du profil ne doit contenir ni virgule, ni « < », ni « > », ni caractère invisible.';
 
   it('accepte et nettoie le nom (espaces Unicode réduits)', () => {
     const parsed = createTenantRoleSchema.parse(body('  Chef\u00A0\u00A0 de chantier\u00A0'));
@@ -1036,7 +1094,12 @@ describe('schémas zod du nom de profil', () => {
     ['U+FEFF final', 'Admin\uFEFF'],
     ['virgule', 'a,b'],
     ['chevron', 'a<b'],
-    ['contrôle', 'a\nb']
+    ['contrôle', 'a\nb'],
+    ['U+3164 (Hangul filler)', 'Chef\u3164'],
+    ['U+2800 (Braille vide)', 'Chef\u2800'],
+    ['U+115F', 'Ch\u115Fef'],
+    ['U+1160', 'Ch\u1160ef'],
+    ['U+FFA0', 'Ch\uFFA0ef']
   ])('refuse %s avec le message des caractères interdits', (_label, name) => {
     const result = createTenantRoleSchema.safeParse(body(name));
 

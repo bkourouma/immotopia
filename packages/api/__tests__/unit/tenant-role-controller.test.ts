@@ -180,6 +180,8 @@ describe('validation des corps et des paramètres', () => {
     ['nom avec chevron ouvrant', { ...validBody, name: 'Compta <b>' }],
     ['nom avec chevron fermant', { ...validBody, name: 'Compta >' }],
     ['nom avec caractère de contrôle', { ...validBody, name: 'Compta\u0001junior' }],
+    ['nom avec Hangul filler U+3164', { ...validBody, name: 'Compta\u3164junior' }],
+    ['nom avec Braille vide U+2800', { ...validBody, name: 'Compta\u2800junior' }],
     ['permissions vides', { ...validBody, permissionKeys: [] }],
     ['permissions absentes', { name: 'Comptable junior' }],
     ['permissions en double', { ...validBody, permissionKeys: ['USERS_VIEW', 'USERS_VIEW'] }],
@@ -190,6 +192,15 @@ describe('validation des corps et des paramètres', () => {
     ['champ inconnu tenantId', { ...validBody, tenantId: 'autre' }],
     ['champ inconnu id', { ...validBody, id: ROLE_ID }]
   ];
+
+  it('le message d’un nom à caractère invisible cite les caractères invisibles', async () => {
+    const res = await request(app)
+      .post(`${base}/roles`)
+      .send({ ...validBody, name: 'Compta\u3164junior' });
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toContain('ni caractère invisible.');
+    expect(JSON.stringify(res.body)).not.toContain('caractère de contrôle');
+  });
 
   it.each(invalidCreates)('POST refuse : %s', async (_label, body) => {
     const res = await request(app).post(`${base}/roles`).send(body);

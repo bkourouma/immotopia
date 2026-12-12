@@ -31,7 +31,7 @@ import { asyncHandler, BadRequestError, UnauthorizedError } from '../middleware/
 // @i18n-keys
 const SCHEMA_MESSAGES = {
   roleIdInvalid: 'Identifiant de profil invalide.',
-  nameChars: 'Le nom du profil ne doit contenir ni virgule, ni « < », ni « > », ni caractère de contrôle.',
+  nameChars: 'Le nom du profil ne doit contenir ni virgule, ni « < », ni « > », ni caractère invisible.',
   nameMin: 'Le nom du profil doit contenir au moins 2 caractères.',
   nameMax: 'Le nom du profil ne doit pas dépasser 60 caractères.',
   descriptionMax: 'La description ne doit pas dépasser 500 caractères.',

@@ -2056,7 +2056,7 @@
   "Le nom du modèle est obligatoire.": "اسم القالب إلزامي.",
   "Le nom du prestataire doit contenir au moins 2 caractères.": "يجب أن يتكوّن اسم مقدّم الخدمة من حرفين على الأقل.",
   "Le nom du profil doit contenir au moins 2 caractères.": "يجب أن يتكوّن اسم الملف من حرفين على الأقل.",
-  "Le nom du profil ne doit contenir ni virgule, ni « < », ni « > », ni caractère de contrôle.": "يجب ألا يحتوي اسم الملف على فاصلة أو « < » أو « > » أو حرف تحكم.",
+  "Le nom du profil ne doit contenir ni virgule, ni « < », ni « > », ni caractère invisible.": "يجب ألا يحتوي اسم الملف على فاصلة أو « < » أو « > » أو حرف غير مرئي.",
   "Le nom du profil ne doit pas dépasser 60 caractères.": "يجب ألا يتجاوز اسم الملف 60 حرفًا.",
   "Le nom du signataire locataire est requis : le locataire était présent.": "اسم الموقّع عن المستأجر مطلوب: كان المستأجر حاضرًا.",
   "Le nom du signataire pour l'agence est requis pour finaliser.": "اسم الموقّع عن الوكالة مطلوب للاعتماد النهائي.",

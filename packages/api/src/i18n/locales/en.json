@@ -2056,7 +2056,7 @@
   "Le nom du modèle est obligatoire.": "The template name is required.",
   "Le nom du prestataire doit contenir au moins 2 caractères.": "The vendor name must contain at least 2 characters.",
   "Le nom du profil doit contenir au moins 2 caractères.": "The profile name must be at least 2 characters long.",
-  "Le nom du profil ne doit contenir ni virgule, ni « < », ni « > », ni caractère de contrôle.": "The profile name must not contain commas, \"<\", \">\" or control characters.",
+  "Le nom du profil ne doit contenir ni virgule, ni « < », ni « > », ni caractère invisible.": "The profile name must not contain commas, \"<\", \">\" or invisible characters.",
   "Le nom du profil ne doit pas dépasser 60 caractères.": "The profile name must not exceed 60 characters.",
   "Le nom du signataire locataire est requis : le locataire était présent.": "The tenant signatory's name is required: the tenant was present.",
   "Le nom du signataire pour l'agence est requis pour finaliser.": "The agency signatory's name is required to finalize.",

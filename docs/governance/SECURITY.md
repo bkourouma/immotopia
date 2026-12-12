@@ -261,6 +261,14 @@ tenantId)` ou, pour une lecture, par un filtre `tenantRoleScopeWhere(tenantId)`.
   en base. L'exclusion de `USERS_CREATE`, `USERS_EDIT` et `USERS_DISABLE` est
   l'hypothèse métier H7 du 12/12/2026, à valider : inviter, modifier et désactiver
   des collaborateurs restent aux profils standards Administrateur et Gestionnaire.
+- **Nom d'un profil.** Les caractères invisibles et de direction sont refusés à la saisie
+  (U+200B, U+200E/F, U+202A à U+202E, U+2066 à U+2069, U+FEFF, U+115F, U+1160, U+3164, U+FFA0,
+  U+2800 ; seules les liaisons U+200C et U+200D de l'écriture arabe et persane sont admises), et les
+  suites d'espaces sont ramenées à un seul espace. L'unicité se compare sur un squelette : sans
+  casse, sans accents ni marques, sans caractères invisibles (« ADMİNİSTRATEUR » ou
+  « Administrateur » suivi de U+034F est le même nom que « Administrateur » ; « Gérant » et
+  « Gerant » aussi). Limite connue : les homoglyphes d'une autre écriture (« А » cyrillique,
+  « ı » sans point) ne sont pas ramenés ; la pastille « Personnalisé » les distingue à l'écran.
 - **Non-escalade à l'attribution.** Attribuer un profil PERSONNALISÉ exige d'être
   super-admin, administrateur ACTIF de l'agence, ou de détenir soi-même toutes les
   permissions du profil ; sinon `ForbiddenError`. Les profils standards gardent le
