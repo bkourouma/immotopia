@@ -51,6 +51,16 @@ jest.mock('../../src/services/audit-service', () => ({
 import { InvitationStatus } from '@prisma/client';
 import { inviteCollaborator, resendInvitation } from '../../src/services/invitation-service';
 
+// Ligne au format lu par `findAssignableRolesOrThrow` (profil standard : tenantId null).
+const AGENT_ROLE_ROW = {
+  id: 'role-1',
+  scope: 'TENANT',
+  key: 'TENANT_AGENT',
+  name: 'Agent',
+  tenantId: null,
+  permissions: []
+};
+
 describe('resendInvitation', () => {
   const invitationId = 'inv-1';
   const tenantId = 'tenant-1';
@@ -68,6 +78,8 @@ describe('resendInvitation', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockPrisma.invitation.findUnique.mockResolvedValue({ ...baseInvitation });
+    // Le renvoi revalide les rôles de l'invitation dans le périmètre de l'agence.
+    mockPrisma.role.findMany.mockResolvedValue([AGENT_ROLE_ROW]);
   });
 
   it("laisse le tokenHash et l'expiration inchangés quand l'envoi de l'e-mail échoue", async () => {
@@ -119,7 +131,7 @@ describe("inviteCollaborator — honnêteté du message quand l'e-mail échoue",
     mockPrisma.invitation.findFirst.mockResolvedValue(null);
     mockPrisma.user.findUnique.mockResolvedValue(null);
     mockPrisma.user.findFirst.mockResolvedValue(null);
-    mockPrisma.role.findMany.mockResolvedValue([{ id: 'role-1', scope: 'TENANT', key: 'TENANT_AGENT', name: 'Agent' }]);
+    mockPrisma.role.findMany.mockResolvedValue([AGENT_ROLE_ROW]);
     mockPrisma.$transaction.mockImplementation(async (fn: any) =>
       fn({
         invitation: {

@@ -1149,9 +1149,22 @@ describe('A1 — quatre yeux', () => {
       globalRole: { not: 'SUPER_ADMIN' },
       memberships: { some: { tenantId: TENANT_ID, status: 'ACTIVE' } },
       userRoles: {
-        some: { tenantId: TENANT_ID, role: { permissions: { some: { permission: { key: 'STOCK_COUNT_VALIDATE' } } } } }
+        some: {
+          tenantId: TENANT_ID,
+          role: {
+            permissions: { some: { permission: { key: 'STOCK_COUNT_VALIDATE' } } },
+            OR: [{ tenantId: null }, { tenantId: TENANT_ID }]
+          }
+        }
       }
     });
+  });
+
+  it('borne le rôle au profil standard ou au profil personnalisé de CETTE agence (jamais celui d’une autre)', async () => {
+    await hasOtherActiveCountValidator(mockPrisma as any, TENANT_ID, AWA);
+    const role = userQueries[0].userRoles.some.role;
+    expect(role.OR).toEqual([{ tenantId: null }, { tenantId: TENANT_ID }]);
+    expect(JSON.stringify(role)).not.toContain('tenant-2');
   });
 });
 
