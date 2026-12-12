@@ -42,7 +42,10 @@ describe('InviteCollaborator : e-mail non parti', () => {
     inviteCollaborator.mockReset();
     apiGet.mockReset();
     apiGet.mockResolvedValue({
-      data: { data: [{ id: 'r1', key: 'AGENT', name: 'Agent', description: null, scope: 'TENANT' }] }
+      data: {
+        success: true,
+        data: [{ id: 'r1', key: 'AGENT', name: 'Agent', description: null, isCustom: false }]
+      }
     });
   });
 
@@ -60,6 +63,33 @@ describe('InviteCollaborator : e-mail non parti', () => {
     renderPage();
     await submit();
     expect(await screen.findByText('Invitation envoyée avec succès')).toBeInTheDocument();
+  });
+});
+
+describe('InviteCollaborator : profils de l’agence', () => {
+  it('lit les profils de l’agence et marque un profil personnalisé sans le traduire', async () => {
+    apiGet.mockReset();
+    apiGet.mockResolvedValue({
+      data: {
+        success: true,
+        data: [
+          { id: 'r1', key: 'AGENT', name: 'Agent', description: null, isCustom: false },
+          {
+            id: 'r9',
+            key: 'TENANT_CUSTOM_ABC',
+            name: 'Chargé de clientèle',
+            description: 'Suit les clients',
+            isCustom: true
+          }
+        ]
+      }
+    });
+    renderPage();
+    expect(await screen.findByText('Chargé de clientèle')).toBeInTheDocument();
+    expect(screen.getByText('Suit les clients')).toBeInTheDocument();
+    expect(screen.getByText('Personnalisé')).toBeInTheDocument();
+    expect(apiGet).toHaveBeenCalledWith('/tenants/t1/roles');
+    expect(apiGet).not.toHaveBeenCalledWith(expect.stringContaining('scope=TENANT'));
   });
 });
 

@@ -9,21 +9,15 @@ import {
   revokeMemberSessions,
   Member
 } from '../../services/membership-service';
-import apiClient from '../../utils/api-client';
-import { getRoleLabelFr } from '../../constants/permissions-labels';
+import { listTenantRoles, type TenantRoleSummary } from '../../services/tenant-role-service';
+import { roleDisplayName, roleDisplayDescription } from '../../utils/role-display';
+import { CustomRoleTag } from '../../components/tenant/CustomRoleTag';
 import { SkeletonDetail, StateBlock, useConfirmAction } from '../../components/primitives';
 import { t } from '../../i18n/t';
 import { HelpSectionTitle } from '../../help';
 import { localizedRecord } from '../../i18n/localized';
 
 import { activeLocale } from '../../i18n/format';
-interface Role {
-  id: string;
-  key: string;
-  name: string;
-  description: string | null;
-}
-
 const statusLabels: Record<string, string> = localizedRecord(() => ({
   ACTIVE: 'Actif',
   PENDING_INVITE: t('Invitation en attente'),
@@ -37,7 +31,7 @@ export const CollaboratorDetail: React.FC = () => {
   const { tenantId, userId } = useParams<{ tenantId: string; userId: string }>();
   const navigate = useNavigate();
   const [member, setMember] = useState<Member | null>(null);
-  const [availableRoles, setAvailableRoles] = useState<Role[]>([]);
+  const [availableRoles, setAvailableRoles] = useState<TenantRoleSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
@@ -71,10 +65,8 @@ export const CollaboratorDetail: React.FC = () => {
 
   const loadAvailableRoles = async () => {
     try {
-      const response = await apiClient.get('/roles?scope=TENANT');
-      if (response.data.success) {
-        setAvailableRoles(response.data.data || []);
-      }
+      if (!tenantId) return;
+      setAvailableRoles(await listTenantRoles(tenantId));
     } catch (err) {
       console.error('Error loading roles:', err);
     }
@@ -217,15 +209,15 @@ export const CollaboratorDetail: React.FC = () => {
                 >
                   <Space direction="vertical" style={{ width: '100%' }}>
                     {availableRoles.map(role => {
-                      const { name: labelFr, description: descFr } = getRoleLabelFr(
-                        role.key,
-                        role.name,
-                        role.description
-                      );
+                      const labelFr = roleDisplayName(role);
+                      const descFr = roleDisplayDescription(role);
                       return (
                         <Checkbox key={role.id} value={role.id}>
                           <Space direction="vertical" size={0}>
-                            <Typography.Text>{labelFr}</Typography.Text>
+                            <Typography.Text>
+                              {labelFr}
+                              {role.isCustom && <CustomRoleTag />}
+                            </Typography.Text>
                             {descFr && (
                               <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                                 {descFr}

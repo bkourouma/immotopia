@@ -738,6 +738,7 @@ function buildNavigation(): Record<PersonaId, PersonaNav> {
           children: [
             { key: 'agence-collaborators', label: t('Collaborateurs'), href: '/tenant/:tenantId/collaborators' },
             { key: 'agence-invitations', label: t('Invitations'), href: '/tenant/:tenantId/invitations' },
+            { key: 'agence-roles', label: t("Profils d'utilisateurs"), href: '/tenant/:tenantId/roles' },
             { key: 'agence-settings', label: t("Paramètres de l'agence"), href: '/tenant/:tenantId/settings' },
             {
               key: 'agence-finance-settings',

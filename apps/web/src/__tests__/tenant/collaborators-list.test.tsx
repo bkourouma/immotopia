@@ -6,6 +6,7 @@ import { App as AntApp } from 'antd';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { CollaboratorsList } from '../../pages/tenant/CollaboratorsList';
+import { queryKey } from '../../lib/query-keys';
 
 /**
  * Collaborateurs : liste paginée serveur pilotée par la barre de recherche.
@@ -15,7 +16,7 @@ import { CollaboratorsList } from '../../pages/tenant/CollaboratorsList';
 
 const isDesktop = vi.hoisted(() => ({ value: true }));
 const listMembers = vi.hoisted(() => vi.fn());
-const listRoles = vi.hoisted(() => vi.fn());
+const listTenantRoles = vi.hoisted(() => vi.fn());
 
 vi.mock('../../hooks/useBreakpoint', () => ({
   useBreakpoint: () => ({
@@ -31,8 +32,8 @@ vi.mock('../../services/membership-service', () => ({
   disableMember: vi.fn(),
   enableMember: vi.fn()
 }));
-vi.mock('../../services/role-service', () => ({
-  listRoles: (...args: unknown[]) => listRoles(...args)
+vi.mock('../../services/tenant-role-service', () => ({
+  listTenantRoles: (...args: unknown[]) => listTenantRoles(...args)
 }));
 
 const MEMBER = {
@@ -55,8 +56,11 @@ function Url() {
   return <div data-testid="url">{search}</div>;
 }
 
+let lastClient: QueryClient;
+
 function renderPage(initial = '/tenant/t1/collaborators') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  lastClient = client;
   return render(
     <QueryClientProvider client={client}>
       <AntApp>
@@ -76,9 +80,9 @@ const T = { timeout: 8000 };
 beforeEach(() => {
   isDesktop.value = true;
   listMembers.mockReset();
-  listRoles.mockReset();
+  listTenantRoles.mockReset();
   listMembers.mockResolvedValue(reponse([MEMBER]));
-  listRoles.mockResolvedValue([{ id: 'r1', key: 'AGENT', name: 'Agent', scope: 'TENANT' }]);
+  listTenantRoles.mockResolvedValue([{ id: 'r1', key: 'AGENT', name: 'Agent', isCustom: false }]);
 });
 
 describe('CollaboratorsList : recherche multicritères', () => {
@@ -87,6 +91,25 @@ describe('CollaboratorsList : recherche multicritères', () => {
     expect(await screen.findByText('Kouamé Yao', undefined, T)).toBeInTheDocument();
     expect(listMembers).toHaveBeenCalledWith('t1', { page: 1, limit: 20 });
     expect(screen.getByRole('search')).toBeInTheDocument();
+  });
+
+  it('affiche un profil personnalisé avec son nom saisi et le repère, via les profils de l’agence', async () => {
+    const custom = { id: 'r9', key: 'TENANT_CUSTOM_ABC', name: 'Chargé de clientèle', isCustom: true };
+    listTenantRoles.mockResolvedValue([custom]);
+    listMembers.mockResolvedValue(reponse([{ ...MEMBER, roles: [custom] }]));
+    renderPage();
+    expect(await screen.findByText('Chargé de clientèle', undefined, T)).toBeInTheDocument();
+    expect(screen.getByText('Personnalisé')).toBeInTheDocument();
+    expect(listTenantRoles).toHaveBeenCalledWith('t1');
+  });
+
+  it('relit les profils du filtre « Rôle » quand un profil est créé ou supprimé (clé tenant-roles)', async () => {
+    renderPage();
+    await screen.findByText('Kouamé Yao', undefined, T);
+    await vi.waitFor(() => expect(listTenantRoles).toHaveBeenCalledTimes(1), T);
+    // Même invalidation que celle de RolePermissionForm et de TenantRolesList après une écriture.
+    await lastClient.invalidateQueries({ queryKey: queryKey('tenant-roles', 't1') });
+    await vi.waitFor(() => expect(listTenantRoles).toHaveBeenCalledTimes(2), T);
   });
 
   it('applique la saisie après le debounce et la met dans l’URL', async () => {
