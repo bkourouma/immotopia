@@ -232,6 +232,49 @@ peuvent retirer un administrateur (rôles, désactivation) rejouent la règle
 « au moins un administrateur actif » sous un verrou consultatif par agence
 (`pg_advisory_xact_lock`).
 
+**Profils d'utilisateurs créés par l'agence (spec 052).** Une agence compose ses
+propres rôles (`roles.tenant_id` renseigné, clé générée `TENANT_CUSTOM_<hex>`) en
+plus des profils standards (`tenant_id` NULL). Le modèle `Role` est exempté de la
+garde Prisma (`EXEMPT_MODELS` de `utils/prisma-tenant-guard-extension.ts`) : le
+périmètre d'agence est posé à la main par `lib/rbac/tenant-roles.ts`, et ces règles
+ne se contournent pas.
+
+- **Tout identifiant de rôle reçu d'une requête** (corps, chemin, invitation,
+  réattribution à l'acceptation) passe par `findAssignableRolesOrThrow(roleIds,
+tenantId)` ou, pour une lecture, par un filtre `tenantRoleScopeWhere(tenantId)`.
+  Jamais un `findMany({ where: { id: { in } } })` direct sur `Role` : il
+  attribuerait, ou révélerait, le profil d'une autre agence. Pour ajouter une
+  condition à `tenantRoleScopeWhere`, la composer avec `AND`, ne pas étaler le
+  filtre.
+- **Même réponse qu'un profil inexistant.** Un profil d'une autre agence, réservé
+  ou de scope plateforme lève la même `NotFoundError` (« Profil introuvable. »),
+  jamais un 403 : l'existence d'un profil étranger n'est jamais confirmée.
+- **Plafond des droits.** Un profil personnalisé ne porte que des permissions du
+  profil standard `TENANT_ADMIN` (`getAssignablePermissionKeys`), moins les droits
+  jamais attribuables (`NON_ASSIGNABLE_PERMISSION_KEYS` : `TENANT_ROLES_MANAGE`,
+  `PATRIMOINE_PERSONAL_VIEW`, `PATRIMOINE_PERSONAL_EDIT`) et toute clé `PLATFORM_*`.
+  La gestion des profils reste donc le privilège des administrateurs de
+  l'agence : un profil ne peut pas se l'accorder.
+- **Non-escalade à l'attribution.** Attribuer un profil PERSONNALISÉ exige d'être
+  super-admin, administrateur ACTIF de l'agence, ou de détenir soi-même toutes les
+  permissions du profil ; sinon `ForbiddenError`. Les profils standards gardent le
+  comportement existant (garde administrateur ci-dessus).
+- **Revalidation à l'acceptation d'une invitation.** Les `roleIds` de l'invitation
+  sont revérifiés dans le périmètre de l'agence ; un profil supprimé entre-temps est
+  ignoré.
+- **Profils standards intouchables.** `GET /api/roles`, `GET /api/roles/:id` et
+  `PATCH /api/roles/:id/permissions` ne portent que sur les profils standards ; un
+  profil personnalisé y répond 404. Une clé `TENANT_CUSTOM_*` n'est acceptée par
+  `PUT /api/roles/menu-access/:roleKey` qu'avec le `tenantId` de son agence.
+- **Traces et droits en cache.** Chaque création, modification et suppression de
+  profil écrit une ligne d'audit de l'agence ; une modification des permissions ou
+  une suppression invalide le cache des droits de chaque porteur
+  (`invalidatePermissionCache`). Ce cache vit dans la mémoire de chaque instance
+  (5 minutes) : avec plusieurs instances d'API, un droit retiré peut mettre
+  jusqu'à 5 minutes à s'appliquer sur les autres.
+
+Détail : [specs/052-profils-utilisateurs/spec.md](../../specs/052-profils-utilisateurs/spec.md).
+
 **Statut de l'appartenance.** `fetchPermissionsFromDB`
 (`services/permission-service.ts`) ne renvoie aucune permission d'agence tant
 que l'appartenance n'est pas ACTIVE (désactivée ou invitation en attente), même

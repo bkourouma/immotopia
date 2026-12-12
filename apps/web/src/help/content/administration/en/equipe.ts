@@ -176,6 +176,10 @@ const entries: HelpEntry[] = [
       {
         q: 'Why is the status shown in English for a deactivated team member?',
         a: 'This is a known display flaw of this screen: the word "DISABLED" in capitals may appear instead of "Deactivated".'
+      },
+      {
+        q: 'Where do I find the profiles created by my agency?',
+        a: 'In the roles list of the record, next to the standard roles, marked "Custom". They are created under Agency > User profiles.'
       }
     ],
     permissions: {
@@ -355,6 +359,10 @@ const entries: HelpEntry[] = [
       {
         q: 'The person already has an ImmoTopia account, what happens?',
         a: 'They must be signed in with that account to accept. Their password is not changed.'
+      },
+      {
+        q: 'Where do I find the profiles created by my agency?',
+        a: 'In the roles choice, next to the standard roles, marked "Custom". They are created under Agency > User profiles.'
       }
     ],
     permissions: {
@@ -645,6 +653,210 @@ const entries: HelpEntry[] = [
     ],
     related: [{ label: 'My profile', helpId: 'administration.equipe.profil' }],
     keywords: ['language', 'French', 'English', 'Arabic', 'translation']
+  },
+
+  // ------------------------------------------------------------------ User profiles
+  {
+    id: 'administration.equipe.profils-utilisateurs',
+    kind: 'page',
+    title: 'User profiles',
+    summary:
+      'Define what each team member can see and do in your agency: the standard profiles supplied by ImmoTopia, then the profiles your agency creates itself.',
+    purpose:
+      'Standard profiles are the same for every agency and cannot be changed. When none of them fits a job, you build your own profile by ticking exactly the rights you want, then give it to your team members or to an invitation.',
+    howToRead: {
+      columns: [
+        {
+          key: 'profil',
+          label: 'Profile',
+          description: 'Name and description of the profile. Profiles created by the agency carry the "Custom" tag.'
+        },
+        {
+          key: 'collaborateurs',
+          label: 'Team members',
+          description: 'Number of team members of the agency who have this profile.'
+        },
+        { key: 'droits', label: 'Rights', description: 'Number of rights the profile contains.' }
+      ],
+      notes: [
+        '"Standard profiles" card: profiles supplied by ImmoTopia, identical for every agency, read-only.',
+        '"Custom profiles" card: your agency\'s own profiles, which you can edit, duplicate and delete.'
+      ]
+    },
+    steps: [
+      {
+        title: 'View a standard profile and its rights',
+        detail:
+          '"Standard profiles" card: click "View rights" on a row. The profile opens in read-only mode. The table also shows the number of team members and of rights of each profile.'
+      },
+      {
+        title: 'Create a custom profile',
+        detail:
+          'Click "Create a profile" (top of the screen, or in the empty "Custom profiles" card). The creation form opens.'
+      },
+      {
+        title: 'Create a profile from a standard one',
+        detail:
+          'Open a standard profile and click "Create a profile from this one": the form opens with its rights already ticked, ready to adjust.'
+      },
+      {
+        title: 'Edit a custom profile',
+        detail: '"Custom profiles" card: click the pencil icon ("Edit") of the row, change the form, then save.'
+      },
+      {
+        title: 'Duplicate a custom profile',
+        detail:
+          'Click the copy icon ("Duplicate"): the form opens with the name "Copy of …" and the same rights, to save as a new profile.'
+      },
+      {
+        title: 'Delete a custom profile',
+        detail: 'Click the bin icon ("Delete"), then "Yes, delete" to confirm.'
+      }
+    ],
+    consequences: [
+      'A profile cannot be deleted while a team member or a pending invitation has it. Give them another profile first, or cancel the invitation.',
+      'Changing the rights of a profile takes effect as soon as you save, for the team members who have it, without them signing in again; their menus update the next time the page is reloaded.',
+      'If your plan does not include custom profiles, the "Create a profile" button disappears and a notice replaces it, and "Edit" and "Duplicate" are disabled. Existing custom profiles stay active and can still be given, and can be deleted.'
+    ],
+    faq: [
+      {
+        q: 'Why can I not change a standard profile?',
+        a: 'Standard profiles (administrator, manager, agent, accountant, site manager, storekeeper) are provided by ImmoTopia and are identical for all agencies. You can view them, or create a custom profile from one of them with "Create a profile from this one".'
+      },
+      {
+        q: 'Why is the "Create a profile" button replaced by a notice?',
+        a: 'Your agency\'s plan does not include custom profiles. The notice names the plans that do (for example Agency, Syndic and Promoter) and links to "View my subscription". The screen stays visible so you can still read the standard profiles.'
+      },
+      {
+        q: 'Does a custom profile receive the notifications sent to the accountant or the administrator?',
+        a: 'No. Notifications addressed to a standard profile (for example the accountant) are not received by custom profiles.'
+      }
+    ],
+    permissions: {
+      roles: ['Agency administrator'],
+      note: 'Only agency administrators manage profiles. Custom profiles are included in the Agency, Syndic, Promoter and Integrated operator plans. An agency can have up to 50 custom profiles.'
+    },
+    related: [
+      { label: 'New user profile', helpId: 'administration.equipe.profil-utilisateur-creation' },
+      { label: 'User profile', helpId: 'administration.equipe.profil-utilisateur-detail' },
+      { label: 'Invite a team member', helpId: 'administration.equipe.inviter' },
+      { label: 'Team member record', helpId: 'administration.equipe.collaborateur-detail' }
+    ],
+    keywords: ['profile', 'profiles', 'custom profile', 'role', 'roles', 'rights', 'permissions', 'access', 'team']
+  },
+  {
+    id: 'administration.equipe.profil-utilisateur-creation',
+    kind: 'page',
+    title: 'New user profile',
+    summary: 'Name a profile, then tick the rights it gives. You can start from a standard profile to save time.',
+    purpose:
+      'This is where your agency builds a profile suited to a job that none of the standard profiles covers exactly (for example a receptionist or a rental assistant).',
+    steps: [
+      {
+        title: 'Enter the profile name',
+        detail: '"Profile name" field: required, 2 to 60 characters. The name must be unique in your agency.'
+      },
+      {
+        title: 'Add a description',
+        detail: '"Description" field: optional, up to 500 characters. It is shown under the name in the lists.'
+      },
+      {
+        title: 'Start from a standard profile',
+        detail:
+          '"Start from a standard profile" list: choosing one ticks its rights; "None, start from scratch" starts with nothing ticked. You can then tick or untick freely.'
+      },
+      {
+        title: 'Tick the rights',
+        detail:
+          'Rights are grouped. Tick a right, or "Select all" on a group header. "Search for a right" filters the list, and a counter shows how many rights are selected out of the total.'
+      },
+      {
+        title: 'Save',
+        detail:
+          'Click "Save". The button stays greyed out until there is a name of at least 2 characters and at least one right. "Cancel" returns to the list without saving.'
+      }
+    ],
+    consequences: [
+      "Managing user profiles and the executive's personal estate can never be given by a custom profile, and a profile cannot exceed the rights of an administrator.",
+      'The name must be unique in your agency and different from the standard profiles. An agency can have up to 50 custom profiles.',
+      'Once saved, the profile is offered when you invite a team member and on the record of each team member, marked "Custom".'
+    ],
+    faq: [
+      {
+        q: 'Why are some rights missing from the list?',
+        a: 'Some rights cannot be given by an agency: managing user profiles and the personal estate of the executive are reserved. When you start from a standard profile, the screen tells you how many of its rights were ignored for this reason.'
+      },
+      {
+        q: 'Who can create a profile?',
+        a: "Only agency administrators, and only if the agency's plan includes custom profiles (Agency, Syndic, Promoter and Integrated operator plans). Otherwise a notice names these plans."
+      }
+    ],
+    permissions: {
+      roles: ['Agency administrator'],
+      note: 'Requires a plan that includes custom profiles.'
+    },
+    related: [
+      { label: 'User profiles', helpId: 'administration.equipe.profils-utilisateurs' },
+      { label: 'User profile', helpId: 'administration.equipe.profil-utilisateur-detail' },
+      { label: 'Invite a team member', helpId: 'administration.equipe.inviter' }
+    ],
+    keywords: ['new profile', 'create profile', 'custom profile', 'rights', 'permissions', 'role']
+  },
+  {
+    id: 'administration.equipe.profil-utilisateur-detail',
+    kind: 'page',
+    title: 'User profile',
+    summary:
+      'Read the rights of a profile. For a custom profile, you can also change its name, description and rights, or delete it.',
+    purpose:
+      'A standard profile opens in read-only mode so you can see exactly what it allows. A custom profile opens as an editable form, with the same layout as the creation screen.',
+    steps: [
+      {
+        title: 'Read the rights',
+        detail:
+          'Rights are grouped; open a group to see them. The counter shows how many are ticked. "Search for a right" filters the list.'
+      },
+      {
+        title: 'Edit the name, description and rights',
+        detail: 'Custom profile only: change the fields and tick or untick rights.'
+      },
+      {
+        title: 'Save',
+        detail:
+          'Click "Save". The message "Profile updated" confirms it and you return to the list. A name of at least 2 characters and at least one right are required.'
+      },
+      {
+        title: 'Delete the profile or go back',
+        detail:
+          'Custom profile: "Delete this profile", then confirm. "Cancel" or the back arrow ("Back to profiles") returns to the list without saving.'
+      }
+    ],
+    consequences: [
+      'A standard profile is read-only. The "Create a profile from this one" button starts a custom profile with the same rights.',
+      'Saving changes takes effect as soon as you save, for the team members who have this profile, without a new sign-in; their menus update the next time the page is reloaded.',
+      'If your plan no longer includes custom profiles, the profile is frozen: a notice replaces the form. It stays active and can still be given or deleted, but not changed.'
+    ],
+    faq: [
+      {
+        q: 'Why is everything greyed out?',
+        a: 'You are viewing a standard profile, which cannot be changed. Click "Create a profile from this one" to get an editable copy.'
+      },
+      {
+        q: 'How do I give this profile to someone?',
+        a: 'When you invite a team member, tick it among the roles (it is marked "Custom"). For someone already on the team, open their record and tick it in their roles, then click "Save roles".'
+      }
+    ],
+    permissions: {
+      roles: ['Agency administrator'],
+      note: 'Deleting is refused while a team member or a pending invitation has the profile.'
+    },
+    related: [
+      { label: 'User profiles', helpId: 'administration.equipe.profils-utilisateurs' },
+      { label: 'New user profile', helpId: 'administration.equipe.profil-utilisateur-creation' },
+      { label: 'Team member record', helpId: 'administration.equipe.collaborateur-detail' },
+      { label: 'Team member record', helpId: 'administration.equipe.collaborateur-detail' }
+    ],
+    keywords: ['profile', 'edit profile', 'delete profile', 'read-only', 'standard profile', 'rights']
   }
 ];
 

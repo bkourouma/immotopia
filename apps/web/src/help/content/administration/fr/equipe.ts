@@ -187,6 +187,10 @@ const entries: HelpEntry[] = [
       {
         q: "Pourquoi le statut s'affiche-t-il en anglais pour un collaborateur désactivé ?",
         a: "C'est un défaut d'affichage connu de cet écran : le mot « DISABLED » peut apparaître au lieu de « Désactivé »."
+      },
+      {
+        q: 'Où trouver les profils créés par mon agence ?',
+        a: "Ils sont proposés parmi les rôles de la fiche, à côté des profils standards, avec la pastille « Personnalisé ». Ils se créent dans « Profils d'utilisateurs », dans le menu de l'agence."
       }
     ],
     permissions: {
@@ -369,6 +373,10 @@ const entries: HelpEntry[] = [
       {
         q: 'La personne a déjà un compte ImmoTopia, que se passe-t-il ?',
         a: "Elle doit être connectée avec ce compte pour accepter. Son mot de passe n'est pas modifié."
+      },
+      {
+        q: 'Où trouver les profils créés par mon agence ?',
+        a: "Ils apparaissent dans la liste des rôles, à côté des profils standards, avec la pastille « Personnalisé ». Ils se créent dans « Profils d'utilisateurs », dans le menu de l'agence."
       }
     ],
     permissions: {
@@ -660,6 +668,214 @@ const entries: HelpEntry[] = [
     ],
     related: [{ label: 'Mon profil', helpId: 'administration.equipe.profil' }],
     keywords: ['langue', 'français', 'anglais', 'arabe', 'traduction']
+  },
+
+  // ------------------------------------------------------------------ Profils d'utilisateurs
+  {
+    id: 'administration.equipe.profils-utilisateurs',
+    kind: 'page',
+    title: "Profils d'utilisateurs",
+    summary:
+      "Retrouvez ici les profils standards d'ImmoTopia et les profils que votre agence a créés elle-même. Vous pouvez consulter les droits de chacun, créer, modifier, dupliquer ou supprimer vos profils personnalisés.",
+    purpose:
+      'Un profil est un ensemble de droits que vous attribuez à un collaborateur ou à une invitation. Les profils standards conviennent à la plupart des métiers ; un profil personnalisé sert quand il faut donner exactement les droits dont une personne a besoin, ni plus ni moins.',
+    howToRead: {
+      columns: [
+        {
+          key: 'profil',
+          label: 'Profil',
+          description:
+            "Nom du profil et sa description. Les profils créés par l'agence portent la pastille « Personnalisé »."
+        },
+        {
+          key: 'collaborateurs',
+          label: 'Collaborateurs',
+          description: "Nombre de collaborateurs de l'agence qui portent ce profil."
+        },
+        { key: 'droits', label: 'Droits', description: 'Nombre de droits que contient le profil.' }
+      ],
+      notes: [
+        'Carte « Profils standards » : profils fournis par ImmoTopia, identiques pour toutes les agences, en lecture seule.',
+        'Carte « Profils personnalisés » : profils de votre agence, que vous pouvez modifier, dupliquer et supprimer.'
+      ]
+    },
+    steps: [
+      {
+        title: 'Consulter un profil standard',
+        detail:
+          'Dans la carte « Profils standards », cliquez sur « Voir les droits » en bout de ligne. Les colonnes « Collaborateurs » et « Droits » indiquent combien de personnes portent le profil et combien de droits il contient.'
+      },
+      {
+        title: 'Créer un profil personnalisé',
+        detail:
+          "Cliquez sur « Créer un profil » en haut de page (ou dans la carte « Profils personnalisés » tant qu'elle est vide), puis remplissez l'écran de création."
+      },
+      {
+        title: 'Partir d’un profil standard',
+        detail:
+          "La liste ne propose pas cette action sur la ligne d'un profil standard. Ouvrez-le avec « Voir les droits » puis cliquez sur « Créer un profil à partir de celui-ci », ou choisissez-le dans « Partir d’un profil standard » à la création."
+      },
+      {
+        title: 'Modifier un profil personnalisé',
+        detail:
+          "Dans la carte « Profils personnalisés », cliquez sur l'icône « Modifier » de la ligne, changez le nom, la description ou les droits, puis enregistrez."
+      },
+      {
+        title: 'Dupliquer un profil personnalisé',
+        detail:
+          "Cliquez sur l'icône « Dupliquer » de la ligne : l'écran de création s'ouvre prérempli, avec le nom « Copie de … » que vous pouvez changer."
+      },
+      {
+        title: 'Supprimer un profil personnalisé',
+        detail:
+          "Cliquez sur l'icône « Supprimer » de la ligne, puis confirmez avec « Oui, supprimer » (ou « Non » pour renoncer)."
+      }
+    ],
+    consequences: [
+      "La suppression est refusée tant que le profil est attribué : à un collaborateur de l'agence ou à une invitation en attente. Le message affiché donne la raison ; retirez d'abord le profil à ces personnes.",
+      "Modifier les droits d'un profil personnalisé s'applique dès l'enregistrement aux collaborateurs qui le portent, sans reconnexion de leur part ; leurs menus se mettent à jour au prochain rechargement de la page.",
+      'Si le pack de votre agence ne comprend pas les profils personnalisés, « Modifier » et « Dupliquer » sont grisés et le bouton « Créer un profil » disparaît. Vos profils existants restent attribuables et peuvent toujours être supprimés.'
+    ],
+    faq: [
+      {
+        q: 'Pourquoi ne puis-je pas modifier un profil standard ?',
+        a: "Les profils standards sont fournis par ImmoTopia et identiques pour toutes les agences : ils ne peuvent pas être modifiés. Vous pouvez en consulter les droits, puis créer un profil personnalisé à partir de l'un d'eux."
+      },
+      {
+        q: 'Pourquoi le bouton « Créer un profil » est-il remplacé par un encart ?',
+        a: "Votre abonnement ne comprend pas les profils personnalisés. L'encart indique les packs qui les comprennent, avec un lien « Voir mon abonnement ». Les profils standards restent consultables."
+      },
+      {
+        q: "Un profil personnalisé reçoit-il les notifications destinées au comptable ou à l'administrateur ?",
+        a: 'Non. Les notifications adressées à un profil standard (par exemple au comptable) ne sont pas reçues par un profil personnalisé.'
+      }
+    ],
+    permissions: {
+      roles: ["Administrateur de l'agence"],
+      note: "Droit requis : « Gérer les profils d'utilisateurs », réservé aux administrateurs de l'agence. Maximum 50 profils personnalisés par agence : au-delà, « Nombre maximal de profils atteint. » s'affiche et la création est bloquée."
+    },
+    related: [
+      { label: "Créer un profil d'utilisateur", helpId: 'administration.equipe.profil-utilisateur-creation' },
+      { label: "Détail d'un profil d'utilisateur", helpId: 'administration.equipe.profil-utilisateur-detail' },
+      { label: 'Inviter un collaborateur', helpId: 'administration.equipe.inviter' },
+      { label: "Fiche d'un collaborateur", helpId: 'administration.equipe.collaborateur-detail' }
+    ],
+    keywords: ['profils', 'droits', 'permissions', 'profil personnalisé', 'rôles', 'habilitations', 'pack']
+  },
+  {
+    id: 'administration.equipe.profil-utilisateur-creation',
+    kind: 'page',
+    title: "Créer un profil d'utilisateur",
+    summary:
+      "Donnez un nom au profil, cochez les droits qu'il contient et enregistrez. Vous pouvez partir d'un profil standard pour gagner du temps.",
+    purpose:
+      'Cet écran sert à composer un profil sur mesure pour votre agence, par exemple un « Assistant de direction » qui voit les biens mais pas la comptabilité.',
+    steps: [
+      {
+        title: 'Donner un nom',
+        detail:
+          "Champ « Nom du profil » : de 2 à 60 caractères, obligatoire. Il doit être différent de celui des autres profils de l'agence et des profils standards."
+      },
+      {
+        title: 'Décrire le profil',
+        detail: 'Champ « Description », facultatif, 500 caractères au plus : à quoi sert ce profil, pour qui.'
+      },
+      {
+        title: 'Partir d’un profil standard',
+        detail:
+          "Dans « Partir d’un profil standard », choisissez un profil : ses droits sont cochés d'avance. Gardez « Aucun, partir de zéro » pour tout cocher vous-même."
+      },
+      {
+        title: 'Cocher les droits',
+        detail:
+          "Les droits sont rangés par groupe. Cochez la case d'un groupe (« Tout cocher ») pour prendre tous ses droits, ou un par un. « Rechercher un droit » filtre la liste, et le compteur (par exemple « 3 droits sélectionnés sur 120 ») indique ce que vous avez coché."
+      },
+      {
+        title: 'Enregistrer',
+        detail:
+          "Cliquez sur « Enregistrer ». Le message « Profil créé » confirme et vous revenez à la liste. « Annuler » abandonne la création. Le bouton reste grisé tant qu'il manque un nom ou un droit."
+      }
+    ],
+    consequences: [
+      "La gestion des profils et le patrimoine personnel du dirigeant ne peuvent jamais être attribués par un profil personnalisé, et un profil ne peut pas dépasser les droits d'un administrateur de l'agence.",
+      "Le nom est unique dans l'agence (sans tenir compte des majuscules) et différent de celui des profils standards. Une agence peut avoir 50 profils personnalisés au plus.",
+      "Une fois créé, le profil est proposé à l'invitation d'un collaborateur et sur la fiche d'un collaborateur existant, avec la pastille « Personnalisé »."
+    ],
+    faq: [
+      {
+        q: 'Pourquoi certains droits sont-ils absents de la liste ?',
+        a: "La liste ne propose que les droits qu'une agence peut attribuer : ceux d'un administrateur de l'agence, sans la gestion des profils ni le patrimoine personnel. Si vous partez d'un profil standard qui en contient, un message précise combien de droits ont été ignorés."
+      },
+      {
+        q: 'Qui peut créer un profil ?',
+        a: "Les administrateurs de l'agence seulement, et uniquement si le pack de l'agence comprend les profils personnalisés. Sinon l'écran affiche un encart qui nomme les packs concernés, avec le lien « Voir mon abonnement »."
+      }
+    ],
+    permissions: {
+      roles: ["Administrateur de l'agence"],
+      note: "Droit requis : « Gérer les profils d'utilisateurs »."
+    },
+    related: [
+      { label: "Profils d'utilisateurs", helpId: 'administration.equipe.profils-utilisateurs' },
+      { label: "Détail d'un profil d'utilisateur", helpId: 'administration.equipe.profil-utilisateur-detail' },
+      { label: 'Inviter un collaborateur', helpId: 'administration.equipe.inviter' }
+    ],
+    keywords: ['créer', 'nouveau profil', 'droits', 'permissions', 'dupliquer', 'profil personnalisé']
+  },
+  {
+    id: 'administration.equipe.profil-utilisateur-detail',
+    kind: 'page',
+    title: "Détail d'un profil d'utilisateur",
+    summary:
+      "Consultez les droits d'un profil. Pour un profil personnalisé de votre agence, vous pouvez aussi changer son nom, sa description et ses droits, ou le supprimer.",
+    purpose:
+      "Cet écran sert à vérifier ce qu'un profil permet avant de l'attribuer, et à ajuster vos profils personnalisés quand les besoins d'un métier changent.",
+    steps: [
+      {
+        title: 'Lire les droits',
+        detail:
+          "Les droits sont rangés par groupe ; ouvrez un groupe pour voir ses droits cochés. « Rechercher un droit » et le compteur aident à s'y retrouver."
+      },
+      {
+        title: 'Modifier le profil (profil personnalisé)',
+        detail: 'Changez « Nom du profil », « Description » ou cochez et décochez des droits.'
+      },
+      {
+        title: 'Enregistrer',
+        detail:
+          'Cliquez sur « Enregistrer ». Le message « Profil mis à jour » confirme et vous revenez à la liste. « Annuler » abandonne les changements.'
+      },
+      {
+        title: 'Supprimer ou revenir à la liste',
+        detail:
+          "« Supprimer ce profil » demande une confirmation (« Supprimer »). Pour revenir sans rien changer, utilisez la flèche « Retour aux profils » ou le fil d'Ariane « Profils d'utilisateurs »."
+      }
+    ],
+    consequences: [
+      "Un profil standard s'affiche en lecture seule : tout est grisé et il n'y a ni « Enregistrer » ni « Supprimer ce profil ».",
+      "Enregistrer de nouveaux droits s'applique dès l'enregistrement aux collaborateurs qui portent le profil, sans reconnexion de leur part ; leurs menus se mettent à jour au prochain rechargement de la page.",
+      "Si le pack de l'agence ne comprend plus les profils personnalisés, le profil est figé : l'écran affiche l'encart « La création de profils personnalisés est comprise dans les packs … » au lieu du formulaire. La suppression reste possible depuis la liste. La suppression est refusée tant qu'un collaborateur ou une invitation en attente porte le profil."
+    ],
+    faq: [
+      {
+        q: 'Pourquoi tout est-il grisé ?',
+        a: "Vous consultez un profil standard. Il n'est pas modifiable, mais le bouton « Créer un profil à partir de celui-ci » ouvre la création avec ses droits déjà cochés."
+      },
+      {
+        q: 'Comment attribuer ce profil à une personne ?',
+        a: "Choisissez-le parmi les rôles de l'écran « Inviter un collaborateur » pour une nouvelle personne, ou sur la fiche du collaborateur puis « Enregistrer les rôles » pour une personne déjà dans l'équipe."
+      }
+    ],
+    permissions: {
+      roles: ["Administrateur de l'agence"],
+      note: "Droit requis : « Gérer les profils d'utilisateurs »."
+    },
+    related: [
+      { label: "Profils d'utilisateurs", helpId: 'administration.equipe.profils-utilisateurs' },
+      { label: "Créer un profil d'utilisateur", helpId: 'administration.equipe.profil-utilisateur-creation' },
+      { label: "Fiche d'un collaborateur", helpId: 'administration.equipe.collaborateur-detail' }
+    ],
+    keywords: ['profil', 'droits', 'modifier', 'supprimer', 'lecture seule', 'profil standard']
   }
 ];
 
