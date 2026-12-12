@@ -336,6 +336,51 @@ describe('TenantRoleEditor', () => {
     expectSousLeChamp(await screen.findByText('A profile already has this name.', undefined, T));
   });
 
+  describe('refus de validation (400)', () => {
+    const GENERIC = 'Les données fournies sont invalides.';
+    const refus = (data: Record<string, unknown>) =>
+      post.mockRejectedValue({ response: { status: 400, data: { message: GENERIC, ...data } } });
+    const enBandeau = (message: HTMLElement) => {
+      expect(message.closest('.ant-alert')).not.toBeNull();
+      expect(message.closest('.ant-form-item-explain-error')).toBeNull();
+    };
+
+    it('affiche le motif du nom sous le champ, sans le message générique', async () => {
+      const motif = 'Le nom du profil ne doit contenir aucun caractère invisible.';
+      refus({ errors: [{ field: 'name', message: motif }] });
+      await creerEtEnregistrer();
+      expectSousLeChamp(await screen.findByText(motif, undefined, T));
+      expect(screen.queryByText(GENERIC)).toBeNull();
+    });
+
+    it('affiche en bandeau un motif qui ne concerne pas le nom, rien sous le champ', async () => {
+      refus({ errors: [{ field: 'permissionKeys.0', message: 'Droit non attribuable.' }] });
+      await creerEtEnregistrer();
+      enBandeau(await screen.findByText('Droit non attribuable.', undefined, T));
+      expect(screen.queryByText(GENERIC)).toBeNull();
+      expect(document.querySelector('.ant-form-item-explain-error')).toBeNull();
+    });
+
+    it('place chaque motif à son endroit quand le nom et les droits sont refusés', async () => {
+      refus({
+        errors: [
+          { field: 'name', message: 'Nom refusé.' },
+          { field: 'permissionKeys.0', message: 'Droit refusé.' }
+        ]
+      });
+      await creerEtEnregistrer();
+      expectSousLeChamp(await screen.findByText('Nom refusé.', undefined, T));
+      enBandeau(await screen.findByText('Droit refusé.', undefined, T));
+      expect(screen.queryByText(GENERIC)).toBeNull();
+    });
+
+    it('sans détail, affiche le message du serveur en bandeau', async () => {
+      refus({});
+      await creerEtEnregistrer();
+      enBandeau(await screen.findByText(GENERIC, undefined, T));
+    });
+  });
+
   it('refuse l’accès sans TENANT_ROLES_MANAGE et n’appelle pas l’API', async () => {
     renderEditor('/tenant/t1/roles/new', false);
     expect(await screen.findByText('Accès non autorisé', undefined, T)).toBeInTheDocument();
