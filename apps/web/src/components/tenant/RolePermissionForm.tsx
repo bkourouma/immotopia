@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Checkbox, Form, Input, Select, Space, Typography } from 'antd';
@@ -128,12 +128,15 @@ export const RolePermissionForm: React.FC<RolePermissionFormProps> = props => {
   const [nameError, setNameError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Lecture du détail d'un profil standard choisi : la sélection n'est remplacée qu'à l'arrivée des droits.
+  const [loadingSource, setLoadingSource] = useState(false);
+  const pickRequest = useRef(0);
 
   const trimmed = name.trim();
   const nameValid = trimmed.length >= NAME_MIN && trimmed.length <= NAME_MAX;
   // Jamais une clé hors catalogue attribuable dans le corps envoyé, quelle que soit la façon dont elle est arrivée.
   const sendable = [...selected].filter(key => catalogKeys.has(key));
-  const canSave = nameValid && sendable.length > 0 && !saving;
+  const canSave = nameValid && sendable.length > 0 && !saving && !loadingSource;
   const listPath = `/tenant/${tenantId}/roles`;
 
   const refreshAndLeave = async (text: string) => {
@@ -207,18 +210,30 @@ export const RolePermissionForm: React.FC<RolePermissionFormProps> = props => {
   };
 
   const pickStandard = async (id?: string) => {
+    const request = ++pickRequest.current;
+    if (!id) {
+      setSourceId(undefined);
+      setIgnored(0);
+      setLoadingSource(false);
+      return;
+    }
+    const previous = sourceId;
     setSourceId(id);
-    setIgnored(0);
-    if (!id) return;
+    setLoadingSource(true);
     try {
       const source = await queryClient.fetchQuery({
         queryKey: detailKey('tenant-roles', tenantId, id),
         queryFn: () => getTenantRole(tenantId, id)
       });
+      if (request !== pickRequest.current) return; // un choix plus récent a pris le relais
       const keys = source.permissionKeys.filter(key => catalogKeys.has(key));
       setSelected(new Set(keys));
       setIgnored(source.permissionKeys.length - keys.length);
+      setLoadingSource(false);
     } catch (err) {
+      if (request !== pickRequest.current) return;
+      setSourceId(previous); // la sélection précédente est conservée, avec son modèle
+      setLoadingSource(false);
       setError(serverMessage(err, t('Impossible de charger ce profil.')).text);
     }
   };
@@ -264,6 +279,8 @@ export const RolePermissionForm: React.FC<RolePermissionFormProps> = props => {
               id="role-source"
               allowClear
               value={sourceId}
+              loading={loadingSource}
+              disabled={loadingSource}
               placeholder={t('Aucun, partir de zéro')}
               options={standards
                 .filter(standard => !standard.isCustom)
@@ -279,7 +296,12 @@ export const RolePermissionForm: React.FC<RolePermissionFormProps> = props => {
           </Text>
         )}
         <Form.Item label={t('Droits')} required={!readOnly}>
-          <RolePermissionPicker items={items} selected={selected} onChange={setSelected} disabled={readOnly} />
+          <RolePermissionPicker
+            items={items}
+            selected={selected}
+            onChange={setSelected}
+            disabled={readOnly || loadingSource}
+          />
           {retiredKeys.length > 0 && <RetiredPermissions keys={retiredKeys} />}
         </Form.Item>
         {!readOnly && (

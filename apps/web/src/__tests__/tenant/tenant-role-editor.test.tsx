@@ -512,6 +512,65 @@ describe('TenantRoleEditor', () => {
     });
   });
 
+  describe('choix d’un profil standard : lecture différée du détail', () => {
+    /** Le détail du standard attend `settle` ; le reste du réseau répond tout de suite. */
+    function differer() {
+      const base = get.getMockImplementation() as (url: string) => Promise<unknown>;
+      let settle: (ok: boolean) => void = () => undefined;
+      const gate = new Promise<void>((resolve, reject) => {
+        settle = ok =>
+          ok ? resolve() : reject({ response: { status: 500, data: { message: 'Lecture impossible.' } } });
+      });
+      get.mockImplementation(async (url: string) => {
+        if (url === '/tenants/t1/roles/std-admin') await gate;
+        return base(url);
+      });
+      return (ok: boolean) => settle(ok);
+    }
+    const choisirAdmin = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(await screen.findByLabelText(/Partir d’un profil standard/, undefined, T));
+      await user.click(await screen.findByTitle(/Admin/, undefined, T));
+    };
+
+    it('pendant la lecture : indicateur, cases et enregistrement bloqués, ancienne sélection non présentée comme celle du modèle', async () => {
+      const user = userEvent.setup();
+      const resoudre = differer();
+      renderEditor('/tenant/t1/roles/new');
+      await user.type(await nomChamp(), 'Agent');
+      await user.click(toutCocher(/Biens/));
+      expect(enregistrer()).toBeEnabled();
+      await choisirAdmin(user);
+      const select = screen.getByLabelText(/Partir d’un profil standard/).closest('.ant-select') as HTMLElement;
+      await vi.waitFor(() => expect(select.className).toContain('ant-select-disabled'), T);
+      expect(select.querySelector('.anticon-loading')).not.toBeNull();
+      expect(enregistrer()).toBeDisabled();
+      expect(toutCocher(/Biens/)).toBeDisabled();
+      expect(screen.queryByText(/ne sont pas attribuables/)).toBeNull();
+      resoudre(true);
+      expect(await screen.findByText('2 droits sélectionnés sur 3', undefined, T)).toBeInTheDocument();
+      expect(screen.getByText(/2 droit\(s\) du modèle ne sont pas attribuables/)).toBeInTheDocument();
+      expect(enregistrer()).toBeEnabled();
+      expect(toutCocher(/Biens/)).toBeEnabled();
+    });
+
+    it('échec de la lecture : message d’erreur, sélection précédente conservée, modèle non retenu', async () => {
+      const user = userEvent.setup();
+      const resoudre = differer();
+      renderEditor('/tenant/t1/roles/new');
+      await user.type(await nomChamp(), 'Agent');
+      await user.click(toutCocher(/Biens/));
+      await choisirAdmin(user);
+      resoudre(false);
+      expect(await screen.findByText('Lecture impossible.', undefined, T)).toBeInTheDocument();
+      expect(screen.getByText('1 droit sélectionné sur 3')).toBeInTheDocument();
+      expect(enregistrer()).toBeEnabled();
+      expect(toutCocher(/Biens/)).toBeEnabled();
+      expect(screen.queryByText(/ne sont pas attribuables/)).toBeNull();
+      const select = screen.getByLabelText(/Partir d’un profil standard/).closest('.ant-select') as HTMLElement;
+      expect(select.className).not.toContain('ant-select-disabled');
+    });
+  });
+
   describe('message d’erreur du nom', () => {
     const NOM_PRIS = { response: { status: 409, data: { message: 'Un profil porte déjà ce nom.' } } };
     // Forme réelle après l'intercepteur d'api-client : message réécrit, `errors` et statut intacts.

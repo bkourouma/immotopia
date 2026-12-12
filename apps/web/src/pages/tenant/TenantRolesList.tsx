@@ -153,7 +153,7 @@ export const TenantRolesList: React.FC = () => {
       title: t('Actions'),
       key: 'actions',
       align: 'end',
-      width: isMobile ? 64 : 180,
+      width: isMobile ? 60 : 180,
       render: (_, role) => (
         <Button
           type="text"
@@ -175,8 +175,8 @@ export const TenantRolesList: React.FC = () => {
       title: t('Actions'),
       key: 'actions',
       align: 'end',
-      // Mobile : 3 boutons de 44 px = 132 px + 2 x 16 px de marge de cellule = 164 px.
-      width: isMobile ? 164 : 160,
+      // Mobile (cellules « small », 2 x 8 px) : 3 boutons de 44 px = 132 px + 16 px = 148 px, 152 px avec jeu.
+      width: isMobile ? 152 : 160,
       render: (_, role) => {
         const name = roleDisplayName(role);
         return (
@@ -256,7 +256,7 @@ export const TenantRolesList: React.FC = () => {
             <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
               {t('Fournis par ImmoTopia, identiques pour toutes les agences. Ils ne peuvent pas être modifiés.')}
             </Text>
-            <div style={{ overflowX: isMobile ? 'visible' : 'auto' }}>
+            <div>
               <Table
                 aria-label={t('Profils standards')}
                 columns={standardColumns}
@@ -264,8 +264,8 @@ export const TenantRolesList: React.FC = () => {
                 rowKey="id"
                 loading={loading}
                 pagination={false}
-                scroll={isMobile ? undefined : { x: 'max-content' }}
                 tableLayout={isMobile ? 'fixed' : undefined}
+                size={isMobile ? 'small' : undefined}
               />
             </div>
           </Card>
@@ -288,7 +288,7 @@ export const TenantRolesList: React.FC = () => {
                 actions={locked || atLimit ? [] : [{ label: t('Créer un profil'), onClick: goToNew, primary: true }]}
               />
             ) : (
-              <div style={{ overflowX: isMobile ? 'visible' : 'auto' }}>
+              <div>
                 <Table
                   aria-label={t('Profils personnalisés')}
                   columns={customColumns}
@@ -296,8 +296,8 @@ export const TenantRolesList: React.FC = () => {
                   rowKey="id"
                   loading={loading}
                   pagination={false}
-                  scroll={isMobile ? undefined : { x: 'max-content' }}
                   tableLayout={isMobile ? 'fixed' : undefined}
+                  size={isMobile ? 'small' : undefined}
                 />
               </div>
             )}
