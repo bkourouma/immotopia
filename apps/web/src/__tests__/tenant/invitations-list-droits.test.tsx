@@ -80,12 +80,19 @@ describe('InvitationsList : actions selon les droits', () => {
     expect(revoke()).toBeInTheDocument();
   });
 
-  it('pendant la lecture des droits, rien n’est proposé', async () => {
+  it('pendant la lecture des droits : ni contenu ni appel', async () => {
     access.value = { ready: false, permissions: null };
     renderPage();
-    await screen.findByText('nouveau@exemple.test', undefined, T);
     expect(invite()).not.toBeInTheDocument();
-    expect(resend()).not.toBeInTheDocument();
-    expect(revoke()).not.toBeInTheDocument();
+    expect(screen.queryByText('Accès non autorisé')).not.toBeInTheDocument();
+    expect(apiGet).not.toHaveBeenCalled();
+  });
+
+  it('sans USERS_VIEW (BUG-016) : « Accès non autorisé », aucun appel qui échouerait en 403', async () => {
+    access.value = { ready: true, permissions: new Set(['USERS_CREATE', 'USERS_EDIT']) };
+    renderPage();
+    expect(await screen.findByText('Accès non autorisé', undefined, T)).toBeInTheDocument();
+    expect(invite()).not.toBeInTheDocument();
+    expect(apiGet).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { App, Card, Button, Descriptions, Checkbox, Space, Typography } from 'antd';
@@ -15,7 +15,7 @@ import { detailKey, entityKeyPrefix, queryKey, STALE_TIME } from '../../lib/quer
 import { listTenantRoles, type TenantRoleSummary } from '../../services/tenant-role-service';
 import { roleDisplayName, roleDisplayDescription } from '../../utils/role-display';
 import { CustomRoleTag } from '../../components/tenant/CustomRoleTag';
-import { SkeletonDetail, StateBlock, useConfirmAction } from '../../components/primitives';
+import { AccessDenied, SkeletonDetail, StateBlock, useConfirmAction } from '../../components/primitives';
 import { t } from '../../i18n/t';
 import { HelpSectionTitle } from '../../help';
 import { localizedRecord } from '../../i18n/localized';
@@ -44,6 +44,8 @@ export const CollaboratorDetail: React.FC = () => {
   // Mêmes droits que l'API (USERS_EDIT : rôles, mot de passe, sessions). Avant la réponse, rien n'est proposé ;
   // administrateur d'agence et super-admin : `permissions` vaut null, tout reste proposé.
   const access = useMyMenuAccess(tenantId);
+  // Lecture de la fiche : USERS_VIEW. Si la lecture des droits échoue, `permissions` est nul : comportement inchangé.
+  const canView = access.ready && (access.permissions === null || access.permissions.has('USERS_VIEW'));
   const canEdit = access.ready && (access.permissions === null || access.permissions.has('USERS_EDIT'));
 
   const memberKey = detailKey('members', tenantId, userId ?? '');
@@ -51,13 +53,13 @@ export const CollaboratorDetail: React.FC = () => {
   const memberQuery = useQuery({
     queryKey: memberKey,
     queryFn: fetchMember,
-    enabled: Boolean(tenantId && userId),
+    enabled: Boolean(tenantId && userId) && canView,
     staleTime: STALE_TIME.list
   });
   const rolesQuery = useQuery({
     queryKey: queryKey('tenant-roles', tenantId),
     queryFn: () => listTenantRoles(tenantId as string),
-    enabled: Boolean(tenantId),
+    enabled: Boolean(tenantId) && canView,
     staleTime: STALE_TIME.reference
   });
   const availableRoles: TenantRoleSummary[] = rolesQuery.data ?? [];
@@ -76,15 +78,17 @@ export const CollaboratorDetail: React.FC = () => {
   // La sélection ne vient du serveur qu'au premier chargement de ce collaborateur (et après un
   // enregistrement réussi, plus bas) : un rechargement en arrière-plan (retour de focus,
   // invalidation) ne doit jamais écraser des cases cochées et pas encore enregistrées.
-  const initializedFor = useRef<string | null>(null);
+  const [initializedFor, setInitializedFor] = useState<string | null>(null);
   useEffect(() => {
-    if (!member || initializedFor.current === member.userId) return;
-    initializedFor.current = member.userId;
+    if (!member || initializedFor === member.userId) return;
+    setInitializedFor(member.userId);
     setSelectedRoleIds(member.roles.map(r => r.id));
-  }, [member]);
+  }, [member, initializedFor]);
+  // Sélection prête : initialisée depuis les rôles du collaborateur chargé (pas de message pendant le chargement).
+  const selectionEmpty = member !== null && initializedFor === member.userId && selectedRoleIds.length === 0;
 
   const handleSaveRoles = async () => {
-    if (!tenantId || !userId) return;
+    if (!tenantId || !userId || selectedRoleIds.length === 0) return;
     setSavingRoles(true);
     try {
       await updateMember(tenantId, userId, { roleIds: selectedRoleIds });
@@ -143,6 +147,9 @@ export const CollaboratorDetail: React.FC = () => {
       }
     });
   };
+
+  if (!access.ready) return <StateBlock variant="loading" />;
+  if (!canView) return <AccessDenied reason="role" />;
 
   if (loading) {
     return (
@@ -251,12 +258,18 @@ export const CollaboratorDetail: React.FC = () => {
                     })}
                   </Space>
                 </Checkbox.Group>
+                {canEdit && selectionEmpty && (
+                  <Typography.Text type="danger" role="alert" style={{ display: 'block', marginTop: 12 }}>
+                    {t('Veuillez sélectionner au moins un rôle')}
+                  </Typography.Text>
+                )}
                 {canEdit && (
                   <Button
                     type="primary"
                     icon={<EditOutlined />}
                     onClick={handleSaveRoles}
                     loading={savingRoles}
+                    disabled={selectionEmpty}
                     style={{ marginTop: 16 }}
                   >
                     {t('Enregistrer les rôles')}

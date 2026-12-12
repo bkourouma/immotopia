@@ -5,7 +5,7 @@ import { MailOutlined, PlusOutlined, ReloadOutlined, CloseOutlined } from '@ant-
 import { resendInvitation, revokeInvitation } from '../../services/invitation-service';
 import apiClient from '../../utils/api-client';
 import type { ColumnsType } from 'antd/es/table';
-import { ConfirmAction, PageHeader, StateBlock, Table } from '../../components/primitives';
+import { AccessDenied, ConfirmAction, PageHeader, StateBlock, Table } from '../../components/primitives';
 import { useLocalListSearch } from '../../utils/list-search';
 import { useMyMenuAccess } from '../../hooks/useMenuAccess';
 import { t } from '../../i18n/t';
@@ -47,14 +47,15 @@ export const InvitationsList: React.FC = () => {
   const access = useMyMenuAccess(tenantId);
   const can = (permission: string) =>
     access.ready && (access.permissions === null || access.permissions.has(permission));
+  const canView = can('USERS_VIEW');
   const canInvite = can('USERS_CREATE');
   const canRevoke = can('USERS_EDIT');
 
   useEffect(() => {
-    if (tenantId) {
+    if (tenantId && canView) {
       loadInvitations();
     }
-  }, [tenantId]);
+  }, [tenantId, canView]);
 
   const loadInvitations = async () => {
     if (!tenantId) return;
@@ -215,6 +216,9 @@ export const InvitationsList: React.FC = () => {
       }
     }
   ];
+
+  if (!access.ready) return <StateBlock variant="loading" />;
+  if (!canView) return <AccessDenied reason="role" />;
 
   return (
     <>

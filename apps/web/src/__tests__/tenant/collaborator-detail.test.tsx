@@ -143,12 +143,51 @@ describe('CollaboratorDetail : droits (BUG-005)', () => {
     expect(screen.getByRole('button', { name: /Révoquer les sessions/ })).toBeInTheDocument();
   });
 
-  it('pendant la lecture des droits, rien n’est proposé', async () => {
+  it('pendant la lecture des droits : ni contenu ni appel', async () => {
     access.value = { ready: false, permissions: null };
     renderPage();
-    await screen.findByText('Comptable', undefined, T);
     expect(screen.queryByRole('button', { name: /Enregistrer les rôles/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Révoquer les sessions/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('Accès non autorisé')).not.toBeInTheDocument();
+    expect(getMember).not.toHaveBeenCalled();
+  });
+
+  it('sans USERS_VIEW (BUG-016) : « Accès non autorisé », aucun appel qui échouerait en 403', async () => {
+    access.value = { ready: true, permissions: new Set(['USERS_EDIT']) };
+    renderPage();
+    expect(await screen.findByText('Accès non autorisé', undefined, T)).toBeInTheDocument();
+    expect(getMember).not.toHaveBeenCalled();
+    expect(listTenantRoles).not.toHaveBeenCalled();
+  });
+});
+
+describe('CollaboratorDetail : sélection vide (BUG-014)', () => {
+  it('aucun message au premier rendu, pendant le chargement ni avec un collaborateur chargé avec des rôles', async () => {
+    const MSG = 'Veuillez sélectionner au moins un rôle';
+    let release: (value: unknown) => void = () => undefined;
+    getMember.mockReturnValue(new Promise(resolve => (release = resolve)));
+    renderPage();
+    expect(screen.queryByText(MSG)).not.toBeInTheDocument();
+    release(member(['r1']));
+    await screen.findByText('Comptable', undefined, T);
+    await waitFor(() => expect(checkbox('Agent')).toBeChecked(), T);
+    expect(screen.queryByText(MSG)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Enregistrer les rôles/ })).toBeEnabled();
+  });
+
+  it('aucun rôle coché : message, bouton inactif, aucun envoi ; recocher réactive le bouton', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Comptable', undefined, T);
+    await waitFor(() => expect(checkbox('Agent')).toBeChecked(), T);
+    await user.click(checkbox('Agent'));
+    expect(await screen.findByText('Veuillez sélectionner au moins un rôle')).toBeInTheDocument();
+    const save = screen.getByRole('button', { name: /Enregistrer les rôles/ });
+    expect(save).toBeDisabled();
+    await user.click(save);
+    expect(updateMember).not.toHaveBeenCalled();
+    await user.click(checkbox('Comptable'));
+    expect(screen.queryByText('Veuillez sélectionner au moins un rôle')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Enregistrer les rôles/ })).toBeEnabled();
   });
 });
 
