@@ -19,11 +19,16 @@
  * - SYNDIC_LIVE : OPTION du pack Syndic (decision du 12/11) : AG en direct et visio.
  *                 Aucun module ne l'ouvre : elle vient de l'extension EXT_AG_EN_DIRECT ou du
  *                 pack Integre, et suppose le module Syndic (`OPTION_PROVIDERS`).
+ * - CUSTOM_ROLES : OPTION « profils personnalises d'agence » : l'agence compose ses propres
+ *                 profils d'utilisateurs. Comprise dans les packs Agence, Syndic, Promoteur et
+ *                 Integre, pas dans Patrimoine Essentiel/Pro ni Particulier ; aucune extension
+ *                 ne l'ouvre. Suppose le socle CORE (`OPTION_PROVIDERS`).
  */
 
 import { EXTENSION, PACK, type ModuleKeyCode } from './catalog';
 
-export type Feature = 'CORE' | 'CRM' | 'SALES' | 'RENTAL' | 'PATRIMOINE' | 'SYNDIC' | 'CONSTRUCTION' | 'SYNDIC_LIVE';
+export type Feature =
+  'CORE' | 'CRM' | 'SALES' | 'RENTAL' | 'PATRIMOINE' | 'SYNDIC' | 'CONSTRUCTION' | 'SYNDIC_LIVE' | 'CUSTOM_ROLES';
 
 export const FEATURES: readonly Feature[] = [
   'CORE',
@@ -33,7 +38,8 @@ export const FEATURES: readonly Feature[] = [
   'PATRIMOINE',
   'SYNDIC',
   'CONSTRUCTION',
-  'SYNDIC_LIVE'
+  'SYNDIC_LIVE',
+  'CUSTOM_ROLES'
 ];
 
 export const MODULE_FEATURES: Readonly<Record<ModuleKeyCode, readonly Feature[]>> = {
@@ -68,7 +74,8 @@ export interface OptionProvider {
 }
 
 export const OPTION_PROVIDERS: Readonly<Partial<Record<Feature, OptionProvider>>> = {
-  SYNDIC_LIVE: { requires: 'SYNDIC', packs: [PACK.INTEGRE], extensions: [EXTENSION.AG_EN_DIRECT] }
+  SYNDIC_LIVE: { requires: 'SYNDIC', packs: [PACK.INTEGRE], extensions: [EXTENSION.AG_EN_DIRECT] },
+  CUSTOM_ROLES: { requires: 'CORE', packs: [PACK.AGENCE, PACK.SYNDIC, PACK.PROMOTEUR, PACK.INTEGRE], extensions: [] }
 };
 
 /** Vrai pour une fonctionnalite d'option (pas ouverte par un module). */

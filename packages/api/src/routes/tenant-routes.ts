@@ -28,6 +28,15 @@ import {
   resetPasswordHandler,
   revokeSessionsHandler
 } from '../controllers/membership-controller';
+import {
+  listTenantRolesHandler,
+  getTenantRoleCapabilitiesHandler,
+  listAssignablePermissionsHandler,
+  getTenantRoleHandler,
+  createTenantRoleHandler,
+  updateTenantRoleHandler,
+  deleteTenantRoleHandler
+} from '../controllers/tenant-role-controller';
 import { authenticate } from '../middleware/auth-middleware';
 import { requirePermission, requireAnyPermission } from '../middleware/rbac-middleware';
 import { requireTenantAccess, requireTenantCollaborator } from '../middleware/tenant-middleware';
@@ -310,6 +319,79 @@ router.post(
   requireTenantCollaborator,
   requirePermission('USERS_EDIT'),
   revokeSessionsHandler
+);
+
+// Profils d'utilisateurs propres à l'agence (profils standards + profils créés par
+// l'agence). Lecture ouverte à qui gère ou attribue des collaborateurs, car les listes
+// de choix de profil (invitation, fiche collaborateur) s'appuient sur `GET /roles` ;
+// écriture réservée à TENANT_ROLES_MANAGE. Le verrou de pack (option CUSTOM_ROLES) est
+// posé dans le service : `route-features.ts` classe `/roles` en CORE sans distinguer les
+// méthodes. ORDRE : `/roles/permissions` et `/roles/capabilities` sont déclarées AVANT
+// `/roles/:roleId`, sinon Express les prendrait pour un identifiant de profil.
+const readTenantRoles = requireAnyPermission(['USERS_VIEW', 'USERS_CREATE', 'USERS_EDIT', 'TENANT_ROLES_MANAGE']);
+const manageTenantRoles = requirePermission('TENANT_ROLES_MANAGE');
+
+router.get(
+  '/:tenantId/roles',
+  authenticate,
+  requireTenantAccess,
+  requireTenantCollaborator,
+  readTenantRoles,
+  listTenantRolesHandler
+);
+
+router.get(
+  '/:tenantId/roles/permissions',
+  authenticate,
+  requireTenantAccess,
+  requireTenantCollaborator,
+  manageTenantRoles,
+  listAssignablePermissionsHandler
+);
+
+router.get(
+  '/:tenantId/roles/capabilities',
+  authenticate,
+  requireTenantAccess,
+  requireTenantCollaborator,
+  readTenantRoles,
+  getTenantRoleCapabilitiesHandler
+);
+
+router.get(
+  '/:tenantId/roles/:roleId',
+  authenticate,
+  requireTenantAccess,
+  requireTenantCollaborator,
+  readTenantRoles,
+  getTenantRoleHandler
+);
+
+router.post(
+  '/:tenantId/roles',
+  authenticate,
+  requireTenantAccess,
+  requireTenantCollaborator,
+  manageTenantRoles,
+  createTenantRoleHandler
+);
+
+router.patch(
+  '/:tenantId/roles/:roleId',
+  authenticate,
+  requireTenantAccess,
+  requireTenantCollaborator,
+  manageTenantRoles,
+  updateTenantRoleHandler
+);
+
+router.delete(
+  '/:tenantId/roles/:roleId',
+  authenticate,
+  requireTenantAccess,
+  requireTenantCollaborator,
+  manageTenantRoles,
+  deleteTenantRoleHandler
 );
 
 export default router;
