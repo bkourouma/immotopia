@@ -77,8 +77,13 @@ profils d'agence »).
 - Nom : 2 à 60 caractères après suppression des espaces de bord, sans virgule, `<`, `>` ni
   caractère de contrôle. Les suites d'espaces sont ramenées à un seul espace ; les caractères
   invisibles et de direction sont refusés (sauf les liaisons U+200C et U+200D de l'écriture arabe
-  et persane) ; l'unicité se compare sans tenir compte de la casse ni des variantes de forme
-  (pleine chasse, espaces insécables). Description : 500 caractères au plus.
+  et persane), de même que les blancs invisibles U+115F, U+1160, U+3164, U+FFA0 et U+2800 ; les
+  sélecteurs de variation ne sont pas refusés (un émoji en porte). L'unicité se compare sur un
+  squelette : sans casse, sans accents ni marques (NFKD, `\p{M}` retiré), sans caractères
+  invisibles, espaces réduits. « Gérant » et « Gerant » sont donc le même nom ; le nom stocké garde
+  ses accents. Limite connue : les homoglyphes d'une autre écriture (« А » cyrillique, « ı » sans
+  point) ne sont pas ramenés ; la pastille « Personnalisé » les distingue à l'écran. Description :
+  500 caractères au plus.
 - Nouvelle permission `TENANT_ROLES_MANAGE` (« Gérer les profils d'utilisateurs »), accordée à
   `TENANT_ADMIN` et `PLATFORM_SUPER_ADMIN`.
 - Migration écrite à la main, additive et idempotente :

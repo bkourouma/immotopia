@@ -164,8 +164,13 @@ type UserRoleClient = Pick<PrismaTransactionClient, 'userRole'>;
  * et U+200D (ZWJ), employés par l'écriture arabe et persane. Liste explicite :
  * U+200B, marques de direction U+200E/U+200F, U+202A à U+202E, isolats U+2066 à
  * U+2069 et U+FEFF (que `trim()` avalerait en bord s'il n'était pas refusé).
+ * S'y ajoutent les blancs invisibles qui ne sont ni des espaces ni des `\p{Cf}` :
+ * U+115F et U+1160 (fillers Hangul), U+3164, U+FFA0 et U+2800 (Braille vide).
+ * Les sélecteurs de variation ne sont PAS refusés (un émoji en porte) : le
+ * squelette de comparaison les retire.
  */
-const FORBIDDEN_FORMAT_CHARS = /[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]|(?![\u200C\u200D])\p{Cf}/u;
+const FORBIDDEN_FORMAT_CHARS =
+  /[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u115F\u1160\u3164\uFFA0\u2800]|(?![\u200C\u200D])\p{Cf}/u;
 
 /** Suite d'espaces ordinaires ou Unicode (`\p{Z}`, dont U+00A0, U+2028 et U+2029). */
 const SPACE_RUN = /[\s\p{Z}]+/gu;
@@ -195,9 +200,16 @@ export function isValidRoleName(name: string): boolean {
   return cleaned.length >= ROLE_NAME_MIN && cleaned.length <= ROLE_NAME_MAX;
 }
 
-/** Squelette de comparaison : NFKC, sans caractères de format, espaces réduits, sans casse. */
+/**
+ * Squelette de comparaison d'unicité : NFKD, sans marques (`\p{M}` : accents
+ * décomposés, U+034F, sélecteurs de variation) ni caractères de format
+ * (`\p{Cf}`), espaces réduits, sans casse. « Gérant » et « Gerant » sont donc le
+ * même nom, comme « ADMİNİSTRATEUR » (İ turc) et « Administrateur ». Le nom
+ * STOCKÉ ne change pas (accents conservés). Limite connue : les homoglyphes
+ * d'une autre écriture (« А » cyrillique, « ı » sans point) ne sont pas ramenés.
+ */
 function nameSkeleton(name: string): string {
-  return cleanRoleName(name.normalize('NFKC').replace(/\p{Cf}/gu, '')).toLowerCase();
+  return cleanRoleName(name.normalize('NFKD').replace(/[\p{M}\p{Cf}]/gu, '')).toLowerCase();
 }
 
 /** Nom validé et nettoyé, sinon 400 (défense en profondeur : le contrôleur valide déjà). */
