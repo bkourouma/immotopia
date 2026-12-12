@@ -14,6 +14,8 @@ const tx: any = {
   invitation: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
   refreshToken: { updateMany: jest.fn() },
   user: { update: jest.fn(), findUnique: jest.fn() },
+  // Re-résolution des profils sous verrou (updateMemberRoles).
+  role: { findMany: (...args: unknown[]) => prismaMock.role.findMany(...args) },
   // Prédicat « compte partagé » (tenant-admin-guard) relu dans la transaction.
   tenantClient: { count: jest.fn() },
   passwordResetToken: { updateMany: jest.fn(), create: jest.fn() },
@@ -119,7 +121,9 @@ function expectRecorded(actionKey: string) {
 
 describe('membership-service : actions critiques dans la transaction', () => {
   it('ROLE_ASSIGNED : remplacement des roles et audit dans la meme transaction', async () => {
-    prismaMock.role.findMany.mockResolvedValue([{ id: 'r1' }]);
+    prismaMock.role.findMany.mockResolvedValue([
+      { id: 'r1', key: 'TENANT_AGENT', name: 'TENANT_AGENT', scope: 'TENANT', tenantId: null, permissions: [] }
+    ]);
     // getMemberById relit apres commit : on neutralise la lecture finale.
     prismaMock.membership.findUnique.mockResolvedValue({ id: 'm1', user: {}, tenant: {} });
     await updateMemberRoles(USER, TENANT, { roleIds: ['r1'] }, ACTOR).catch(() => undefined);

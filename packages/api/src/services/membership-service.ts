@@ -10,6 +10,8 @@ import { emailService } from './email-service';
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../middleware/error-middleware';
 import crypto from 'crypto';
 import { t } from '../i18n';
+import { findAssignableRolesOrThrow } from '../lib/rbac/tenant-roles';
+import { assertActorMayAssignRoles } from './role-assignment-guard';
 import {
   TENANT_ADMIN_ROLE_KEY,
   actorMayTouchAdmin,
@@ -116,6 +118,15 @@ export interface UpdateMemberRolesRequest {
 }
 
 /**
+ * Rôle renvoyé dans la fiche d'un membre : `isCustom` (profil propre à une
+ * agence) remplace `tenantId`, qui n'est jamais exposé.
+ */
+function toMemberRole<R extends { tenantId: string | null }>(role: R): Omit<R, 'tenantId'> & { isCustom: boolean } {
+  const { tenantId, ...rest } = role;
+  return { ...rest, isCustom: tenantId !== null };
+}
+
+/**
  * List members (collaborators) for a tenant with search and filtering
  * @param filters - Filter criteria
  * @returns List of members with pagination
@@ -183,7 +194,8 @@ export async function listMembers(filters: ListMembersFilters) {
                     id: true,
                     key: true,
                     name: true,
-                    scope: true
+                    scope: true,
+                    tenantId: true
                   }
                 }
               }
@@ -198,7 +210,7 @@ export async function listMembers(filters: ListMembersFilters) {
   // Transform the response to match expected format
   const transformedMembers = members.map(member => ({
     ...member,
-    roles: member.user.userRoles.map(ur => ur.role),
+    roles: member.user.userRoles.map(ur => toMemberRole(ur.role)),
     user: {
       id: member.user.id,
       email: member.user.email,
@@ -256,7 +268,8 @@ export async function getMemberById(userId: string, tenantId: string) {
                   key: true,
                   name: true,
                   description: true,
-                  scope: true
+                  scope: true,
+                  tenantId: true
                 }
               }
             }
@@ -273,7 +286,7 @@ export async function getMemberById(userId: string, tenantId: string) {
   // Transform the response to match expected format
   return {
     ...membership,
-    roles: membership.user.userRoles.map(ur => ur.role),
+    roles: membership.user.userRoles.map(ur => toMemberRole(ur.role)),
     user: {
       id: membership.user.id,
       email: membership.user.email,
@@ -323,18 +336,9 @@ export async function updateMemberRoles(
 
   await assertActorMayTouchSuperAdmin(membership.user?.globalRole, actorUserId);
 
-  // Verify all roles exist and are tenant-scoped
-  const roles = await prisma.role.findMany({
-    where: {
-      id: { in: data.roleIds },
-      scope: 'TENANT',
-      key: { notIn: RESERVED_ROLE_KEYS }
-    }
-  });
-
-  if (roles.length !== data.roleIds.length) {
-    throw new BadRequestError('Un ou plusieurs roles sont invalides ou ne sont pas des roles tenant.');
-  }
+  // Rôles résolus DANS le périmètre de l'agence (profils standards + profils
+  // personnalisés de cette agence) : tout autre id lève NotFoundError (404).
+  const roles = await findAssignableRolesOrThrow(data.roleIds, tenantId);
 
   // Attribuer/retirer TENANT_ADMIN, ou modifier un compte qui le porte : réservé
   // à un administrateur de l'agence ou au super-admin (un gestionnaire garde
@@ -354,6 +358,9 @@ export async function updateMemberRoles(
       targetIsAdmin
     );
   }
+
+  // Non-escalade : un profil personnalisé ne s'attribue pas au-delà de ses propres droits.
+  await assertActorMayAssignRoles(actorUserId, tenantId, roles);
 
   // Critical action: roles swap and audit trace commit together or not at all.
   await prisma.$transaction(async tx => {
@@ -375,6 +382,12 @@ export async function updateMemberRoles(
       );
     }
 
+    // Profils re-résolus et non-escalade rejouée sous le verrou : un profil
+    // supprimé ou déplacé entre-temps, ou un acteur rétrogradé, est refusé.
+    const rolesNow = await findAssignableRolesOrThrow(data.roleIds, tenantId, tx);
+    await assertActorMayAssignRoles(actorUserId, tenantId, rolesNow);
+    const roleIds = rolesNow.map(role => role.id);
+
     // Remove existing tenant roles for this user in this tenant
     await tx.userRole.deleteMany({
       where: {
@@ -387,7 +400,7 @@ export async function updateMemberRoles(
 
     // Assign new roles
     await tx.userRole.createMany({
-      data: data.roleIds.map(roleId => ({
+      data: roleIds.map(roleId => ({
         userId,
         roleId,
         tenantId
@@ -401,7 +414,7 @@ export async function updateMemberRoles(
       entityType: 'UserRole',
       entityId: userId,
       payload: {
-        roleIds: data.roleIds
+        roleIds
       }
     });
   });
@@ -412,7 +425,7 @@ export async function updateMemberRoles(
   logger.info('Member roles updated', {
     userId,
     tenantId,
-    roleIds: data.roleIds,
+    roleIds: roles.map(role => role.id),
     actorUserId
   });
 

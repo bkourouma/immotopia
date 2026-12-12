@@ -2,7 +2,7 @@ import { RESERVED_ROLE_KEYS } from '../lib/patrimoine/personal-permissions';
 import { prisma, PrismaTransactionClient } from '../utils/database';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
-import { GlobalRole, InvitationStatus, MembershipStatus } from '@prisma/client';
+import { GlobalRole, InvitationStatus, MembershipStatus, RoleScope } from '@prisma/client';
 import { emailService } from './email-service';
 import { hashPassword, validatePasswordStrength } from '../utils/password-utils';
 import { logAuditEvent, AuditActionKey } from './audit-service';
@@ -18,6 +18,14 @@ import crypto from 'crypto';
 import { t } from '../i18n';
 import { invalidateAllUserPermissionCache } from './permission-service';
 import { TENANT_ADMIN_ROLE_KEY, assertActorMayTouchAdmin, isTenantAdmin } from './tenant-admin-guard';
+import {
+  AssignableRole,
+  SYSTEM_ROLE_WHERE,
+  TenantRolesClient,
+  findAssignableRolesOrThrow,
+  tenantRoleScopeWhere
+} from '../lib/rbac/tenant-roles';
+import { actorMayAssignRoles, assertActorMayAssignRoles } from './role-assignment-guard';
 
 export function getFrontendBaseUrl(): string {
   return (env.FRONTEND_URL || env.CLIENT_URL || 'http://localhost:3000').replace(/\/$/, '');
@@ -41,47 +49,145 @@ const TENANT_ROLE_LABELS_FR: Record<string, string> = {
 };
 
 /**
- * Verifie que les roles demandes existent et sont bien de scope TENANT.
- * Sans ce controle, l'endpoint d'invitation permettrait d'attribuer un role
- * PLATFORM a un simple collaborateur.
+ * Charge les rôles demandés DANS le périmètre de l'agence (profil standard
+ * d'agence, ou profil personnalisé de CETTE agence) et applique la règle de
+ * non-escalade des profils personnalisés à l'acteur.
+ *
+ * Un id inexistant, d'une autre agence, réservé (PERSONAL_SPACE_OWNER) ou de
+ * scope plateforme lève la même `NotFoundError` (« Profil introuvable. ») :
+ * l'existence d'un profil d'une autre agence n'est jamais révélée.
  */
-async function assertTenantRoles(roleIds: string[], tenantId: string, actorUserId: string | undefined): Promise<void> {
-  if (!roleIds || roleIds.length === 0) return;
-  const roles = await prisma.role.findMany({
-    where: { id: { in: roleIds } },
-    select: { id: true, scope: true, key: true }
-  });
-  // Rôle réservé (PERSONAL_SPACE_OWNER) : même réponse qu'un rôle inexistant.
-  if (roles.length !== roleIds.length || roles.some(role => RESERVED_ROLE_KEYS.includes(role.key))) {
-    throw new BadRequestError('Un ou plusieurs roles sont introuvables.');
-  }
-  if (roles.some(role => role.scope !== 'TENANT')) {
-    throw new BadRequestError("Seuls les roles d'agence peuvent etre attribues par invitation.");
-  }
+async function resolveScopedRolesForActor(
+  roleIds: readonly string[] | null | undefined,
+  tenantId: string,
+  actorUserId: string | undefined,
+  client: TenantRolesClient = prisma
+): Promise<AssignableRole[]> {
+  if (!roleIds || roleIds.length === 0) return [];
+  const roles = await findAssignableRolesOrThrow(roleIds, tenantId, client);
+  await assertActorMayAssignRoles(actorUserId, tenantId, roles);
+  return roles;
+}
+
+/**
+ * Création d'une invitation : rôles dans le périmètre de l'agence, non-escalade
+ * des profils personnalisés, et garde administrateur pour TENANT_ADMIN. Sans ce
+ * contrôle, l'endpoint d'invitation permettrait d'attribuer un rôle PLATFORM, ou
+ * le profil d'une autre agence, à un simple collaborateur.
+ */
+async function assertTenantRoles(
+  roleIds: string[],
+  tenantId: string,
+  actorUserId: string | undefined,
+  client: TenantRolesClient = prisma
+): Promise<AssignableRole[]> {
+  if (!roleIds || roleIds.length === 0) return [];
+  const roles = await findAssignableRolesOrThrow(roleIds, tenantId, client);
   // Inviter avec TENANT_ADMIN = attribuer ce rôle : réservé au super-admin et aux
   // administrateurs de l'agence (un gestionnaire USERS_CREATE ne s'élève pas ainsi).
   if (roles.some(role => role.key === TENANT_ADMIN_ROLE_KEY)) {
     await assertActorMayTouchAdmin(actorUserId, tenantId);
   }
+  await assertActorMayAssignRoles(actorUserId, tenantId, roles);
+  return roles;
 }
 
 /**
  * Resout les libelles francais des roles attribues a une invitation.
  * Les noms stockes en base sont en anglais : on les traduit quand la cle est
- * connue, sinon on retombe sur le nom de la base.
+ * connue, sinon on retombe sur le nom de la base (nom choisi par l'agence pour
+ * un profil personnalise).
+ *
+ * Lecture bornee : avec `tenantId`, au perimetre de cette agence
+ * (`tenantRoleScopeWhere`) ; sans, aux seuls profils standards. Un id hors
+ * perimetre ou un profil disparu est ignore : jamais le libelle du profil d'une
+ * autre agence, et l'invitation reste lisible.
  */
-export async function resolveRoleLabels(roleIds: string[]): Promise<string[]> {
+export async function resolveRoleLabels(roleIds: string[], tenantId?: string): Promise<string[]> {
   if (!roleIds || roleIds.length === 0) return [];
   try {
+    const scope = tenantId === undefined ? SYSTEM_ROLE_WHERE : tenantRoleScopeWhere(tenantId);
     const roles = await prisma.role.findMany({
-      where: { id: { in: roleIds } },
-      select: { key: true, name: true }
+      where: { AND: [{ id: { in: roleIds } }, scope] },
+      select: { id: true, key: true, name: true }
     });
-    return roles.map(role => TENANT_ROLE_LABELS_FR[role.key] || role.name);
+    const byId = new Map(roles.map(role => [role.id, role]));
+    return [...new Set(roleIds)]
+      .map(id => byId.get(id))
+      .filter((role): role is (typeof roles)[number] => role !== undefined)
+      .map(role => TENANT_ROLE_LABELS_FR[role.key] || role.name);
   } catch (error) {
     logger.warn('Failed to resolve role labels for invitation email', { error });
     return [];
   }
+}
+
+/** Rôle relu à l'acceptation, dans le périmètre de l'agence de l'invitation. */
+interface GrantableInvitationRole {
+  id: string;
+  key: string;
+  tenantId: string | null;
+  permissionKeys: string[];
+}
+
+/**
+ * Relit, DANS la transaction d'acceptation, les `roleIds` de l'invitation dans
+ * le périmètre de son agence (`tenantRoleScopeWhere(invitation.tenantId)`).
+ *
+ * Contrairement à `findAssignableRolesOrThrow`, un id absent ne lève pas : un
+ * profil supprimé entre-temps est ignoré, et un id d'une autre agence (planté
+ * dans `invitation.roleIds`) n'est JAMAIS réattribué, sans échec ni indice sur
+ * son existence. L'ordre de `roleIds` est conservé, les doublons retirés.
+ */
+async function resolveGrantableInvitationRolesTx(
+  client: TenantRolesClient,
+  invitation: { id: string; tenantId: string; roleIds: string[] }
+): Promise<GrantableInvitationRole[]> {
+  const ids = [...new Set(invitation.roleIds ?? [])];
+  if (ids.length === 0) return [];
+  const rows = await client.role.findMany({
+    where: { AND: [{ id: { in: ids } }, tenantRoleScopeWhere(invitation.tenantId)] },
+    select: {
+      id: true,
+      key: true,
+      scope: true,
+      tenantId: true,
+      permissions: { select: { permission: { select: { key: true } } } }
+    }
+  });
+  // Défense en profondeur : la règle du filtre est rejouée sur chaque ligne lue.
+  const byId = new Map(
+    rows
+      .filter(
+        row =>
+          row.scope === RoleScope.TENANT &&
+          !RESERVED_ROLE_KEYS.includes(row.key) &&
+          ((row.tenantId ?? null) === null || row.tenantId === invitation.tenantId)
+      )
+      .map(row => [row.id, row])
+  );
+  const kept = ids.flatMap(id => {
+    const row = byId.get(id);
+    if (!row) return [];
+    return [
+      {
+        id: row.id,
+        key: row.key,
+        tenantId: row.tenantId ?? null,
+        permissionKeys: [...new Set((row.permissions ?? []).map(rp => rp.permission.key))].sort()
+      }
+    ];
+  });
+  const ignoredCount = ids.length - kept.length;
+  if (ignoredCount > 0) {
+    // Aucune donnée personnelle : identifiants techniques et décompte seulement.
+    logger.warn('Invitation roles ignored at acceptance (deleted or outside the tenant scope)', {
+      invitationId: invitation.id,
+      tenantId: invitation.tenantId,
+      ignoredCount
+    });
+  }
+  return kept;
 }
 
 async function sendInvitationWhatsapp(params: {
@@ -309,7 +415,7 @@ export async function inviteCollaborator(data: InviteCollaboratorRequest) {
 
   // Send invitation email (don't fail if email fails ; on remonte l'echec au
   // lieu d'annoncer un succes qui n'a pas eu lieu — BUG-2026-09-28-004)
-  const roleLabels = await resolveRoleLabels(data.roleIds);
+  const roleLabels = await resolveRoleLabels(data.roleIds, data.tenantId);
   let emailSent = true;
   try {
     const sendResult = await emailService.sendInviteEmail(
@@ -469,8 +575,15 @@ async function assertInviterMayGrantAdmin(
   roleIds: string[],
   targetAlreadyAdmin: boolean
 ): Promise<void> {
+  // Lecture bornée à l'agence de l'invitation : le profil standard TENANT_ADMIN
+  // (tenantId NULL) y est toujours, aucun id d'une autre agence n'est lu.
   const grantsAdmin =
-    roleIds.length > 0 && (await client.role.count({ where: { id: { in: roleIds }, key: TENANT_ADMIN_ROLE_KEY } })) > 0;
+    roleIds.length > 0 &&
+    (await client.role.count({
+      where: {
+        AND: [{ id: { in: roleIds } }, { key: TENANT_ADMIN_ROLE_KEY }, tenantRoleScopeWhere(invitation.tenantId)]
+      }
+    })) > 0;
   if (!grantsAdmin && !targetAlreadyAdmin) return;
   // Super-admin, ou administrateur ACTIF de l'agence (voir `actorMayTouchAdmin`).
   await assertActorMayTouchAdmin(invitation.invitedBy, invitation.tenantId);
@@ -671,7 +784,7 @@ export async function acceptInvitation(data: AcceptInvitationRequest) {
     throw new NotFoundError('Invitation invalide.');
   }
   const activatedUser = user;
-  const membership = await prisma.$transaction(async tx => {
+  const { membership, assignedRoleIds } = await prisma.$transaction(async tx => {
     // Reservation atomique de l'invitation : une seule acceptation gagne, la
     // seconde (course) echoue proprement avant d'ecrire quoi que ce soit.
     const claimed = await tx.invitation.updateMany({
@@ -719,6 +832,27 @@ export async function acceptInvitation(data: AcceptInvitationRequest) {
     // rétrogradé ou désactivé depuis, n'élève personne à l'acceptation.
     await assertInviterMayGrantAdmin(invitation, tx, invitation.roleIds, targetAlreadyAdmin);
 
+    // Rôles revalidés DANS la transaction, dans le périmètre de l'agence de
+    // l'invitation : un profil supprimé entre-temps est ignoré, un id d'une
+    // autre agence n'est jamais réattribué.
+    const grantableRoles = await resolveGrantableInvitationRolesTx(tx, invitation);
+    // Comme la garde administrateur ci-dessus, la non-escalade des profils
+    // personnalisés est rejouée sur l'AUTEUR de l'invitation : un gestionnaire
+    // qui a perdu une permission du profil (ou un profil élargi depuis)
+    // n'élève personne à l'acceptation. Sans effet pour les profils standards.
+    // Refus aussi quand l'invitation citait des profils et qu'il n'en reste
+    // aucun d'attribuable : aucun membre n'est créé sans profil. Dans les deux
+    // cas, l'invité lit le même message qu'une invitation expirée ou révoquée.
+    const invitationNoLongerUsable =
+      (invitation.roleIds.length > 0 && grantableRoles.length === 0) ||
+      !(await actorMayAssignRoles(invitation.invitedBy, invitation.tenantId, grantableRoles));
+    if (invitationNoLongerUsable) {
+      throw new ConflictError(
+        t("Cette invitation n'est plus valide. Demandez à votre agence de vous en envoyer une nouvelle.")
+      );
+    }
+    const grantableRoleIds = grantableRoles.map(role => role.id);
+
     const upserted = await tx.membership.upsert({
       where: {
         userId_tenantId: {
@@ -743,9 +877,9 @@ export async function acceptInvitation(data: AcceptInvitationRequest) {
     // Attribution des roles choisis au moment de l'invitation. Les
     // permissions sont calculees uniquement a partir de user_roles : sans
     // cette etape, le collaborateur arrive sans aucun droit.
-    if (invitation.roleIds.length > 0) {
+    if (grantableRoleIds.length > 0) {
       await tx.userRole.createMany({
-        data: invitation.roleIds.map(roleId => ({
+        data: grantableRoleIds.map(roleId => ({
           userId: activatedUser.id,
           roleId,
           tenantId: invitation.tenantId
@@ -753,19 +887,19 @@ export async function acceptInvitation(data: AcceptInvitationRequest) {
         skipDuplicates: true
       });
     }
-    return upserted;
+    return { membership: upserted, assignedRoleIds: grantableRoleIds };
   });
 
   // Appartenance devenue ACTIVE et rôles posés : les permissions en cache
   // (vides tant que l'appartenance était en attente) sont recalculées.
   invalidateAllUserPermissionCache(user.id);
 
-  if (invitation.roleIds.length > 0) {
+  if (assignedRoleIds.length > 0) {
     logger.info('Invitation roles assigned', {
       invitationId: invitation.id,
       userId: user.id,
       tenantId: invitation.tenantId,
-      roleIds: invitation.roleIds
+      roleIds: assignedRoleIds
     });
   } else {
     logger.warn('Invitation accepted without any role', {
@@ -841,6 +975,11 @@ export async function resendInvitation(invitationId: string, tenantId: string, a
     throw new ConflictError('Cette invitation a expiré.');
   }
 
+  // Renvoyer = relancer l'attribution : rôles revalidés dans le périmètre de
+  // l'agence, et non-escalade des profils personnalisés appliquée à l'acteur du
+  // renvoi. Contrôlé avant tout nouveau jeton ni e-mail.
+  await resolveScopedRolesForActor(invitation.roleIds, tenantId, actorUserId);
+
   // Nouveau jeton PREPARE mais pas encore persiste : tant que l'e-mail n'est
   // pas parti, l'ancien jeton (toujours en base) doit rester valable. Avant
   // ce correctif, le tokenHash etait ecrase avant l'envoi : un echec d'envoi
@@ -853,7 +992,7 @@ export async function resendInvitation(invitationId: string, tenantId: string, a
   // Send email
   let emailSent = true;
   try {
-    const roleLabels = await resolveRoleLabels(invitation.roleIds);
+    const roleLabels = await resolveRoleLabels(invitation.roleIds, tenantId);
     const sendResult = await emailService.sendInviteEmail(
       invitation.email,
       token,
@@ -918,7 +1057,7 @@ async function findSingleDefaultPendingInvitation(tenantId: string) {
     where: { tenantId, status: InvitationStatus.PENDING },
     orderBy: { createdAt: 'asc' },
     take: 2,
-    select: { id: true, email: true, status: true, tenantId: true }
+    select: { id: true, email: true, status: true, tenantId: true, roleIds: true }
   });
   if (pending.length > 1) {
     throw new ConflictError(
@@ -949,7 +1088,7 @@ export async function regenerateInvitationLinkForPlatform(
   const invitation = invitationId
     ? await prisma.invitation.findFirst({
         where: { id: invitationId, tenantId },
-        select: { id: true, email: true, status: true, tenantId: true }
+        select: { id: true, email: true, status: true, tenantId: true, roleIds: true }
       })
     : await findSingleDefaultPendingInvitation(tenantId);
 
@@ -963,6 +1102,10 @@ export async function regenerateInvitationLinkForPlatform(
   if (invitation.status !== InvitationStatus.PENDING) {
     throw new ConflictError("Aucune invitation en attente pour cette agence : cette invitation n'est plus en attente.");
   }
+
+  // Mêmes règles qu'un renvoi, avec l'agence VISÉE : le périmètre d'agence reste
+  // imposé au super-admin (qui passe la non-escalade).
+  await resolveScopedRolesForActor(invitation.roleIds, tenantId, actorUserId);
 
   const { token, hash } = generateInvitationToken();
   const expiresAt = new Date();
