@@ -160,7 +160,7 @@ const entries: HelpEntry[] = [
       }
     ],
     consequences: [
-      "Saving the roles replaces all of the person's roles with your selection.",
+      "Saving the roles replaces all of the person's roles with your selection. You can add a custom profile only if you are an agency administrator or hold all of its permissions yourself; the profiles the person already has are not questioned.",
       '"Reset the password" sends a link by e-mail and signs the person out.',
       '"Revoke the sessions" signs the person out of all their devices.'
     ],
@@ -180,6 +180,10 @@ const entries: HelpEntry[] = [
       {
         q: 'Where do I find the profiles created by my agency?',
         a: 'In the roles list of the record, next to the standard roles, marked "Custom". They are created under Agency > User profiles.'
+      },
+      {
+        q: "Why can't I set this team member's password myself?",
+        a: 'Only an agency administrator can set a password for a team member who has permissions that you do not have yourself. The server then answers "Only an agency administrator can set a password for this team member. Send them a reset link instead." Use "Reset the password" instead: it sends them a link so they choose their own password.'
       }
     ],
     permissions: {
@@ -754,7 +758,8 @@ const entries: HelpEntry[] = [
     steps: [
       {
         title: 'Enter the profile name',
-        detail: '"Profile name" field: required, 2 to 60 characters. The name must be unique in your agency.'
+        detail:
+          '"Profile name" field: required, 2 to 60 characters, with no comma, "<" or ">". Repeated spaces are reduced to one. The name must differ from the other profiles of your agency and from the standard profiles: a change of capitals, accents or spaces is not enough.'
       },
       {
         title: 'Add a description',
@@ -777,14 +782,14 @@ const entries: HelpEntry[] = [
       }
     ],
     consequences: [
-      "Managing user profiles and the executive's personal estate can never be given by a custom profile, and a profile cannot exceed the rights of an administrator.",
+      "Some permissions can never be given by a custom profile (managing user profiles, inviting, editing and deactivating team members, the executive's personal estate, platform permissions), and a profile cannot exceed the rights of an administrator.",
       'The name must be unique in your agency and different from the standard profiles. An agency can have up to 50 custom profiles.',
       'Once saved, the profile is offered when you invite a team member and on the record of each team member, marked "Custom".'
     ],
     faq: [
       {
-        q: 'Why are some rights missing from the list?',
-        a: 'Some rights cannot be given by an agency: managing user profiles and the personal estate of the executive are reserved. When you start from a standard profile, the screen tells you how many of its rights were ignored for this reason.'
+        q: 'Why do some permissions not appear in the list?',
+        a: 'Some permissions are never given by a custom profile: managing user profiles; inviting team members, editing their profiles and deactivating them; the personal estate of the executive; the platform permissions. They stay reserved for the standard profiles: the agency administrator has them, and the manager can edit team members. Viewing the team members list, however, can be given. When you start from a standard profile that contains some, the screen tells you how many permissions were ignored.'
       },
       {
         q: 'Who can create a profile?',
@@ -818,12 +823,13 @@ const entries: HelpEntry[] = [
       },
       {
         title: 'Edit the name, description and rights',
-        detail: 'Custom profile only: change the fields and tick or untick rights.'
+        detail:
+          'Custom profile only: change the fields and tick or untick rights. The name follows the same rules as at creation: 2 to 60 characters, no comma, "<" or ">", and different from the other profiles of the agency and from the standard profiles.'
       },
       {
         title: 'Save',
         detail:
-          'Click "Save". The message "Profile updated" confirms it and you return to the list. A name of at least 2 characters and at least one right are required.'
+          'Click "Save". The message "Profile updated" confirms it and you return to the list. A name of at least 2 characters and at least one right are required. If you changed nothing, nothing is saved and the activity log is left unchanged.'
       },
       {
         title: 'Delete the profile or go back',
@@ -842,6 +848,10 @@ const entries: HelpEntry[] = [
         a: 'You are viewing a standard profile, which cannot be changed. Click "Create a profile from this one" to get an editable copy.'
       },
       {
+        q: 'Why do some permissions not appear in the list?',
+        a: 'Some permissions are never given by a custom profile: managing user profiles; inviting team members, editing their profiles and deactivating them; the personal estate of the executive; the platform permissions. They stay reserved for the standard profiles: the agency administrator has them, and the manager can edit team members. Viewing the team members list, however, can be given.'
+      },
+      {
         q: 'How do I give this profile to someone?',
         a: 'When you invite a team member, tick it among the roles (it is marked "Custom"). For someone already on the team, open their record and tick it in their roles, then click "Save roles".'
       }
@@ -853,7 +863,6 @@ const entries: HelpEntry[] = [
     related: [
       { label: 'User profiles', helpId: 'administration.equipe.profils-utilisateurs' },
       { label: 'New user profile', helpId: 'administration.equipe.profil-utilisateur-creation' },
-      { label: 'Team member record', helpId: 'administration.equipe.collaborateur-detail' },
       { label: 'Team member record', helpId: 'administration.equipe.collaborateur-detail' }
     ],
     keywords: ['profile', 'edit profile', 'delete profile', 'read-only', 'standard profile', 'rights']

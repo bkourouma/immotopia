@@ -171,7 +171,7 @@ const entries: HelpEntry[] = [
       }
     ],
     consequences: [
-      'Enregistrer les rôles remplace tous les rôles de la personne par votre sélection.',
+      "Enregistrer les rôles remplace tous les rôles de la personne par votre sélection. Vous ne pouvez ajouter un profil personnalisé que si vous êtes administrateur de l'agence ou si vous avez vous-même tous ses droits ; ceux que la personne porte déjà ne sont pas remis en cause.",
       '« Réinitialiser le mot de passe » envoie un lien par e-mail et déconnecte la personne.',
       '« Révoquer les sessions » déconnecte la personne de tous ses appareils.'
     ],
@@ -191,6 +191,10 @@ const entries: HelpEntry[] = [
       {
         q: 'Où trouver les profils créés par mon agence ?',
         a: "Ils sont proposés parmi les rôles de la fiche, à côté des profils standards, avec la pastille « Personnalisé ». Ils se créent dans « Profils d'utilisateurs », dans le menu de l'agence."
+      },
+      {
+        q: 'Pourquoi ne puis-je pas définir moi-même le mot de passe de ce collaborateur ?',
+        a: "Seul un administrateur de l'agence peut imposer un mot de passe à un collaborateur qui a des droits que vous n'avez pas vous-même. Le serveur répond alors « Seul un administrateur de l'agence peut imposer un mot de passe à ce collaborateur. Envoyez-lui un lien de réinitialisation. » : utilisez « Réinitialiser le mot de passe », qui lui envoie un lien pour choisir lui-même son mot de passe."
       }
     ],
     permissions: {
@@ -774,7 +778,7 @@ const entries: HelpEntry[] = [
       {
         title: 'Donner un nom',
         detail:
-          "Champ « Nom du profil » : de 2 à 60 caractères, obligatoire. Il doit être différent de celui des autres profils de l'agence et des profils standards."
+          "Champ « Nom du profil » : de 2 à 60 caractères, obligatoire, sans virgule ni « < » ni « > ». Les espaces multiples sont réduits à un seul. Il doit être différent de celui des autres profils de l'agence et des profils standards : une variante de majuscules, d'accents ou d'espaces ne suffit pas."
       },
       {
         title: 'Décrire le profil',
@@ -797,14 +801,14 @@ const entries: HelpEntry[] = [
       }
     ],
     consequences: [
-      "La gestion des profils et le patrimoine personnel du dirigeant ne peuvent jamais être attribués par un profil personnalisé, et un profil ne peut pas dépasser les droits d'un administrateur de l'agence.",
+      "Certains droits ne peuvent jamais être attribués par un profil personnalisé (gestion des profils, invitation, modification et désactivation des collaborateurs, patrimoine personnel du dirigeant, droits de la plateforme), et un profil ne peut pas dépasser les droits d'un administrateur de l'agence.",
       "Le nom est unique dans l'agence (sans tenir compte des majuscules) et différent de celui des profils standards. Une agence peut avoir 50 profils personnalisés au plus.",
       "Une fois créé, le profil est proposé à l'invitation d'un collaborateur et sur la fiche d'un collaborateur existant, avec la pastille « Personnalisé »."
     ],
     faq: [
       {
-        q: 'Pourquoi certains droits sont-ils absents de la liste ?',
-        a: "La liste ne propose que les droits qu'une agence peut attribuer : ceux d'un administrateur de l'agence, sans la gestion des profils ni le patrimoine personnel. Si vous partez d'un profil standard qui en contient, un message précise combien de droits ont été ignorés."
+        q: "Pourquoi certains droits n'apparaissent-ils pas dans la liste ?",
+        a: "Certains droits ne se donnent jamais par un profil personnalisé : gérer les profils d'utilisateurs ; inviter des collaborateurs, modifier leurs profils et les désactiver ; le patrimoine personnel du dirigeant ; les droits de la plateforme. Ils restent réservés aux profils standards : l'Administrateur de l'agence les a, et le Gestionnaire peut modifier les collaborateurs. Consulter la liste des collaborateurs, en revanche, peut s'attribuer. Si vous partez d'un profil standard qui en contient, un message précise combien de droits ont été ignorés."
       },
       {
         q: 'Qui peut créer un profil ?',
@@ -838,12 +842,13 @@ const entries: HelpEntry[] = [
       },
       {
         title: 'Modifier le profil (profil personnalisé)',
-        detail: 'Changez « Nom du profil », « Description » ou cochez et décochez des droits.'
+        detail:
+          "Changez « Nom du profil » (2 à 60 caractères, sans virgule ni « < » ni « > », différent du nom d'un autre profil de l'agence ou d'un profil standard), « Description », ou cochez et décochez des droits."
       },
       {
         title: 'Enregistrer',
         detail:
-          'Cliquez sur « Enregistrer ». Le message « Profil mis à jour » confirme et vous revenez à la liste. « Annuler » abandonne les changements.'
+          "Cliquez sur « Enregistrer ». Le message « Profil mis à jour » confirme et vous revenez à la liste. Si vous n'avez rien changé, rien n'est enregistré et le journal d'activité reste inchangé. « Annuler » abandonne les changements."
       },
       {
         title: 'Supprimer ou revenir à la liste',
@@ -860,6 +865,10 @@ const entries: HelpEntry[] = [
       {
         q: 'Pourquoi tout est-il grisé ?',
         a: "Vous consultez un profil standard. Il n'est pas modifiable, mais le bouton « Créer un profil à partir de celui-ci » ouvre la création avec ses droits déjà cochés."
+      },
+      {
+        q: "Pourquoi certains droits n'apparaissent-ils pas dans la liste ?",
+        a: "Certains droits ne se donnent jamais par un profil personnalisé : gérer les profils d'utilisateurs ; inviter des collaborateurs, modifier leurs profils et les désactiver ; le patrimoine personnel du dirigeant ; les droits de la plateforme. Ils restent réservés aux profils standards : l'Administrateur de l'agence les a, et le Gestionnaire peut modifier les collaborateurs. Consulter la liste des collaborateurs, en revanche, peut s'attribuer."
       },
       {
         q: 'Comment attribuer ce profil à une personne ?',
