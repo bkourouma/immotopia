@@ -269,7 +269,7 @@ export const RolePermissionForm: React.FC<RolePermissionFormProps> = props => {
             disabled={readOnly}
             maxLength={DESCRIPTION_MAX}
             showCount
-            autoSize={{ minRows: 2, maxRows: 5 }}
+            rows={3}
             onChange={event => setDescription(event.target.value)}
           />
         </Form.Item>
