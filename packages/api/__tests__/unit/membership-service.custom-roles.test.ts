@@ -11,7 +11,7 @@ const tx: any = {
   tenantClient: { count: jest.fn() },
   refreshToken: { updateMany: jest.fn() },
   role: { findMany: jest.fn() },
-  userRole: { deleteMany: jest.fn(), createMany: jest.fn(), count: jest.fn() }
+  userRole: { deleteMany: jest.fn(), createMany: jest.fn(), count: jest.fn(), findMany: jest.fn() }
 };
 const prismaMock: any = {
   membership: { findUnique: jest.fn(), findMany: jest.fn(), count: jest.fn() },
@@ -73,6 +73,7 @@ beforeEach(() => {
   prismaMock.$transaction.mockImplementation(async (cb: (client: unknown) => Promise<unknown>) => cb(tx));
   tx.$executeRaw.mockResolvedValue(1);
   tx.userRole.count.mockResolvedValue(0);
+  tx.userRole.findMany.mockResolvedValue([]);
   tx.tenantClient.count.mockResolvedValue(0);
   mockGetUserPermissions.mockResolvedValue([]);
 });
@@ -140,7 +141,6 @@ describe('updateMemberRoles : profils personnalisés', () => {
       statusCode: 403,
       message: 'Vous ne pouvez pas attribuer un profil qui donne plus de droits que les vôtres.'
     });
-    expect(prismaMock.$transaction).not.toHaveBeenCalled();
     expectNoWrite();
   });
 
@@ -175,15 +175,15 @@ describe('updateMemberRoles : profils personnalisés', () => {
     expectNoWrite();
   });
 
-  it('(e) acteur rétrogradé entre-temps (permissions relues sous verrou) : 403, aucune écriture', async () => {
+  it('(e) permissions de l’acteur relues sous verrou (fresh) : acteur rétrogradé, 403, aucune écriture', async () => {
     scene('manager');
-    mockGetUserPermissions.mockResolvedValueOnce(['PROPERTIES_VIEW', 'USERS_EDIT']).mockResolvedValueOnce([]);
+    mockGetUserPermissions.mockResolvedValue([]);
     prismaMock.role.findMany.mockResolvedValue([CUSTOM]);
     tx.role.findMany.mockResolvedValue([CUSTOM]);
     await expect(updateMemberRoles('target', T, { roleIds: ['r-custom'] }, 'actor')).rejects.toMatchObject({
       statusCode: 403
     });
-    expect(mockGetUserPermissions).toHaveBeenCalledTimes(2);
+    expect(mockGetUserPermissions).toHaveBeenCalledWith('actor', T, { fresh: true });
     expectNoWrite();
   });
 
@@ -195,6 +195,93 @@ describe('updateMemberRoles : profils personnalisés', () => {
     expect(tx.userRole.createMany).toHaveBeenCalledWith({
       data: [{ userId: 'target', roleId: 'r-agent', tenantId: T }]
     });
+  });
+});
+
+describe('updateMemberRoles : non-escalade limitée aux profils ajoutés', () => {
+  const RICH = row('r-rich', 'TENANT_CUSTOM_RICH', T, ['PROPERTIES_VIEW', 'USERS_EDIT', 'FINANCE_EDIT']);
+  const rolesFor = (...rows: any[]) => {
+    prismaMock.role.findMany.mockResolvedValue(rows);
+    tx.role.findMany.mockResolvedValue(rows);
+  };
+  const MSG = 'Vous ne pouvez pas attribuer un profil qui donne plus de droits que les vôtres.';
+
+  beforeEach(() => {
+    scene('manager');
+    mockGetUserPermissions.mockResolvedValue(['PROPERTIES_VIEW', 'USERS_EDIT']);
+  });
+
+  it('(1) ajoute un profil standard à un membre qui porte déjà un profil riche : accepté', async () => {
+    tx.userRole.findMany.mockResolvedValue([{ roleId: 'r-rich' }]);
+    rolesFor(RICH, AGENT);
+    await updateMemberRoles('target', T, { roleIds: ['r-rich', 'r-agent'] }, 'actor');
+    expect(tx.userRole.findMany).toHaveBeenCalledWith({
+      where: { userId: 'target', tenantId: T },
+      select: { roleId: true }
+    });
+    expect(tx.userRole.createMany).toHaveBeenCalledWith({
+      data: [
+        { userId: 'target', roleId: 'r-rich', tenantId: T },
+        { userId: 'target', roleId: 'r-agent', tenantId: T }
+      ]
+    });
+  });
+
+  it('(2) ajoute le profil riche à un membre qui ne le portait pas : 403, aucune écriture', async () => {
+    tx.userRole.findMany.mockResolvedValue([{ roleId: 'r-agent' }]);
+    rolesFor(RICH, AGENT);
+    await expect(updateMemberRoles('target', T, { roleIds: ['r-rich', 'r-agent'] }, 'actor')).rejects.toMatchObject({
+      statusCode: 403,
+      message: MSG
+    });
+    expectNoWrite();
+  });
+
+  it('(3) liste renvoyée telle quelle, sans ajout : acceptée', async () => {
+    tx.userRole.findMany.mockResolvedValue([{ roleId: 'r-rich' }, { roleId: 'r-agent' }]);
+    rolesFor(RICH, AGENT);
+    await updateMemberRoles('target', T, { roleIds: ['r-rich', 'r-agent'] }, 'actor');
+    expect(tx.userRole.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('(4) profil retiré puis rajouté en deux appels : le rajout est contrôlé (403)', async () => {
+    // Appel 1 : le membre porte RICH + AGENT, on retire RICH (rien d'ajouté, aucun contrôle).
+    rolesFor(AGENT);
+    await updateMemberRoles('target', T, { roleIds: ['r-agent'] }, 'actor');
+    expect(tx.userRole.createMany).toHaveBeenCalledTimes(1);
+    expect(mockGetUserPermissions).not.toHaveBeenCalled();
+
+    // Appel 2 : il ne porte plus que AGENT, on rajoute RICH.
+    tx.userRole.findMany.mockResolvedValue([{ roleId: 'r-agent' }]);
+    rolesFor(RICH, AGENT);
+    await expect(updateMemberRoles('target', T, { roleIds: ['r-rich', 'r-agent'] }, 'actor')).rejects.toMatchObject({
+      statusCode: 403,
+      message: MSG
+    });
+    expect(tx.userRole.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('le contrôle voit l’état lu sous verrou, pas un état lu avant', async () => {
+    const order: string[] = [];
+    tx.$executeRaw.mockImplementation(async () => {
+      order.push('lock');
+      return 1;
+    });
+    tx.userRole.findMany.mockImplementation(async () => {
+      order.push('read');
+      return [{ roleId: 'r-rich' }];
+    });
+    tx.userRole.deleteMany.mockImplementation(async () => {
+      order.push('delete');
+      return { count: 1 };
+    });
+    rolesFor(RICH, AGENT);
+    await updateMemberRoles('target', T, { roleIds: ['r-rich', 'r-agent'] }, 'actor');
+    const lock = order.indexOf('lock');
+    expect(lock).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('read')).toBeGreaterThan(lock);
+    expect(order.indexOf('read')).toBeLessThan(order.indexOf('delete'));
+    expect(prismaMock.userRole).not.toHaveProperty('findMany');
   });
 });
 

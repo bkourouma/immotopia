@@ -33,11 +33,17 @@ export const MAX_CUSTOM_ROLES_PER_TENANT = 50;
 
 /**
  * Permissions qu'un profil personnalisé ne peut jamais porter : la gestion des
- * profils elle-même (pas d'auto-escalade) et les données personnelles du
- * patrimoine (réservées au dirigeant et au propriétaire d'espace).
+ * profils elle-même (pas d'auto-escalade), les données personnelles du
+ * patrimoine (réservées au dirigeant et au propriétaire d'espace) et la gestion
+ * des collaborateurs : inviter, modifier et désactiver des collaborateurs restent
+ * aux profils standards Administrateur et Gestionnaire — hypothèse H7 du
+ * 12/12/2026, à valider. `USERS_VIEW` reste attribuable.
  */
 export const NON_ASSIGNABLE_PERMISSION_KEYS: readonly string[] = Object.freeze([
   'TENANT_ROLES_MANAGE',
+  'USERS_CREATE',
+  'USERS_EDIT',
+  'USERS_DISABLE',
   PATRIMOINE_PERSONAL_VIEW,
   PATRIMOINE_PERSONAL_EDIT
 ]);

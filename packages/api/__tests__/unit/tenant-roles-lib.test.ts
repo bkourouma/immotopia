@@ -53,7 +53,10 @@ describe('constantes et clés des profils personnalisés', () => {
     expect([...NON_ASSIGNABLE_PERMISSION_KEYS].sort()).toEqual([
       'PATRIMOINE_PERSONAL_EDIT',
       'PATRIMOINE_PERSONAL_VIEW',
-      'TENANT_ROLES_MANAGE'
+      'TENANT_ROLES_MANAGE',
+      'USERS_CREATE',
+      'USERS_DISABLE',
+      'USERS_EDIT'
     ]);
     expect(Object.isFrozen(NON_ASSIGNABLE_PERMISSION_KEYS)).toBe(true);
     expect(SYSTEM_ROLE_WHERE).toEqual({ tenantId: null });
@@ -137,10 +140,28 @@ describe('getAssignablePermissionKeys', () => {
   });
 
   it('utilise le client fourni (transaction) plutôt que le client global', async () => {
-    const tx = { role: { findFirst: jest.fn().mockResolvedValue(roleRow('admin', { perms: ['USERS_EDIT'] })) } };
-    await expect(getAssignablePermissionKeys(tx as any)).resolves.toEqual(['USERS_EDIT']);
+    const tx = { role: { findFirst: jest.fn().mockResolvedValue(roleRow('admin', { perms: ['USERS_VIEW'] })) } };
+    await expect(getAssignablePermissionKeys(tx as any)).resolves.toEqual(['USERS_VIEW']);
     expect(tx.role.findFirst).toHaveBeenCalledTimes(1);
     expect(prismaMock.role.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("H7 : n'inclut jamais la gestion des collaborateurs, des profils, le patrimoine personnel ni PLATFORM_*, mais garde USERS_VIEW", async () => {
+    prismaMock.role.findFirst.mockResolvedValue(
+      roleRow('admin', {
+        perms: [
+          'USERS_VIEW',
+          'USERS_CREATE',
+          'USERS_EDIT',
+          'USERS_DISABLE',
+          'TENANT_ROLES_MANAGE',
+          'PATRIMOINE_PERSONAL_VIEW',
+          'PATRIMOINE_PERSONAL_EDIT',
+          'PLATFORM_TENANTS_VIEW'
+        ]
+      })
+    );
+    await expect(getAssignablePermissionKeys()).resolves.toEqual(['USERS_VIEW']);
   });
 });
 

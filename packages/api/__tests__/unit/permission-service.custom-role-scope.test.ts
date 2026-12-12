@@ -69,3 +69,36 @@ describe("getUserPermissions : périmètre d'un profil personnalisé", () => {
     );
   });
 });
+
+describe('getUserPermissions : droits non attribuables ignorés pour un profil personnalisé (H7)', () => {
+  it('profil personnalisé portant TENANT_ROLES_MANAGE, USERS_EDIT ou PLATFORM_* en base : ignorés, les autres gardés', async () => {
+    prismaMock.userRole.findMany.mockResolvedValue([
+      userRole('TENANT_CUSTOM_AAA', 'TENANT', 't1', [
+        'USERS_VIEW',
+        'TENANT_ROLES_MANAGE',
+        'USERS_EDIT',
+        'USERS_CREATE',
+        'USERS_DISABLE',
+        'PLATFORM_TENANTS_VIEW',
+        'PROPERTIES_VIEW'
+      ])
+    ]);
+    await expect(getUserPermissions('u1', 't1', { fresh: true })).resolves.toEqual(['USERS_VIEW', 'PROPERTIES_VIEW']);
+  });
+
+  it('le filtrage est appliqué à la source : le cache ne contient que les droits filtrés', async () => {
+    prismaMock.userRole.findMany.mockResolvedValue([
+      userRole('TENANT_CUSTOM_AAA', 'TENANT', 't1', ['USERS_VIEW', 'USERS_EDIT'])
+    ]);
+    await expect(getUserPermissions('u1', 't1')).resolves.toEqual(['USERS_VIEW']);
+    await expect(getUserPermissions('u1', 't1')).resolves.toEqual(['USERS_VIEW']);
+    expect(prismaMock.userRole.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('profil standard (tenantId null) portant USERS_EDIT : inchangé', async () => {
+    prismaMock.userRole.findMany.mockResolvedValue([
+      userRole('TENANT_MANAGER', 'TENANT', null, ['USERS_EDIT', 'USERS_CREATE', 'USERS_DISABLE'])
+    ]);
+    await expect(getUserPermissions('u1', 't1')).resolves.toEqual(['USERS_EDIT', 'USERS_CREATE', 'USERS_DISABLE']);
+  });
+});

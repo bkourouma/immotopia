@@ -34,6 +34,35 @@ export async function actorMayAssignRoles(
   return customRoles.every(role => role.permissionKeys.every(key => held.has(key)));
 }
 
+/**
+ * Les permissions EFFECTIVES du membre `targetUserId` dans cette agence sont-elles
+ * TOUTES détenues par l'acteur ? Vrai d'office pour le super-admin, un
+ * administrateur ACTIF de l'agence, et l'acteur qui agit sur lui-même ; faux sans
+ * acteur. Sert à refuser une prise de compte : imposer un mot de passe à un membre
+ * plus riche que soi (profil personnalisé « Directeur adjoint », comptable vu par
+ * un gestionnaire…) revient à se connecter à sa place et à hériter de ses droits.
+ *
+ * Lectures fraîches (`fresh: true`, jamais le cache) : la cible d'abord (sans
+ * permission, rien à protéger et l'acteur n'est pas relu), puis l'acteur. Un
+ * membre non ACTIF n'a aucune permission effective : l'appelant vérifie lui-même
+ * le statut de la cible, sous son verrou s'il en tient un.
+ */
+export async function actorCoversMemberPermissions(
+  actorUserId: string | undefined,
+  targetUserId: string,
+  tenantId: string
+): Promise<boolean> {
+  if (!actorUserId) return false;
+  if (actorUserId === targetUserId) return true;
+  if (await isSuperAdminUser(actorUserId)) return true;
+  if (await isActiveTenantAdmin(actorUserId, tenantId)) return true;
+
+  const targetPermissions = await getUserPermissions(targetUserId, tenantId, { fresh: true });
+  if (targetPermissions.length === 0) return true;
+  const held = new Set(await getUserPermissions(actorUserId, tenantId, { fresh: true }));
+  return targetPermissions.every(key => held.has(key));
+}
+
 /** Variante qui lève `ForbiddenError` quand `actorMayAssignRoles` est faux. */
 export async function assertActorMayAssignRoles(
   actorUserId: string | undefined,

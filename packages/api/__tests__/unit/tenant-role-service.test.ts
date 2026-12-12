@@ -75,12 +75,14 @@ import { RoleScope } from '@prisma/client';
 import { PERSONAL_SPACE_OWNER_ROLE_KEY } from '../../src/lib/patrimoine/personal-permissions';
 import { DEFAULT_CATALOG, PACK } from '../../src/lib/subscription/catalog';
 import { MAX_CUSTOM_ROLES_PER_TENANT, tenantRoleScopeWhere } from '../../src/lib/rbac/tenant-roles';
+import { createTenantRoleSchema, updateTenantRoleSchema } from '../../src/controllers/tenant-role-controller';
 import { AppError, NotFoundError, OptionNotIncludedError } from '../../src/middleware/error-middleware';
 import {
   ROLE_DESCRIPTION_MAX,
   ROLE_NAME_MAX,
   ROLE_NAME_MIN,
   STANDARD_ROLE_LABELS_FR,
+  cleanRoleName,
   createTenantRole,
   deleteTenantRole,
   getTenantRole,
@@ -230,7 +232,12 @@ describe('isValidRoleName et constantes', () => {
     ["Chargé d'accueil"],
     ['Équipe – Nord'],
     ['Gestion (A)'],
-    ['x'.repeat(ROLE_NAME_MAX)]
+    ['x'.repeat(ROLE_NAME_MAX)],
+    ['مدير\u200Cالمبيعات'],
+    ['مدير\u200Dالمبيعات'],
+    ['  Chef\u00A0\u00A0 de   chantier  '],
+    [`${'x'.repeat(ROLE_NAME_MAX)}${' '.repeat(10)}`],
+    [`A${'\u00A0'.repeat(20)}B`]
   ])('accepte %j', name => {
     expect(isValidRoleName(name)).toBe(true);
   });
@@ -244,10 +251,27 @@ describe('isValidRoleName et constantes', () => {
     ['un chevron fermant', 'a>b'],
     ['un retour à la ligne', 'a\nb'],
     ['un caractère de contrôle', 'ab\u0007c'],
+    ['U+202E (inversion de sens)', 'ab\u202Ec'],
+    ['U+200B (espace de largeur nulle)', 'ab\u200Bc'],
+    ['U+FEFF en bord', '\uFEFFAdmin'],
+    ['U+FEFF final', 'Admin\uFEFF'],
+    ['U+200E', 'ab\u200Ec'],
+    ['U+200F', 'ab\u200Fc'],
+    ['U+202A', 'ab\u202Ac'],
+    ['U+2066', 'ab\u2066c'],
+    ['U+2069', 'ab\u2069c'],
+    ['U+00AD (trait d’union conditionnel, Cf)', 'ab\u00ADc'],
+    ['2 caractères d’espace insécable', '\u00A0\u00A0'],
+    ['1 caractère plus des espaces', ' A\u00A0 '],
     ['pas une chaîne', 42 as unknown as string],
     ['undefined', undefined as unknown as string]
   ])('refuse un nom : %s', (_label, name) => {
     expect(isValidRoleName(name)).toBe(false);
+  });
+
+  it('cleanRoleName réduit toute suite d’espaces Unicode à un espace ordinaire, sans espace de bord', () => {
+    expect(cleanRoleName('\u00A0 Chef\u00A0\u00A0de \u2009\u2028 chantier\u3000')).toBe('Chef de chantier');
+    expect(cleanRoleName('مدير\u200Cالمبيعات')).toBe('مدير\u200Cالمبيعات');
   });
 
   it('expose les bornes du nom et de la description', () => {
@@ -256,9 +280,20 @@ describe('isValidRoleName et constantes', () => {
     expect(ROLE_DESCRIPTION_MAX).toBe(500);
   });
 
-  it('STANDARD_ROLE_LABELS_FR contient les six libellés français des profils standards', () => {
+  it('STANDARD_ROLE_LABELS_FR contient les libellés français des profils standards, y compris ceux affichés par le web', () => {
     const labels = [...STANDARD_ROLE_LABELS_FR];
-    for (const label of ['Administrateur', 'Gestionnaire', 'Agent', 'Comptable', 'Chef de chantier', 'Magasinier']) {
+    for (const label of [
+      'Administrateur',
+      'Gestionnaire',
+      'Agent',
+      'Comptable',
+      'Chef de chantier',
+      'Magasinier',
+      'Administrateur tenant',
+      'Gestionnaire tenant',
+      'Agent tenant',
+      'Comptable tenant'
+    ]) {
       expect(labels).toContain(label);
     }
   });
@@ -523,8 +558,30 @@ describe('createTenantRole', () => {
     expect(error.message).toBe('Un profil porte déjà ce nom.');
   });
 
-  it.each(['Administrateur', 'gestionnaire', 'AGENT', ' Comptable ', 'Chef de chantier', 'magasinier'])(
-    'refuse le libellé français d’un profil standard « %s » : 409',
+  it.each([
+    'Administrateur',
+    'gestionnaire',
+    'AGENT',
+    ' Comptable ',
+    'Chef de chantier',
+    'magasinier',
+    'Administrateur tenant',
+    'Gestionnaire tenant',
+    'Agent tenant',
+    'agent TENANT',
+    'Comptable tenant'
+  ])('refuse le libellé français d’un profil standard « %s » : 409', async name => {
+    setExistingRoles([]);
+
+    const error = await rejection(createTenantRole(T, ACTOR, { ...input, name }));
+
+    expect(error.statusCode).toBe(409);
+    expect(error.message).toBe('Un profil porte déjà ce nom.');
+    expect(mockTx.role.create).not.toHaveBeenCalled();
+  });
+
+  it.each(['administrator', ' SITE   manager ', 'Storekeeper', 'مدير', 'رئيس موقع', 'أمين المخزن'])(
+    'refuse le libellé anglais ou arabe d’un profil standard « %s » : 409',
     async name => {
       setExistingRoles([]);
 
@@ -535,6 +592,33 @@ describe('createTenantRole', () => {
       expect(mockTx.role.create).not.toHaveBeenCalled();
     }
   );
+
+  it('refuse le nom d’un rôle de plateforme présent en base : 409', async () => {
+    setExistingRoles([{ id: 'p1', name: 'Support plateforme', tenantId: null, key: 'PLATFORM_SUPPORT' }]);
+
+    const error = await rejection(createTenantRole(T, ACTOR, { ...input, name: 'support PLATEFORME' }));
+
+    expect(error.statusCode).toBe(409);
+    expect(mockTx.role.create).not.toHaveBeenCalled();
+  });
+
+  it('lit les profils standards sans filtre de scope (tenantId null ou agence)', async () => {
+    await createTenantRole(T, ACTOR, input);
+
+    const args = mockTx.role.findMany.mock.calls[0][0];
+    expect(args.where).toEqual({ OR: [{ tenantId: null }, { tenantId: T }] });
+    expect(args.where).not.toHaveProperty('scope');
+    expect(args.select).toEqual({ id: true, name: true, tenantId: true });
+  });
+
+  it('refuse la clé USERS_EDIT (hors liste attribuable) : 400', async () => {
+    // La liste attribuable est mockée sans USERS_CREATE / USERS_EDIT / USERS_DISABLE.
+    expect(ASSIGNABLE).not.toContain('USERS_EDIT');
+    const error = await rejection(createTenantRole(T, ACTOR, { ...input, permissionKeys: ['A_VIEW', 'USERS_EDIT'] }));
+
+    expect(error.statusCode).toBe(400);
+    expect(mockTx.role.create).not.toHaveBeenCalled();
+  });
 
   it('refuse une permission hors du catalogue attribuable : 400', async () => {
     const error = await rejection(
@@ -680,6 +764,78 @@ describe('updateTenantRole', () => {
     expect(mockInvalidateCache).not.toHaveBeenCalled();
   });
 
+  describe('modification sans changement réel', () => {
+    it('même nom, même description, mêmes permissions (autre ordre) : aucune écriture, audit ni invalidation, détail courant', async () => {
+      setRoleLookup(roleRow('r1', { name: 'Régisseur', description: 'Desc', perms: ['B_VIEW', 'A_VIEW'] }));
+      mockTx.userRole.count.mockResolvedValue(3);
+
+      const result = await updateTenantRole(T, 'r1', ACTOR, {
+        name: '  Régisseur\u00A0 ',
+        description: ' Desc ',
+        permissionKeys: ['B_VIEW', 'A_VIEW', 'A_VIEW']
+      });
+
+      expect(mockTx.role.update).not.toHaveBeenCalled();
+      expect(mockTx.rolePermission.deleteMany).not.toHaveBeenCalled();
+      expect(mockTx.rolePermission.createMany).not.toHaveBeenCalled();
+      expect(mockRecordAudit).not.toHaveBeenCalled();
+      expect(mockInvalidateCache).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        id: 'r1',
+        name: 'Régisseur',
+        description: 'Desc',
+        memberCount: 3,
+        permissionCount: 2
+      });
+    });
+
+    it('corps vide de changement (nom seul identique) : aucune écriture', async () => {
+      await updateTenantRole(T, 'r1', ACTOR, { name: 'Régisseur' });
+
+      expect(mockTx.role.update).not.toHaveBeenCalled();
+      expect(mockRecordAudit).not.toHaveBeenCalled();
+    });
+
+    it('un changement de casse du nom est un vrai changement', async () => {
+      setRoleLookup(roleRow('r1', { name: 'Comptable senior', perms: ['A_VIEW', 'B_VIEW'] }));
+      setExistingRoles([{ id: 'r1', name: 'Comptable senior', tenantId: T }]);
+
+      await updateTenantRole(T, 'r1', ACTOR, { name: 'comptable senior' });
+
+      expect(mockTx.role.update).toHaveBeenCalledTimes(1);
+      expect(mockRecordAudit).toHaveBeenCalledTimes(1);
+    });
+
+    it('une description qui change est un vrai changement', async () => {
+      await updateTenantRole(T, 'r1', ACTOR, { description: 'Nouvelle' });
+
+      expect(mockTx.role.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('identique mais hors pack : refus de pack comme avant', async () => {
+      mockIsOptionAvailable.mockResolvedValue(false);
+
+      const error = await rejection(updateTenantRole(T, 'r1', ACTOR, { name: 'Régisseur' }));
+
+      expect(error).toBeInstanceOf(OptionNotIncludedError);
+      expect(mockTx.role.update).not.toHaveBeenCalled();
+    });
+
+    it('identique sur un profil standard : 403', async () => {
+      setRoleLookup(standardRow('TENANT_AGENT', 'Agent'));
+
+      const error = await rejection(updateTenantRole(T, 'std-TENANT_AGENT', ACTOR, { name: 'Agent' }));
+
+      expect(error.statusCode).toBe(403);
+    });
+
+    it('permissions hors catalogue restent refusées même sans autre changement : 400', async () => {
+      const error = await rejection(updateTenantRole(T, 'r1', ACTOR, { permissionKeys: ['HORS_CATALOGUE'] }));
+
+      expect(error.statusCode).toBe(400);
+    });
+  });
+
   it('refuse un profil standard : 403 « Les profils standards ne sont pas modifiables. »', async () => {
     setRoleLookup(standardRow('TENANT_AGENT', 'Agent'));
 
@@ -781,6 +937,132 @@ describe('updateTenantRole', () => {
 
     expect(error).toBeInstanceOf(NotFoundError);
     expect(mockTx.role.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('createTenantRole : nom durci', () => {
+  beforeEach(() => {
+    mockTx.permission.findMany.mockImplementation(permissionFindMany);
+    setExistingRoles([
+      { id: 'std-1', name: 'Chef de chantier', tenantId: null },
+      { id: 'std-2', name: 'Administrateur', tenantId: null },
+      { id: 'r2', name: 'Comptable senior', tenantId: T }
+    ]);
+  });
+
+  const create = (name: string) => createTenantRole(T, ACTOR, { name, permissionKeys: ['A_VIEW'] });
+
+  it('« Chef de chantier » avec espace insécable : 409', async () => {
+    const error = await rejection(create('Chef\u00A0de chantier'));
+
+    expect(error.statusCode).toBe(409);
+    expect(error.message).toBe('Un profil porte déjà ce nom.');
+    expect(mockTx.role.create).not.toHaveBeenCalled();
+  });
+
+  it('« ADMINISTRATEUR » en pleine chasse : 409', async () => {
+    const error = await rejection(
+      create('\uFF21\uFF24\uFF2D\uFF29\uFF2E\uFF29\uFF33\uFF34\uFF32\uFF21\uFF34\uFF25\uFF35\uFF32')
+    );
+
+    expect(error.statusCode).toBe(409);
+  });
+
+  it('un nom de l’agence masqué par U+200C ou U+200D : 409', async () => {
+    const error = await rejection(create('Comptable\u200C senior'));
+    expect(error.statusCode).toBe(409);
+    const error2 = await rejection(create('Compt\u200Dable senior'));
+    expect(error2.statusCode).toBe(409);
+  });
+
+  it.each([
+    ['U+202E', 'Agent\u202Ex'],
+    ['U+200B', 'Agent\u200Bx'],
+    ['U+FEFF en bord', '\uFEFFAgent X']
+  ])('%s dans le nom : 400, aucune création', async (_label, name) => {
+    const error = await rejection(create(name));
+
+    expect(error.statusCode).toBe(400);
+    expect(mockTx.role.create).not.toHaveBeenCalled();
+  });
+
+  it('accepte un nom arabe avec U+200C et le conserve tel quel', async () => {
+    await create('مدير\u200Cالمبيعات');
+
+    expect(mockTx.role.create.mock.calls[0][0].data.name).toBe('مدير\u200Cالمبيعات');
+  });
+
+  it('enregistre le nom nettoyé : suite d’espaces (insécables compris) réduite à un espace', async () => {
+    await create('  Chef\u00A0\u00A0 \u2009 adjoint\u00A0 ');
+
+    expect(mockTx.role.create.mock.calls[0][0].data.name).toBe('Chef adjoint');
+  });
+
+  it('juge la longueur sur le nom nettoyé : 2 caractères plus des espaces accepté, trop d’espaces réduits OK', async () => {
+    await create(' \u00A0Ab\u00A0 \u00A0');
+    expect(mockTx.role.create.mock.calls[0][0].data.name).toBe('Ab');
+
+    const long = `${'a'.repeat(30)}${' '.repeat(10)}${'b'.repeat(29)}`;
+    expect(long.length).toBeGreaterThan(ROLE_NAME_MAX);
+    await create(long);
+    expect(mockTx.role.create.mock.calls[1][0].data.name).toBe(`${'a'.repeat(30)} ${'b'.repeat(29)}`);
+  });
+
+  it('un seul caractère entouré d’espaces : 400', async () => {
+    const error = await rejection(create('\u00A0A\u00A0\u00A0'));
+
+    expect(error.statusCode).toBe(400);
+  });
+});
+
+describe('schémas zod du nom de profil', () => {
+  const body = (name: unknown) => ({ name, permissionKeys: ['A_VIEW'] });
+  const MSG_CHARS = 'Le nom du profil ne doit contenir ni virgule, ni « < », ni « > », ni caractère de contrôle.';
+
+  it('accepte et nettoie le nom (espaces Unicode réduits)', () => {
+    const parsed = createTenantRoleSchema.parse(body('  Chef\u00A0\u00A0 de chantier\u00A0'));
+
+    expect(parsed.name).toBe('Chef de chantier');
+  });
+
+  it('accepte un nom arabe avec U+200C et U+200D', () => {
+    expect(createTenantRoleSchema.parse(body('مدير\u200Cالمبيعات\u200Dx')).name).toBe('مدير\u200Cالمبيعات\u200Dx');
+  });
+
+  it.each([
+    ['U+202E', 'ab\u202Ec'],
+    ['U+200B', 'ab\u200Bc'],
+    ['U+FEFF en bord', '\uFEFFAdmin'],
+    ['U+FEFF final', 'Admin\uFEFF'],
+    ['virgule', 'a,b'],
+    ['chevron', 'a<b'],
+    ['contrôle', 'a\nb']
+  ])('refuse %s avec le message des caractères interdits', (_label, name) => {
+    const result = createTenantRoleSchema.safeParse(body(name));
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map(issue => issue.message)).toContain(MSG_CHARS);
+  });
+
+  it('juge la longueur sur le nom nettoyé', () => {
+    expect(createTenantRoleSchema.safeParse(body(' \u00A0Ab\u00A0 ')).success).toBe(true);
+    expect(createTenantRoleSchema.safeParse(body(`${'a'.repeat(30)}${' '.repeat(10)}${'b'.repeat(29)}`)).success).toBe(
+      true
+    );
+
+    const short = createTenantRoleSchema.safeParse(body('\u00A0A\u00A0\u00A0'));
+    expect(short.error?.issues.map(i => i.message)).toContain('Le nom du profil doit contenir au moins 2 caractères.');
+
+    const long = createTenantRoleSchema.safeParse(body('x'.repeat(61)));
+    expect(long.error?.issues.map(i => i.message)).toContain('Le nom du profil ne doit pas dépasser 60 caractères.');
+  });
+
+  it('updateTenantRoleSchema : nom optionnel, nettoyé, et refus d’un champ inconnu', () => {
+    expect(updateTenantRoleSchema.parse({ description: 'x' })).toEqual({ description: 'x' });
+    expect(updateTenantRoleSchema.parse({ name: 'A\u00A0\u00A0B' }).name).toBe('A B');
+    expect(updateTenantRoleSchema.safeParse({ name: '\uFEFFAdmin' }).success).toBe(false);
+    expect(updateTenantRoleSchema.safeParse({ name: 'Ab', key: 'X' }).success).toBe(false);
+    expect(updateTenantRoleSchema.safeParse({}).success).toBe(false);
   });
 });
 

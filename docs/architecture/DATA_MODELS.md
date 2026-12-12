@@ -184,8 +184,10 @@ Règles :
 - La permission `TENANT_ROLES_MANAGE` (gestion des profils), créée par la même
   migration, est accordée à `TENANT_ADMIN` et `PLATFORM_SUPER_ADMIN` ; elle n'est
   jamais attribuable à un profil personnalisé.
-- `UserRole`, les invitations et le calcul des permissions sont inchangés : un
-  profil personnalisé se porte comme n'importe quel rôle.
+- `UserRole` est inchangé ; le calcul des permissions ignore un profil rattaché à une autre
+  agence que celle du contexte ; les invitations revalident leurs profils à l'acceptation (un
+  profil disparu ou d'une autre agence est ignoré). Un profil personnalisé se porte comme
+  n'importe quel rôle.
 - Migration additive et idempotente : colonne, index, clé étrangère, permission.
 
 ### `RoleMenuAccess` — menus coupés : défaut + surcharge par agence

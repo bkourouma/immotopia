@@ -14,7 +14,11 @@ jest.mock('../../src/services/tenant-admin-guard', () => ({
   isSuperAdminUser: (...args: unknown[]) => mockIsSuperAdminUser(...args)
 }));
 
-import { actorMayAssignRoles, assertActorMayAssignRoles } from '../../src/services/role-assignment-guard';
+import {
+  actorCoversMemberPermissions,
+  actorMayAssignRoles,
+  assertActorMayAssignRoles
+} from '../../src/services/role-assignment-guard';
 
 const T = 't1';
 const MESSAGE = 'Vous ne pouvez pas attribuer un profil qui donne plus de droits que les vôtres.';
@@ -102,5 +106,68 @@ describe('actorMayAssignRoles (variante booléenne)', () => {
     await expect(actorMayAssignRoles('actor', T, [custom('A', 'B')])).resolves.toBe(false);
     mockIsActiveTenantAdmin.mockResolvedValue(true);
     await expect(actorMayAssignRoles('actor', T, [custom('A', 'B')])).resolves.toBe(true);
+  });
+});
+
+describe('actorCoversMemberPermissions', () => {
+  function perms(map: Record<string, string[]>) {
+    mockGetUserPermissions.mockImplementation(async (userId: string) => map[userId] ?? []);
+  }
+
+  it('acteur absent : faux, sans aucune lecture', async () => {
+    await expect(actorCoversMemberPermissions(undefined, 'target', T)).resolves.toBe(false);
+    expectNoActorLookup();
+  });
+
+  it('acteur qui agit sur lui-même : vrai, sans aucune lecture', async () => {
+    await expect(actorCoversMemberPermissions('actor', 'actor', T)).resolves.toBe(true);
+    expectNoActorLookup();
+  });
+
+  it('super-admin : vrai sans lire les permissions', async () => {
+    mockIsSuperAdminUser.mockResolvedValue(true);
+    perms({ target: ['A', 'Z'] });
+    await expect(actorCoversMemberPermissions('actor', 'target', T)).resolves.toBe(true);
+    expect(mockIsSuperAdminUser).toHaveBeenCalledWith('actor');
+    expect(mockGetUserPermissions).not.toHaveBeenCalled();
+  });
+
+  it("administrateur actif de l'agence : vrai sans lire les permissions", async () => {
+    mockIsActiveTenantAdmin.mockResolvedValue(true);
+    perms({ target: ['A', 'Z'] });
+    await expect(actorCoversMemberPermissions('actor', 'target', T)).resolves.toBe(true);
+    expect(mockIsActiveTenantAdmin).toHaveBeenCalledWith('actor', T);
+    expect(mockGetUserPermissions).not.toHaveBeenCalled();
+  });
+
+  it('droits de la cible tous détenus par l’acteur : vrai, lectures fraîches de la cible puis de l’acteur', async () => {
+    perms({ target: ['A', 'B'], actor: ['A', 'B', 'C'] });
+    await expect(actorCoversMemberPermissions('actor', 'target', T)).resolves.toBe(true);
+    expect(mockGetUserPermissions.mock.calls).toEqual([
+      ['target', T, { fresh: true }],
+      ['actor', T, { fresh: true }]
+    ]);
+  });
+
+  it('droits identiques : vrai', async () => {
+    perms({ target: ['A', 'B'], actor: ['B', 'A'] });
+    await expect(actorCoversMemberPermissions('actor', 'target', T)).resolves.toBe(true);
+  });
+
+  it('une seule permission de la cible manque à l’acteur : faux', async () => {
+    perms({ target: ['A', 'B', 'Z'], actor: ['A', 'B', 'C'] });
+    await expect(actorCoversMemberPermissions('actor', 'target', T)).resolves.toBe(false);
+  });
+
+  it('acteur sans permission face à une cible qui en a : faux', async () => {
+    perms({ target: ['A'] });
+    await expect(actorCoversMemberPermissions('actor', 'target', T)).resolves.toBe(false);
+  });
+
+  it('cible sans permission effective : vrai, l’acteur n’est pas relu', async () => {
+    perms({ target: [] });
+    await expect(actorCoversMemberPermissions('actor', 'target', T)).resolves.toBe(true);
+    expect(mockGetUserPermissions).toHaveBeenCalledTimes(1);
+    expect(mockGetUserPermissions).toHaveBeenCalledWith('target', T, { fresh: true });
   });
 });

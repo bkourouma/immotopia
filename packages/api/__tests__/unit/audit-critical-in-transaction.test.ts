@@ -9,7 +9,7 @@ const tx: any = {
   // Verrou consultatif des administrateurs (updateMemberRoles, disableMember).
   $executeRaw: jest.fn().mockResolvedValue(1),
   userRole: { deleteMany: jest.fn(), createMany: jest.fn(), count: jest.fn() },
-  membership: { update: jest.fn(), count: jest.fn() },
+  membership: { update: jest.fn(), count: jest.fn(), findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE' }) },
   // Invitations en attente de l'auteur désactivé (disableMember).
   invitation: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
   refreshToken: { updateMany: jest.fn() },
@@ -56,7 +56,10 @@ jest.mock('../../src/middleware/session-invalidation', () => ({
   revokeTenantSessions: jest.fn(),
   revokeUserSessions: jest.fn()
 }));
-jest.mock('../../src/services/permission-service', () => ({ invalidateAllUserPermissionCache: jest.fn() }));
+jest.mock('../../src/services/permission-service', () => ({
+  invalidateAllUserPermissionCache: jest.fn(),
+  getUserPermissions: jest.fn().mockResolvedValue([])
+}));
 jest.mock('../../src/services/email-service', () => ({
   emailService: { sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined) }
 }));

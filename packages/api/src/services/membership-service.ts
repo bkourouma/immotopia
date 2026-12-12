@@ -11,7 +11,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '.
 import crypto from 'crypto';
 import { t } from '../i18n';
 import { findAssignableRolesOrThrow } from '../lib/rbac/tenant-roles';
-import { assertActorMayAssignRoles } from './role-assignment-guard';
+import { actorCoversMemberPermissions, assertActorMayAssignRoles } from './role-assignment-guard';
 import {
   TENANT_ADMIN_ROLE_KEY,
   actorMayTouchAdmin,
@@ -359,9 +359,6 @@ export async function updateMemberRoles(
     );
   }
 
-  // Non-escalade : un profil personnalisé ne s'attribue pas au-delà de ses propres droits.
-  await assertActorMayAssignRoles(actorUserId, tenantId, roles);
-
   // Critical action: roles swap and audit trace commit together or not at all.
   await prisma.$transaction(async tx => {
     // Contrôles rejoués sous le verrou des administrateurs de l'agence : entre
@@ -382,10 +379,26 @@ export async function updateMemberRoles(
       );
     }
 
-    // Profils re-résolus et non-escalade rejouée sous le verrou : un profil
-    // supprimé ou déplacé entre-temps, ou un acteur rétrogradé, est refusé.
+    // Profils re-résolus sous le verrou : un profil supprimé ou déplacé
+    // entre-temps est refusé.
     const rolesNow = await findAssignableRolesOrThrow(data.roleIds, tenantId, tx);
-    await assertActorMayAssignRoles(actorUserId, tenantId, rolesNow);
+
+    // Non-escalade, sous le verrou, sur les seuls profils AJOUTÉS : la fiche
+    // renvoie la liste complète, dont les profils que le membre porte déjà dans
+    // cette agence (état courant lu ici) ; ceux-là, comme les profils retirés,
+    // ne sont pas contrôlés. Lecture inutile sans profil personnalisé.
+    if (rolesNow.some(role => role.tenantId !== null)) {
+      const currentRoles = await tx.userRole.findMany({
+        where: { userId, tenantId },
+        select: { roleId: true }
+      });
+      const alreadyHeld = new Set(currentRoles.map(current => current.roleId));
+      await assertActorMayAssignRoles(
+        actorUserId,
+        tenantId,
+        rolesNow.filter(role => !alreadyHeld.has(role.id))
+      );
+    }
     const roleIds = rolesNow.map(role => role.id);
 
     // Remove existing tenant roles for this user in this tenant
@@ -613,6 +626,47 @@ export async function enableMember(userId: string, tenantId: string, actorUserId
   return updated;
 }
 
+/** Refus d'un mot de passe imposé à un membre protégé (administrateur, ou membre plus riche que l'acteur). */
+function shieldedPasswordError(reason: PasswordShield): ForbiddenError {
+  if (reason === 'MORE_PERMISSIONS') {
+    return new ForbiddenError(
+      t(
+        "Seul un administrateur de l'agence peut imposer un mot de passe à ce collaborateur. Envoyez-lui un lien de réinitialisation."
+      )
+    );
+  }
+  return new ForbiddenError(
+    t(
+      "Seul un administrateur de l'agence peut imposer un mot de passe à un administrateur. Envoyez un lien de réinitialisation."
+    )
+  );
+}
+
+/** Pourquoi un membre est protégé : cible administratrice, ou cible aux droits que l'acteur n'a pas tous. */
+type PasswordShield = 'ADMIN' | 'MORE_PERMISSIONS';
+
+/**
+ * Membre « protégé » face à l'acteur pour la réinitialisation de son mot de
+ * passe : administrateur de l'agence alors que l'acteur n'est ni super-admin ni
+ * administrateur ACTIF, ou membre dont les permissions effectives ne sont pas
+ * TOUTES détenues par l'acteur (`actorCoversMemberPermissions`). Un membre
+ * protégé ne reçoit que le lien de réinitialisation, à SON adresse : ni mot de
+ * passe imposé (l'acteur se connecterait à sa place et hériterait de ses
+ * droits), ni écrasement du hash, ni révocation de ses sessions.
+ * `client` : client de transaction quand le contrôle est rejoué sous verrou.
+ */
+async function isPasswordShieldedMember(
+  userId: string,
+  tenantId: string,
+  actorUserId: string | undefined,
+  client: Pick<PrismaTransactionClient, 'userRole'> = prisma
+): Promise<PasswordShield | null> {
+  if ((await isTenantAdmin(userId, tenantId, client)) && !(await actorMayTouchAdmin(actorUserId, tenantId))) {
+    return 'ADMIN';
+  }
+  return (await actorCoversMemberPermissions(actorUserId, userId, tenantId)) ? null : 'MORE_PERMISSIONS';
+}
+
 /**
  * Reset member password
  * @param userId - User ID
@@ -675,15 +729,13 @@ export async function resetMemberPassword(
   // place), et ni écrasement du hash ni révocation de ses sessions (un
   // gestionnaire ne déconnecte pas un administrateur, comme pour
   // `revokeMemberSessions`) : seul le lien de réinitialisation, envoyé à son
-  // adresse, est émis.
-  const targetIsAdmin = await isTenantAdmin(userId, tenantId);
-  const adminShielded = targetIsAdmin && !(await actorMayTouchAdmin(actorUserId, tenantId));
-  if (adminShielded && newPassword) {
-    throw new ForbiddenError(
-      t(
-        "Seul un administrateur de l'agence peut imposer un mot de passe à un administrateur. Envoyez un lien de réinitialisation."
-      )
-    );
+  // adresse, est émis. Même protection pour un membre dont les droits ne sont
+  // pas tous détenus par l'acteur (profil personnalisé plus riche, ou profil
+  // standard que l'acteur n'a pas) : `isPasswordShieldedMember`. Contrôle avancé
+  // ici (refus immédiat, sans hachage inutile), rejoué sous verrou plus bas.
+  const shieldedBefore = await isPasswordShieldedMember(userId, tenantId, actorUserId);
+  if (shieldedBefore && newPassword) {
+    throw shieldedPasswordError(shieldedBefore);
   }
 
   // When the admin does not supply a password, set an unguessable one so the
@@ -704,7 +756,7 @@ export async function resetMemberPassword(
   }
 
   // Hash and update password (jamais pour un compte protégé)
-  const passwordHash = protectedAccount || adminShielded ? null : await hashPassword(password);
+  const passwordHash = protectedAccount || shieldedBefore ? null : await hashPassword(password);
 
   // Issue a single-use reset link instead of e-mailing the password in clear
   // text (e-mail is not a confidential channel and the message is archived).
@@ -714,17 +766,38 @@ export async function resetMemberPassword(
 
   // Critical action: password change, session revocation, reset token and
   // audit trace commit together or not at all.
-  const sessionsRevoked = await prisma.$transaction(async tx => {
-    if (passwordHash) {
+  const { sessionsRevoked, passwordReplaced } = await prisma.$transaction(async tx => {
+    // Contrôles rejoués sous le verrou des administrateurs (celui de
+    // `updateMemberRoles` et `disableMember`) : entre la lecture ci-dessus et
+    // l'écriture, la cible a pu recevoir un profil plus riche, devenir
+    // administratrice ou être désactivée (ses permissions effectives seraient
+    // alors vides), et l'acteur a pu être rétrogradé (TOCTOU).
+    await lockTenantAdminsTx(tx, tenantId);
+    const current = await tx.membership.findUnique({
+      where: { userId_tenantId: { userId, tenantId } },
+      select: { status: true }
+    });
+    if (current?.status !== MembershipStatus.ACTIVE) {
+      throw new ConflictError(t('Seul un membre actif peut voir son mot de passe réinitialisé.'));
+    }
+    const shielded = shieldedBefore || (await isPasswordShieldedMember(userId, tenantId, actorUserId, tx));
+    if (shielded && newPassword) {
+      throw shieldedPasswordError(shielded);
+    }
+
+    // Hash haché plus haut, écrit seulement si la cible n'est (toujours) pas protégée.
+    const hashToWrite = shielded ? null : passwordHash;
+    if (hashToWrite) {
       await tx.user.update({
         where: { id: userId },
-        data: { passwordHash }
+        data: { passwordHash: hashToWrite }
       });
     }
 
-    // Révocation des sessions : toujours, sauf administrateur protégé d'un
-    // gestionnaire et super-admin (portée plateforme, sauté par la fonction).
-    const revocation = adminShielded
+    // Révocation des sessions : toujours, sauf membre protégé (administrateur
+    // ou membre plus riche, face à un acteur qui ne le couvre pas) et
+    // super-admin (portée plateforme, sautée par la fonction).
+    const revocation = shielded
       ? { skipped: true, count: 0 }
       : await revokeUserSessionsInTx(tx, {
           userId,
@@ -751,7 +824,7 @@ export async function resetMemberPassword(
         entityId: userId
       });
     }
-    return !revocation.skipped;
+    return { sessionsRevoked: !revocation.skipped, passwordReplaced: hashToWrite !== null };
   });
 
   // Send password reset notification email
@@ -774,7 +847,7 @@ export async function resetMemberPassword(
   return {
     password: generated ? undefined : password,
     resetLinkSent: true,
-    passwordReplaced: passwordHash !== null,
+    passwordReplaced,
     sessionsRevoked
   };
 }

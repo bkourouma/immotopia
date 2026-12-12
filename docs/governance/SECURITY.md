@@ -252,13 +252,29 @@ tenantId)` ou, pour une lecture, par un filtre `tenantRoleScopeWhere(tenantId)`.
 - **Plafond des droits.** Un profil personnalisé ne porte que des permissions du
   profil standard `TENANT_ADMIN` (`getAssignablePermissionKeys`), moins les droits
   jamais attribuables (`NON_ASSIGNABLE_PERMISSION_KEYS` : `TENANT_ROLES_MANAGE`,
-  `PATRIMOINE_PERSONAL_VIEW`, `PATRIMOINE_PERSONAL_EDIT`) et toute clé `PLATFORM_*`.
-  La gestion des profils reste donc le privilège des administrateurs de
-  l'agence : un profil ne peut pas se l'accorder.
+  `USERS_CREATE`, `USERS_EDIT`, `USERS_DISABLE`, `PATRIMOINE_PERSONAL_VIEW`,
+  `PATRIMOINE_PERSONAL_EDIT`) et toute clé `PLATFORM_*` ; `USERS_VIEW` reste
+  attribuable. La gestion des profils reste donc le privilège des administrateurs
+  de l'agence : un profil ne peut pas se l'accorder. Le refus a lieu à la
+  création et à la modification (400) **et à l'exécution** : le calcul des
+  permissions ignore ces clés pour un profil personnalisé, même posées après coup
+  en base. L'exclusion de `USERS_CREATE`, `USERS_EDIT` et `USERS_DISABLE` est
+  l'hypothèse métier H7 du 12/12/2026, à valider : inviter, modifier et désactiver
+  des collaborateurs restent aux profils standards Administrateur et Gestionnaire.
 - **Non-escalade à l'attribution.** Attribuer un profil PERSONNALISÉ exige d'être
   super-admin, administrateur ACTIF de l'agence, ou de détenir soi-même toutes les
   permissions du profil ; sinon `ForbiddenError`. Les profils standards gardent le
-  comportement existant (garde administrateur ci-dessus).
+  comportement existant (garde administrateur ci-dessus) : la règle ne contrôle que
+  les profils PERSONNALISÉS, et un gestionnaire standard (`USERS_EDIT`) peut donc
+  toujours donner à un AUTRE collaborateur tout profil standard hors
+  administrateur (écart assumé, comportement antérieur conservé).
+- **Pas de prise de compte par réinitialisation du mot de passe.** Un
+  collaborateur qui n'est ni super-admin ni administrateur actif de l'agence ne
+  peut pas imposer un mot de passe à un membre dont les permissions effectives
+  dans l'agence ne sont pas toutes incluses dans les siennes ; il peut seulement
+  envoyer le lien de réinitialisation, qui part vers l'adresse du membre. Un
+  administrateur reste protégé comme avant (garde ci-dessus) ; administrateur actif
+  et super-admin sont inchangés.
 - **Revalidation à l'acceptation d'une invitation.** Les `roleIds` de l'invitation
   sont revérifiés dans le périmètre de l'agence ; un profil supprimé entre-temps est
   ignoré.
@@ -272,6 +288,11 @@ tenantId)` ou, pour une lecture, par un filtre `tenantRoleScopeWhere(tenantId)`.
   (`invalidatePermissionCache`). Ce cache vit dans la mémoire de chaque instance
   (5 minutes) : avec plusieurs instances d'API, un droit retiré peut mettre
   jusqu'à 5 minutes à s'appliquer sur les autres.
+- **Limites connues.** Le canal WhatsApp du stock exige le profil standard Chef de
+  chantier (`lib/stock-whatsapp/registrations/access.ts`) : un profil personnalisé
+  ne l'ouvre pas. À l'acceptation d'une invitation par un nouveau compte, le compte
+  est créé avant la transaction et subsiste sans appartenance si elle est refusée
+  (comportement antérieur).
 
 Détail : [specs/052-profils-utilisateurs/spec.md](../../specs/052-profils-utilisateurs/spec.md).
 

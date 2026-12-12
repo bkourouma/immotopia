@@ -29,6 +29,8 @@ jest.mock('../../src/services/tenant-role-service', () => {
     ROLE_NAME_MAX: actual.ROLE_NAME_MAX,
     ROLE_DESCRIPTION_MAX: actual.ROLE_DESCRIPTION_MAX,
     isValidRoleName: actual.isValidRoleName,
+    cleanRoleName: actual.cleanRoleName,
+    hasValidRoleNameCharacters: actual.hasValidRoleNameCharacters,
     listTenantRoles: (...a: unknown[]) => mockService.listTenantRoles(...a),
     getTenantRoleCapabilities: (...a: unknown[]) => mockService.getTenantRoleCapabilities(...a),
     listAssignablePermissions: (...a: unknown[]) => mockService.listAssignablePermissions(...a),
@@ -59,6 +61,8 @@ import {
   errorHandler
 } from '../../src/middleware/error-middleware';
 import tenantRoutes from '../../src/routes/tenant-routes';
+import { authenticate } from '../../src/middleware/auth-middleware';
+import { requireTenantAccess, requireTenantCollaborator } from '../../src/middleware/tenant-middleware';
 
 const TENANT_ID = 'tenant-1';
 const ACTOR_ID = 'user-1';
@@ -315,31 +319,41 @@ describe('routeur tenant-routes : ordre et gardes', () => {
     expect(getPaths.indexOf('/:tenantId/roles/capabilities')).toBeLessThan(param);
   });
 
-  it('chaque route porte authenticate, accès agence, collaborateur, garde et handler (5 middlewares au moins)', () => {
-    for (const route of routes) {
-      expect(route.handles.length).toBeGreaterThanOrEqual(5);
-    }
-  });
-
   const readKeys = ['USERS_VIEW', 'USERS_CREATE', 'USERS_EDIT', 'TENANT_ROLES_MANAGE'];
 
-  it.each([
-    ['get', '/:tenantId/roles'],
-    ['get', '/:tenantId/roles/capabilities'],
-    ['get', '/:tenantId/roles/:roleId']
-  ])('%s %s : une des permissions de lecture', (method, path) => {
-    const route = find(method, path)!;
-    const guard = route.handles.find(h => Array.isArray(h.anyPermissionKeys));
-    expect(guard?.anyPermissionKeys).toEqual(readKeys);
-  });
+  type Guard = { kind: 'any'; keys: string[] } | { kind: 'one'; key: string };
+  const READ: Guard = { kind: 'any', keys: readKeys };
+  const MANAGE: Guard = { kind: 'one', key: 'TENANT_ROLES_MANAGE' };
 
-  it.each([
-    ['get', '/:tenantId/roles/permissions'],
-    ['post', '/:tenantId/roles'],
-    ['patch', '/:tenantId/roles/:roleId'],
-    ['delete', '/:tenantId/roles/:roleId']
-  ])('%s %s : TENANT_ROLES_MANAGE', (method, path) => {
-    const route = find(method, path)!;
-    expect(route.handles.some(h => h.permissionKey === 'TENANT_ROLES_MANAGE')).toBe(true);
-  });
+  // Contrat §3 : la chaîne exacte, dans l'ordre, de chaque route.
+  const expected: [string, string, Guard, unknown][] = [
+    ['get', '/:tenantId/roles', READ, listTenantRolesHandler],
+    ['get', '/:tenantId/roles/permissions', MANAGE, listAssignablePermissionsHandler],
+    ['get', '/:tenantId/roles/capabilities', READ, getTenantRoleCapabilitiesHandler],
+    ['get', '/:tenantId/roles/:roleId', READ, getTenantRoleHandler],
+    ['post', '/:tenantId/roles', MANAGE, createTenantRoleHandler],
+    ['patch', '/:tenantId/roles/:roleId', MANAGE, updateTenantRoleHandler],
+    ['delete', '/:tenantId/roles/:roleId', MANAGE, deleteTenantRoleHandler]
+  ];
+
+  it.each(expected)(
+    '%s %s : authenticate, accès agence, collaborateur, permission, handler (dans cet ordre)',
+    (method, path, guard, handler) => {
+      const route = find(method, path);
+      expect(route).toBeDefined();
+      const handles = route?.handles ?? [];
+      expect(handles).toHaveLength(5);
+      expect(handles[0]).toBe(authenticate);
+      expect(handles[1]).toBe(requireTenantAccess);
+      expect(handles[2]).toBe(requireTenantCollaborator);
+      if (guard.kind === 'any') {
+        expect(handles[3].anyPermissionKeys).toEqual(guard.keys);
+        expect(handles[3].permissionKey).toBeUndefined();
+      } else {
+        expect(handles[3].permissionKey).toBe(guard.key);
+        expect(handles[3].anyPermissionKeys).toBeUndefined();
+      }
+      expect(handles[4]).toBe(handler);
+    }
+  );
 });

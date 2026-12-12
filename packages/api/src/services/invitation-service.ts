@@ -70,6 +70,36 @@ async function resolveScopedRolesForActor(
 }
 
 /**
+ * Contrôle d'un RENVOI ou d'une RÉGÉNÉRATION : les profils standards de clé
+ * réservée (`RESERVED_ROLE_KEYS`, `tenantId` nul) sont posés par le système
+ * (provisionnement d'un espace particulier : `[TENANT_ADMIN, PERSONAL_SPACE_OWNER]`),
+ * ce n'est pas une attribution de l'acteur. Ils sont écartés du contrôle, pas de
+ * l'invitation (`roleIds` inchangés) ; le reste est contrôlé comme d'habitude.
+ */
+async function resolveScopedRolesForResend(
+  roleIds: readonly string[] | null | undefined,
+  tenantId: string,
+  actorUserId: string | undefined,
+  client: TenantRolesClient = prisma
+): Promise<AssignableRole[]> {
+  if (!roleIds || roleIds.length === 0) return [];
+  const rows = await client.role.findMany({
+    // Lecture bornée aux profils standards de clé réservée : jamais de lecture de `Role` par id direct.
+    where: { ...SYSTEM_ROLE_WHERE, id: { in: [...roleIds] }, key: { in: [...RESERVED_ROLE_KEYS] } },
+    select: { id: true, key: true, tenantId: true }
+  });
+  const systemReserved = new Set(
+    rows.filter(row => (row.tenantId ?? null) === null && RESERVED_ROLE_KEYS.includes(row.key)).map(row => row.id)
+  );
+  return resolveScopedRolesForActor(
+    roleIds.filter(id => !systemReserved.has(id)),
+    tenantId,
+    actorUserId,
+    client
+  );
+}
+
+/**
  * Création d'une invitation : rôles dans le périmètre de l'agence, non-escalade
  * des profils personnalisés, et garde administrateur pour TENANT_ADMIN. Sans ce
  * contrôle, l'endpoint d'invitation permettrait d'attribuer un rôle PLATFORM, ou
@@ -842,7 +872,8 @@ export async function acceptInvitation(data: AcceptInvitationRequest) {
     // n'élève personne à l'acceptation. Sans effet pour les profils standards.
     // Refus aussi quand l'invitation citait des profils et qu'il n'en reste
     // aucun d'attribuable : aucun membre n'est créé sans profil. Dans les deux
-    // cas, l'invité lit le même message qu'une invitation expirée ou révoquée.
+    // cas, l'invité reçoit le même type d'erreur (409) qu'une invitation
+    // expirée ou révoquée, mais avec son propre message.
     const invitationNoLongerUsable =
       (invitation.roleIds.length > 0 && grantableRoles.length === 0) ||
       !(await actorMayAssignRoles(invitation.invitedBy, invitation.tenantId, grantableRoles));
@@ -978,7 +1009,7 @@ export async function resendInvitation(invitationId: string, tenantId: string, a
   // Renvoyer = relancer l'attribution : rôles revalidés dans le périmètre de
   // l'agence, et non-escalade des profils personnalisés appliquée à l'acteur du
   // renvoi. Contrôlé avant tout nouveau jeton ni e-mail.
-  await resolveScopedRolesForActor(invitation.roleIds, tenantId, actorUserId);
+  await resolveScopedRolesForResend(invitation.roleIds, tenantId, actorUserId);
 
   // Nouveau jeton PREPARE mais pas encore persiste : tant que l'e-mail n'est
   // pas parti, l'ancien jeton (toujours en base) doit rester valable. Avant
@@ -1105,7 +1136,7 @@ export async function regenerateInvitationLinkForPlatform(
 
   // Mêmes règles qu'un renvoi, avec l'agence VISÉE : le périmètre d'agence reste
   // imposé au super-admin (qui passe la non-escalade).
-  await resolveScopedRolesForActor(invitation.roleIds, tenantId, actorUserId);
+  await resolveScopedRolesForResend(invitation.roleIds, tenantId, actorUserId);
 
   const { token, hash } = generateInvitationToken();
   const expiresAt = new Date();
