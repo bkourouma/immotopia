@@ -8,7 +8,7 @@ import { listTenantRoles } from '../../services/tenant-role-service';
 import { roleDisplayName } from '../../utils/role-display';
 import { CustomRoleTag } from '../../components/tenant/CustomRoleTag';
 import type { ColumnsType } from 'antd/es/table';
-import { ConfirmAction, PageHeader, StateBlock, Table } from '../../components/primitives';
+import { AccessDenied, ConfirmAction, PageHeader, StateBlock, Table } from '../../components/primitives';
 import { useListSearch } from '../../hooks/useListSearch';
 import { queryKey, entityKeyPrefix, STALE_TIME } from '../../lib/query-keys';
 import { collectAllPages } from '../../utils/table-export/collect';
@@ -43,6 +43,8 @@ export const CollaboratorsList: React.FC = () => {
   const access = useMyMenuAccess(tenantId);
   const can = (permission: string) =>
     access.ready && (access.permissions === null || access.permissions.has(permission));
+  // Lecture (liste, fiche, invitations) : USERS_VIEW. Si la lecture des droits échoue, `permissions` est nul : comportement inchangé.
+  const canView = can('USERS_VIEW');
   const canInvite = can('USERS_CREATE');
   const canDisable = can('USERS_DISABLE');
   const canEnable = can('USERS_EDIT');
@@ -51,7 +53,7 @@ export const CollaboratorsList: React.FC = () => {
   const { data: roles } = useQuery({
     queryKey: queryKey('tenant-roles', tenantId),
     queryFn: () => listTenantRoles(tenantId as string),
-    enabled: Boolean(tenantId),
+    enabled: Boolean(tenantId) && canView,
     staleTime: STALE_TIME.reference
   });
 
@@ -91,7 +93,7 @@ export const CollaboratorsList: React.FC = () => {
   } = useQuery({
     queryKey: queryKey('members', tenantId, search.apiParams),
     queryFn: () => listMembers(tenantId as string, search.apiParams),
-    enabled: Boolean(tenantId),
+    enabled: Boolean(tenantId) && canView,
     staleTime: STALE_TIME.list,
     placeholderData: keepPreviousData
   });
@@ -233,6 +235,9 @@ export const CollaboratorsList: React.FC = () => {
       )
     }
   ];
+
+  if (!access.ready) return <StateBlock variant="loading" />;
+  if (!canView) return <AccessDenied reason="role" />;
 
   return (
     <>
