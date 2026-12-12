@@ -676,7 +676,7 @@ const entries: HelpEntry[] = [
           label: 'Team members',
           description: 'Number of team members of the agency who have this profile.'
         },
-        { key: 'droits', label: 'Rights', description: 'Number of rights the profile contains.' }
+        { key: 'droits', label: 'Permissions', description: 'Number of permissions the profile contains.' }
       ],
       notes: [
         '"Standard profiles" card: profiles supplied by ImmoTopia, identical for every agency, read-only.',
@@ -687,7 +687,7 @@ const entries: HelpEntry[] = [
       {
         title: 'View a standard profile and its rights',
         detail:
-          '"Standard profiles" card: click "View rights" on a row. The profile opens in read-only mode. The table also shows the number of team members and of rights of each profile.'
+          '"Standard profiles" card: click "View permissions" on a row. The profile opens in read-only mode. The table also shows the number of team members and of permissions of each profile.'
       },
       {
         title: 'Create a custom profile',
@@ -768,7 +768,7 @@ const entries: HelpEntry[] = [
       {
         title: 'Tick the rights',
         detail:
-          'Rights are grouped. Tick a right, or "Select all" on a group header. "Search for a right" filters the list, and a counter shows how many rights are selected out of the total.'
+          'Permissions are grouped. Tick a permission, or "Select all" on a group header. "Search for a permission" filters the list, and a counter shows how many permissions are selected out of the total.'
       },
       {
         title: 'Save',
@@ -814,7 +814,7 @@ const entries: HelpEntry[] = [
       {
         title: 'Read the rights',
         detail:
-          'Rights are grouped; open a group to see them. The counter shows how many are ticked. "Search for a right" filters the list.'
+          'Permissions are grouped; open a group to see them. The counter shows how many are ticked. "Search for a permission" filters the list.'
       },
       {
         title: 'Edit the name, description and rights',

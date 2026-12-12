@@ -11,6 +11,7 @@ import {
   createTenantRole,
   deleteTenantRole,
   getTenantRole,
+  getTenantRoleCapabilities,
   updateTenantRole
 } from '../../services/tenant-role-service';
 import { getPermissionLabelFr } from '../../constants/permissions-labels';
@@ -125,10 +126,30 @@ export const RolePermissionForm: React.FC<RolePermissionFormProps> = props => {
     navigate(listPath);
   };
 
-  const fail = (err: unknown, fallback: string) => {
+  /**
+   * Le serveur répond 409 à un nom déjà pris comme à un plafond de profils atteint ; son message,
+   * traduit dans la langue de la requête, ne sert jamais à les distinguer. À la création, on relit
+   * donc les capacités de l'agence : plafond atteint (ou relecture impossible) → bandeau, sinon
+   * champ « Nom ». À la modification, le plafond ne s'applique pas : toujours le champ « Nom ».
+   */
+  const capacityReached = async (): Promise<boolean> => {
+    try {
+      // Lecture directe : passer par le cache ferait basculer l'éditeur sur son écran « plafond »
+      // et ferait disparaître ce formulaire avec son message. La clé est seulement marquée périmée.
+      const caps = await getTenantRoleCapabilities(tenantId);
+      void queryClient.invalidateQueries({
+        queryKey: queryKey('tenant-roles-capabilities', tenantId),
+        refetchType: 'none'
+      });
+      return caps.customRoleCount >= caps.maxCustomRoles;
+    } catch {
+      return true;
+    }
+  };
+
+  const fail = async (err: unknown, fallback: string) => {
     const { status, text } = serverMessage(err, fallback);
-    // Un conflit de nom se lit sur le champ ; tout le reste dans le bandeau.
-    if (status === 409 && /\bnom\b/i.test(text)) setNameError(text);
+    if (status === 409 && (role || !(await capacityReached()))) setNameError(text);
     else setError(text);
   };
 
@@ -143,7 +164,7 @@ export const RolePermissionForm: React.FC<RolePermissionFormProps> = props => {
       else await createTenantRole(tenantId, input);
       await refreshAndLeave(role ? t('Profil mis à jour') : t('Profil créé'));
     } catch (err) {
-      fail(err, t("Impossible d'enregistrer ce profil."));
+      await fail(err, t("Impossible d'enregistrer ce profil."));
     } finally {
       setSaving(false);
     }
