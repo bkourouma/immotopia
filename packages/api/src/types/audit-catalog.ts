@@ -90,6 +90,10 @@ export const AUDIT_CATALOG: Record<AuditActionKey, AuditCatalogEntry> = {
   [AuditActionKey.USER_ENABLED]: tenant('ADMIN', { critical: true }),
   [AuditActionKey.ROLE_ASSIGNED]: tenant('SECURITY', { critical: true }),
   [AuditActionKey.ROLE_REMOVED]: tenant('SECURITY', { critical: true }),
+  // Profils d'utilisateurs de l'agence : les droits d'un profil changent, trace dans la transaction.
+  [AuditActionKey.TENANT_ROLE_CREATED]: tenant('SECURITY', { critical: true }),
+  [AuditActionKey.TENANT_ROLE_UPDATED]: tenant('SECURITY', { critical: true }),
+  [AuditActionKey.TENANT_ROLE_DELETED]: tenant('SECURITY', { critical: true }),
   [AuditActionKey.PASSWORD_RESET]: tenant('SECURITY', { critical: true }),
   [AuditActionKey.SESSIONS_REVOKED]: tenant('SECURITY', { critical: true }),
 

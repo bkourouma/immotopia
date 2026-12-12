@@ -66,7 +66,10 @@ const TENANT_ADMIN_TEST_PERMISSIONS = [
   'RENTAL_DOCUMENTS_VIEW',
   'RENTAL_DOCUMENTS_GENERATE',
   // Journal d'activite de l'agence (ADR-006) : octroye des la creation du role.
-  'TENANT_AUDIT_VIEW'
+  'TENANT_AUDIT_VIEW',
+  // Profils d'utilisateurs de l'agence (/roles) : octroyee des la creation du role, le cache de
+  // permissions de 5 minutes par utilisateur ne verrait pas un octroi tardif.
+  'TENANT_ROLES_MANAGE'
 ] as const;
 
 let tenantAdminRoleId: string | null = null;

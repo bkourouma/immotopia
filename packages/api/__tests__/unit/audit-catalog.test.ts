@@ -258,7 +258,11 @@ describe('catalogue d’audit', () => {
       'IMPERSONATION_STARTED',
       'IMPERSONATION_ENDED',
       'IMPERSONATION_DENIED',
-      'IMPERSONATION_REQUEST'
+      'IMPERSONATION_REQUEST',
+      // Profils d'utilisateurs créés par l'agence (lot 1) : ajoutés après la migration.
+      'TENANT_ROLE_CREATED',
+      'TENANT_ROLE_UPDATED',
+      'TENANT_ROLE_DELETED'
     ];
     const fromCatalog = Object.fromEntries(
       Object.entries(AUDIT_CATALOG)
