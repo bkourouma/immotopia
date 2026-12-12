@@ -240,8 +240,9 @@ périmètre d'agence est posé à la main par `lib/rbac/tenant-roles.ts`, et ces
 ne se contournent pas.
 
 - **Tout identifiant de rôle reçu d'une requête** (corps, chemin, invitation,
-  réattribution à l'acceptation) passe par `findAssignableRolesOrThrow(roleIds,
-tenantId)` ou, pour une lecture, par un filtre `tenantRoleScopeWhere(tenantId)`.
+  réattribution à l'acceptation) passe par
+  `findAssignableRolesOrThrow(roleIds, tenantId)` ou, pour une lecture, par un
+  filtre `tenantRoleScopeWhere(tenantId)`.
   Jamais un `findMany({ where: { id: { in } } })` direct sur `Role` : il
   attribuerait, ou révélerait, le profil d'une autre agence. Pour ajouter une
   condition à `tenantRoleScopeWhere`, la composer avec `AND`, ne pas étaler le

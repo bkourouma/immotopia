@@ -58,9 +58,25 @@ export interface RolePermissionFormProps {
   initialSourceId?: string;
 }
 
-function serverMessage(err: unknown, fallback: string): { status?: number; text: string } {
-  const response = (err as { response?: { status?: number; data?: { message?: string } } })?.response;
-  return { status: response?.status, text: response?.data?.message || fallback };
+interface ServerFieldError {
+  field?: string;
+  message?: string;
+}
+
+function serverMessage(err: unknown, fallback: string): { status?: number; text: string; details: ServerFieldError[] } {
+  const response = (err as { response?: { status?: number; data?: { message?: string; errors?: ServerFieldError[] } } })
+    ?.response;
+  const errors = response?.data?.errors;
+  return {
+    status: response?.status,
+    text: response?.data?.message || fallback,
+    details: Array.isArray(errors) ? errors : []
+  };
+}
+
+/** Motifs distincts non vides, dans l'ordre reçu, joints par un espace. */
+function joinReasons(details: ServerFieldError[]): string {
+  return [...new Set(details.map(detail => detail.message?.trim()).filter(Boolean))].join(' ');
 }
 
 const RetiredPermissions: React.FC<{ keys: string[] }> = ({ keys }) => (
@@ -148,9 +164,16 @@ export const RolePermissionForm: React.FC<RolePermissionFormProps> = props => {
   };
 
   const fail = async (err: unknown, fallback: string) => {
-    const { status, text } = serverMessage(err, fallback);
-    if (status === 409 && (role || !(await capacityReached()))) setNameError(text);
-    else setError(text);
+    const { status, text, details } = serverMessage(err, fallback);
+    if (status === 409 && (role || !(await capacityReached()))) {
+      setNameError(text);
+      return;
+    }
+    // 400 de validation : motif du nom sous le champ, autres motifs dans le bandeau.
+    const forName = status === 400 ? joinReasons(details.filter(detail => detail.field === 'name')) : '';
+    const others = status === 400 ? joinReasons(details.filter(detail => detail.field !== 'name')) : '';
+    if (forName) setNameError(forName);
+    setError(forName || others ? others || null : text);
   };
 
   const save = async () => {
