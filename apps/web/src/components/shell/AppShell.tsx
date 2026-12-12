@@ -12,7 +12,8 @@ import {
 } from '../../hooks/useMenuAccess';
 import { useScrollRestoration } from '../../hooks/useScrollRestoration';
 import { actionForPath } from '../../navigation/actions';
-import { getNavigation } from '../../navigation/model';
+import { MORE_TAB_HREF, getNavigation } from '../../navigation/model';
+import type { PersonaNav } from '../../navigation/model';
 import { featureForAgencyPath, isAgencyPathNotIncluded } from '../../navigation/route-features';
 import { particulierNavigation } from '../../navigation/particulier';
 import { useTenantType } from '../../hooks/useTenantType';
@@ -165,7 +166,12 @@ export const AppShell: React.FC = () => {
    * decide de montrer a ce role. Sans ce filtrage, l'ecran d'administration ne
    * serait qu'une declaration d'intention.
    */
-  const { disabled: disabledMenuKeys, enabled: enabledMenuKeys, permissions } = useMyMenuAccess(navContext.tenantId);
+  const {
+    disabled: disabledMenuKeys,
+    enabled: enabledMenuKeys,
+    permissions,
+    ready: menuAccessReady
+  } = useMyMenuAccess(navContext.tenantId);
   // Abonnement de l'agence : seul le collaborateur a un menu d'agence.
   const { access: featureAccess, loading: featureAccessLoading } = useFeatureAccessState(
     navContext.tenantId,
@@ -227,7 +233,7 @@ export const AppShell: React.FC = () => {
   // Le socle (contacts, biens, tableau de bord…) monte aussitôt.
   const awaitingModuleAccess = featureAccessLoading && featureForAgencyPath(location.pathname) !== null;
 
-  const nav = useFilteredNavigation(
+  const filteredNav = useFilteredNavigation(
     personaNav,
     effectiveDisabledMenuKeys,
     // Pendant la lecture des droits : socle seul, pas de menu complet qui clignote.
@@ -235,6 +241,16 @@ export const AppShell: React.FC = () => {
     ownAssetsOnly,
     permissions,
     enabledMenuKeys
+  );
+  // Refus par défaut : tant que les droits et les menus coupés du collaborateur
+  // ne sont pas lus, aucune entrée (BUG-2026-12-12-004). Le cadre reste posé,
+  // donc pas de saut de mise en page ; l'API reste juge de chaque accès.
+  const nav = useMemo<PersonaNav | null>(
+    () =>
+      filteredNav && filteredNav.id === 'collaborateur' && !menuAccessReady
+        ? { ...filteredNav, tree: [], tabs: filteredNav.tabs.filter(tab => tab.href === MORE_TAB_HREF) }
+        : filteredNav,
+    [filteredNav, menuAccessReady]
   );
 
   // Refus d'abonnement (403 MODULE_NOT_INCLUDED / MODULE_READ_ONLY /

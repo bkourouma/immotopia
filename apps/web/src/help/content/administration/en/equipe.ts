@@ -174,10 +174,6 @@ const entries: HelpEntry[] = [
         a: 'From the team members list, with the "Deactivate" and "Activate" icons of the row.'
       },
       {
-        q: 'Why is the status shown in English for a deactivated team member?',
-        a: 'This is a known display flaw of this screen: the word "DISABLED" in capitals may appear instead of "Deactivated".'
-      },
-      {
         q: 'Where do I find the profiles created by my agency?',
         a: 'In the roles list of the record, next to the standard roles, marked "Custom". They are created under Agency > User profiles.'
       },
@@ -241,7 +237,8 @@ const entries: HelpEntry[] = [
         'Agent: limited rights, properties and visits, contacts and deals. The screen may add the word "tenant" to this name.',
         'Accountant: billing and accounting information. The screen may add the word "tenant" to this name.',
         'Storekeeper: receives, issues, transfers and counts stock, without seeing values or accounting.',
-        'Site manager: counts the stock of their sites, notably by WhatsApp, without validating the inventory or seeing values.'
+        'Site manager: counts the stock of their sites, notably by WhatsApp, without validating the inventory or seeing values.',
+        'Custom profiles: the list also offers the profiles created by your agency, recognisable by the "Custom" label. They are created in the "User profiles" screen.'
       ]
     },
     steps: [
@@ -276,7 +273,10 @@ const entries: HelpEntry[] = [
       roles: ['Agency administrator', 'Agency manager'],
       note: 'Requires "Edit team members".'
     },
-    related: [{ label: 'Team member record', helpId: 'administration.equipe.collaborateur-detail' }],
+    related: [
+      { label: 'Team member record', helpId: 'administration.equipe.collaborateur-detail' },
+      { label: 'User profiles', helpId: 'administration.equipe.profils-utilisateurs' }
+    ],
     keywords: ['role', 'rights', 'permissions', 'administrator', 'accountant', 'agent', 'storekeeper']
   },
   {
@@ -408,7 +408,8 @@ const entries: HelpEntry[] = [
       notes: [
         'Common roles: Agency administrator, Agency manager, Agent, Accountant, Storekeeper, Site manager.',
         'The screen still shows some names with the word "tenant" (for example "Agency manager tenant"): it is the same role.',
-        'A ticked card is outlined in blue.'
+        'A ticked card is outlined in blue.',
+        'Custom profiles: the list also offers the profiles created by your agency, recognisable by the "Custom" label. They are created in the "User profiles" screen.'
       ]
     },
     steps: [
@@ -434,7 +435,10 @@ const entries: HelpEntry[] = [
       }
     ],
     permissions: { note: 'Giving the administrator role is reserved for administrators of the agency.' },
-    related: [{ label: 'Invite a team member', helpId: 'administration.equipe.inviter' }],
+    related: [
+      { label: 'Invite a team member', helpId: 'administration.equipe.inviter' },
+      { label: 'User profiles', helpId: 'administration.equipe.profils-utilisateurs' }
+    ],
     keywords: ['role', 'rights', 'administrator', 'agent', 'accountant']
   },
 

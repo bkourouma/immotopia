@@ -469,6 +469,17 @@ export function getAuditResourceDisplayLabel(
     if (email) return { label: `${typeLabel} – ${email}` };
   }
 
+  // Profil d'utilisateurs : l'audit enregistre son nom sous `roleName` (tenant-role-service).
+  // Le nom seul suffit : l'action de la ligne dit déjà qu'il s'agit d'un profil.
+  if (resourceType === 'Role') {
+    const name = typeof d.roleName === 'string' ? d.roleName.trim() : '';
+    if (name)
+      return {
+        label: name,
+        tooltip: resourceId ? t('Identifiant technique : {{resourceId}}', { resourceId: resourceId }) : undefined
+      };
+  }
+
   if (resourceType === 'Tenant') {
     const name = d.name;
     if (name) return { label: `${typeLabel} – ${name}` };

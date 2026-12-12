@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { App, Card, Button, Descriptions, Checkbox, Space, Typography } from 'antd';
 import { ArrowLeftOutlined, EditOutlined, KeyOutlined, LogoutOutlined } from '@ant-design/icons';
 import {
@@ -9,6 +10,8 @@ import {
   revokeMemberSessions,
   Member
 } from '../../services/membership-service';
+import { useMyMenuAccess } from '../../hooks/useMenuAccess';
+import { detailKey, entityKeyPrefix, queryKey, STALE_TIME } from '../../lib/query-keys';
 import { listTenantRoles, type TenantRoleSummary } from '../../services/tenant-role-service';
 import { roleDisplayName, roleDisplayDescription } from '../../utils/role-display';
 import { CustomRoleTag } from '../../components/tenant/CustomRoleTag';
@@ -19,10 +22,14 @@ import { localizedRecord } from '../../i18n/localized';
 
 import { activeLocale } from '../../i18n/format';
 const statusLabels: Record<string, string> = localizedRecord(() => ({
-  ACTIVE: 'Actif',
+  ACTIVE: t('Actif'),
   PENDING_INVITE: t('Invitation en attente'),
+  DISABLED: t('Désactivé'),
   INACTIVE: t('Désactivé')
 }));
+
+/** Même repli que la liste : un statut inconnu s'affiche comme « Désactivé ». */
+const statusLabel = (status: string): string => statusLabels[status] ?? statusLabels.DISABLED;
 
 export const CollaboratorDetail: React.FC = () => {
   const { message } = App.useApp();
@@ -30,55 +37,67 @@ export const CollaboratorDetail: React.FC = () => {
 
   const { tenantId, userId } = useParams<{ tenantId: string; userId: string }>();
   const navigate = useNavigate();
-  const [member, setMember] = useState<Member | null>(null);
-  const [availableRoles, setAvailableRoles] = useState<TenantRoleSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
   const [savingRoles, setSavingRoles] = useState(false);
 
+  // Mêmes droits que l'API (USERS_EDIT : rôles, mot de passe, sessions). Avant la réponse, rien n'est proposé ;
+  // administrateur d'agence et super-admin : `permissions` vaut null, tout reste proposé.
+  const access = useMyMenuAccess(tenantId);
+  const canEdit = access.ready && (access.permissions === null || access.permissions.has('USERS_EDIT'));
+
+  const memberKey = detailKey('members', tenantId, userId ?? '');
+  const fetchMember = () => getMember(tenantId as string, userId as string);
+  const memberQuery = useQuery({
+    queryKey: memberKey,
+    queryFn: fetchMember,
+    enabled: Boolean(tenantId && userId),
+    staleTime: STALE_TIME.list
+  });
+  const rolesQuery = useQuery({
+    queryKey: queryKey('tenant-roles', tenantId),
+    queryFn: () => listTenantRoles(tenantId as string),
+    enabled: Boolean(tenantId),
+    staleTime: STALE_TIME.reference
+  });
+  const availableRoles: TenantRoleSummary[] = rolesQuery.data ?? [];
+
+  const response = memberQuery.data;
+  const member: Member | null = response?.success ? response.data : null;
+  const loading = memberQuery.isPending;
+  const error = memberQuery.isError
+    ? (memberQuery.error as { response?: { data?: { message?: string } } }).response?.data?.message ||
+      t('Erreur lors du chargement du collaborateur')
+    : response && !response.success
+      ? t('Erreur lors du chargement du collaborateur')
+      : null;
+  const loadMember = () => void memberQuery.refetch();
+
+  // La sélection ne vient du serveur qu'au premier chargement de ce collaborateur (et après un
+  // enregistrement réussi, plus bas) : un rechargement en arrière-plan (retour de focus,
+  // invalidation) ne doit jamais écraser des cases cochées et pas encore enregistrées.
+  const initializedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (tenantId && userId) {
-      loadMember();
-      loadAvailableRoles();
-    }
-  }, [tenantId, userId]);
-
-  const loadMember = async () => {
-    if (!tenantId || !userId) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await getMember(tenantId, userId);
-      if (response.success) {
-        setMember(response.data);
-        setSelectedRoleIds(response.data.roles.map(r => r.id));
-      } else {
-        setError(t('Erreur lors du chargement du collaborateur'));
-      }
-    } catch (err: any) {
-      setError(err.response?.data?.message || t('Erreur lors du chargement du collaborateur'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const loadAvailableRoles = async () => {
-    try {
-      if (!tenantId) return;
-      setAvailableRoles(await listTenantRoles(tenantId));
-    } catch (err) {
-      console.error('Error loading roles:', err);
-    }
-  };
+    if (!member || initializedFor.current === member.userId) return;
+    initializedFor.current = member.userId;
+    setSelectedRoleIds(member.roles.map(r => r.id));
+  }, [member]);
 
   const handleSaveRoles = async () => {
     if (!tenantId || !userId) return;
     setSavingRoles(true);
     try {
       await updateMember(tenantId, userId, { roleIds: selectedRoleIds });
-      await loadMember();
       message.success(t('Rôles mis à jour avec succès'));
+      // Relecture après enregistrement : la sélection reprend alors l'état du serveur.
+      try {
+        const fresh = await queryClient.fetchQuery({ queryKey: memberKey, queryFn: fetchMember, staleTime: 0 });
+        if (fresh.success) setSelectedRoleIds(fresh.data.roles.map(r => r.id));
+      } catch {
+        // La sélection saisie reste affichée ; l'écran se resynchronisera au prochain chargement.
+      }
+      // La liste des collaborateurs (colonne et filtre « Rôle ») doit relire les rôles à jour.
+      await queryClient.invalidateQueries({ queryKey: entityKeyPrefix('members', tenantId) });
     } catch (err: any) {
       message.error(err.response?.data?.message || t('Erreur lors de la mise à jour'));
     } finally {
@@ -185,7 +204,7 @@ export const CollaboratorDetail: React.FC = () => {
           <Descriptions column={{ xs: 1, sm: 2 }} bordered size="small">
             <Descriptions.Item label={t('Email')}>{member.user.email}</Descriptions.Item>
             <Descriptions.Item label={t('Nom complet')}>{member.user.fullName || '—'}</Descriptions.Item>
-            <Descriptions.Item label={t('Statut')}>{statusLabels[member.status] ?? member.status}</Descriptions.Item>
+            <Descriptions.Item label={t('Statut')}>{statusLabel(member.status)}</Descriptions.Item>
             <Descriptions.Item label={t('Dernière connexion')}>
               {member.user.lastLoginAt ? new Date(member.user.lastLoginAt).toLocaleString(activeLocale()) : t('Jamais')}
             </Descriptions.Item>
@@ -199,11 +218,14 @@ export const CollaboratorDetail: React.FC = () => {
               <Typography.Text type="secondary">{t('Chargement des rôles...')}</Typography.Text>
             ) : (
               <>
-                <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
-                  {t("Les changements ne sont appliqués qu'après « Enregistrer les rôles ».")}
-                </Typography.Text>
+                {canEdit && (
+                  <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+                    {t("Les changements ne sont appliqués qu'après « Enregistrer les rôles ».")}
+                  </Typography.Text>
+                )}
                 <Checkbox.Group
                   value={selectedRoleIds}
+                  disabled={!canEdit}
                   onChange={ids => setSelectedRoleIds(ids as string[])}
                   style={{ width: '100%', display: 'block' }}
                 >
@@ -229,33 +251,37 @@ export const CollaboratorDetail: React.FC = () => {
                     })}
                   </Space>
                 </Checkbox.Group>
-                <Button
-                  type="primary"
-                  icon={<EditOutlined />}
-                  onClick={handleSaveRoles}
-                  loading={savingRoles}
-                  style={{ marginTop: 16 }}
-                >
-                  {t('Enregistrer les rôles')}
-                </Button>
+                {canEdit && (
+                  <Button
+                    type="primary"
+                    icon={<EditOutlined />}
+                    onClick={handleSaveRoles}
+                    loading={savingRoles}
+                    style={{ marginTop: 16 }}
+                  >
+                    {t('Enregistrer les rôles')}
+                  </Button>
+                )}
               </>
             )}
           </div>
 
-          {/* Actions */}
-          <div style={{ marginTop: 32, paddingTop: 24, borderTop: '1px solid #f0f0f0' }}>
-            <Typography.Text strong style={{ display: 'block', marginBottom: 12 }}>
-              <HelpSectionTitle title={t('Actions')} helpId="administration.equipe.collaborateur-detail.actions" />
-            </Typography.Text>
-            <Space wrap>
-              <Button icon={<KeyOutlined />} onClick={handleResetPassword}>
-                {t('Réinitialiser le mot de passe')}
-              </Button>
-              <Button icon={<LogoutOutlined />} onClick={handleRevokeSessions} danger>
-                {t('Révoquer les sessions')}
-              </Button>
-            </Space>
-          </div>
+          {/* Actions : réservées à USERS_EDIT, comme les routes de l'API */}
+          {canEdit && (
+            <div style={{ marginTop: 32, paddingTop: 24, borderTop: '1px solid #f0f0f0' }}>
+              <Typography.Text strong style={{ display: 'block', marginBottom: 12 }}>
+                <HelpSectionTitle title={t('Actions')} helpId="administration.equipe.collaborateur-detail.actions" />
+              </Typography.Text>
+              <Space wrap>
+                <Button icon={<KeyOutlined />} onClick={handleResetPassword}>
+                  {t('Réinitialiser le mot de passe')}
+                </Button>
+                <Button icon={<LogoutOutlined />} onClick={handleRevokeSessions} danger>
+                  {t('Révoquer les sessions')}
+                </Button>
+              </Space>
+            </div>
+          )}
         </Card>
       </Space>
     </>
