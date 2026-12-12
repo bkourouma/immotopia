@@ -81,6 +81,13 @@ export const PERMISSION_LABELS_FR: Record<string, PermissionLabelFr> = localized
     description: t("Consulter le journal des notifications de l'agence et renvoyer les envois en échec.")
   },
 
+  TENANT_ROLES_MANAGE: {
+    label: t("Gérer les profils d'utilisateurs"),
+    description: t(
+      "Créer, modifier et supprimer les profils d'utilisateurs de l'agence, et les attribuer à ses collaborateurs."
+    )
+  },
+
   // --- Utilisateurs / collaborateurs ---
   USERS_VIEW: {
     label: t('Voir les collaborateurs'),
@@ -386,6 +393,31 @@ export const PERMISSION_LABELS_FR: Record<string, PermissionLabelFr> = localized
   STOCK_ALERTS_VIEW: {
     label: t('Alertes de stock'),
     description: t('Consulter et traiter les alertes, et les recevoir par e-mail.')
+  },
+
+  // --- Syndic et relevés de gérance (migration 20261006130000) ---
+  // Descriptions du seed sans accents côté API : ces entrées priment.
+  SYNDIC_VIEW: {
+    label: t('Voir le module Syndic'),
+    description: t('Consulter les copropriétés, lots, appels de charges, finances et assemblées générales.')
+  },
+  SYNDIC_CREATE: {
+    label: t('Créer des copropriétés'),
+    description: t('Créer une copropriété, des lots ou des appels de charges.')
+  },
+  SYNDIC_EDIT: {
+    label: t('Modifier le module Syndic'),
+    description: t(
+      'Gérer les encaissements, relances, fonds, prestataires, factures et assemblées générales de la copropriété.'
+    )
+  },
+  OWNER_STATEMENTS_VIEW: {
+    label: t('Voir les relevés de gérance'),
+    description: t('Consulter les relevés de gérance des propriétaires.')
+  },
+  OWNER_STATEMENTS_EDIT: {
+    label: t('Gérer les relevés de gérance'),
+    description: t('Créer, recalculer et envoyer les relevés de gérance des propriétaires.')
   }
 }));
 
@@ -393,15 +425,18 @@ export const PERMISSION_LABELS_FR: Record<string, PermissionLabelFr> = localized
 export const PERMISSION_GROUP_LABELS_FR: Record<string, string> = localizedRecord(() => ({
   PLATFORM: t('Plateforme (administration centrale)'),
   TENANT: t('Paramètres du tenant'),
-  USERS: 'Collaborateurs',
-  BILLING: 'Facturation',
+  USERS: t('Collaborateurs'),
+  BILLING: t('Facturation'),
   CRM: t('CRM (contacts, affaires, activités)'),
   PROPERTIES: t('Biens immobiliers'),
   RENTAL: t('Location (baux, loyers, documents)'),
-  MAINTENANCE: 'Maintenance',
-  COMMUNICATION: 'Communication',
+  MAINTENANCE: t('Maintenance'),
+  COMMUNICATION: t('Communication'),
   FINANCE: t('Finance'),
-  STOCK: t('Stock de chantier')
+  STOCK: t('Stock de chantier'),
+  SYNDIC: t('Syndic'),
+  OWNER: t('Relevés de gérance'),
+  PATRIMOINE: t('Patrimoine personnel')
 }));
 
 /** Noms et descriptions en français des rôles (clé technique → libellé) */

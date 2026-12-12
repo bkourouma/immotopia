@@ -6,21 +6,14 @@ import {
   isInvitationEmailNotSent
 } from '../../services/invitation-service';
 import { getTenant, Tenant } from '../../services/tenant-service';
-import apiClient from '../../utils/api-client';
-import { getRoleLabelFr } from '../../constants/permissions-labels';
+import { listTenantRoles, type TenantRoleSummary } from '../../services/tenant-role-service';
+import { roleDisplayName, roleDisplayDescription } from '../../utils/role-display';
+import { CustomRoleTag } from '../../components/tenant/CustomRoleTag';
 import { Mail } from 'lucide-react';
 import { App, Button, Input } from 'antd';
 import { PageHeader } from '../../components/primitives';
 import { t } from '../../i18n/t';
 import { HelpButton } from '../../help';
-
-interface Role {
-  id: string;
-  key: string;
-  name: string;
-  description: string | null;
-  scope: 'PLATFORM' | 'TENANT';
-}
 
 export const AdminInviteCollaborator: React.FC = () => {
   const { message } = App.useApp();
@@ -28,7 +21,7 @@ export const AdminInviteCollaborator: React.FC = () => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [roles, setRoles] = useState<Role[]>([]);
+  const [roles, setRoles] = useState<TenantRoleSummary[]>([]);
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [formData, setFormData] = useState<InviteCollaboratorRequest>({
     email: '',
@@ -55,11 +48,9 @@ export const AdminInviteCollaborator: React.FC = () => {
   };
 
   const loadRoles = async () => {
+    if (!tenantId) return;
     try {
-      const response = await apiClient.get('/roles?scope=TENANT');
-      if (response.data.success) {
-        setRoles(response.data.data || []);
-      }
+      setRoles(await listTenantRoles(tenantId));
     } catch (err) {
       console.error('Error loading roles:', err);
       setRoles([]);
@@ -183,7 +174,8 @@ export const AdminInviteCollaborator: React.FC = () => {
             ) : (
               <div className="space-y-2">
                 {roles.map(role => {
-                  const { name: labelFr, description: descFr } = getRoleLabelFr(role.key, role.name, role.description);
+                  const labelFr = roleDisplayName(role);
+                  const descFr = roleDisplayDescription(role);
                   return (
                     <label
                       key={role.id}
@@ -201,7 +193,10 @@ export const AdminInviteCollaborator: React.FC = () => {
                         className="h-4 w-4 text-primary focus:ring-primary border-gray-300 rounded"
                       />
                       <div className="ms-3">
-                        <div className="text-sm font-medium text-gray-900">{labelFr}</div>
+                        <div className="text-sm font-medium text-gray-900">
+                          {labelFr}
+                          {role.isCustom && <CustomRoleTag />}
+                        </div>
                         {descFr && <div className="text-sm text-gray-500">{descFr}</div>}
                       </div>
                     </label>

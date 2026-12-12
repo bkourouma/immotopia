@@ -640,6 +640,8 @@ model Tenant {
 
   // Relationships
   roleMenuAccess RoleMenuAccess[]
+  /// Profils d'utilisateurs créés par l'agence (Role.tenantId).
+  customRoles    Role[]
   clients        TenantClient[]
 
   // New relationships for multi-tenant RBAC
@@ -1031,20 +1033,30 @@ model Membership {
 }
 
 // Role
+/// `tenantId` null = profil standard de la plateforme (TENANT_ADMIN, TENANT_AGENT…,
+/// rôles PLATFORM), commun à toutes les agences et jamais modifiable par une agence.
+/// `tenantId` renseigné = profil personnalisé créé par CETTE agence (scope TENANT,
+/// clé `TENANT_CUSTOM_<32 hex>` générée par le serveur) : visible et attribuable
+/// dans cette agence seulement (`lib/rbac/tenant-roles.ts`). `key` reste unique
+/// sur toute la plateforme. Nullable par conception : exempté de la garde tenant
+/// (`EXEMPT_MODELS` de `utils/prisma-tenant-guard-extension.ts`).
 model Role {
   id          String    @id @default(uuid())
   key         String    @unique
   name        String
   description String?   @db.Text
   scope       RoleScope
+  tenantId    String?   @map("tenant_id")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
+  tenant      Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   permissions RolePermission[]
   userRoles   UserRole[]
 
   @@index([scope])
   @@index([key])
+  @@index([tenantId])
   @@map("roles")
 }
 

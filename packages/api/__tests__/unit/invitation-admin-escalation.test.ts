@@ -36,8 +36,23 @@ jest.mock('../../src/services/whatsapp-contact-resolve', () => ({
 import { inviteCollaborator } from '../../src/services/invitation-service';
 
 const T = 't1';
-const ADMIN_ROLE = { id: 'r-admin', key: 'TENANT_ADMIN', scope: 'TENANT' };
-const AGENT_ROLE = { id: 'r-agent', key: 'TENANT_AGENT', scope: 'TENANT' };
+// Lignes au format lu par `findAssignableRolesOrThrow` (profils standards : tenantId null).
+const ADMIN_ROLE = {
+  id: 'r-admin',
+  key: 'TENANT_ADMIN',
+  name: 'Admin',
+  scope: 'TENANT',
+  tenantId: null,
+  permissions: []
+};
+const AGENT_ROLE = {
+  id: 'r-agent',
+  key: 'TENANT_AGENT',
+  name: 'Agent',
+  scope: 'TENANT',
+  tenantId: null,
+  permissions: []
+};
 
 /** Acteur 'actor' : gestionnaire par défaut ; `admin` / `superAdmin` l'élèvent. */
 function scene(opts: { admin?: boolean; superAdmin?: boolean } = {}) {

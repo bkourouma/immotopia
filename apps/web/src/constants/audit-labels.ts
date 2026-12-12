@@ -130,6 +130,11 @@ export const AUDIT_ACTION_LABELS_FR: Record<string, string> = localizedRecord(()
   TENANT_DATA_EXPORT_DOWNLOADED: t("Téléchargement d'un export des données de l'agence"),
   TENANT_DATA_EXPORT_DELETED: t("Suppression d'un export des données de l'agence"),
 
+  // Profils d'utilisateurs personnalisés de l'agence
+  TENANT_ROLE_CREATED: t("Création d'un profil d'utilisateurs personnalisé de l'agence"),
+  TENANT_ROLE_UPDATED: t("Modification d'un profil d'utilisateurs personnalisé de l'agence"),
+  TENANT_ROLE_DELETED: t("Suppression d'un profil d'utilisateurs personnalisé de l'agence"),
+
   // Abonnements – détail
   SUBSCRIPTION_ITEM_ADDED: t("Ajout d'un pack ou d'une extension à l'abonnement"),
   SUBSCRIPTION_ITEM_REMOVED: t("Retrait d'un pack ou d'une extension de l'abonnement"),
@@ -462,6 +467,17 @@ export function getAuditResourceDisplayLabel(
   if (resourceType === 'Invitation') {
     const email = d.email;
     if (email) return { label: `${typeLabel} – ${email}` };
+  }
+
+  // Profil d'utilisateurs : l'audit enregistre son nom sous `roleName` (tenant-role-service).
+  // Le nom seul suffit : l'action de la ligne dit déjà qu'il s'agit d'un profil.
+  if (resourceType === 'Role') {
+    const name = typeof d.roleName === 'string' ? d.roleName.trim() : '';
+    if (name)
+      return {
+        label: name,
+        tooltip: resourceId ? t('Identifiant technique : {{resourceId}}', { resourceId: resourceId }) : undefined
+      };
   }
 
   if (resourceType === 'Tenant') {

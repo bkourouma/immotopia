@@ -57,9 +57,20 @@ import { AppError, ErrorCode } from '../middleware/error-middleware';
  * D2/D3 — exemptions and per-model treatment
  * ---------------------------------------------------------------------------
  *
- * - `Tenant`, `User`, `Role`, `Permission` carry no `tenantId`/`tenant_id`
+ * - `Tenant`, `User`, `Permission` carry no `tenantId`/`tenant_id`
  *   field at all (they are platform-wide models): they never appear in the
  *   derived map, nothing to special-case.
+ * - `Role.tenantId` is nullable by design (profils d'utilisateurs créés par
+ *   l'agence): `null` = profil standard of the platform (`TENANT_ADMIN`…, and
+ *   every `PLATFORM` role), shared by all agencies and read by key from any
+ *   context (`findUnique({ where: { key: 'TENANT_ADMIN' } })`); set = custom
+ *   profile of that agency only. A query without the field is therefore
+ *   legitimate, and a profil standard row would never "match" the context
+ *   tenant. `Role` is in `EXEMPT_MODELS`; the agency scope is enforced
+ *   explicitly by `lib/rbac/tenant-roles.ts` (`tenantRoleScopeWhere`,
+ *   `findAssignableRolesOrThrow`) and, for permissions, by
+ *   `services/permission-service.ts` (a custom role never grants anything
+ *   outside its own agency).
  * - `UserRole.tenantId`, `AuditLog.tenantId` and `RoleMenuAccess.tenantId` are nullable **by design**: a
  *   platform-scope role (`UserRole.tenantId = null`) or a platform action
  *   (`AuditLog` written outside any agency, e.g. a super-admin login) or a
@@ -126,6 +137,9 @@ const EXEMPT_MODELS = new Set([
   // tenantId null = menu des rôles PLATFORM (super-admin hors agence), distinct de
   // toute agence et sans héritage ; les routes lisent toujours un périmètre explicite.
   'RoleMenuAccess',
+  // tenantId null = profil standard (catalogue plateforme, lu par clé depuis tout contexte) ;
+  // renseigné = profil personnalisé d'une agence. Périmètre posé par lib/rbac/tenant-roles.ts.
+  'Role',
   // Name collision: here `tenantId` is the RENTER (a CrmContact), not the
   // agency. The model is scoped through its lot's syndicate instead.
   'LotTenantAssignment',

@@ -127,6 +127,12 @@ describe("Abonnements — classement des routes d'agence (vague 2, lot A)", () =
     expect(dead).toEqual([]);
   });
 
+  it("classe les profils d'utilisateurs de l'agence (/roles) dans le socle", () => {
+    for (const path of ['/roles', '/roles/permissions', '/roles/capabilities', '/roles/abc']) {
+      expect(classifyTenantRoute(path)).toBe('CORE');
+    }
+  });
+
   it('classe les cas mixtes de la finance', () => {
     expect(classifyTenantRoute('/finance/sites/abc/budgets')).toBe('CONSTRUCTION');
     expect(classifyTenantRoute('/finance/stock/items')).toBe('CONSTRUCTION');

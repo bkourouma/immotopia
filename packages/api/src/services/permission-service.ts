@@ -1,5 +1,6 @@
 import { MembershipStatus } from '@prisma/client';
 import { prisma } from '../utils/database';
+import { NON_ASSIGNABLE_PERMISSION_KEYS } from '../lib/rbac/tenant-roles';
 
 // In-memory permission cache
 const permissionCache = new Map<
@@ -111,10 +112,24 @@ async function fetchPermissionsFromDB(userId: string, tenantId?: string): Promis
       // Tenant roles require tenant context
       continue;
     }
+    // Profil personnalisé (Role.tenantId renseigné) : il n'agit que dans SON
+    // agence, jamais dans une autre ni en contexte plateforme, même si une
+    // ligne user_roles le rattache ailleurs (défense en profondeur).
+    if (userRole.role.tenantId && userRole.role.tenantId !== tenantId) {
+      continue;
+    }
+
+    // Profil personnalisé : jamais de droit non attribuable ni de droit plateforme,
+    // même posé après coup en base (défense en profondeur, appliquée à la source).
+    const isCustomRole = Boolean(userRole.role.tenantId);
 
     // Add all permissions from this role
     for (const rolePermission of userRole.role.permissions) {
-      permissionSet.add(rolePermission.permission.key);
+      const key = rolePermission.permission.key;
+      if (isCustomRole && (NON_ASSIGNABLE_PERMISSION_KEYS.includes(key) || key.startsWith('PLATFORM_'))) {
+        continue;
+      }
+      permissionSet.add(key);
     }
   }
 

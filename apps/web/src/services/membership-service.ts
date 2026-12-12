@@ -25,6 +25,8 @@ export interface Member {
     name: string;
     description: string | null;
     scope: 'PLATFORM' | 'TENANT';
+    /** Profil créé par l'agence (contrat §4). */
+    isCustom?: boolean;
   }>;
 }
 

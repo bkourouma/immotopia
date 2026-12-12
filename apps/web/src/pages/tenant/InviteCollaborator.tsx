@@ -7,22 +7,16 @@ import {
   inviteCollaborator,
   isInvitationEmailNotSent
 } from '../../services/invitation-service';
-import apiClient from '../../utils/api-client';
-import { getRoleLabelFr } from '../../constants/permissions-labels';
-import { PageHeader } from '../../components/primitives';
+import { listTenantRoles, type TenantRoleSummary } from '../../services/tenant-role-service';
+import { roleDisplayName, roleDisplayDescription } from '../../utils/role-display';
+import { CustomRoleTag } from '../../components/tenant/CustomRoleTag';
+import { AccessDenied, PageHeader, StateBlock } from '../../components/primitives';
+import { useMenuEntryAccess } from '../../hooks/useMenuAccess';
 import { t } from '../../i18n/t';
 import { HelpSectionTitle, helpAnchor } from '../../help';
 import { writeErrorMessage } from '../../utils/error-handler';
 
 const { Text } = Typography;
-
-interface Role {
-  id: string;
-  key: string;
-  name: string;
-  description: string | null;
-  scope: 'PLATFORM' | 'TENANT';
-}
 
 export const InviteCollaborator: React.FC = () => {
   const { message } = App.useApp();
@@ -32,33 +26,28 @@ export const InviteCollaborator: React.FC = () => {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [roles, setRoles] = useState<Role[]>([]);
+  const [roles, setRoles] = useState<TenantRoleSummary[]>([]);
   const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
   const [rolesLoading, setRolesLoading] = useState(false);
   const [rolesError, setRolesError] = useState<string | null>(null);
   const [hasTriedSubmit, setHasTriedSubmit] = useState(false);
 
+  // Mêmes droits que l'API (USERS_CREATE) : sans eux, ni formulaire ni appel, et pas d'éclair du
+  // formulaire pendant la lecture des droits.
+  const access = useMenuEntryAccess(tenantId, 'agence-invitations');
+  const canInvite = access.ready && access.allowed;
+
   useEffect(() => {
-    loadRoles();
-  }, []);
+    if (canInvite) void loadRoles();
+  }, [canInvite]);
 
   const loadRoles = async () => {
     setRolesLoading(true);
     setRolesError(null);
 
     try {
-      const response = await apiClient.get('/roles?scope=TENANT');
-      const payload = response.data;
-
-      const roleData = Array.isArray(payload)
-        ? payload
-        : Array.isArray(payload?.data)
-          ? payload.data
-          : Array.isArray(payload?.roles)
-            ? payload.roles
-            : [];
-
-      setRoles(roleData as Role[]);
+      if (!tenantId) return;
+      setRoles(await listTenantRoles(tenantId));
     } catch (err: any) {
       console.error('Error loading roles:', err);
       setRoles([]);
@@ -139,6 +128,9 @@ export const InviteCollaborator: React.FC = () => {
     setError(null);
   };
 
+  if (!access.ready) return <StateBlock variant="loading" />;
+  if (!access.allowed) return <AccessDenied reason="role" />;
+
   return (
     <>
       <Space orientation="vertical" size="large" style={{ width: '100%' }}>
@@ -217,11 +209,8 @@ export const InviteCollaborator: React.FC = () => {
               ) : (
                 <Space orientation="vertical" style={{ width: '100%' }} size="middle" {...helpAnchor('inviter-roles')}>
                   {roles.map(role => {
-                    const { name: labelFr, description: descFr } = getRoleLabelFr(
-                      role.key,
-                      role.name,
-                      role.description
-                    );
+                    const labelFr = roleDisplayName(role);
+                    const descFr = roleDisplayDescription(role);
 
                     return (
                       <Card
@@ -241,7 +230,10 @@ export const InviteCollaborator: React.FC = () => {
                           onClick={e => e.stopPropagation()}
                         >
                           <div style={{ marginInlineStart: 8 }}>
-                            <div style={{ fontWeight: 500 }}>{labelFr}</div>
+                            <div style={{ fontWeight: 500 }}>
+                              {labelFr}
+                              {role.isCustom && <CustomRoleTag />}
+                            </div>
                             {descFr && (
                               <Text type="secondary" style={{ fontSize: '12px' }}>
                                 {descFr}
