@@ -11,7 +11,7 @@ import {
   Member
 } from '../../services/membership-service';
 import { useMyMenuAccess } from '../../hooks/useMenuAccess';
-import { detailKey, queryKey, STALE_TIME } from '../../lib/query-keys';
+import { detailKey, entityKeyPrefix, queryKey, STALE_TIME } from '../../lib/query-keys';
 import { listTenantRoles, type TenantRoleSummary } from '../../services/tenant-role-service';
 import { roleDisplayName, roleDisplayDescription } from '../../utils/role-display';
 import { CustomRoleTag } from '../../components/tenant/CustomRoleTag';
@@ -96,6 +96,8 @@ export const CollaboratorDetail: React.FC = () => {
       } catch {
         // La sélection saisie reste affichée ; l'écran se resynchronisera au prochain chargement.
       }
+      // La liste des collaborateurs (colonne et filtre « Rôle ») doit relire les rôles à jour.
+      await queryClient.invalidateQueries({ queryKey: entityKeyPrefix('members', tenantId) });
     } catch (err: any) {
       message.error(err.response?.data?.message || t('Erreur lors de la mise à jour'));
     } finally {

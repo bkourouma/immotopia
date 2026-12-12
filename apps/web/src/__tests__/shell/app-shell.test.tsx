@@ -10,8 +10,6 @@ import { getNavigation } from '../../navigation/model';
 // `useLanguage` leve, et c'est voulu — un provider oublie doit se voir.
 import { LanguageProvider } from '../../i18n/LanguageProvider';
 
-// Lecture des droits d'abonnement : échec immédiat (menu non restreint). Sans
-// ce mock, l'appel réseau met du temps à échouer et le menu reste au socle.
 // Lecture des menus coupés et des permissions : échec immédiat (menu non
 // restreint). La coquille masque tout tant que cette réponse n'est pas arrivée
 // (BUG-2026-12-12-004) ; sans ce mock, l'appel réseau met du temps à échouer.
@@ -19,6 +17,8 @@ vi.mock('../../services/role-menu-service', () => ({
   getMyMenuAccess: () => Promise.reject(new Error('hors ligne'))
 }));
 
+// Lecture des droits d'abonnement : échec immédiat (menu non restreint). Sans
+// ce mock, l'appel réseau met du temps à échouer et le menu reste au socle.
 vi.mock('../../services/entitlements-service', () => ({
   getMenuEntitlements: () => Promise.reject(new Error('hors ligne'))
 }));

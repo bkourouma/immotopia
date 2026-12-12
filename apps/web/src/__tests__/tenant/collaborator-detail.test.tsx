@@ -6,7 +6,7 @@ import { App as AntApp } from 'antd';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CollaboratorDetail } from '../../pages/tenant/CollaboratorDetail';
-import { detailKey } from '../../lib/query-keys';
+import { detailKey, queryKey } from '../../lib/query-keys';
 import { i18next } from '../../i18n';
 
 /**
@@ -98,8 +98,21 @@ describe('CollaboratorDetail : sélection des rôles (BUG-011)', () => {
     getMember.mockResolvedValue(member(['r1', 'r2']));
     await user.click(screen.getByRole('button', { name: /Enregistrer les rôles/ }));
     await waitFor(() => expect(updateMember).toHaveBeenCalledWith('t1', 'u1', { roleIds: ['r1', 'r2'] }), T);
-    await waitFor(() => expect(getMember).toHaveBeenCalledTimes(3), T);
+    await waitFor(() => expect(getMember.mock.calls.length).toBeGreaterThanOrEqual(3), T);
     expect(checkbox('Comptable')).toBeChecked();
+  });
+});
+
+describe('CollaboratorDetail : liste des collaborateurs', () => {
+  it('invalide la liste des membres après l’enregistrement des rôles', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Comptable', undefined, T);
+    const listKey = queryKey('members', 't1', { page: 1 });
+    client.setQueryData(listKey, { success: true });
+    await user.click(checkbox('Comptable'));
+    await user.click(screen.getByRole('button', { name: /Enregistrer les rôles/ }));
+    await waitFor(() => expect(client.getQueryState(listKey)?.isInvalidated).toBe(true), T);
   });
 });
 

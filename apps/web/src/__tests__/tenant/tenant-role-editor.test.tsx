@@ -424,6 +424,7 @@ describe('TenantRoleEditor', () => {
       return (
         <>
           <button onClick={() => navigate('/tenant/t1/roles/cus-1')}>aller-cus-1</button>
+          <button onClick={() => navigate('/tenant/t1/roles/new?from=cus-1')}>dupliquer-cus-1</button>
           <button onClick={() => navigate('/tenant/t1/roles/cus-2')}>aller-cus-2</button>
           <button onClick={() => navigate('/tenant/t1/roles/std-admin')}>aller-admin</button>
         </>
@@ -472,7 +473,27 @@ describe('TenantRoleEditor', () => {
       });
     });
 
-    it('un profil personnalisé ouvert juste après un autre repart de ses propres valeurs ; dupliquer aussi', async () => {
+    it('« Dupliquer » depuis la fiche d’un profil personnalisé : copie, droits du modèle, POST sans identifiant de profil', async () => {
+      const user = userEvent.setup();
+      post.mockResolvedValue({ data: { data: { ...CUSTOM, id: 'new' } } });
+      renderInternal('/tenant/t1/roles/cus-1');
+      expect(await screen.findByDisplayValue('Négociateur', undefined, T)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'dupliquer-cus-1' }));
+      expect(await screen.findByDisplayValue('Copie de Négociateur', undefined, T)).toBeInTheDocument();
+      expect(screen.getByDisplayValue('Vend des biens')).toBeInTheDocument();
+      expect(screen.getByText('1 droit sélectionné sur 3')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Supprimer ce profil/ })).toBeNull(); // création, pas modification
+      await user.click(enregistrer());
+      await vi.waitFor(() => expect(post).toHaveBeenCalled(), T);
+      expect(patch).not.toHaveBeenCalled();
+      expect(post).toHaveBeenCalledWith('/tenants/t1/roles', {
+        name: 'Copie de Négociateur',
+        description: 'Vend des biens',
+        permissionKeys: ['CRM_CONTACTS_VIEW']
+      });
+    });
+
+    it('un profil personnalisé ouvert juste après un autre repart de ses propres valeurs', async () => {
       const user = userEvent.setup();
       DETAILS['cus-2'] = {
         ...CUSTOM,

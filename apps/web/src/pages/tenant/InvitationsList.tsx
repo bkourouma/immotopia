@@ -7,6 +7,7 @@ import apiClient from '../../utils/api-client';
 import type { ColumnsType } from 'antd/es/table';
 import { ConfirmAction, PageHeader, StateBlock, Table } from '../../components/primitives';
 import { useLocalListSearch } from '../../utils/list-search';
+import { useMyMenuAccess } from '../../hooks/useMenuAccess';
 import { t } from '../../i18n/t';
 
 import { activeLocale } from '../../i18n/format';
@@ -40,6 +41,14 @@ export const InvitationsList: React.FC = () => {
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Mêmes droits que l'API : inviter et renvoyer = USERS_CREATE, révoquer = USERS_EDIT. Avant la réponse, rien
+  // n'est proposé ; administrateur d'agence et super-admin (`permissions` nul) gardent tout.
+  const access = useMyMenuAccess(tenantId);
+  const can = (permission: string) =>
+    access.ready && (access.permissions === null || access.permissions.has(permission));
+  const canInvite = can('USERS_CREATE');
+  const canRevoke = can('USERS_EDIT');
 
   useEffect(() => {
     if (tenantId) {
@@ -164,37 +173,41 @@ export const InvitationsList: React.FC = () => {
           <Space>
             {canAct && (
               <>
-                <ConfirmAction
-                  title={t("Renvoyer l'invitation à {{email}} ?", { email: record.email })}
-                  onConfirm={() => handleResend(record.id)}
-                  okText={t('Oui, renvoyer')}
-                  cancelText={t('Non')}
-                >
-                  <Button
-                    type="text"
-                    icon={<ReloadOutlined />}
-                    title={t('Renvoyer')}
-                    aria-label={t("Renvoyer l'invitation à {{email}}", { email: record.email })}
-                    style={{ minWidth: 44, minHeight: 44 }}
-                  />
-                </ConfirmAction>
-                <ConfirmAction
-                  title={t("Révoquer l'invitation de {{email}} ?", { email: record.email })}
-                  description={t('Le lien reçu ne fonctionnera plus. Vous pourrez réinviter cette personne.')}
-                  onConfirm={() => handleRevoke(record.id)}
-                  okText={t('Oui, révoquer')}
-                  cancelText={t('Non')}
-                  danger
-                >
-                  <Button
-                    type="text"
+                {canInvite && (
+                  <ConfirmAction
+                    title={t("Renvoyer l'invitation à {{email}} ?", { email: record.email })}
+                    onConfirm={() => handleResend(record.id)}
+                    okText={t('Oui, renvoyer')}
+                    cancelText={t('Non')}
+                  >
+                    <Button
+                      type="text"
+                      icon={<ReloadOutlined />}
+                      title={t('Renvoyer')}
+                      aria-label={t("Renvoyer l'invitation à {{email}}", { email: record.email })}
+                      style={{ minWidth: 44, minHeight: 44 }}
+                    />
+                  </ConfirmAction>
+                )}
+                {canRevoke && (
+                  <ConfirmAction
+                    title={t("Révoquer l'invitation de {{email}} ?", { email: record.email })}
+                    description={t('Le lien reçu ne fonctionnera plus. Vous pourrez réinviter cette personne.')}
+                    onConfirm={() => handleRevoke(record.id)}
+                    okText={t('Oui, révoquer')}
+                    cancelText={t('Non')}
                     danger
-                    icon={<CloseOutlined />}
-                    title={t('Révoquer')}
-                    aria-label={t("Révoquer l'invitation de {{email}}", { email: record.email })}
-                    style={{ minWidth: 44, minHeight: 44 }}
-                  />
-                </ConfirmAction>
+                  >
+                    <Button
+                      type="text"
+                      danger
+                      icon={<CloseOutlined />}
+                      title={t('Révoquer')}
+                      aria-label={t("Révoquer l'invitation de {{email}}", { email: record.email })}
+                      style={{ minWidth: 44, minHeight: 44 }}
+                    />
+                  </ConfirmAction>
+                )}
               </>
             )}
           </Space>
@@ -210,11 +223,15 @@ export const InvitationsList: React.FC = () => {
         <PageHeader
           title={t('Invitations')}
           subtitle={t('Gérez les invitations envoyées aux collaborateurs')}
-          primaryAction={{
-            label: t('Nouvelle invitation'),
-            icon: <PlusOutlined />,
-            onClick: () => navigate(`/tenant/${tenantId}/invite`)
-          }}
+          primaryAction={
+            canInvite
+              ? {
+                  label: t('Nouvelle invitation'),
+                  icon: <PlusOutlined />,
+                  onClick: () => navigate(`/tenant/${tenantId}/invite`)
+                }
+              : undefined
+          }
         />
 
         {/* Error Message */}

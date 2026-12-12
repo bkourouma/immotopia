@@ -175,7 +175,8 @@ export const TenantRolesList: React.FC = () => {
       title: t('Actions'),
       key: 'actions',
       align: 'end',
-      width: isMobile ? 140 : 160,
+      // Mobile : 3 boutons de 44 px = 132 px + 2 x 16 px de marge de cellule = 164 px.
+      width: isMobile ? 164 : 160,
       render: (_, role) => {
         const name = roleDisplayName(role);
         return (
