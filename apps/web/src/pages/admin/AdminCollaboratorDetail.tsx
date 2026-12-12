@@ -9,7 +9,9 @@ import {
   enableMember,
   Member
 } from '../../services/membership-service';
-import apiClient from '../../utils/api-client';
+import { listTenantRoles, type TenantRoleSummary } from '../../services/tenant-role-service';
+import { roleDisplayName, roleDisplayDescription } from '../../utils/role-display';
+import { CustomRoleTag } from '../../components/tenant/CustomRoleTag';
 import { Edit, Key, LogOut, UserX, UserCheck } from 'lucide-react';
 import { App, Button, Input, Modal, Typography } from 'antd';
 import { PageHeader, SkeletonDetail, StateBlock, StatusTag, useConfirmAction } from '../../components/primitives';
@@ -17,20 +19,13 @@ import { t } from '../../i18n/t';
 import { HelpSectionTitle } from '../../help';
 
 import { activeLocale } from '../../i18n/format';
-interface Role {
-  id: string;
-  key: string;
-  name: string;
-  description: string | null;
-}
-
 export const AdminCollaboratorDetail: React.FC = () => {
   const { message } = App.useApp();
   const confirmAction = useConfirmAction();
   const { tenantId, userId } = useParams<{ tenantId: string; userId: string }>();
   const navigate = useNavigate();
   const [member, setMember] = useState<Member | null>(null);
-  const [availableRoles, setAvailableRoles] = useState<Role[]>([]);
+  const [availableRoles, setAvailableRoles] = useState<TenantRoleSummary[]>([]);
   const [rolesLoading, setRolesLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -68,10 +63,7 @@ export const AdminCollaboratorDetail: React.FC = () => {
 
   const loadAvailableRoles = async () => {
     try {
-      const response = await apiClient.get('/roles?scope=TENANT');
-      if (response.data.success) {
-        setAvailableRoles(response.data.data || []);
-      }
+      if (tenantId) setAvailableRoles(await listTenantRoles(tenantId));
     } catch (err) {
       console.error('Error loading roles:', err);
     } finally {
@@ -312,8 +304,13 @@ export const AdminCollaboratorDetail: React.FC = () => {
                     className="h-5 w-5 text-primary focus:ring-primary border-gray-300 rounded"
                   />
                   <div className="ms-3">
-                    <div className="text-sm font-medium text-gray-900">{role.name}</div>
-                    {role.description && <div className="text-sm text-gray-500">{role.description}</div>}
+                    <div className="text-sm font-medium text-gray-900">
+                      {roleDisplayName(role)}
+                      {role.isCustom && <CustomRoleTag />}
+                    </div>
+                    {roleDisplayDescription(role) && (
+                      <div className="text-sm text-gray-500">{roleDisplayDescription(role)}</div>
+                    )}
                   </div>
                 </label>
               ))}

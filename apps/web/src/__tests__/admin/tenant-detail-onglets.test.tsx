@@ -49,7 +49,10 @@ function member(index: number) {
       emailVerified: true,
       lastLoginAt: null
     },
-    roles: []
+    roles:
+      index === 1
+        ? [{ id: 'role-custom', key: 'TENANT_CUSTOM_0123', name: 'Chargé de visites', scope: 'TENANT', isCustom: true }]
+        : []
   };
 }
 
@@ -75,9 +78,15 @@ beforeEach(() => {
   get.mockReset();
   get.mockImplementation((url: string, config?: { params?: { page?: number } }) => {
     if (url === '/tenants/tenant-1') return Promise.resolve({ data: { success: true, data: TENANT } });
-    if (url === '/roles') {
+    if (url === '/tenants/tenant-1/roles') {
       return Promise.resolve({
-        data: { success: true, data: [{ id: 'role-agent', key: 'AGENT', name: 'Agent', scope: 'TENANT' }] }
+        data: {
+          success: true,
+          data: [
+            { id: 'role-agent', key: 'TENANT_AGENT', name: 'Tenant Agent', isCustom: false },
+            { id: 'role-custom', key: 'TENANT_CUSTOM_0123', name: 'Chargé de visites', isCustom: true }
+          ]
+        }
       });
     }
     if (url === '/tenants/tenant-1/stats') return Promise.reject(new Error('stats indisponibles'));
@@ -124,6 +133,15 @@ describe('<TenantDetail> — onglet dans l’URL', () => {
     await user.click(screen.getByRole('button', { name: "Vue d'ensemble" }));
     expect(screen.getByTestId('search')).toBeEmptyDOMElement();
     expect(await screen.findByText('Nom légal')).toBeInTheDocument();
+  });
+
+  it("lit les profils sur la route de l'agence et repère le profil personnalisé", async () => {
+    mount('/admin/tenants/tenant-1?onglet=collaborators');
+
+    expect(await screen.findByText('Chargé de visites', undefined, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByText('Personnalisé')).toBeInTheDocument();
+    expect(get.mock.calls.some(([url]) => url === '/tenants/tenant-1/roles')).toBe(true);
+    expect(get.mock.calls.some(([url]) => url === '/roles')).toBe(false);
   });
 
   it('ne lit les collaborateurs que lorsque leur onglet est affiché', async () => {

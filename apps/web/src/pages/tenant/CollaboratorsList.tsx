@@ -4,8 +4,9 @@ import { App, Card, Button, Tag, Space, Avatar, Typography } from 'antd';
 import { UserOutlined, PlusOutlined, EyeOutlined, UserDeleteOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { listMembers, Member, disableMember, enableMember } from '../../services/membership-service';
-import { listRoles } from '../../services/role-service';
-import { getRoleLabelFr } from '../../constants/permissions-labels';
+import { listTenantRoles } from '../../services/tenant-role-service';
+import { roleDisplayName } from '../../utils/role-display';
+import { CustomRoleTag } from '../../components/tenant/CustomRoleTag';
 import type { ColumnsType } from 'antd/es/table';
 import { ConfirmAction, PageHeader, StateBlock, Table } from '../../components/primitives';
 import { useListSearch } from '../../hooks/useListSearch';
@@ -38,8 +39,8 @@ export const CollaboratorsList: React.FC = () => {
 
   // Rôles de l'agence, chargés une fois ; un échec laisse simplement le critère sans options.
   const { data: roles } = useQuery({
-    queryKey: queryKey('roles', tenantId, { scope: 'TENANT' }),
-    queryFn: () => listRoles('TENANT'),
+    queryKey: queryKey('tenant-roles', tenantId),
+    queryFn: () => listTenantRoles(tenantId as string),
     enabled: Boolean(tenantId),
     staleTime: STALE_TIME.reference
   });
@@ -64,7 +65,10 @@ export const CollaboratorsList: React.FC = () => {
         label: t('Rôle'),
         primary: true,
         api: 'roleId',
-        options: (roles ?? []).map(role => ({ value: role.id, label: getRoleLabelFr(role.key, role.name).name }))
+        options: (roles ?? []).map(role => ({
+          value: role.id,
+          label: role.isCustom ? `${roleDisplayName(role)} (${t('Personnalisé')})` : roleDisplayName(role)
+        }))
       }
     ]
   });
@@ -138,12 +142,13 @@ export const CollaboratorsList: React.FC = () => {
       title: t('Rôles'),
       key: 'roles',
       width: 200,
-      exportValue: record => record.roles.map(role => role.name).join(', '),
+      exportValue: record => record.roles.map(role => roleDisplayName(role)).join(', '),
       render: (_, record) => (
         <Space size="small" wrap>
           {record.roles.map(role => (
             <Tag key={role.id} color="blue">
-              {getRoleLabelFr(role.key, role.name).name}
+              {roleDisplayName(role)}
+              {role.isCustom && <CustomRoleTag />}
             </Tag>
           ))}
         </Space>

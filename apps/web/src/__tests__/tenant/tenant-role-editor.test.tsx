@@ -1,0 +1,333 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { App as AntApp } from 'antd';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import AuthContext from '../../context/AuthContext';
+import type { AuthContextType } from '../../types/auth-types';
+import { TenantRoleEditor } from '../../pages/tenant/TenantRoleEditor';
+
+vi.mock('../../hooks/useBreakpoint', () => ({
+  useBreakpoint: () => ({ screens: {}, active: 'lg', isMobile: false, isTablet: false, isDesktop: true })
+}));
+vi.mock('../../utils/api-client', () => ({
+  default: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() }
+}));
+
+import apiClient from '../../utils/api-client';
+
+const get = apiClient.get as unknown as ReturnType<typeof vi.fn>;
+const post = apiClient.post as unknown as ReturnType<typeof vi.fn>;
+const patch = apiClient.patch as unknown as ReturnType<typeof vi.fn>;
+const del = apiClient.delete as unknown as ReturnType<typeof vi.fn>;
+
+const T = { timeout: 8000 };
+const CATALOG = [
+  { key: 'CRM_CONTACTS_VIEW', description: 'Voir les contacts' },
+  { key: 'CRM_CONTACTS_EDIT', description: 'Modifier les contacts' },
+  { key: 'PROPERTIES_VIEW', description: 'Voir les biens' }
+];
+const ADMIN = {
+  id: 'std-admin',
+  key: 'TENANT_ADMIN',
+  name: 'Admin',
+  description: null,
+  isCustom: false,
+  permissionCount: 4,
+  memberCount: 1,
+  createdAt: '2026-01-01',
+  updatedAt: '2026-01-01',
+  permissionKeys: ['CRM_CONTACTS_VIEW', 'PROPERTIES_VIEW', 'PLATFORM_USERS_MANAGE', 'TENANT_ROLES_MANAGE']
+};
+const CUSTOM = {
+  ...ADMIN,
+  id: 'cus-1',
+  key: 'TENANT_CUSTOM_ABC',
+  name: 'Négociateur',
+  description: 'Vend des biens',
+  isCustom: true,
+  permissionKeys: ['CRM_CONTACTS_VIEW']
+};
+const DETAILS: Record<string, unknown> = { 'std-admin': ADMIN, 'cus-1': CUSTOM };
+
+function Url() {
+  const { pathname, search } = useLocation();
+  return <div data-testid="url">{pathname + search}</div>;
+}
+
+function renderEditor(initial: string, allowed = true) {
+  const auth = {
+    hasPermission: (_t: string, p: string) => allowed && p === 'TENANT_ROLES_MANAGE'
+  } as unknown as AuthContextType;
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  return render(
+    <AuthContext.Provider value={auth}>
+      <QueryClientProvider client={client}>
+        <AntApp>
+          <MemoryRouter initialEntries={[initial]}>
+            <Url />
+            <Routes>
+              <Route path="/tenant/:tenantId/roles" element={<div>LISTE</div>} />
+              <Route path="/tenant/:tenantId/roles/new" element={<TenantRoleEditor />} />
+              <Route path="/tenant/:tenantId/roles/:roleId" element={<TenantRoleEditor />} />
+            </Routes>
+          </MemoryRouter>
+        </AntApp>
+      </QueryClientProvider>
+    </AuthContext.Provider>
+  );
+}
+
+const OPEN_CAPS = { customRolesAvailable: true, includedInPacks: ['Agence'], customRoleCount: 1, maxCustomRoles: 50 };
+const LOCKED_CAPS = { ...OPEN_CAPS, customRolesAvailable: false, includedInPacks: ['Agence', 'Syndic'] };
+let caps: unknown = OPEN_CAPS;
+
+beforeEach(() => {
+  [get, post, patch, del].forEach(fn => fn.mockReset());
+  caps = OPEN_CAPS;
+  get.mockImplementation(async (url: string) => {
+    if (url === '/tenants/t1/roles/capabilities') {
+      if (caps === 'fail') throw { response: { status: 500, data: { message: 'KO' } } };
+      return { data: { data: caps } };
+    }
+    if (url === '/tenants/t1/roles/permissions') return { data: { data: CATALOG } };
+    if (url === '/tenants/t1/roles') return { data: { data: [ADMIN, CUSTOM] } };
+    const id = url.split('/').pop() as string;
+    if (DETAILS[id]) return { data: { data: DETAILS[id] } };
+    throw { response: { status: 404, data: { message: 'Profil introuvable.' } } };
+  });
+});
+
+const enregistrer = () => screen.getByRole('button', { name: /Enregistrer/ });
+const nomChamp = () => screen.findByLabelText(/Nom du profil/, undefined, T);
+const toutCocher = (groupe: RegExp) =>
+  screen.getByRole('checkbox', { name: new RegExp(`Tout cocher.*${groupe.source}`) });
+
+describe('TenantRoleEditor', () => {
+  it('crée un profil : nom, groupe entier coché, POST sans doublon', async () => {
+    const user = userEvent.setup();
+    post.mockResolvedValue({ data: { data: { ...CUSTOM, id: 'new' } } });
+    renderEditor('/tenant/t1/roles/new');
+    await user.type(await nomChamp(), '  Négociateur  ');
+    await user.click(toutCocher(/CRM/));
+    await user.click(toutCocher(/CRM/)); // décoche
+    await user.click(toutCocher(/CRM/)); // recoche
+    expect(screen.getByText('2 droits sélectionnés sur 3')).toBeInTheDocument();
+    await user.click(enregistrer());
+    await vi.waitFor(() => expect(post).toHaveBeenCalled(), T);
+    expect(post).toHaveBeenCalledWith('/tenants/t1/roles', {
+      name: 'Négociateur',
+      description: null,
+      permissionKeys: ['CRM_CONTACTS_VIEW', 'CRM_CONTACTS_EDIT']
+    });
+    expect(await screen.findByText('LISTE', undefined, T)).toBeInTheDocument();
+  });
+
+  it('bloque l’enregistrement sans nom ou sans droit', async () => {
+    const user = userEvent.setup();
+    renderEditor('/tenant/t1/roles/new');
+    const nom = await nomChamp();
+    expect(enregistrer()).toBeDisabled();
+    await user.type(nom, 'Comptable junior');
+    expect(enregistrer()).toBeDisabled(); // aucun droit
+    await user.click(toutCocher(/Biens/));
+    expect(enregistrer()).toBeEnabled();
+    await user.clear(nom);
+    expect(enregistrer()).toBeDisabled(); // plus de nom
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('crée à partir d’un profil standard : précoche l’intersection avec le catalogue', async () => {
+    const user = userEvent.setup();
+    renderEditor('/tenant/t1/roles/new');
+    await nomChamp();
+    await user.click(screen.getByLabelText(/Partir d’un profil standard/));
+    await user.click(await screen.findByTitle(/Admin/, undefined, T));
+    expect(await screen.findByText('2 droits sélectionnés sur 3', undefined, T)).toBeInTheDocument();
+    expect(screen.getByText(/2 droit\(s\) du modèle ne sont pas attribuables/)).toBeInTheDocument();
+  });
+
+  it('duplique via ?from : nom « Copie de … », description et droits', async () => {
+    renderEditor('/tenant/t1/roles/new?from=cus-1');
+    expect(await screen.findByDisplayValue('Copie de Négociateur', undefined, T)).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Vend des biens')).toBeInTheDocument();
+    expect(screen.getByText('1 droit sélectionné sur 3')).toBeInTheDocument();
+    expect(enregistrer()).toBeEnabled();
+  });
+
+  it('modifie un profil personnalisé : PATCH puis retour à la liste', async () => {
+    const user = userEvent.setup();
+    patch.mockResolvedValue({ data: { data: CUSTOM } });
+    renderEditor('/tenant/t1/roles/cus-1');
+    const nom = await screen.findByDisplayValue('Négociateur', undefined, T);
+    await user.clear(nom);
+    await user.type(nom, 'Négociateur senior');
+    await user.click(toutCocher(/Biens/));
+    await user.click(enregistrer());
+    await vi.waitFor(() => expect(patch).toHaveBeenCalled(), T);
+    expect(patch).toHaveBeenCalledWith('/tenants/t1/roles/cus-1', {
+      name: 'Négociateur senior',
+      description: 'Vend des biens',
+      permissionKeys: ['CRM_CONTACTS_VIEW', 'PROPERTIES_VIEW']
+    });
+    expect(await screen.findByText('LISTE', undefined, T)).toBeInTheDocument();
+  });
+
+  it('filtre par recherche et tient le compteur', async () => {
+    const user = userEvent.setup();
+    renderEditor('/tenant/t1/roles/new');
+    await nomChamp();
+    expect(screen.getByText('0 droit sélectionné sur 3')).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: 'Rechercher un droit' }), 'PROPERTIES_VIEW');
+    expect(await screen.findByText('Voir les biens', undefined, T)).toBeInTheDocument();
+    expect(screen.queryByText('Voir les contacts')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: /Voir les biens/ }));
+    expect(screen.getByText('1 droit sélectionné sur 3')).toBeInTheDocument();
+  });
+
+  it('affiche le message du serveur quand la suppression est refusée (409)', async () => {
+    const user = userEvent.setup();
+    del.mockRejectedValue({ response: { status: 409, data: { message: 'Profil porté par 2 collaborateurs.' } } });
+    renderEditor('/tenant/t1/roles/cus-1');
+    await user.click(await screen.findByRole('button', { name: /Supprimer ce profil/ }, T));
+    const dialog = await screen.findByRole('tooltip', undefined, T);
+    await user.click(within(dialog).getByRole('button', { name: 'Supprimer' }));
+    expect(await screen.findByText('Profil porté par 2 collaborateurs.', undefined, T)).toBeInTheDocument();
+    expect(screen.getByTestId('url').textContent).toBe('/tenant/t1/roles/cus-1');
+  });
+
+  it('affiche un profil standard en lecture seule, droits hors catalogue compris', async () => {
+    renderEditor('/tenant/t1/roles/std-admin');
+    expect(await screen.findByText(/Les profils standards ne sont pas modifiables/, undefined, T)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Enregistrer/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Supprimer/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Nom du profil/)).toBeDisabled();
+    expect(toutCocher(/CRM/)).toBeDisabled();
+    expect(screen.getByText('4 droits sélectionnés sur 5')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Créer un profil à partir de celui-ci/ }));
+    expect(screen.getByTestId('url').textContent).toBe('/tenant/t1/roles/new?from=std-admin');
+  });
+
+  describe('profils personnalisés réservés à certains packs', () => {
+    const noForm = () => {
+      expect(screen.queryByLabelText(/Nom du profil/)).toBeNull();
+      expect(screen.queryByRole('button', { name: /Enregistrer/ })).toBeNull();
+      expect(post).not.toHaveBeenCalled();
+      expect(patch).not.toHaveBeenCalled();
+      expect(get).not.toHaveBeenCalledWith('/tenants/t1/roles/permissions');
+    };
+
+    it('verrouillé sur /new : encart, lien et retour, pas de formulaire', async () => {
+      caps = LOCKED_CAPS;
+      renderEditor('/tenant/t1/roles/new');
+      expect(await screen.findByText(/est comprise dans les packs Agence et Syndic/, undefined, T)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Voir mon abonnement' })).toHaveAttribute(
+        'href',
+        '/tenant/t1/settings/abonnement'
+      );
+      noForm();
+      await userEvent.click(screen.getAllByRole('button', { name: 'Retour aux profils' })[1]);
+      expect(await screen.findByText('LISTE')).toBeInTheDocument();
+    });
+
+    it('verrouillé sur un profil personnalisé : encart, pas de formulaire', async () => {
+      caps = LOCKED_CAPS;
+      renderEditor('/tenant/t1/roles/cus-1');
+      expect(await screen.findByText(/est comprise dans les packs/, undefined, T)).toBeInTheDocument();
+      noForm();
+    });
+
+    it('verrouillé : un profil standard reste consultable en lecture seule', async () => {
+      caps = LOCKED_CAPS;
+      renderEditor('/tenant/t1/roles/std-admin');
+      expect(
+        await screen.findByText(/Les profils standards ne sont pas modifiables/, undefined, T)
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/est comprise dans les packs/)).toBeNull();
+    });
+
+    it('plafond atteint en création : message à la place du formulaire', async () => {
+      caps = { ...OPEN_CAPS, customRoleCount: 50 };
+      renderEditor('/tenant/t1/roles/new');
+      expect(await screen.findByText('Nombre maximal de profils atteint.', undefined, T)).toBeInTheDocument();
+      noForm();
+    });
+
+    it("plafond atteint : l'édition d'un profil existant reste possible", async () => {
+      caps = { ...OPEN_CAPS, customRoleCount: 50 };
+      renderEditor('/tenant/t1/roles/cus-1');
+      expect(await screen.findByDisplayValue('Négociateur', undefined, T)).toBeInTheDocument();
+    });
+
+    it('capacités en échec : formulaire affiché (comportement permissif)', async () => {
+      caps = 'fail';
+      renderEditor('/tenant/t1/roles/new');
+      expect(await nomChamp()).toBeInTheDocument();
+      expect(screen.queryByText(/est comprise dans les packs/)).toBeNull();
+    });
+  });
+
+  it('affiche le conflit de nom sur le champ', async () => {
+    const user = userEvent.setup();
+    post.mockRejectedValue({ response: { status: 409, data: { message: 'Un profil porte déjà ce nom.' } } });
+    renderEditor('/tenant/t1/roles/new');
+    await user.type(await nomChamp(), 'Agent');
+    await user.click(toutCocher(/Biens/));
+    await user.click(enregistrer());
+    expect(await screen.findByText('Un profil porte déjà ce nom.', undefined, T)).toBeInTheDocument();
+    expect(screen.getByTestId('url').textContent).toBe('/tenant/t1/roles/new');
+  });
+
+  it('affiche le plafond de profils en bandeau', async () => {
+    const user = userEvent.setup();
+    post.mockRejectedValue({ response: { status: 409, data: { message: 'Nombre maximal de profils atteint.' } } });
+    renderEditor('/tenant/t1/roles/new');
+    await user.type(await nomChamp(), 'Agent');
+    await user.click(toutCocher(/Biens/));
+    await user.click(enregistrer());
+    expect(await screen.findByText('Nombre maximal de profils atteint.', undefined, T)).toBeInTheDocument();
+  });
+
+  it('refuse l’accès sans TENANT_ROLES_MANAGE et n’appelle pas l’API', async () => {
+    renderEditor('/tenant/t1/roles/new', false);
+    expect(await screen.findByText('Accès non autorisé', undefined, T)).toBeInTheDocument();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('signale un profil introuvable avec un retour à la liste', async () => {
+    renderEditor('/tenant/t1/roles/inconnu');
+    expect(await screen.findByText('Profil introuvable', undefined, T)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Retour aux profils' })).toHaveLength(2);
+  });
+
+  it('profil personnalisé portant un droit sorti du catalogue : affiché à part, décoché, jamais envoyé', async () => {
+    const user = userEvent.setup();
+    DETAILS['cus-old'] = { ...CUSTOM, id: 'cus-old', permissionKeys: ['CRM_CONTACTS_VIEW', 'OLD_RETIRED_KEY'] };
+    patch.mockResolvedValue({ data: { data: CUSTOM } });
+    renderEditor('/tenant/t1/roles/cus-old');
+    await screen.findByDisplayValue('Négociateur', undefined, T);
+    expect(screen.getByText("Ce droit n'est plus attribuable.")).toBeInTheDocument();
+    const retired = screen
+      .getAllByText('OLD_RETIRED_KEY')[0]
+      .closest('label')
+      ?.querySelector('input') as HTMLInputElement;
+    expect(retired.checked).toBe(false);
+    expect(retired.disabled).toBe(true);
+    expect(screen.getByText('1 droit sélectionné sur 3')).toBeInTheDocument();
+    await user.click(enregistrer());
+    await vi.waitFor(() => expect(patch).toHaveBeenCalled(), T);
+    expect(patch).toHaveBeenCalledWith('/tenants/t1/roles/cus-old', {
+      name: 'Négociateur',
+      description: 'Vend des biens',
+      permissionKeys: ['CRM_CONTACTS_VIEW']
+    });
+    delete DETAILS['cus-old'];
+  });
+
+  it('encode dans le chemin un identifiant `from` reçu de l’URL', async () => {
+    renderEditor('/tenant/t1/roles/new?from=a%2Fb%3Fc');
+    await vi.waitFor(() => expect(get).toHaveBeenCalledWith('/tenants/t1/roles/a%2Fb%3Fc'), T);
+  });
+});

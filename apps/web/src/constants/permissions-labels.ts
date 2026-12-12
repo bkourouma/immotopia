@@ -81,6 +81,13 @@ export const PERMISSION_LABELS_FR: Record<string, PermissionLabelFr> = localized
     description: t("Consulter le journal des notifications de l'agence et renvoyer les envois en échec.")
   },
 
+  TENANT_ROLES_MANAGE: {
+    label: t("Gérer les profils d'utilisateurs"),
+    description: t(
+      "Créer, modifier et supprimer les profils d'utilisateurs de l'agence, et les attribuer à ses collaborateurs."
+    )
+  },
+
   // --- Utilisateurs / collaborateurs ---
   USERS_VIEW: {
     label: t('Voir les collaborateurs'),

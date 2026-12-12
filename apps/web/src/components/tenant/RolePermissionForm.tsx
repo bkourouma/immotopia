@@ -1,0 +1,263 @@
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { Alert, App, Button, Checkbox, Form, Input, Select, Space, Typography } from 'antd';
+import { ConfirmAction } from '../primitives';
+import { RolePermissionPicker, PickerPermission } from './RolePermissionPicker';
+import { detailKey, queryKey } from '../../lib/query-keys';
+import {
+  TenantRoleDetail,
+  TenantRoleSummary,
+  createTenantRole,
+  deleteTenantRole,
+  getTenantRole,
+  updateTenantRole
+} from '../../services/tenant-role-service';
+import { getPermissionLabelFr } from '../../constants/permissions-labels';
+import { roleDisplayDescription, roleDisplayName } from '../../utils/role-display';
+import { t } from '../../i18n/t';
+
+const { Text } = Typography;
+
+export const NAME_MIN = 2;
+export const NAME_MAX = 60;
+export const DESCRIPTION_MAX = 500;
+
+export interface RoleFormInitial {
+  name: string;
+  description: string;
+  keys: Set<string>;
+  /** Droits du modèle absents du catalogue attribuable, ignorés. */
+  ignored: number;
+}
+
+/** Valeurs de départ d'un profil créé à partir d'un autre (copie). */
+export function initialFromSource(source: TenantRoleDetail, catalogKeys: ReadonlySet<string>): RoleFormInitial {
+  const keys = source.permissionKeys.filter(key => catalogKeys.has(key));
+  return {
+    name: t('Copie de {{name}}', { name: roleDisplayName(source) }).slice(0, NAME_MAX),
+    description: roleDisplayDescription(source).slice(0, DESCRIPTION_MAX),
+    keys: new Set(keys),
+    ignored: source.permissionKeys.length - keys.length
+  };
+}
+
+export interface RolePermissionFormProps {
+  tenantId: string;
+  /** `create` : nouveau profil ; `edit` : profil personnalisé ; `view` : profil standard. */
+  mode: 'create' | 'edit' | 'view';
+  role?: TenantRoleDetail;
+  items: PickerPermission[];
+  /** Droits du profil sortis du catalogue attribuable : affichés à part, jamais envoyés. */
+  retiredKeys?: string[];
+  catalogKeys: ReadonlySet<string>;
+  standards: TenantRoleSummary[];
+  initial: RoleFormInitial;
+  /** Profil standard présélectionné (duplication depuis un standard). */
+  initialSourceId?: string;
+}
+
+function serverMessage(err: unknown, fallback: string): { status?: number; text: string } {
+  const response = (err as { response?: { status?: number; data?: { message?: string } } })?.response;
+  return { status: response?.status, text: response?.data?.message || fallback };
+}
+
+const RetiredPermissions: React.FC<{ keys: string[] }> = ({ keys }) => (
+  <div style={{ marginTop: 12 }}>
+    {keys.map(key => (
+      <Checkbox key={key} checked={false} disabled style={{ display: 'flex', marginInlineStart: 0 }}>
+        <span>{getPermissionLabelFr(key).label}</span>{' '}
+        <Text type="secondary" code style={{ fontSize: 11 }}>
+          {key}
+        </Text>
+        <Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
+          {t("Ce droit n'est plus attribuable.")}
+        </Text>
+      </Checkbox>
+    ))}
+  </div>
+);
+
+const StandardNotice: React.FC<{ tenantId: string; roleId: string }> = ({ tenantId, roleId }) => {
+  const navigate = useNavigate();
+  return (
+    <Alert
+      type="info"
+      showIcon
+      message={t('Les profils standards ne sont pas modifiables. Vous pouvez en créer un à partir de celui-ci.')}
+      action={
+        <Button
+          size="small"
+          onClick={() => navigate(`/tenant/${tenantId}/roles/new?from=${encodeURIComponent(roleId)}`)}
+        >
+          {t('Créer un profil à partir de celui-ci')}
+        </Button>
+      }
+    />
+  );
+};
+
+export const RolePermissionForm: React.FC<RolePermissionFormProps> = props => {
+  const { tenantId, mode, role, items, retiredKeys = [], catalogKeys, standards, initial, initialSourceId } = props;
+  const readOnly = mode === 'view';
+  const navigate = useNavigate();
+  const { message } = App.useApp();
+  const queryClient = useQueryClient();
+  const [name, setName] = useState(initial.name);
+  const [description, setDescription] = useState(initial.description);
+  const [selected, setSelected] = useState<Set<string>>(initial.keys);
+  const [ignored, setIgnored] = useState(initial.ignored);
+  const [sourceId, setSourceId] = useState<string | undefined>(initialSourceId);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const trimmed = name.trim();
+  const nameValid = trimmed.length >= NAME_MIN && trimmed.length <= NAME_MAX;
+  const canSave = nameValid && selected.size > 0 && !saving;
+  const listPath = `/tenant/${tenantId}/roles`;
+
+  const refreshAndLeave = async (text: string) => {
+    await queryClient.invalidateQueries({ queryKey: queryKey('tenant-roles', tenantId) });
+    await queryClient.invalidateQueries({ queryKey: queryKey('tenant-roles-capabilities', tenantId) });
+    if (role) await queryClient.invalidateQueries({ queryKey: detailKey('tenant-roles', tenantId, role.id) });
+    message.success(text);
+    navigate(listPath);
+  };
+
+  const fail = (err: unknown, fallback: string) => {
+    const { status, text } = serverMessage(err, fallback);
+    // Un conflit de nom se lit sur le champ ; tout le reste dans le bandeau.
+    if (status === 409 && /\bnom\b/i.test(text)) setNameError(text);
+    else setError(text);
+  };
+
+  const save = async () => {
+    if (!canSave) return;
+    setSaving(true);
+    setError(null);
+    setNameError(null);
+    const input = { name: trimmed, description: description.trim() || null, permissionKeys: [...selected] };
+    try {
+      if (role) await updateTenantRole(tenantId, role.id, input);
+      else await createTenantRole(tenantId, input);
+      await refreshAndLeave(role ? t('Profil mis à jour') : t('Profil créé'));
+    } catch (err) {
+      fail(err, t("Impossible d'enregistrer ce profil."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!role) return;
+    setError(null);
+    try {
+      await deleteTenantRole(tenantId, role.id);
+      await refreshAndLeave(t('Profil supprimé'));
+    } catch (err) {
+      setError(serverMessage(err, t('Impossible de supprimer ce profil.')).text);
+    }
+  };
+
+  const pickStandard = async (id?: string) => {
+    setSourceId(id);
+    setIgnored(0);
+    if (!id) return;
+    try {
+      const source = await queryClient.fetchQuery({
+        queryKey: detailKey('tenant-roles', tenantId, id),
+        queryFn: () => getTenantRole(tenantId, id)
+      });
+      const keys = source.permissionKeys.filter(key => catalogKeys.has(key));
+      setSelected(new Set(keys));
+      setIgnored(source.permissionKeys.length - keys.length);
+    } catch (err) {
+      setError(serverMessage(err, t('Impossible de charger ce profil.')).text);
+    }
+  };
+
+  return (
+    <Space orientation="vertical" size="large" style={{ width: '100%' }}>
+      {readOnly && role && <StandardNotice tenantId={tenantId} roleId={role.id} />}
+      {error && <Alert type="error" showIcon message={error} closable onClose={() => setError(null)} />}
+      <Form layout="vertical" onFinish={save}>
+        <Form.Item
+          label={t('Nom du profil')}
+          htmlFor="role-name"
+          required={!readOnly}
+          validateStatus={nameError ? 'error' : undefined}
+          help={nameError ?? undefined}
+        >
+          <Input
+            id="role-name"
+            value={name}
+            disabled={readOnly}
+            maxLength={NAME_MAX}
+            showCount
+            onChange={event => {
+              setName(event.target.value);
+              setNameError(null);
+            }}
+          />
+        </Form.Item>
+        <Form.Item label={t('Description')} htmlFor="role-description">
+          <Input.TextArea
+            id="role-description"
+            value={description}
+            disabled={readOnly}
+            maxLength={DESCRIPTION_MAX}
+            showCount
+            autoSize={{ minRows: 2, maxRows: 5 }}
+            onChange={event => setDescription(event.target.value)}
+          />
+        </Form.Item>
+        {mode === 'create' && (
+          <Form.Item label={t('Partir d’un profil standard')} htmlFor="role-source">
+            <Select
+              id="role-source"
+              allowClear
+              value={sourceId}
+              placeholder={t('Aucun, partir de zéro')}
+              options={standards
+                .filter(standard => !standard.isCustom)
+                .map(standard => ({ value: standard.id, label: roleDisplayName(standard) }))}
+              onChange={value => pickStandard(value)}
+              onClear={() => pickStandard(undefined)}
+            />
+          </Form.Item>
+        )}
+        {ignored > 0 && (
+          <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+            {t('{{n}} droit(s) du modèle ne sont pas attribuables par une agence et ont été ignorés.', { n: ignored })}
+          </Text>
+        )}
+        <Form.Item label={t('Droits')} required={!readOnly}>
+          <RolePermissionPicker items={items} selected={selected} onChange={setSelected} disabled={readOnly} />
+          {retiredKeys.length > 0 && <RetiredPermissions keys={retiredKeys} />}
+        </Form.Item>
+        {!readOnly && (
+          <Space wrap>
+            <Button type="primary" htmlType="submit" loading={saving} disabled={!canSave}>
+              {t('Enregistrer')}
+            </Button>
+            <Button onClick={() => navigate(listPath)}>{t('Annuler')}</Button>
+            {role && (
+              <ConfirmAction
+                danger
+                title={t('Supprimer le profil « {{name}} » ?', { name: role.name })}
+                okText={t('Supprimer')}
+                onConfirm={remove}
+              >
+                <Button danger>{t('Supprimer ce profil')}</Button>
+              </ConfirmAction>
+            )}
+            {!canSave && !saving && (
+              <Text type="secondary">{t('Un nom (2 caractères au moins) et au moins un droit sont requis.')}</Text>
+            )}
+          </Space>
+        )}
+      </Form>
+    </Space>
+  );
+};
