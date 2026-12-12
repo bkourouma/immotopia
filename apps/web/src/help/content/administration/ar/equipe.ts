@@ -650,7 +650,7 @@ const entries: HelpEntry[] = [
       columns: [
         {
           key: 'profil',
-          label: 'الملف',
+          label: 'الملف الشخصي',
           description: 'اسم الملف ووصفه. وتحمل الملفات التي أنشأتها الوكالة علامة « مخصّص ».'
         },
         { key: 'collaborateurs', label: 'الموظفون', description: 'عدد الموظفين الذين يحملون هذا الملف.' },

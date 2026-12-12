@@ -269,25 +269,71 @@ describe('TenantRoleEditor', () => {
     });
   });
 
-  it('affiche le conflit de nom sur le champ', async () => {
+  /** Le message est sous le champ « Nom » (aide du Form.Item), pas dans le bandeau du formulaire. */
+  const expectSousLeChamp = (message: HTMLElement) => {
+    expect(message.closest('.ant-form-item-explain-error')).not.toBeNull();
+    expect(message.closest('.ant-alert')).toBeNull();
+  };
+
+  const creerEtEnregistrer = async (nom = 'Agent') => {
     const user = userEvent.setup();
-    post.mockRejectedValue({ response: { status: 409, data: { message: 'Un profil porte déjà ce nom.' } } });
     renderEditor('/tenant/t1/roles/new');
-    await user.type(await nomChamp(), 'Agent');
+    await user.type(await nomChamp(), nom);
     await user.click(toutCocher(/Biens/));
     await user.click(enregistrer());
-    expect(await screen.findByText('Un profil porte déjà ce nom.', undefined, T)).toBeInTheDocument();
+  };
+
+  it('affiche le conflit de nom sur le champ', async () => {
+    post.mockRejectedValue({ response: { status: 409, data: { message: 'Un profil porte déjà ce nom.' } } });
+    await creerEtEnregistrer();
+    expectSousLeChamp(await screen.findByText('Un profil porte déjà ce nom.', undefined, T));
     expect(screen.getByTestId('url').textContent).toBe('/tenant/t1/roles/new');
   });
 
-  it('affiche le plafond de profils en bandeau', async () => {
+  it('affiche sous le champ un conflit dont le message est dans une autre langue (critère : le statut 409)', async () => {
+    post.mockRejectedValue({ response: { status: 409, data: { message: 'A profile already has this name.' } } });
+    await creerEtEnregistrer();
+    expectSousLeChamp(await screen.findByText('A profile already has this name.', undefined, T));
+  });
+
+  it('affiche le plafond de profils en bandeau (409 de création, capacités relues au plafond)', async () => {
     const user = userEvent.setup();
     post.mockRejectedValue({ response: { status: 409, data: { message: 'Nombre maximal de profils atteint.' } } });
     renderEditor('/tenant/t1/roles/new');
     await user.type(await nomChamp(), 'Agent');
     await user.click(toutCocher(/Biens/));
+    // Le plafond est atteint entre le chargement du formulaire et l'enregistrement.
+    caps = { ...OPEN_CAPS, customRoleCount: 50 };
     await user.click(enregistrer());
-    expect(await screen.findByText('Nombre maximal de profils atteint.', undefined, T)).toBeInTheDocument();
+    const message = await screen.findByText('Nombre maximal de profils atteint.', undefined, T);
+    expect(message.closest('.ant-alert')).not.toBeNull();
+    expect(message.closest('.ant-form-item-explain-error')).toBeNull();
+    expect(screen.getByTestId('url').textContent).toBe('/tenant/t1/roles/new');
+  });
+
+  it('409 de création et relecture des capacités en échec : bandeau', async () => {
+    const user = userEvent.setup();
+    post.mockRejectedValue({ response: { status: 409, data: { message: 'A profile already has this name.' } } });
+    renderEditor('/tenant/t1/roles/new');
+    await user.type(await nomChamp(), 'Agent');
+    await user.click(toutCocher(/Biens/));
+    caps = 'fail';
+    await user.click(enregistrer());
+    const message = await screen.findByText('A profile already has this name.', undefined, T);
+    expect(message.closest('.ant-alert')).not.toBeNull();
+    expect(message.closest('.ant-form-item-explain-error')).toBeNull();
+  });
+
+  it('affiche sous le champ le conflit de nom d’une modification (409)', async () => {
+    const user = userEvent.setup();
+    patch.mockRejectedValue({ response: { status: 409, data: { message: 'A profile already has this name.' } } });
+    renderEditor('/tenant/t1/roles/cus-1');
+    const nom = await screen.findByDisplayValue('Négociateur', undefined, T);
+    await user.clear(nom);
+    await user.type(nom, 'Agent');
+    await user.click(toutCocher(/Biens/));
+    await user.click(enregistrer());
+    expectSousLeChamp(await screen.findByText('A profile already has this name.', undefined, T));
   });
 
   it('refuse l’accès sans TENANT_ROLES_MANAGE et n’appelle pas l’API', async () => {
