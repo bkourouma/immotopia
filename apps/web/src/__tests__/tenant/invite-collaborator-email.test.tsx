@@ -14,6 +14,8 @@ vi.mock('../../services/invitation-service', async importOriginal => ({
   ...(await importOriginal<typeof import('../../services/invitation-service')>()),
   inviteCollaborator: (...args: unknown[]) => inviteCollaborator(...args)
 }));
+const access = vi.hoisted(() => ({ value: { ready: true, allowed: true } }));
+vi.mock('../../hooks/useMenuAccess', () => ({ useMenuEntryAccess: () => access.value }));
 vi.mock('../../utils/api-client', () => ({ default: { get: (...args: unknown[]) => apiGet(...args) } }));
 
 const WARNING = "Invitation créée, mais l'e-mail n'a pas pu être envoyé. Utilisez « Renvoyer » pour réessayer.";
@@ -39,6 +41,7 @@ async function submit() {
 
 describe('InviteCollaborator : e-mail non parti', () => {
   beforeEach(() => {
+    access.value = { ready: true, allowed: true };
     inviteCollaborator.mockReset();
     apiGet.mockReset();
     apiGet.mockResolvedValue({
@@ -90,6 +93,30 @@ describe('InviteCollaborator : profils de l’agence', () => {
     expect(screen.getByText('Personnalisé')).toBeInTheDocument();
     expect(apiGet).toHaveBeenCalledWith('/tenants/t1/roles');
     expect(apiGet).not.toHaveBeenCalledWith(expect.stringContaining('scope=TENANT'));
+  });
+});
+
+describe('InviteCollaborator : droit USERS_CREATE (BUG-2026-12-12-005)', () => {
+  beforeEach(() => {
+    apiGet.mockReset();
+    apiGet.mockResolvedValue({ data: { success: true, data: [] } });
+  });
+
+  it('sans le droit : état « accès non autorisé », ni formulaire ni appel aux rôles', async () => {
+    access.value = { ready: true, allowed: false };
+    renderPage();
+    expect(await screen.findByText('Accès non autorisé')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Envoyer l.invitation/ })).not.toBeInTheDocument();
+    expect(apiGet).not.toHaveBeenCalled();
+  });
+
+  it('pendant la lecture des droits : pas d’éclair du formulaire, pas de refus prématuré', () => {
+    access.value = { ready: false, allowed: false };
+    renderPage();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByText('Accès non autorisé')).not.toBeInTheDocument();
+    expect(apiGet).not.toHaveBeenCalled();
   });
 });
 

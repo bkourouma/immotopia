@@ -10,7 +10,8 @@ import {
 import { listTenantRoles, type TenantRoleSummary } from '../../services/tenant-role-service';
 import { roleDisplayName, roleDisplayDescription } from '../../utils/role-display';
 import { CustomRoleTag } from '../../components/tenant/CustomRoleTag';
-import { PageHeader } from '../../components/primitives';
+import { AccessDenied, PageHeader, StateBlock } from '../../components/primitives';
+import { useMenuEntryAccess } from '../../hooks/useMenuAccess';
 import { t } from '../../i18n/t';
 import { HelpSectionTitle, helpAnchor } from '../../help';
 import { writeErrorMessage } from '../../utils/error-handler';
@@ -31,9 +32,14 @@ export const InviteCollaborator: React.FC = () => {
   const [rolesError, setRolesError] = useState<string | null>(null);
   const [hasTriedSubmit, setHasTriedSubmit] = useState(false);
 
+  // Mêmes droits que l'API (USERS_CREATE) : sans eux, ni formulaire ni appel, et pas d'éclair du
+  // formulaire pendant la lecture des droits.
+  const access = useMenuEntryAccess(tenantId, 'agence-invitations');
+  const canInvite = access.ready && access.allowed;
+
   useEffect(() => {
-    loadRoles();
-  }, []);
+    if (canInvite) void loadRoles();
+  }, [canInvite]);
 
   const loadRoles = async () => {
     setRolesLoading(true);
@@ -121,6 +127,9 @@ export const InviteCollaborator: React.FC = () => {
     });
     setError(null);
   };
+
+  if (!access.ready) return <StateBlock variant="loading" />;
+  if (!access.allowed) return <AccessDenied reason="role" />;
 
   return (
     <>

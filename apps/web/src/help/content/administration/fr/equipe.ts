@@ -185,10 +185,6 @@ const entries: HelpEntry[] = [
         a: 'Depuis la liste des collaborateurs, avec les icônes « Désactiver » et « Activer » de la ligne.'
       },
       {
-        q: "Pourquoi le statut s'affiche-t-il en anglais pour un collaborateur désactivé ?",
-        a: "C'est un défaut d'affichage connu de cet écran : le mot « DISABLED » peut apparaître au lieu de « Désactivé »."
-      },
-      {
         q: 'Où trouver les profils créés par mon agence ?',
         a: "Ils sont proposés parmi les rôles de la fiche, à côté des profils standards, avec la pastille « Personnalisé ». Ils se créent dans « Profils d'utilisateurs », dans le menu de l'agence."
       },
@@ -254,7 +250,8 @@ const entries: HelpEntry[] = [
         "Agent : droits limités, biens et visites, contacts et affaires. L'écran l'affiche sous le nom « Agent tenant ».",
         "Comptable : facturation et informations comptables. L'écran l'affiche sous le nom « Comptable tenant ».",
         'Magasinier : reçoit, sort, transfère et compte le stock, sans voir les valeurs ni la comptabilité.',
-        "Chef de chantier : compte le stock de ses chantiers, notamment par WhatsApp, sans valider l'inventaire ni voir les valeurs."
+        "Chef de chantier : compte le stock de ses chantiers, notamment par WhatsApp, sans valider l'inventaire ni voir les valeurs.",
+        "Profils personnalisés : la liste propose aussi les profils créés par votre agence, reconnaissables à l'étiquette « Personnalisé ». Ils se créent dans l'écran « Profils d'utilisateurs »."
       ]
     },
     steps: [
@@ -289,7 +286,10 @@ const entries: HelpEntry[] = [
       roles: ["Administrateur de l'agence", 'Gestionnaire'],
       note: 'Demande « Modifier les collaborateurs ».'
     },
-    related: [{ label: "Fiche d'un collaborateur", helpId: 'administration.equipe.collaborateur-detail' }],
+    related: [
+      { label: "Fiche d'un collaborateur", helpId: 'administration.equipe.collaborateur-detail' },
+      { label: "Profils d'utilisateurs", helpId: 'administration.equipe.profils-utilisateurs' }
+    ],
     keywords: ['rôle', 'droits', 'permissions', 'administrateur', 'comptable', 'agent', 'magasinier']
   },
   {
@@ -422,7 +422,8 @@ const entries: HelpEntry[] = [
       notes: [
         "Les rôles courants : Administrateur de l'agence, Gestionnaire, Agent, Comptable, Magasinier, Chef de chantier.",
         "L'écran affiche encore certains noms avec le mot « tenant » (par exemple « Gestionnaire tenant ») : c'est le même rôle.",
-        'Une carte cochée est entourée de bleu.'
+        'Une carte cochée est entourée de bleu.',
+        "Profils personnalisés : la liste propose aussi les profils créés par votre agence, reconnaissables à l'étiquette « Personnalisé ». Ils se créent dans l'écran « Profils d'utilisateurs »."
       ]
     },
     steps: [
@@ -448,7 +449,10 @@ const entries: HelpEntry[] = [
       }
     ],
     permissions: { note: "Attribuer le rôle d'administrateur est réservé aux administrateurs de l'agence." },
-    related: [{ label: 'Inviter un collaborateur', helpId: 'administration.equipe.inviter' }],
+    related: [
+      { label: 'Inviter un collaborateur', helpId: 'administration.equipe.inviter' },
+      { label: "Profils d'utilisateurs", helpId: 'administration.equipe.profils-utilisateurs' }
+    ],
     keywords: ['rôle', 'droits', 'administrateur', 'agent', 'comptable']
   },
 

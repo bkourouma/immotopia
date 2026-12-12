@@ -27,6 +27,8 @@ vi.mock('../../hooks/useBreakpoint', () => ({
     isDesktop: isDesktop.value
   })
 }));
+const access = vi.hoisted(() => ({ value: { ready: true, permissions: null as Set<string> | null } }));
+vi.mock('../../hooks/useMenuAccess', () => ({ useMyMenuAccess: () => access.value }));
 vi.mock('../../services/membership-service', () => ({
   listMembers: (...args: unknown[]) => listMembers(...args),
   disableMember: vi.fn(),
@@ -79,6 +81,7 @@ const T = { timeout: 8000 };
 
 beforeEach(() => {
   isDesktop.value = true;
+  access.value = { ready: true, permissions: null };
   listMembers.mockReset();
   listTenantRoles.mockReset();
   listMembers.mockResolvedValue(reponse([MEMBER]));
@@ -156,5 +159,41 @@ describe('CollaboratorsList : recherche multicritères', () => {
     listMembers.mockResolvedValue(reponse([]));
     renderPage();
     expect(await screen.findByText('Aucun collaborateur pour le moment.', undefined, T)).toBeInTheDocument();
+  });
+});
+
+describe('CollaboratorsList : actions selon les droits (BUG-2026-12-12-005)', () => {
+  const invite = () => screen.queryByRole('button', { name: /Inviter un collaborateur/ });
+
+  it('administrateur ou super-admin (aucune restriction) : invitation et désactivation proposées', async () => {
+    renderPage();
+    await screen.findByText('Kouamé Yao', undefined, T);
+    expect(invite()).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Désactiver Kouamé Yao/ })).toBeInTheDocument();
+  });
+
+  it('sans USERS_CREATE : pas de bouton « Inviter un collaborateur »', async () => {
+    access.value = { ready: true, permissions: new Set(['USERS_VIEW', 'USERS_EDIT', 'USERS_DISABLE']) };
+    renderPage();
+    await screen.findByText('Kouamé Yao', undefined, T);
+    expect(invite()).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Désactiver Kouamé Yao/ })).toBeInTheDocument();
+  });
+
+  it('avec USERS_CREATE : le bouton est là', async () => {
+    access.value = { ready: true, permissions: new Set(['USERS_VIEW', 'USERS_CREATE']) };
+    renderPage();
+    await screen.findByText('Kouamé Yao', undefined, T);
+    expect(invite()).toBeInTheDocument();
+    // Sans USERS_DISABLE, pas de désactivation.
+    expect(screen.queryByRole('button', { name: /Désactiver Kouamé Yao/ })).not.toBeInTheDocument();
+  });
+
+  it('pendant la lecture des droits, rien n’est proposé', async () => {
+    access.value = { ready: false, permissions: null };
+    renderPage();
+    await screen.findByText('Kouamé Yao', undefined, T);
+    expect(invite()).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Désactiver Kouamé Yao/ })).not.toBeInTheDocument();
   });
 });

@@ -12,6 +12,7 @@ import { ConfirmAction, PageHeader, StateBlock, Table } from '../../components/p
 import { useListSearch } from '../../hooks/useListSearch';
 import { queryKey, entityKeyPrefix, STALE_TIME } from '../../lib/query-keys';
 import { collectAllPages } from '../../utils/table-export/collect';
+import { useMyMenuAccess } from '../../hooks/useMenuAccess';
 import { t } from '../../i18n/t';
 
 import { activeLocale } from '../../i18n/format';
@@ -36,6 +37,15 @@ export const CollaboratorsList: React.FC = () => {
   const { tenantId } = useParams<{ tenantId: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+
+  // Mêmes droits que l'API : invitation = USERS_CREATE, désactivation = USERS_DISABLE, réactivation = USERS_EDIT.
+  // Avant la réponse, rien n'est proposé ; administrateur d'agence et super-admin (`permissions` nul) gardent tout.
+  const access = useMyMenuAccess(tenantId);
+  const can = (permission: string) =>
+    access.ready && (access.permissions === null || access.permissions.has(permission));
+  const canInvite = can('USERS_CREATE');
+  const canDisable = can('USERS_DISABLE');
+  const canEnable = can('USERS_EDIT');
 
   // Rôles de l'agence, chargés une fois ; un échec laisse simplement le critère sans options.
   const { data: roles } = useQuery({
@@ -183,40 +193,42 @@ export const CollaboratorsList: React.FC = () => {
             aria-label={t('Voir les détails de {{name}}', { name: record.user.fullName || record.user.email })}
             style={{ minWidth: 44, minHeight: 44 }}
           />
-          {record.status === 'ACTIVE' ? (
-            <ConfirmAction
-              title={t('Désactiver {{name}} ?', { name: record.user.fullName || record.user.email })}
-              description={t("Cette personne ne pourra plus se connecter à l'agence. Vous pourrez la réactiver.")}
-              onConfirm={() => handleToggleStatus(record.userId, record.status)}
-              okText={t('Oui, désactiver')}
-              cancelText={t('Non')}
-              danger
-            >
-              <Button
-                type="text"
-                danger
-                icon={<UserDeleteOutlined />}
-                title={t('Désactiver')}
-                aria-label={t('Désactiver {{name}}', { name: record.user.fullName || record.user.email })}
-                style={{ minWidth: 44, minHeight: 44 }}
-              />
-            </ConfirmAction>
-          ) : (
-            <ConfirmAction
-              title={t('Activer {{name}} ?', { name: record.user.fullName || record.user.email })}
-              onConfirm={() => handleToggleStatus(record.userId, record.status)}
-              okText={t('Oui, activer')}
-              cancelText={t('Non')}
-            >
-              <Button
-                type="text"
-                icon={<CheckCircleOutlined />}
-                title={t('Activer')}
-                aria-label={t('Activer {{name}}', { name: record.user.fullName || record.user.email })}
-                style={{ minWidth: 44, minHeight: 44 }}
-              />
-            </ConfirmAction>
-          )}
+          {record.status === 'ACTIVE'
+            ? canDisable && (
+                <ConfirmAction
+                  title={t('Désactiver {{name}} ?', { name: record.user.fullName || record.user.email })}
+                  description={t("Cette personne ne pourra plus se connecter à l'agence. Vous pourrez la réactiver.")}
+                  onConfirm={() => handleToggleStatus(record.userId, record.status)}
+                  okText={t('Oui, désactiver')}
+                  cancelText={t('Non')}
+                  danger
+                >
+                  <Button
+                    type="text"
+                    danger
+                    icon={<UserDeleteOutlined />}
+                    title={t('Désactiver')}
+                    aria-label={t('Désactiver {{name}}', { name: record.user.fullName || record.user.email })}
+                    style={{ minWidth: 44, minHeight: 44 }}
+                  />
+                </ConfirmAction>
+              )
+            : canEnable && (
+                <ConfirmAction
+                  title={t('Activer {{name}} ?', { name: record.user.fullName || record.user.email })}
+                  onConfirm={() => handleToggleStatus(record.userId, record.status)}
+                  okText={t('Oui, activer')}
+                  cancelText={t('Non')}
+                >
+                  <Button
+                    type="text"
+                    icon={<CheckCircleOutlined />}
+                    title={t('Activer')}
+                    aria-label={t('Activer {{name}}', { name: record.user.fullName || record.user.email })}
+                    style={{ minWidth: 44, minHeight: 44 }}
+                  />
+                </ConfirmAction>
+              )}
         </Space>
       )
     }
@@ -229,11 +241,15 @@ export const CollaboratorsList: React.FC = () => {
         <PageHeader
           title={t('Collaborateurs')}
           subtitle={t('Gérez les collaborateurs de votre agence')}
-          primaryAction={{
-            label: t('Inviter un collaborateur'),
-            icon: <PlusOutlined />,
-            onClick: () => navigate(`/tenant/${tenantId}/invite`)
-          }}
+          primaryAction={
+            canInvite
+              ? {
+                  label: t('Inviter un collaborateur'),
+                  icon: <PlusOutlined />,
+                  onClick: () => navigate(`/tenant/${tenantId}/invite`)
+                }
+              : undefined
+          }
         />
 
         {/* Error Message */}
