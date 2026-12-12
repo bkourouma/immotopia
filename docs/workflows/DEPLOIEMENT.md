@@ -1903,6 +1903,37 @@ guillemets, espaces), comme `PAYMENT_GATEWAY_SIMULATOR`. Sans le drapeau, `env.t
 refuse de toute façon une base « sandbox » en production : deux barrières
 indépendantes. Ne pas copier le fichier de secrets du staging vers la production.
 
+### Spec 052 — Profils d'utilisateurs créés par l'agence
+
+À relire avant le premier déploiement du lot (détail :
+`specs/052-profils-utilisateurs/spec.md`).
+
+- **Une migration, additive.** `20261212090000_tenant_custom_roles` ajoute la
+  colonne `roles.tenant_id` (nullable, index, clé étrangère en cascade vers
+  `tenants`) et crée la permission `TENANT_ROLES_MANAGE`, accordée à
+  `TENANT_ADMIN` et `PLATFORM_SUPER_ADMIN`. Elle est idempotente et appliquée par
+  `prisma migrate deploy` (lancé par `deploy.sh`) : rien à lancer à la main. Les
+  rôles existants gardent `tenant_id` NULL, donc restent des profils standards.
+  Aucun seed à rejouer : les droits des administrateurs d'agence existants
+  suivent la permission du rôle `TENANT_ADMIN`.
+- **Aucune variable d'environnement nouvelle**, côté API comme côté web. Rien à
+  ajouter au fichier de secrets.
+- **Droits en cache.** Les permissions d'un utilisateur sont mises en cache 5
+  minutes par processus (`services/permission-service.ts`) : après la migration,
+  s'assurer que l'API a bien redémarré (c'est le cas d'un déploiement normal).
+- **Le verrou de pack n'agit qu'en mode `enforce`.** La création et la
+  modification d'un profil personnalisé exigent l'option `CUSTOM_ROLES` (packs
+  Agence, Syndic, Promoteur, Opérateur intégré) selon le mode d'application des
+  abonnements : en `warn` ou `off`, la création reste possible pour toute agence,
+  y compris sur un pack Patrimoine ou Particulier. Un environnement en `warn` ne
+  montre donc pas le verrou : vérifier le mode de `SUBSCRIPTION_ENFORCEMENT` avant
+  une recette du verrou, et ne le passer en `enforce` qu'en suivant
+  [Bascules de configuration risquées](#bascules-de-configuration-risquées).
+- **Retour arrière** : la colonne et la permission ne gênent pas l'ancienne image,
+  mais elle ne connaît pas les profils d'agence (les listes de rôles de l'ancien
+  code ne les filtrent pas). Retourner en arrière avant toute création de profil
+  est sans conséquence ; ensuite, corriger en avant.
+
 ### Audit de sécurité du 2026-11-09 (PR #205)
 
 Bilan complet, hypothèses métier et actions du propriétaire :

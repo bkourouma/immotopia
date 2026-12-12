@@ -47,6 +47,23 @@ jeton (`lib/subscription/option-access.ts`, même 404 « lien invalide » qu'un 
 inconnu), portail copropriétaire (`liveOptionEnabled`, accès refusé en `enforce`),
 lien de convocation (absent sans l'option).
 
+**Option « Profils d'utilisateurs » (décision du 12/12/2026, spec 052).**
+La fonctionnalité d'**option** `CUSTOM_ROLES` (`OPTION_PROVIDERS.CUSTOM_ROLES = {
+requires: 'CORE', packs: [AGENCE, SYNDIC, PROMOTEUR, INTEGRE], extensions: [] }`,
+`lib/subscription/features.ts`) ouvre la création et la modification des profils
+d'utilisateurs propres à l'agence. Elle est comprise dans les packs Agence,
+Syndic, Promoteur et Opérateur intégré, **pas** dans Patrimoine Essentiel,
+Patrimoine Pro ni Particulier, et **aucune extension payante** ne la vend : pas de
+ligne de catalogue, pas de migration de catalogue, même mécanique que
+`SYNDIC_LIVE` mais sans élément à souscrire. Garde posée dans le service des
+profils (`isTenantOptionAvailable(tenantId, 'CUSTOM_ROLES')`, qui respecte les modes
+`off` / `warn` / `enforce`) et non dans `route-features.ts`, qui classe `/roles`
+en `CORE` parce que la liste des profils sert aux listes de choix de tous les
+packs. Une agence qui perd l'option (changement de pack) garde ses profils
+actifs et attribuables, figés : lecture et suppression permises, création et
+modification refusées. Détail :
+[specs/052-profils-utilisateurs/spec.md](../../specs/052-profils-utilisateurs/spec.md).
+
 **Packs Particulier (lot 4A, spec 026).** `PARTICULIER_GRATUIT` (0 FCFA, mise en
 route 0, 10 actifs) et `PARTICULIER_PLUS` (**2 900 FCFA HT/mois, provisoire**,
 mise en route 0, 100 actifs) ouvrent le module Patrimoine (fonctionnalités
@@ -340,8 +357,9 @@ sont impayées.
 - `features` : `MODULE_FEATURES`, `featuresForModules(modules)`,
   `modulesForFeature(feature)`, `OPTION_PROVIDERS`, `isOptionFeature`,
   `withOptionFeatures(features, items)`. Fonctionnalités : CORE, CRM, SALES,
-  RENTAL, PATRIMOINE, SYNDIC, CONSTRUCTION, et l'option SYNDIC_LIVE (aucun
-  module : extension `EXT_AG_EN_DIRECT` ou pack INTEGRE).
+  RENTAL, PATRIMOINE, SYNDIC, CONSTRUCTION, l'option SYNDIC_LIVE (aucun
+  module : extension `EXT_AG_EN_DIRECT` ou pack INTEGRE) et l'option CUSTOM_ROLES
+  (requires CORE ; packs AGENCE, SYNDIC, PROMOTEUR, INTEGRE ; aucune extension).
 - `entitlements` : `buildEntitlements(input)` → `TenantEntitlements`,
   `validateExclusivity`, `computeCapacityLimits`, `resolveModuleAccess`,
   `resolveSubscriptionPhase`, `evaluateQuota(capacity, increment, policy,
