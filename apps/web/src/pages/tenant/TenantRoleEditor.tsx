@@ -84,12 +84,16 @@ export const TenantRoleEditor: React.FC = () => {
   const title = roleId ? (role ? roleDisplayName(role) : t('Profil')) : t('Nouveau profil');
   const header = (
     <>
-      <Button
-        type="text"
-        icon={<ArrowLeftOutlined />}
-        onClick={() => navigate(listPath)}
-        aria-label={t('Retour aux profils')}
-      />
+      <div style={{ marginBlockEnd: 8 }}>
+        <Button
+          type="text"
+          icon={<ArrowLeftOutlined />}
+          onClick={() => navigate(listPath)}
+          aria-label={t('Retour aux profils')}
+          title={t('Retour aux profils')}
+          style={{ flexShrink: 0, minWidth: 44, minHeight: 44, paddingInline: 12 }}
+        />
+      </div>
       <PageHeader
         title={title}
         subtitle={role && !role.isCustom ? roleDisplayDescription(role) : undefined}
@@ -177,7 +181,9 @@ export const TenantRoleEditor: React.FC = () => {
     <>
       {header}
       <RolePermissionForm
-        key={roleId ?? from ?? 'new'}
+        // Un profil ouvert (`role:x`) et une copie de ce même profil (`from:x`) partagent le même élément de
+        // route : sans cette distinction React garde l'état du premier (droits hors catalogue, nom sans « Copie de »).
+        key={roleId ? `role:${roleId}` : from ? `from:${from}` : 'new'}
         tenantId={tenantId}
         mode={mode}
         role={roleId ? role : undefined}

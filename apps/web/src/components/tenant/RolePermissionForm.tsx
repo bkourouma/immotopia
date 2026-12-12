@@ -131,7 +131,9 @@ export const RolePermissionForm: React.FC<RolePermissionFormProps> = props => {
 
   const trimmed = name.trim();
   const nameValid = trimmed.length >= NAME_MIN && trimmed.length <= NAME_MAX;
-  const canSave = nameValid && selected.size > 0 && !saving;
+  // Jamais une clé hors catalogue attribuable dans le corps envoyé, quelle que soit la façon dont elle est arrivée.
+  const sendable = [...selected].filter(key => catalogKeys.has(key));
+  const canSave = nameValid && sendable.length > 0 && !saving;
   const listPath = `/tenant/${tenantId}/roles`;
 
   const refreshAndLeave = async (text: string) => {
@@ -181,7 +183,7 @@ export const RolePermissionForm: React.FC<RolePermissionFormProps> = props => {
     setSaving(true);
     setError(null);
     setNameError(null);
-    const input = { name: trimmed, description: description.trim() || null, permissionKeys: [...selected] };
+    const input = { name: trimmed, description: description.trim() || null, permissionKeys: sendable };
     try {
       if (role) await updateTenantRole(tenantId, role.id, input);
       else await createTenantRole(tenantId, input);

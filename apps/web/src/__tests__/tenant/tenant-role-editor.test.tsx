@@ -1,13 +1,14 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App as AntApp } from 'antd';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import AuthContext from '../../context/AuthContext';
 import type { AuthContextType } from '../../types/auth-types';
 import { TenantRoleEditor } from '../../pages/tenant/TenantRoleEditor';
+import { queryKey } from '../../lib/query-keys';
 
 vi.mock('../../hooks/useBreakpoint', () => ({
   useBreakpoint: () => ({ screens: {}, active: 'lg', isMobile: false, isTablet: false, isDesktop: true })
@@ -415,6 +416,123 @@ describe('TenantRoleEditor', () => {
       permissionKeys: ['CRM_CONTACTS_VIEW']
     });
     delete DETAILS['cus-old'];
+  });
+
+  describe('navigation interne entre profils (même élément de route, sans rechargement)', () => {
+    function Nav() {
+      const navigate = useNavigate();
+      return (
+        <>
+          <button onClick={() => navigate('/tenant/t1/roles/cus-1')}>aller-cus-1</button>
+          <button onClick={() => navigate('/tenant/t1/roles/cus-2')}>aller-cus-2</button>
+          <button onClick={() => navigate('/tenant/t1/roles/std-admin')}>aller-admin</button>
+        </>
+      );
+    }
+    /** Client durable : le détail du modèle et le catalogue restent en cache d'une page à l'autre. */
+    function renderInternal(initial: string) {
+      const auth = { hasPermission: () => true } as unknown as AuthContextType;
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      // Arrivée depuis la liste des profils : elle est déjà en cache, l'éditeur ne repasse pas par son squelette.
+      client.setQueryData(queryKey('tenant-roles', 't1'), [ADMIN, CUSTOM]);
+      return render(
+        <AuthContext.Provider value={auth}>
+          <QueryClientProvider client={client}>
+            <AntApp>
+              <MemoryRouter initialEntries={[initial]}>
+                <Url />
+                <Nav />
+                <Routes>
+                  <Route path="/tenant/:tenantId/roles" element={<div>LISTE</div>} />
+                  <Route path="/tenant/:tenantId/roles/new" element={<TenantRoleEditor />} />
+                  <Route path="/tenant/:tenantId/roles/:roleId" element={<TenantRoleEditor />} />
+                </Routes>
+              </MemoryRouter>
+            </AntApp>
+          </QueryClientProvider>
+        </AuthContext.Provider>
+      );
+    }
+
+    it('« Créer un profil à partir de celui-ci » : droits plafonnés, message, nom « Copie de », corps sans clé hors catalogue', async () => {
+      const user = userEvent.setup();
+      post.mockResolvedValue({ data: { data: { ...CUSTOM, id: 'new' } } });
+      renderInternal('/tenant/t1/roles/std-admin');
+      expect(await screen.findByText('4 droits sélectionnés sur 5', undefined, T)).toBeInTheDocument(); // vue : catalogue + 2 extras
+      await user.click(screen.getByRole('button', { name: /Créer un profil à partir de celui-ci/ }));
+      expect(await screen.findByDisplayValue(/^Copie de /, undefined, T)).toBeInTheDocument();
+      expect(screen.getByText('2 droits sélectionnés sur 3')).toBeInTheDocument();
+      expect(screen.getByText(/2 droit\(s\) du modèle ne sont pas attribuables/)).toBeInTheDocument();
+      await user.click(enregistrer());
+      await vi.waitFor(() => expect(post).toHaveBeenCalled(), T);
+      expect(post).toHaveBeenCalledWith('/tenants/t1/roles', {
+        name: expect.stringMatching(/^Copie de /),
+        description: expect.any(String),
+        permissionKeys: ['CRM_CONTACTS_VIEW', 'PROPERTIES_VIEW']
+      });
+    });
+
+    it('un profil personnalisé ouvert juste après un autre repart de ses propres valeurs ; dupliquer aussi', async () => {
+      const user = userEvent.setup();
+      DETAILS['cus-2'] = {
+        ...CUSTOM,
+        id: 'cus-2',
+        name: 'Visiteur',
+        description: null,
+        permissionKeys: ['PROPERTIES_VIEW']
+      };
+      renderInternal('/tenant/t1/roles/cus-1');
+      expect(await screen.findByDisplayValue('Négociateur', undefined, T)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'aller-cus-2' }));
+      expect(await screen.findByDisplayValue('Visiteur', undefined, T)).toBeInTheDocument();
+      expect(screen.queryByDisplayValue('Négociateur')).toBeNull();
+      expect(screen.getByText('1 droit sélectionné sur 3')).toBeInTheDocument();
+      delete DETAILS['cus-2'];
+    });
+  });
+
+  describe('message d’erreur du nom', () => {
+    const NOM_PRIS = { response: { status: 409, data: { message: 'Un profil porte déjà ce nom.' } } };
+    // Forme réelle après l'intercepteur d'api-client : message réécrit, `errors` et statut intacts.
+    const NOM_INVALIDE = {
+      response: {
+        status: 400,
+        data: {
+          message: 'Les données fournies sont invalides. (name : Le nom du profil ne doit contenir ni virgule.)',
+          errors: [{ field: 'name', message: 'Le nom du profil ne doit contenir ni virgule.' }]
+        }
+      }
+    };
+    /** Retiré de l'état dès la modification ; AntD ne retire le nœud qu'à la fin de son animation de sortie. */
+    const gone = (texte: string) =>
+      vi.waitFor(() => {
+        const node = screen.queryByText(texte);
+        expect(node === null || node.className.includes('-leave')).toBe(true);
+      }, T);
+    const refuserPuis = async (rejet: unknown, texte: string) => {
+      const user = userEvent.setup();
+      post.mockRejectedValue(rejet);
+      renderEditor('/tenant/t1/roles/new');
+      const nom = await nomChamp();
+      await user.type(nom, 'Agent');
+      await user.click(toutCocher(/Biens/));
+      await user.click(enregistrer());
+      await screen.findByText(texte, undefined, T);
+      return { user, nom };
+    };
+
+    it('409 : le message disparaît dès la saisie', async () => {
+      const { user, nom } = await refuserPuis(NOM_PRIS, 'Un profil porte déjà ce nom.');
+      await user.type(nom, 'x');
+      await gone('Un profil porte déjà ce nom.');
+    });
+
+    it('400 (forme réelle de l’intercepteur) : motif sous le champ sans préfixe, effacé par un collage', async () => {
+      const { nom } = await refuserPuis(NOM_INVALIDE, 'Le nom du profil ne doit contenir ni virgule.');
+      expect(screen.queryByText(/name :/)).toBeNull();
+      fireEvent.change(nom, { target: { value: 'Agent sans virgule' } }); // collage / saisie programmatique
+      await gone('Le nom du profil ne doit contenir ni virgule.');
+    });
   });
 
   it('encode dans le chemin un identifiant `from` reçu de l’URL', async () => {

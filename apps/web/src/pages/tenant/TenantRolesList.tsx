@@ -7,6 +7,7 @@ import type { ColumnsType } from 'antd/es/table';
 import { AccessDenied, ConfirmAction, PageHeader, StateBlock, Table } from '../../components/primitives';
 import { CustomRoleTag } from '../../components/tenant/CustomRoleTag';
 import { CustomRolesLockedNotice } from '../../components/tenant/CustomRolesLockedNotice';
+import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { useMenuEntryAccess } from '../../hooks/useMenuAccess';
 import { entityKeyPrefix, queryKey, STALE_TIME } from '../../lib/query-keys';
 import {
@@ -22,6 +23,15 @@ const { Text } = Typography;
 
 type ApiError = { response?: { data?: { message?: string } } };
 
+/** Description tronquée à deux lignes (mobile) : le tableau ne s'élargit plus à la longueur du texte. */
+const CLAMP_STYLE: React.CSSProperties = {
+  display: '-webkit-box',
+  WebkitBoxOrient: 'vertical',
+  WebkitLineClamp: 2,
+  overflow: 'hidden',
+  overflowWrap: 'anywhere'
+};
+
 const ACTION_BUTTON_STYLE: React.CSSProperties = { minWidth: 44, minHeight: 44 };
 
 /**
@@ -34,6 +44,7 @@ export const TenantRolesList: React.FC = () => {
   const { tenantId } = useParams<{ tenantId: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { isMobile } = useBreakpoint();
 
   // Mêmes droits que l'API : sans eux, aucun appel et un état « Accès non autorisé ».
   const access = useMenuEntryAccess(tenantId, 'agence-roles');
@@ -104,8 +115,13 @@ export const TenantRolesList: React.FC = () => {
               {role.isCustom && <CustomRoleTag />}
             </div>
             {description && (
-              <Text type="secondary" style={{ fontSize: 12 }}>
+              <Text type="secondary" style={{ fontSize: 12, ...(isMobile ? CLAMP_STYLE : null) }}>
                 {description}
+              </Text>
+            )}
+            {isMobile && (
+              <Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
+                {t('Collaborateurs')} : {role.memberCount} · {t('Droits')} : {role.permissionCount}
               </Text>
             )}
           </div>
@@ -128,33 +144,38 @@ export const TenantRolesList: React.FC = () => {
     }
   ];
 
+  // Mobile : les compteurs passent sous le nom, l'action devient une icône (nom accessible conservé).
+  const mainColumns = isMobile ? baseColumns.slice(0, 1) : baseColumns;
+
   const standardColumns: ColumnsType<TenantRoleSummary> = [
-    ...baseColumns,
+    ...mainColumns,
     {
       title: t('Actions'),
       key: 'actions',
       align: 'end',
-      width: 180,
+      width: isMobile ? 64 : 180,
       render: (_, role) => (
         <Button
           type="text"
           icon={<EyeOutlined />}
           onClick={() => navigate(`/tenant/${tenantId}/roles/${role.id}`)}
           aria-label={t('Voir les droits du profil {{name}}', { name: roleDisplayName(role) })}
+          title={t('Voir les droits')}
+          style={isMobile ? ACTION_BUTTON_STYLE : undefined}
         >
-          {t('Voir les droits')}
+          {isMobile ? null : t('Voir les droits')}
         </Button>
       )
     }
   ];
 
   const customColumns: ColumnsType<TenantRoleSummary> = [
-    ...baseColumns,
+    ...mainColumns,
     {
       title: t('Actions'),
       key: 'actions',
       align: 'end',
-      width: 160,
+      width: isMobile ? 140 : 160,
       render: (_, role) => {
         const name = roleDisplayName(role);
         return (
@@ -234,7 +255,7 @@ export const TenantRolesList: React.FC = () => {
             <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
               {t('Fournis par ImmoTopia, identiques pour toutes les agences. Ils ne peuvent pas être modifiés.')}
             </Text>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{ overflowX: isMobile ? 'visible' : 'auto' }}>
               <Table
                 aria-label={t('Profils standards')}
                 columns={standardColumns}
@@ -242,7 +263,8 @@ export const TenantRolesList: React.FC = () => {
                 rowKey="id"
                 loading={loading}
                 pagination={false}
-                scroll={{ x: 'max-content' }}
+                scroll={isMobile ? undefined : { x: 'max-content' }}
+                tableLayout={isMobile ? 'fixed' : undefined}
               />
             </div>
           </Card>
@@ -265,7 +287,7 @@ export const TenantRolesList: React.FC = () => {
                 actions={locked || atLimit ? [] : [{ label: t('Créer un profil'), onClick: goToNew, primary: true }]}
               />
             ) : (
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{ overflowX: isMobile ? 'visible' : 'auto' }}>
                 <Table
                   aria-label={t('Profils personnalisés')}
                   columns={customColumns}
@@ -273,7 +295,8 @@ export const TenantRolesList: React.FC = () => {
                   rowKey="id"
                   loading={loading}
                   pagination={false}
-                  scroll={{ x: 'max-content' }}
+                  scroll={isMobile ? undefined : { x: 'max-content' }}
+                  tableLayout={isMobile ? 'fixed' : undefined}
                 />
               </div>
             )}

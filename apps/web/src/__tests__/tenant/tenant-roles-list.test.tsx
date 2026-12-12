@@ -22,8 +22,15 @@ vi.mock('../../utils/api-client', () => ({
 vi.mock('../../hooks/useMenuAccess', () => ({
   useMenuEntryAccess: () => access.value
 }));
+const viewport = vi.hoisted(() => ({ mobile: false }));
 vi.mock('../../hooks/useBreakpoint', () => ({
-  useBreakpoint: () => ({ screens: {}, active: 'lg', isMobile: false, isTablet: false, isDesktop: true })
+  useBreakpoint: () => ({
+    screens: {},
+    active: viewport.mobile ? 'xs' : 'lg',
+    isMobile: viewport.mobile,
+    isTablet: false,
+    isDesktop: !viewport.mobile
+  })
 }));
 
 const base = { createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' };
@@ -92,6 +99,7 @@ function mockNetwork(opts: { roles?: unknown[]; caps?: unknown; capsFails?: bool
 
 beforeEach(() => {
   access.value = { ready: true, allowed: true };
+  viewport.mobile = false;
   get.mockReset();
   del.mockReset();
   mockNetwork();
@@ -232,6 +240,31 @@ describe('TenantRolesList', () => {
       expect(screen.getByRole('button', { name: /Modifier le profil/ })).toBeEnabled();
       expect(screen.queryByText('Capacités indisponibles')).toBeNull();
       expect(screen.queryByRole('link', { name: 'Voir mon abonnement' })).toBeNull();
+    });
+  });
+
+  describe('mobile (375 px)', () => {
+    it('tableaux resserrés : compteurs sous le nom, actions en icônes accessibles, pas de largeur forcée', async () => {
+      viewport.mobile = true;
+      const user = userEvent.setup();
+      renderPage();
+      const standards = await screen.findByRole('table', { name: 'Profils standards' }, T);
+      expect(within(standards).queryByRole('columnheader', { name: 'Droits' })).toBeNull();
+      expect(await within(standards).findByText(/Collaborateurs : 2 · Droits : 40/, undefined, T)).toBeInTheDocument();
+      expect(standards.closest('.ant-table-content')?.getAttribute('style') ?? '').not.toContain('max-content');
+      const voir = within(standards).getByRole('button', { name: /Voir les droits du profil/ });
+      expect(voir).toHaveTextContent('');
+      await user.click(voir);
+      expect(await screen.findByTestId('where', undefined, T)).toHaveTextContent('/tenant/t1/roles/r-admin');
+    });
+
+    it('profils personnalisés : modifier, dupliquer et supprimer restent atteignables', async () => {
+      viewport.mobile = true;
+      renderPage();
+      const custom = await screen.findByRole('table', { name: 'Profils personnalisés' }, T);
+      expect(await within(custom).findByRole('button', { name: /Modifier le profil/ }, T)).toBeInTheDocument();
+      expect(within(custom).getByRole('button', { name: /Dupliquer le profil/ })).toBeInTheDocument();
+      expect(within(custom).getByRole('button', { name: /Supprimer le profil/ })).toBeInTheDocument();
     });
   });
 
