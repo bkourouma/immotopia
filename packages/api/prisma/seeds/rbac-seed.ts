@@ -43,6 +43,10 @@ async function seedRBAC() {
     // Tenant permissions
     { key: 'TENANT_SETTINGS_VIEW', description: 'View tenant settings' },
     { key: 'TENANT_SETTINGS_EDIT', description: 'Edit tenant settings' },
+    // Profils d'utilisateurs créés par l'agence : TENANT_ADMIN la reçoit avec les
+    // autres TENANT_* ci-dessous, PLATFORM_SUPER_ADMIN avec tout. Même octroi que
+    // la migration 20261212090000_tenant_custom_roles.
+    { key: 'TENANT_ROLES_MANAGE', description: "Gerer les profils d'utilisateurs de l'agence" },
     { key: 'USERS_VIEW', description: 'View collaborators' },
     { key: 'USERS_CREATE', description: 'Create collaborators' },
     { key: 'USERS_EDIT', description: 'Edit collaborators' },

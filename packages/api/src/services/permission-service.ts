@@ -111,6 +111,12 @@ async function fetchPermissionsFromDB(userId: string, tenantId?: string): Promis
       // Tenant roles require tenant context
       continue;
     }
+    // Profil personnalisé (Role.tenantId renseigné) : il n'agit que dans SON
+    // agence, jamais dans une autre ni en contexte plateforme, même si une
+    // ligne user_roles le rattache ailleurs (défense en profondeur).
+    if (userRole.role.tenantId && userRole.role.tenantId !== tenantId) {
+      continue;
+    }
 
     // Add all permissions from this role
     for (const rolePermission of userRole.role.permissions) {
