@@ -10,7 +10,7 @@ import {
 import { listTenantRoles, type TenantRoleSummary } from '../../services/tenant-role-service';
 import { roleDisplayName, roleDisplayDescription } from '../../utils/role-display';
 import { CustomRoleTag } from '../../components/tenant/CustomRoleTag';
-import { AccessDenied, PageHeader, StateBlock } from '../../components/primitives';
+import { AccessDenied, AccessReadError, PageHeader, StateBlock } from '../../components/primitives';
 import { useMenuEntryAccess } from '../../hooks/useMenuAccess';
 import { t } from '../../i18n/t';
 import { HelpSectionTitle, helpAnchor } from '../../help';
@@ -129,6 +129,7 @@ export const InviteCollaborator: React.FC = () => {
   };
 
   if (!access.ready) return <StateBlock variant="loading" />;
+  if (access.failed) return <AccessReadError onRetry={access.retry} />;
   if (!access.allowed) return <AccessDenied reason="role" />;
 
   return (

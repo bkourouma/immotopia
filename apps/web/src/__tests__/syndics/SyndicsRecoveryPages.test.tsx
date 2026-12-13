@@ -168,10 +168,18 @@ function renderWithRoute() {
   );
 }
 
+// Lecture des droits réussie, sans restriction : un échec masquerait les actions d'écriture.
+const MENU_ACCESS_ME_URL = '/roles/menu-access/me';
+const menuAccessSansRestriction = () =>
+  Promise.resolve({
+    data: { success: true, data: { disabledMenuKeys: [], enabledMenuKeys: [], permissionKeys: null } }
+  });
+
 describe('Syndics recovery page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockApiClient.get.mockImplementation((url: string) => {
+      if (url === MENU_ACCESS_ME_URL) return menuAccessSansRestriction();
       if (url.endsWith('/retards')) {
         return Promise.resolve({
           data: {

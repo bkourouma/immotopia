@@ -7,6 +7,7 @@ import {
   CORE_ONLY_ACCESS,
   useFeatureAccessState,
   useFilteredNavigation,
+  useMenuAccessReadFailure,
   useMyMenuAccess,
   useOwnAssetsOnly
 } from '../../hooks/useMenuAccess';
@@ -36,6 +37,7 @@ import { AppHeader } from './AppHeader';
 import { AppNavigation } from './AppNavigation';
 import { BottomTabBar } from './BottomTabBar';
 import { TenantSuspendedBanner } from '../TenantSuspendedBanner';
+import { MenuAccessErrorBanner } from './MenuAccessErrorBanner';
 import { t } from '../../i18n/t';
 import { useLanguage } from '../../i18n/useLanguage';
 import apiClient from '../../utils/api-client';
@@ -172,6 +174,7 @@ export const AppShell: React.FC = () => {
     permissions,
     ready: menuAccessReady
   } = useMyMenuAccess(navContext.tenantId);
+  const { failed: menuAccessFailed, retry: retryMenuAccess } = useMenuAccessReadFailure();
   // Abonnement de l'agence : seul le collaborateur a un menu d'agence.
   const { access: featureAccess, loading: featureAccessLoading } = useFeatureAccessState(
     navContext.tenantId,
@@ -346,6 +349,7 @@ export const AppShell: React.FC = () => {
           }}
         >
           <TenantSuspendedBanner />
+          {persona === 'collaborateur' && menuAccessFailed && <MenuAccessErrorBanner onRetry={retryMenuAccess} />}
           <AppHeader
             actions={
               (persona === 'collaborateur' && navContext.tenantId) ||

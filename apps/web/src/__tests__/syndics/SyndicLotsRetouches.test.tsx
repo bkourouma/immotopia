@@ -202,6 +202,13 @@ const authValue: AuthContextType = {
   switchTenant: () => undefined
 };
 
+// Lecture des droits réussie, sans restriction : un échec masquerait les actions d'écriture.
+const MENU_ACCESS_ME_URL = '/roles/menu-access/me';
+const menuAccessSansRestriction = () =>
+  Promise.resolve({
+    data: { success: true, data: { disabledMenuKeys: [], enabledMenuKeys: [], permissionKeys: null } }
+  });
+
 describe('LotTable — bien lié sans propriétaire', () => {
   it("n'affiche que le libellé du bien dans la colonne « Bien lié », pas le propriétaire", () => {
     const lot: SyndicateLot = {
@@ -256,6 +263,7 @@ describe('SyndicLots — formulaire de lot', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockApiClient.get.mockImplementation((url: string) => {
+      if (url === MENU_ACCESS_ME_URL) return menuAccessSansRestriction();
       if (url === '/tenants/tenant-1/syndics/syndic-1') {
         return Promise.resolve({
           data: {
@@ -449,6 +457,7 @@ describe('LotTable — désactiver, réactiver, locataires', () => {
 describe('SyndicLots — total de référence des tantièmes', () => {
   function mockApi(reference: number | null, shares: number[], rates: Record<string, number> = {}) {
     mockApiClient.get.mockImplementation((url: string) => {
+      if (url === MENU_ACCESS_ME_URL) return menuAccessSansRestriction();
       if (url === '/tenants/tenant-1/syndics/syndic-1/bareme-types-lots') {
         return Promise.resolve({
           data: {
