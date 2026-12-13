@@ -49,6 +49,8 @@ import {
   revokeInvitation
 } from '../../src/services/invitation-service';
 import { hashPassword } from '../../src/utils/password-utils';
+import { logAuditEvent } from '../../src/services/audit-service';
+import { AuditActionKey } from '../../src/types/audit-types';
 
 const TENANT_A = 'a0000000-0000-0000-0000-00000000000a';
 const TENANT_B = 'b0000000-0000-0000-0000-00000000000b';
@@ -103,6 +105,7 @@ function seedInvitation(overrides: Record<string, unknown> = {}): TestInvitation
 beforeEach(() => {
   mockPrisma.reset();
   sendInviteEmail.mockClear();
+  (logAuditEvent as jest.Mock).mockClear();
   seedTenant(TENANT_A);
   seedTenant(TENANT_B);
   // Auteur des invitations de test : compte actif, membre ACTIF des deux agences
@@ -165,6 +168,24 @@ describe('IDOR entre agences — resendInvitation / revokeInvitation', () => {
 
     const stored = mockPrisma.invitation.rows.find((row: any) => row.id === invitation.id)!;
     expect(stored.status).toBe(InvitationStatus.REVOKED);
+  });
+
+  it("revokeInvitation : journalise USER_INVITATION_REVOKED (et non USER_INVITED) avec l'e-mail", async () => {
+    const invitation = seedInvitation({ tenantId: TENANT_A });
+
+    await revokeInvitation(invitation.id, TENANT_A, 'actor-1');
+
+    expect(logAuditEvent).toHaveBeenCalledTimes(1);
+    expect(logAuditEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actionKey: AuditActionKey.USER_INVITATION_REVOKED,
+        tenantId: TENANT_A,
+        entityType: 'Invitation',
+        entityId: invitation.id,
+        payload: { action: 'revoked', email: invitation.email }
+      })
+    );
+    expect(AuditActionKey.USER_INVITATION_REVOKED).not.toBe(AuditActionKey.USER_INVITED);
   });
 });
 

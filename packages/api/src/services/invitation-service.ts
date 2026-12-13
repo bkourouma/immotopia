@@ -1207,10 +1207,10 @@ export async function revokeInvitation(invitationId: string, tenantId: string, a
   logAuditEvent({
     actorUserId,
     tenantId: invitation.tenantId,
-    actionKey: AuditActionKey.USER_INVITED, // Could add REVOKED action
+    actionKey: AuditActionKey.USER_INVITATION_REVOKED,
     entityType: 'Invitation',
     entityId: invitationId,
-    payload: { action: 'revoked' }
+    payload: { action: 'revoked', email: invitation.email }
   });
 }
 

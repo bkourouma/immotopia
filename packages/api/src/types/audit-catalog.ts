@@ -84,6 +84,7 @@ export const AUDIT_CATALOG: Record<AuditActionKey, AuditCatalogEntry> = {
 
   // Utilisateurs et rôles
   [AuditActionKey.USER_INVITED]: tenant('ADMIN'),
+  [AuditActionKey.USER_INVITATION_REVOKED]: tenant('ADMIN'),
   [AuditActionKey.USER_CREATED]: tenant('ADMIN'),
   [AuditActionKey.USER_UPDATED]: tenant('ADMIN'),
   [AuditActionKey.USER_DISABLED]: tenant('ADMIN', { critical: true }),

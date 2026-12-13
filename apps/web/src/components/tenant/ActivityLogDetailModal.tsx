@@ -83,7 +83,7 @@ export const ActivityLogDetailModal: React.FC<ActivityLogDetailModalProps> = ({ 
           <Descriptions column={1} bordered size="small">
             <Descriptions.Item label={t('Date')}>{formatFullDate(log.createdAt)}</Descriptions.Item>
             <Descriptions.Item label={t('Acteur')}>{getAuditActorDisplay(log)}</Descriptions.Item>
-            <Descriptions.Item label={t('Action')}>{getAuditActionLabelFr(log.action)}</Descriptions.Item>
+            <Descriptions.Item label={t('Action')}>{getAuditActionLabelFr(log.action, log.details)}</Descriptions.Item>
             <Descriptions.Item label={t('Ressource')}>{resourceText(log)}</Descriptions.Item>
             <Descriptions.Item label={t('Résultat')}>
               <Tag color={getAuditOutcomeColor(log.outcome)}>{getAuditOutcomeLabelFr(log.outcome)}</Tag>

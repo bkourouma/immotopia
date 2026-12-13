@@ -77,7 +77,7 @@ export const PlatformAuditDetailModal: React.FC<PlatformAuditDetailModalProps> =
           <Descriptions.Item label={t('Acteur')}>
             <ActorValue log={log} />
           </Descriptions.Item>
-          <Descriptions.Item label={t('Action')}>{getAuditActionLabelFr(log.action)}</Descriptions.Item>
+          <Descriptions.Item label={t('Action')}>{getAuditActionLabelFr(log.action, log.details)}</Descriptions.Item>
           <Descriptions.Item label={t('Ressource')}>{resourceText(log)}</Descriptions.Item>
           <Descriptions.Item label={t('Résultat')}>
             <Tag color={getAuditOutcomeColor(log.outcome)}>{getAuditOutcomeLabelFr(log.outcome)}</Tag>

@@ -29,6 +29,8 @@ export enum AuditActionKey {
 
   // User/Collaborator actions
   USER_INVITED = 'USER_INVITED',
+  // Révocation d'une invitation en attente (distincte de l'envoi)
+  USER_INVITATION_REVOKED = 'USER_INVITATION_REVOKED',
   USER_CREATED = 'USER_CREATED',
   USER_UPDATED = 'USER_UPDATED',
   USER_DISABLED = 'USER_DISABLED',
