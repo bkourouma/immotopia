@@ -18,6 +18,7 @@ export const AUDIT_ACTION_LABELS_FR: Record<string, string> = localizedRecord(()
 
   // Utilisateurs / collaborateurs
   USER_INVITED: t("Envoi d'une invitation à un nouveau collaborateur par e-mail"),
+  USER_INVITATION_REVOKED: t("Révocation d'une invitation de collaborateur en attente"),
   USER_CREATED: t("Création d'un compte collaborateur"),
   USER_UPDATED: t('Modification des informations ou rôles du collaborateur'),
   USER_DISABLED: t('Désactivation du compte collaborateur (accès révoqué)'),
@@ -386,7 +387,14 @@ export const AUDIT_VISIBILITY_LABELS_FR: Record<string, string> = localizedRecor
   PLATFORM_ONLY: t('Réservée à la plateforme')
 }));
 
-export function getAuditActionLabelFr(actionKey: string): string {
+/**
+ * Libellé d'une action. Les anciennes révocations d'invitation ont été journalisées sous `USER_INVITED`
+ * avec `details.action === 'revoked'` : on les affiche comme `USER_INVITATION_REVOKED`.
+ */
+export function getAuditActionLabelFr(actionKey: string, details?: Record<string, unknown> | null): string {
+  if (actionKey === 'USER_INVITED' && details?.action === 'revoked') {
+    return AUDIT_ACTION_LABELS_FR.USER_INVITATION_REVOKED;
+  }
   return AUDIT_ACTION_LABELS_FR[actionKey] ?? actionKey;
 }
 

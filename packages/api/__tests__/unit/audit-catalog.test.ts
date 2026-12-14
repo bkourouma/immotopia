@@ -73,6 +73,8 @@ describe('catalogue d’audit', () => {
     // ici, et nulle part ailleurs : la migration est figée.
     const postMigrationKeys = [
       'AUDIT_VIEWED',
+      // Révocation d'une invitation (distincte de l'envoi, USER_INVITED).
+      'USER_INVITATION_REVOKED',
       // Formulaires parametrables.
       'TENANT_FORM_FIELD_SETTINGS_UPDATED',
       'PLATFORM_FORM_FIELD_UNLOCK_CHANGED',
