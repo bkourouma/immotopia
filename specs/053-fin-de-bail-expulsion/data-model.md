@@ -1009,8 +1009,8 @@ WHERE p."id" = rl."property_id"
 -- C. Durée déduite des dates (rien d'inventé : un calcul).
 UPDATE "rental_leases"
 SET "duration_months" =
-  (EXTRACT(YEAR FROM age("end_date", "start_date")) * 12
-   + EXTRACT(MONTH FROM age("end_date", "start_date")))::int
+  (EXTRACT(YEAR FROM age("end_date" + INTERVAL '1 day', "start_date")) * 12
+   + EXTRACT(MONTH FROM age("end_date" + INTERVAL '1 day', "start_date")))::int
 WHERE "end_date" IS NOT NULL AND "end_date" > "start_date";
 
 -- D. Baux déjà terminés ou annulés : le bien a déjà été libéré par le code

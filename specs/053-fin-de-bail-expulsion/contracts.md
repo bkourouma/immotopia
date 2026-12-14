@@ -1080,7 +1080,7 @@ Assistant (J4, lot 8) : deux outils de lecture ajoutés au registre (`lease_endi
 `jobs/lease-endings-job.ts`, `startLeaseEndingsJob()` appelé depuis `src/index.ts` à côté de
 `startDocumentExpiryAlertJob` (`index.ts:72`). Cron `0 6 * * *` UTC (avant les alertes
 patrimoine de 7 h), `withJobLock('lease-endings')`, une agence à la fois dans
-`runWithTenantContext`, seulement pour les agences dont l'abonnement ouvre `RENTAL`. Ordre des
+`runWithTenantContext`, seulement pour les agences dont l'abonnement ouvre `RENTAL` quand le contrôle des abonnements est en mode `enforce` ; en mode `warn` ou `off`, toutes les agences actives sont traitées (le mode `warn` ne bloque rien). Ordre des
 passes, chacune dans son module, chacune tolérante (un échec est journalisé, la passe suivante
 continue) :
 
@@ -1210,3 +1210,37 @@ type OwnerLegalCase = {
 
 Toutes les réponses de portail passent `portal-no-disk-paths.test.ts` : `downloadPath` relatif
 à `/api`, jamais `file_path`.
+
+---
+
+## 11. Écarts constatés à la réalisation
+
+Lot 0 (2026-12-14) — le code fait foi, ces points complètent les sections ci-dessus :
+
+- **Ordre de montage.** Les huit routeurs d'agence 053 sont montés avant `rentalRoutes`, sinon
+  `GET R/leases/retention` serait capté par `R/leases/:leaseId`. Les deux routeurs de portail
+  sont montés avant les routeurs de portail existants.
+- **Pièces déposées.** L'adresse du fichier est stockée dans `file_url`, `file_path` reste
+  vide : les routes génériques de documents et les portails ne peuvent pas servir une pièce
+  déposée. Les portails excluent `origin = UPLOADED` jusqu'au lot 7.
+- **Garde de lecture seule.** `assertLeaseWritable` ne bloque pas les encaissements ni leurs
+  affectations (un paiement doit toujours pouvoir s'enregistrer), ni la génération d'un reçu
+  ou d'un relevé d'un bail clos ; elle bloque les contrats de bail, les écritures du bail, du
+  dépôt, des états des lieux et des pénalités.
+- **Référentiel de procédure.** `getProcedureReference` expose en plus `requiresOwnerConsent`.
+- **Action attendue.** `deadline` de `computeExpectedAction` est un `Day` (AAAA-MM-JJ) ; les
+  faits `autoRenewalBlocked` et `renewalRequestReceived` s'ajoutent à l'entrée.
+- **Situation calculée.** Un bail suspendu est traité comme un bail actif ; un bail brouillon
+  ou annulé n'est jamais « échu » ; une sortie ouverte sans clés rendues ne vaut pas décision ;
+  une reconduction bloquée, ou une instruction de reprise du propriétaire, retire la mention
+  « reconduction planifiée » ; un dossier contentieux ouvert ne produit pas d'action attendue
+  (le dossier porte sa propre échéance).
+- **Durée en mois.** Mois entiers entre le début et le lendemain de la fin (un bail du
+  1er janvier au 31 décembre compte 12 mois).
+- **Notifications.** La clé WhatsApp `LEASE_ENDING_SOON` (locataire) est activée par choix de
+  l'agence ; les clés affichées dans l'application seulement (alerte du gestionnaire, plan
+  rompu, préavis reçu, instruction du propriétaire) n'ont pas de gabarit e-mail ni WhatsApp.
+  Limite du préavis en ligne : 5 par heure et par compte.
+- **Menu.** Le modèle de navigation n'a pas de sous-titre : l'entrée s'appelle « Contentieux
+  et expulsions », le mot « déguerpissement » figure en sous-titre de la page (lot 3).
+- **Client web.** Les actions de clôture, d'archivage et de réouverture sont typées au lot 6.
