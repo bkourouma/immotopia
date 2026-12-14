@@ -35,6 +35,8 @@ import { SkeletonDetail } from '../primitives/Skeleton';
 import { AppHeader } from './AppHeader';
 import { AppNavigation } from './AppNavigation';
 import { BottomTabBar } from './BottomTabBar';
+import { ShellHeaderSlotContext } from './shell-header-slot';
+import { UserMenu } from './UserMenu';
 import { TenantSuspendedBanner } from '../TenantSuspendedBanner';
 import { t } from '../../i18n/t';
 import { useLanguage } from '../../i18n/useLanguage';
@@ -279,13 +281,36 @@ export const AppShell: React.FC = () => {
   // Tant que le persona n'est pas tranché, on rend la coquille sans menu
   // plutôt qu'un menu faux : afficher le menu public à un collaborateur, même
   // une seconde, est pire que de n'afficher aucun menu.
+  //
+  // Page Assistant : plein écran sous son propre en-tête de marque. Ni menu
+  // latéral, ni barre d'onglets, ni en-tête de la coquille : ses actions utiles
+  // (cloche, messagerie, compte) passent dans l'en-tête de la page par
+  // `ShellHeaderSlotContext`. Sous 992 px, le contenu n'a plus de marge — la
+  // page calcule sa hauteur en conséquence (`pageHeight`, AssistantPage).
   const assistantPage = /\/assistant\/?$/.test(location.pathname);
   const showSidebar = Boolean(nav) && isDesktop && !assistantPage;
   const showRail = Boolean(nav) && isTablet && !assistantPage;
-  const showTabs = Boolean(nav) && !isDesktop && (nav?.tabs.length ?? 0) > 0;
-  const canOpenDrawer = Boolean(nav) && (!isDesktop || assistantPage);
+  const showTabs = Boolean(nav) && !isDesktop && !assistantPage && (nav?.tabs.length ?? 0) > 0;
+  // Assistant plein cadre sous 992 px : aucune marge, y compris en bas.
+  const fullBleed = assistantPage && !isDesktop;
+  const canOpenDrawer = Boolean(nav) && !isDesktop;
 
   const sidebarWidth = showSidebar ? 256 : showRail ? 72 : 0;
+
+  // Cloche et messagerie : dans l'en-tête de la coquille, ou dans celui de la
+  // page Assistant quand la coquille masque le sien.
+  const headerActions =
+    (persona === 'collaborateur' && navContext.tenantId) ||
+    persona === 'proprietaire' ||
+    persona === 'locataire' ||
+    persona === 'coproprietaire' ? (
+      <Suspense fallback={null}>
+        <HeaderActions
+          showAssistant={Boolean(persona === 'collaborateur' && !assistantPage && copilotStatus?.enabled)}
+          isDesktop={isDesktop}
+        />
+      </Suspense>
+    ) : null;
 
   /**
    * Action primaire de l'ecran courant, rendue en FAB sous 992 px (§4.3).
@@ -346,29 +371,19 @@ export const AppShell: React.FC = () => {
           }}
         >
           <TenantSuspendedBanner />
-          <AppHeader
-            actions={
-              (persona === 'collaborateur' && navContext.tenantId) ||
-              persona === 'proprietaire' ||
-              persona === 'locataire' ||
-              persona === 'coproprietaire' ? (
-                <Suspense fallback={null}>
-                  <HeaderActions
-                    showAssistant={Boolean(persona === 'collaborateur' && !assistantPage && copilotStatus?.enabled)}
-                    isDesktop={isDesktop}
-                  />
-                </Suspense>
-              ) : null
-            }
-            onOpenNavigation={
-              canOpenDrawer
-                ? () => {
-                    setDrawerOnlyMore(false);
-                    setDrawerOpen(true);
-                  }
-                : undefined
-            }
-          />
+          {!assistantPage && (
+            <AppHeader
+              actions={headerActions}
+              onOpenNavigation={
+                canOpenDrawer
+                  ? () => {
+                      setDrawerOnlyMore(false);
+                      setDrawerOpen(true);
+                    }
+                  : undefined
+              }
+            />
+          )}
 
           <Layout.Content
             id="main"
@@ -376,12 +391,14 @@ export const AppShell: React.FC = () => {
             // Cible focalisable par programme du lien d'évitement.
             tabIndex={-1}
             style={{
-              padding: 'var(--page-padding)',
+              padding: fullBleed ? 0 : 'var(--page-padding)',
               // Réserve la hauteur de la barre d'onglets, sinon le dernier
               // élément d'une liste passe dessous.
-              paddingBottom: showTabs
-                ? 'calc(var(--control-h-lg) + var(--space-6) + env(safe-area-inset-bottom, 0px))'
-                : 'var(--page-padding)'
+              paddingBottom: fullBleed
+                ? 0
+                : showTabs
+                  ? 'calc(var(--control-h-lg) + var(--space-6) + env(safe-area-inset-bottom, 0px))'
+                  : 'var(--page-padding)'
             }}
           >
             {/* Le squelette remplace le `Spin` plein écran : la coquille est
@@ -394,7 +411,18 @@ export const AppShell: React.FC = () => {
                   settingsPath={navContext.tenantId ? `/tenant/${navContext.tenantId}/settings/abonnement` : undefined}
                 />
               ) : (
-                <Outlet />
+                <ShellHeaderSlotContext.Provider
+                  value={
+                    assistantPage ? (
+                      <>
+                        {headerActions}
+                        <UserMenu />
+                      </>
+                    ) : null
+                  }
+                >
+                  <Outlet />
+                </ShellHeaderSlotContext.Provider>
               )}
             </Suspense>
           </Layout.Content>

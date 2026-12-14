@@ -131,6 +131,17 @@ jest.mock('../../src/lib/ai/providers', () => {
 
 const DATABASE_URL_TEST = process.env.DATABASE_URL_TEST;
 const HAS_TEST_DATABASE = Boolean(DATABASE_URL_TEST) && process.env.DATABASE_URL === DATABASE_URL_TEST;
+// Outils de liste ajoutés après ces historiques : absents de l'ancien jeu d'outils.
+const LISTING_TOOLS = [
+  'list_contacts',
+  'list_owners',
+  'list_renters',
+  'list_co_owners',
+  'list_users',
+  'list_suppliers',
+  'list_general_meetings'
+];
+
 const maybeDescribe = HAS_TEST_DATABASE ? describe : describe.skip;
 
 if (!HAS_TEST_DATABASE) {
@@ -735,7 +746,8 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
         const previousScope = assistantScope(
           permissions,
           available.body.data.tools.filter(
-            (name: string) => name !== 'list_datasets' && !calls.some(call => call.name === name)
+            (name: string) =>
+              name !== 'list_datasets' && !calls.some(call => call.name === name) && !LISTING_TOOLS.includes(name)
           )
         );
         const previous = await prisma.assistantConversation.create({
@@ -2471,7 +2483,8 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
                 'rental_installments_sql',
                 'sale_commitments',
                 'rental_due_comparison',
-                'rental_monthly_review'
+                'rental_monthly_review',
+                ...LISTING_TOOLS
               ].includes(name)
           )
       );
