@@ -12,8 +12,9 @@ const MAX_SCANNED_PAGES = 4;
 
 const inputSchema = z
   .object({
-    leaseNumber: z.string().trim().min(1).max(60).optional(),
-    renterName: z.string().trim().min(1).max(100).optional(),
+    // Vides ou absents = lister tous les baux : aucun minimum de caractères.
+    leaseNumber: z.string().trim().max(60).optional(),
+    renterName: z.string().trim().max(100).optional(),
     propertyId: z.string().guid().optional(),
     status: z.nativeEnum(RentalLeaseStatus).optional(),
     limit: z.number().int().min(1).max(MAX_TOOL_ITEMS).optional()
@@ -36,7 +37,7 @@ const normalize = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, 
 export const searchLeasesTool: CopilotToolDefinition<typeof inputSchema> = {
   name: 'search_leases',
   description:
-    "Retrouve des baux de l'agence par numéro de bail (recherche partielle), nom du locataire, bien ou statut. Renvoie au plus 10 baux.",
+    "Liste ou retrouve les baux de l'agence. SANS aucun filtre, renvoie directement la liste des baux ; numéro de bail (recherche partielle), nom du locataire, bien et statut sont facultatifs. Ne demande JAMAIS de nom ou de numéro à l'utilisateur pour lister. Renvoie au plus 10 baux.",
   inputSchema,
   jsonSchema: {
     type: 'object',
