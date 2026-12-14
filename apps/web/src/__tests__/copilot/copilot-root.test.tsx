@@ -79,7 +79,7 @@ beforeEach(() => {
 });
 
 describe('CopilotRoot', () => {
-  it.each([true, false])('transmet ou retire les filtres actifs à l’ouverture de la page (%s)', async keep => {
+  it('Ctrl+K mène directement à la page assistant, avec l’écran d’origine et sans question', async () => {
     getStatus.mockResolvedValue(ENABLED);
     const path = `/tenant/${TENANT}/rental/installments`;
     render(
@@ -94,15 +94,33 @@ describe('CopilotRoot', () => {
     );
     await screen.findByRole('button', BUTTON);
     await waitFor(() => expect(fireEvent.keyDown(window, { key: 'k', ctrlKey: true })).toBe(false));
-    const composer = await screen.findByRole('textbox', { name: 'Votre message' }, { timeout: 5000 });
-    if (!keep) fireEvent.click(screen.getByRole('button', { name: 'Retirer le contexte de l’écran' }));
-    fireEvent.change(composer, { target: { value: 'Résume les retards' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
     const destination = await screen.findByRole('status');
     expect(JSON.parse(destination.textContent ?? '{}')).toEqual({
-      prompt: 'Résume les retards',
-      ...(keep ? { sourcePath: path + '?status=PARTIAL&dueFrom=2026-10-01' } : {})
+      sourcePath: path + '?status=PARTIAL&dueFrom=2026-10-01'
     });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('l’événement du bouton de l’en-tête navigue directement vers l’assistant, sans pop-up', async () => {
+    getStatus.mockResolvedValue(ENABLED);
+    const path = `/tenant/${TENANT}/dashboard`;
+    render(
+      <LanguageProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path={path} element={<CopilotRoot tenantId={TENANT} />} />
+            <Route path={`/tenant/${TENANT}/assistant`} element={<LaunchDestination />} />
+          </Routes>
+        </MemoryRouter>
+      </LanguageProvider>
+    );
+    await screen.findByRole('button', BUTTON);
+    await waitFor(() => {
+      window.dispatchEvent(new Event('immotopia:ask-assistant'));
+      expect(screen.getByRole('status')).toBeInTheDocument();
+    });
+    expect(JSON.parse(screen.getByRole('status').textContent ?? '{}')).toEqual({ sourcePath: path });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('affiche le bouton quand l’assistant est activé', async () => {
@@ -199,6 +217,17 @@ describe('CopilotRoot — page plein écran', () => {
     const field = screen.getAllByLabelText('Votre message')[0];
     expect(field).toHaveFocus();
     expect(document.querySelector('.ant-drawer')).toBeNull();
+  });
+
+  it('Ctrl+K met le curseur dans la saisie sans changer de page', async () => {
+    getStatus.mockResolvedValue(ENABLED);
+    renderOnAssistantPage();
+    await waitFor(() => {
+      const notPrevented = fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+      expect(notPrevented).toBe(false);
+    });
+    expect(screen.getAllByLabelText('Votre message')[0]).toHaveFocus();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('ouvre le tiroir avec des actions en icône seule, nommées et en infobulle', async () => {
