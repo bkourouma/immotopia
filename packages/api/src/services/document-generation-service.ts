@@ -551,6 +551,16 @@ export async function regenerateDocument(
     throw new AppError(t('Une pièce déposée ne peut pas être régénérée.'), 409, 'UPLOADED_NOT_REGENERABLE');
   }
 
+  // Spec 053 : seul un contrat de bail est refusé sur un bail clos (reçus et relevés restent possibles).
+  const existingDocType =
+    existingDoc.generated_doc_type ?? existingDoc.template?.doc_type ?? DocumentType.LEASE_HABITATION;
+  if (
+    existingDoc.lease_id &&
+    (existingDocType === DocumentType.LEASE_HABITATION || existingDocType === DocumentType.LEASE_COMMERCIAL)
+  ) {
+    await assertLeaseWritable(prisma, tenantId, existingDoc.lease_id);
+  }
+
   // Documents de fin de bail (spec 053) : le générateur dédié connaît leurs sources.
   const leaseEndingDocType = existingDoc.generated_doc_type ?? existingDoc.template?.doc_type;
   if (isLeaseEndingDocType(leaseEndingDocType)) {

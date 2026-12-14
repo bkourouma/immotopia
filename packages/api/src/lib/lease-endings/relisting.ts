@@ -1,6 +1,7 @@
 import { PropertyAvailability, RentalLeaseStatus } from '@prisma/client';
 import { NotFoundError } from '../../middleware/error-middleware';
 import type { PrismaTransactionClient } from '../../utils/database';
+import { assertLeaseWritable } from './lease-guards';
 import { getPropertyForTenant } from '../../utils/property-tenant-guard';
 
 export interface RelistingAvailabilityResult {
@@ -25,6 +26,8 @@ export async function setRelistingAvailability(
   leaseId: string,
   availableFrom: Date | null
 ): Promise<RelistingAvailabilityResult> {
+  await assertLeaseWritable(tx, tenantId, leaseId);
+
   const lease = await tx.rentalLease.findFirst({
     where: { id: leaseId, tenant_id: tenantId },
     select: { id: true, property_id: true, status: true, keys_returned_at: true }
@@ -45,11 +48,11 @@ export async function setRelistingAvailability(
   }
 
   await tx.rentalLease.update({
-    where: { id: lease.id },
+    where: { id: lease.id, tenant_id: tenantId },
     data: { relisting_available_from: availableFrom }
   });
   if (availability !== property.availability) {
-    await tx.property.update({ where: { id: property.id }, data: { availability } });
+    await tx.property.update({ where: { id: property.id, tenantId }, data: { availability } });
   }
 
   return { leaseId: lease.id, propertyId: property.id, availableFrom, availability };

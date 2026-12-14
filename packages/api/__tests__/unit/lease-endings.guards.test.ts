@@ -12,7 +12,7 @@ import { openLeaseExitTx } from '../../src/lib/lease-endings/exit-open';
 import { setRelistingAvailability } from '../../src/lib/lease-endings/relisting';
 
 const TENANT = 'tenant-a';
-const LEASE = 'lease-1';
+const LEASE = '11111111-1111-4111-8111-111111111111';
 const getProperty = getPropertyForTenant as jest.Mock;
 
 function makeTx() {
@@ -104,7 +104,10 @@ describe('openLeaseExitTx', () => {
     expect(steps[0]).toMatchObject({ status: 'DONE', doneByUserId: 'u1' });
     expect(steps[0].doneAt).toBeInstanceOf(Date);
     expect(steps[1].status).toBe('TODO');
-    expect(tx.leaseNotice.update).toHaveBeenCalledWith({ where: { id: 'n1' }, data: { exitId: 'exit-1' } });
+    expect(tx.leaseNotice.update).toHaveBeenCalledWith({
+      where: { id: 'n1', tenantId: TENANT },
+      data: { exitId: 'exit-1' }
+    });
   });
 
   it("congé d'un autre bail ou d'une autre agence : NotFoundError, rien créé", async () => {
@@ -220,10 +223,13 @@ describe('setRelistingAvailability', () => {
     const tx = setup({ status: 'ACTIVE' });
     const result = await setRelistingAvailability(asClient(tx), TENANT, LEASE, from);
     expect(tx.rentalLease.update).toHaveBeenCalledWith({
-      where: { id: LEASE },
+      where: { id: LEASE, tenant_id: TENANT },
       data: { relisting_available_from: from }
     });
-    expect(tx.property.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { availability: 'SOON_AVAILABLE' } });
+    expect(tx.property.update).toHaveBeenCalledWith({
+      where: { id: 'p1', tenantId: TENANT },
+      data: { availability: 'SOON_AVAILABLE' }
+    });
     expect(result).toEqual({ leaseId: LEASE, propertyId: 'p1', availableFrom: from, availability: 'SOON_AVAILABLE' });
     expect(getProperty).toHaveBeenCalledWith('p1', TENANT);
   });
@@ -232,10 +238,13 @@ describe('setRelistingAvailability', () => {
     const tx = setup({ status: 'ACTIVE' }, 'SOON_AVAILABLE');
     const result = await setRelistingAvailability(asClient(tx), TENANT, LEASE, null);
     expect(tx.rentalLease.update).toHaveBeenCalledWith({
-      where: { id: LEASE },
+      where: { id: LEASE, tenant_id: TENANT },
       data: { relisting_available_from: null }
     });
-    expect(tx.property.update).toHaveBeenCalledWith({ where: { id: 'p1' }, data: { availability: 'UNAVAILABLE' } });
+    expect(tx.property.update).toHaveBeenCalledWith({
+      where: { id: 'p1', tenantId: TENANT },
+      data: { availability: 'UNAVAILABLE' }
+    });
     expect(result.availability).toBe('UNAVAILABLE');
   });
 

@@ -231,6 +231,8 @@ describe('regenerateDocument', () => {
     expect(updated.document_number).toBe('BAIL-2026-0012-A2');
     expect(updated.revision).toBe(2);
     expect(saveGeneratedDocument.mock.calls[0][2]).toBe('BAIL-2026-0012-A2');
-    expect(rentalLeaseFindFirst).not.toHaveBeenCalled();
+    expect(rentalLeaseFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: LEASE_ID, tenant_id: 'tenant-1' } })
+    );
   });
 });
