@@ -8,15 +8,17 @@ const PERMISSION = 'PROPERTIES_VIEW';
 
 const inputSchema = z
   .object({
-    q: z.string().trim().min(1).max(100).optional(),
-    city: z.string().trim().min(1).max(100).optional(),
+    // Vide ou absent = lister tous les biens : aucun minimum de caractères.
+    q: z.string().trim().max(100).optional(),
+    city: z.string().trim().max(100).optional(),
     propertyType: z.nativeEnum(PropertyType).optional(),
     status: z.nativeEnum(PropertyStatus).optional(),
     transactionMode: z.nativeEnum(PropertyTransactionMode).optional(),
     minPrice: z.number().nonnegative().optional(),
     maxPrice: z.number().nonnegative().optional(),
     minBedrooms: z.number().int().min(0).max(50).optional(),
-    limit: z.number().int().min(1).max(MAX_TOOL_ITEMS).optional()
+    limit: z.number().int().min(1).max(MAX_TOOL_ITEMS).optional(),
+    page: z.number().int().min(1).max(10_000).optional()
   })
   .strict();
 
@@ -39,7 +41,7 @@ interface PropertyRow {
 export const searchPropertiesTool: CopilotToolDefinition<typeof inputSchema> = {
   name: 'search_properties',
   description:
-    "Recherche des biens immobiliers de l'agence (par texte, commune ou zone, type, statut, prix, chambres). Renvoie au plus 10 biens.",
+    "Liste ou recherche les biens immobiliers de l'agence. SANS aucun filtre (ni q), renvoie directement la liste des biens ; q, commune ou zone, type, statut, prix et chambres sont facultatifs. Ne demande JAMAIS de nom à l'utilisateur pour lister. Renvoie au plus 10 biens par page avec le total exact ; truncated indique s'il en reste (page suivante : nextPage).",
   inputSchema,
   jsonSchema: {
     type: 'object',
@@ -53,7 +55,12 @@ export const searchPropertiesTool: CopilotToolDefinition<typeof inputSchema> = {
       minPrice: { type: 'number', minimum: 0 },
       maxPrice: { type: 'number', minimum: 0 },
       minBedrooms: { type: 'integer', minimum: 0 },
-      limit: { type: 'integer', minimum: 1, maximum: MAX_TOOL_ITEMS }
+      limit: { type: 'integer', minimum: 1, maximum: MAX_TOOL_ITEMS },
+      page: {
+        type: 'integer',
+        minimum: 1,
+        description: 'Page à lire (1 par défaut) ; reprendre nextPage du résultat précédent.'
+      }
     }
   },
   requiredPermission: PERMISSION,
@@ -62,9 +69,10 @@ export const searchPropertiesTool: CopilotToolDefinition<typeof inputSchema> = {
   async execute(input, ctx) {
     assertToolPermission(ctx, PERMISSION);
     const limit = clampLimit(input.limit);
+    const page = input.page ?? 1;
     const { properties, total } = await listProperties(ctx.tenantId, ctx.userId, {
-      q: input.q,
-      city: input.city,
+      q: input.q || undefined,
+      city: input.city || undefined,
       propertyType: input.propertyType,
       status: input.status,
       transactionMode: input.transactionMode,
@@ -73,7 +81,7 @@ export const searchPropertiesTool: CopilotToolDefinition<typeof inputSchema> = {
       minBedrooms: input.minBedrooms,
       // Borné à l'agence dans la requête : total et pagination restent justes.
       excludePublicListings: true,
-      page: 1,
+      page,
       limit
     });
 
@@ -94,10 +102,14 @@ export const searchPropertiesTool: CopilotToolDefinition<typeof inputSchema> = {
       thumbnailUrl: p.media?.[0]?.fileUrl ?? null
     }));
 
+    const truncated = (page - 1) * limit + items.length < total;
     return outcome(
       {
         total,
         count: items.length,
+        page,
+        truncated,
+        nextPage: truncated ? page + 1 : null,
         items: items.map(({ thumbnailUrl: _thumbnail, ...rest }) => rest)
       },
       { type: 'property_results', items, total }

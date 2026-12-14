@@ -45,7 +45,14 @@ export type CopilotToolName =
   | 'prepare_budget_alert'
   | 'prepare_lease_expiry_alert'
   | 'prepare_declaration_alert'
-  | 'prepare_rent_arrears_alert';
+  | 'prepare_rent_arrears_alert'
+  | 'list_contacts'
+  | 'list_owners'
+  | 'list_renters'
+  | 'list_co_owners'
+  | 'list_users'
+  | 'list_suppliers'
+  | 'list_general_meetings';
 
 export type RentalAlertRule = { propertyId?: string; days: number } & (
   { kind: 'lease_expiry' | 'declaration_pending' } | { kind: 'overdue_rent'; minimumAmount: number; currency: string }

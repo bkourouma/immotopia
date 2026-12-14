@@ -19,6 +19,8 @@ import {
   searchSaleMandatesTool,
   searchConstructionSitesTool
 } from './search-entities';
+import { listContactsTool, listOwnersTool, listRentersTool, listCoOwnersTool, listUsersTool } from './list-people';
+import { listSuppliersTool, listGeneralMeetingsTool } from './list-operations';
 import { showArtifactTool } from './show-artifact';
 import { rentalArrearsTool } from './rental-arrears';
 import { rentalReceiptsTool } from './rental-receipts';
@@ -48,6 +50,13 @@ export const ALL_TOOLS: readonly CopilotToolDefinition[] = [
   searchSaleMandatesTool,
   searchConstructionSitesTool,
   searchLeasesTool,
+  listContactsTool,
+  listOwnersTool,
+  listRentersTool,
+  listCoOwnersTool,
+  listUsersTool,
+  listSuppliersTool,
+  listGeneralMeetingsTool,
   rentalArrearsTool,
   rentalReceiptsTool,
   rentalDueComparisonTool,

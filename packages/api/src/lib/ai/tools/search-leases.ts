@@ -12,8 +12,9 @@ const MAX_SCANNED_PAGES = 4;
 
 const inputSchema = z
   .object({
-    leaseNumber: z.string().trim().min(1).max(60).optional(),
-    renterName: z.string().trim().min(1).max(100).optional(),
+    // Vides ou absents = lister tous les baux : aucun minimum de caractères.
+    leaseNumber: z.string().trim().max(60).optional(),
+    renterName: z.string().trim().max(100).optional(),
     propertyId: z.string().guid().optional(),
     status: z.nativeEnum(RentalLeaseStatus).optional(),
     limit: z.number().int().min(1).max(MAX_TOOL_ITEMS).optional()
@@ -36,7 +37,7 @@ const normalize = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, 
 export const searchLeasesTool: CopilotToolDefinition<typeof inputSchema> = {
   name: 'search_leases',
   description:
-    "Retrouve des baux de l'agence par numéro de bail (recherche partielle), nom du locataire, bien ou statut. Renvoie au plus 10 baux.",
+    "Liste ou retrouve les baux de l'agence. SANS aucun filtre, renvoie directement la liste des baux ; numéro de bail (recherche partielle), nom du locataire, bien et statut sont facultatifs. Ne demande JAMAIS de nom ou de numéro à l'utilisateur pour lister. Renvoie au plus 10 baux.",
   inputSchema,
   jsonSchema: {
     type: 'object',
@@ -60,20 +61,29 @@ export const searchLeasesTool: CopilotToolDefinition<typeof inputSchema> = {
     const filters = { status: input.status, propertyId: input.propertyId, search: input.leaseNumber };
     const wanted = input.renterName ? normalize(input.renterName) : null;
     const rows: LeaseRow[] = [];
+    // Total exact des baux correspondants (filtre en mémoire : exact seulement si le parcours est complet).
+    let total = 0;
+    let exact = true;
 
     if (!wanted) {
-      const { data } = await listLeases(ctx.tenantId, filters, { page: 1, limit });
+      const { data, pagination } = await listLeases(ctx.tenantId, filters, { page: 1, limit });
       rows.push(...(data as unknown as LeaseRow[]));
+      total = pagination?.total ?? rows.length;
     } else {
       // Pas de recherche par locataire côté service : filtre en mémoire.
+      exact = false;
       for (let page = 1; page <= MAX_SCANNED_PAGES && rows.length < limit; page += 1) {
         const { data, pagination } = await listLeases(ctx.tenantId, filters, { page, limit: PAGE_SIZE });
         for (const lease of data as unknown as LeaseRow[]) {
           const name = lease.primaryRenter?.user?.fullName;
           if (name && normalize(name).includes(wanted)) rows.push(lease);
         }
-        if (page >= pagination.totalPages) break;
+        if (page >= pagination.totalPages) {
+          exact = true;
+          break;
+        }
       }
+      total = rows.length;
     }
 
     const items: LeaseCardItem[] = rows.slice(0, limit).map(lease => ({
@@ -89,6 +99,11 @@ export const searchLeasesTool: CopilotToolDefinition<typeof inputSchema> = {
 
     for (const item of items) ctx.seenLeaseIds.add(item.id);
 
-    return outcome({ count: items.length, items }, { type: 'lease_results', items });
+    // Pas de paramètre `offset` sur cet outil : la page est toujours la première.
+    const truncated = !exact || items.length < total;
+    return outcome(
+      { total: Math.max(total, items.length), count: items.length, offset: 0, truncated, nextOffset: null, items },
+      { type: 'lease_results', items }
+    );
   }
 };

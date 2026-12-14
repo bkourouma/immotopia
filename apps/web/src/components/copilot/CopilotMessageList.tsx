@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
-import { Button, Card, Space, message as antMessage } from 'antd';
+import { Button, Card, message as antMessage } from 'antd';
 import { Link } from 'react-router-dom';
-import { CopyOutlined, SoundOutlined, StopOutlined } from '@ant-design/icons';
+import { CopyOutlined, PaperClipOutlined, SoundOutlined, StopOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useCopilotSpeech } from '../../hooks/useCopilotSpeech';
 import { useAssistantTranslation } from '../../i18n/useAssistantTranslation';
 import { assistantLanguages } from '../../i18n/assistant-language';
@@ -17,6 +17,7 @@ import { PropertyResultCard } from './PropertyResultCard';
 import { SafeMarkdown, withoutSourceMarkers } from './SafeMarkdown';
 import { WritePlanCard } from './WritePlanCard';
 import { FollowUpCard } from './FollowUpCard';
+import './copilot-thread.css';
 import { rentalAlertDescription, rentalAlertLabels, rentalAlertParams } from './rental-alert-labels';
 
 export interface CopilotMessageListProps {
@@ -213,140 +214,137 @@ export function CopilotMessageList({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div className="it-chat-messages">
       {notificationContext}
       {messages.map((message, index) => {
         const isUser = message.role === 'user';
         return (
-          <div
-            key={message.id}
-            data-role={message.role}
-            style={{ alignSelf: isUser ? 'flex-end' : 'flex-start', maxWidth: '92%' }}
-          >
-            {message.text ? (
-              <div
-                data-copilot-answer
-                dir="auto"
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: 8,
-                  background: isUser
-                    ? 'var(--ant-color-primary-bg, #e6f4ff)'
-                    : 'var(--ant-color-fill-tertiary, #f5f5f5)',
-                  overflowWrap: 'anywhere'
-                }}
-              >
-                {isUser ? (
-                  <span style={{ whiteSpace: 'pre-wrap' }}>{message.text}</span>
-                ) : (
-                  <SafeMarkdown
-                    text={message.text}
-                    renderSource={(id, version) => {
-                      const source = sources.get(id);
-                      if (!onOpenArtifact || !source || source.index > index) return null;
-                      return (
+          <div key={message.id} data-role={message.role} className="it-chat-row">
+            {!isUser && (
+              <span className="it-chat-avatar" aria-hidden="true">
+                <ThunderboltOutlined />
+              </span>
+            )}
+            <div className="it-chat-body">
+              {message.text ? (
+                <div
+                  data-copilot-answer
+                  dir="auto"
+                  className={`it-chat-bubble ${isUser ? 'it-chat-bubble--user' : 'it-chat-bubble--assistant'}`}
+                >
+                  {isUser ? (
+                    <span>{message.text}</span>
+                  ) : (
+                    <SafeMarkdown
+                      text={message.text}
+                      renderSource={(id, version) => {
+                        const source = sources.get(id);
+                        if (!onOpenArtifact || !source || source.index > index) return null;
+                        return (
+                          <Button
+                            type="link"
+                            size="small"
+                            style={{ paddingInline: 4, height: 'auto', verticalAlign: 'baseline' }}
+                            aria-label={t('Voir la source : {{title}}', { title: source.title || t('Résultat') })}
+                            onClick={() => onOpenArtifact(source.artifactId, version)}
+                          >
+                            {t('Source')}
+                          </Button>
+                        );
+                      }}
+                    />
+                  )}
+                </div>
+              ) : null}
+              {!!message.files?.length && (
+                <ul className="it-chat-files">
+                  {message.files.map(({ name, position }, fileIndex) => (
+                    <li key={fileIndex} dir="auto" className="it-chat-file">
+                      <PaperClipOutlined aria-hidden="true" />
+                      {conversationId && position !== undefined ? (
                         <Button
                           type="link"
                           size="small"
-                          style={{ paddingInline: 4, height: 'auto', verticalAlign: 'baseline' }}
-                          aria-label={t('Voir la source : {{title}}', { title: source.title || t('Résultat') })}
-                          onClick={() => onOpenArtifact(source.artifactId, version)}
+                          style={{ padding: 0, height: 'auto' }}
+                          onClick={() => void downloadFile(conversationId, message.id, position, name)}
                         >
-                          {t('Source')}
+                          {name}
                         </Button>
-                      );
-                    }}
-                  />
-                )}
-              </div>
-            ) : null}
-            {!!message.files?.length && (
-              <ul style={{ marginBlock: 4, paddingInlineStart: 20 }}>
-                {message.files.map(({ name, position }, index) => (
-                  <li key={index} dir="auto">
-                    {conversationId && position !== undefined ? (
-                      <Button
-                        type="link"
-                        size="small"
-                        onClick={() => void downloadFile(conversationId, message.id, position, name)}
-                      >
-                        {name}
-                      </Button>
-                    ) : (
-                      name
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {message.attachments.map((attachment, index) => (
-              <div
-                key={`${message.id}-a${index}`}
-                style={{ marginBlockStart: 8, display: 'flex', flexDirection: 'column', gap: 8 }}
-              >
-                <Attachment
-                  attachment={attachment}
-                  streaming={streaming}
-                  conversationId={conversationId}
-                  tenantId={tenantId}
-                  propertyId={propertyId}
-                  onConfirm={onConfirm}
-                  onCancel={onCancel}
-                  onApprovePlan={onApprovePlan}
-                  onRefusePlan={onRefusePlan}
-                  onOpenArtifact={onOpenArtifact}
-                />
-              </div>
-            ))}
-            {!isUser && message.text.trim() && !(streaming && index === messages.length - 1) && (
-              <Space wrap style={{ marginBlockStart: 4 }}>
-                {conversationId && message.rating && (
-                  <ResponseFeedbackButton
-                    key={message.rating.revision}
-                    tenantId={tenantId}
-                    conversationId={conversationId}
-                    rating={message.rating}
-                  />
-                )}
-                {typeof navigator.clipboard?.writeText === 'function' && (
-                  <Button
-                    size="small"
-                    type="text"
-                    icon={<CopyOutlined aria-hidden="true" />}
-                    onClick={() => void copy(message.text)}
-                  >
-                    {t('Copier la réponse')}
-                  </Button>
-                )}
-                {supported && (
-                  <Button
-                    size="small"
-                    type="text"
-                    icon={
-                      activeId === message.id ? (
-                        <StopOutlined aria-hidden="true" />
                       ) : (
-                        <SoundOutlined aria-hidden="true" />
-                      )
-                    }
-                    onClick={event => {
-                      if (activeId === message.id) {
-                        stop();
-                        return;
+                        name
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {message.attachments.map((attachment, attachmentIndex) => (
+                <div key={`${message.id}-a${attachmentIndex}`} className="it-chat-attachments">
+                  <Attachment
+                    attachment={attachment}
+                    streaming={streaming}
+                    conversationId={conversationId}
+                    tenantId={tenantId}
+                    propertyId={propertyId}
+                    onConfirm={onConfirm}
+                    onCancel={onCancel}
+                    onApprovePlan={onApprovePlan}
+                    onRefusePlan={onRefusePlan}
+                    onOpenArtifact={onOpenArtifact}
+                  />
+                </div>
+              ))}
+              {!isUser && message.text.trim() && !(streaming && index === messages.length - 1) && (
+                <div className="it-chat-actions">
+                  {conversationId && message.rating && (
+                    <ResponseFeedbackButton
+                      key={message.rating.revision}
+                      tenantId={tenantId}
+                      conversationId={conversationId}
+                      rating={message.rating}
+                    />
+                  )}
+                  {typeof navigator.clipboard?.writeText === 'function' && (
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={<CopyOutlined aria-hidden="true" />}
+                      onClick={() => void copy(message.text)}
+                    >
+                      <span className="it-chat-action-label">{t('Copier la réponse')}</span>
+                    </Button>
+                  )}
+                  {supported && (
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={
+                        activeId === message.id ? (
+                          <StopOutlined aria-hidden="true" />
+                        ) : (
+                          <SoundOutlined aria-hidden="true" />
+                        )
                       }
-                      const answer = event.currentTarget
-                        .closest('[data-role]')
-                        ?.querySelector<HTMLElement>('[data-copilot-answer]');
-                      read(message.id, withoutSourceMarkers(answer?.innerText || message.text), () => {
-                        void notifications.error(t('La lecture à voix haute a échoué'));
-                      });
-                    }}
-                  >
-                    {activeId === message.id ? t('Arrêter la lecture') : t('Lire à voix haute')}
-                  </Button>
-                )}
-              </Space>
-            )}
+                      onClick={event => {
+                        if (activeId === message.id) {
+                          stop();
+                          return;
+                        }
+                        const answer = event.currentTarget
+                          .closest('[data-role]')
+                          ?.querySelector<HTMLElement>('[data-copilot-answer]');
+                        read(message.id, withoutSourceMarkers(answer?.innerText || message.text), () => {
+                          void notifications.error(t('La lecture à voix haute a échoué'));
+                        });
+                      }}
+                    >
+                      <span className="it-chat-action-label">
+                        {activeId === message.id ? t('Arrêter la lecture') : t('Lire à voix haute')}
+                      </span>
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         );
       })}

@@ -14,7 +14,14 @@ const TOOLS: CopilotToolName[] = [
   'propose_rental_document',
   'show_artifact',
   'list_capabilities',
-  'call_read'
+  'call_read',
+  'list_contacts',
+  'list_owners',
+  'list_renters',
+  'list_co_owners',
+  'list_users',
+  'list_suppliers',
+  'list_general_meetings'
 ];
 
 describe('copilotToolLabel', () => {
