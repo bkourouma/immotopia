@@ -21,7 +21,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* « safe » : un accueil plus haut que le fil s'aligne en haut au lieu de déborder au-dessus. */
+  justify-content: safe center;
   gap: var(--space-3);
   padding-block: var(--space-8);
   text-align: center;
@@ -228,6 +229,10 @@
 }
 
 @media (max-width: 767px) {
+  .it-chat-empty {
+    padding-block: var(--space-4);
+  }
+
   .it-chat-action-label {
     position: absolute;
     width: 1px;

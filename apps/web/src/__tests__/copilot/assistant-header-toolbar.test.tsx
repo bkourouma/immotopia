@@ -1,9 +1,29 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BreakpointState } from '../../hooks/useBreakpoint';
+import { ShellHeaderSlotContext } from '../../components/shell/shell-header-slot';
 import { AssistantHeader } from '../../pages/assistant/AssistantHeader';
 import { AssistantToolbar, type AssistantToolbarProps } from '../../pages/assistant/AssistantToolbar';
+
+// Palier mesuré, modifiable par test : bureau par défaut, téléphone pour le menu replié.
+const DESKTOP: BreakpointState = {
+  screens: { xs: false, sm: true, md: true, lg: true, xl: true },
+  active: 'xl',
+  isMobile: false,
+  isTablet: false,
+  isDesktop: true
+};
+const PHONE: BreakpointState = {
+  screens: { xs: true, sm: false, md: false, lg: false, xl: false },
+  active: 'xs',
+  isMobile: true,
+  isTablet: false,
+  isDesktop: false
+};
+let breakpoint = DESKTOP;
+vi.mock('../../hooks/useBreakpoint', () => ({ useBreakpoint: () => breakpoint }));
 
 function makeProps(overrides: Partial<AssistantToolbarProps> = {}): AssistantToolbarProps {
   return {
@@ -52,9 +72,43 @@ describe('AssistantHeader', () => {
     const link = screen.getByRole('link', { name: 'Retour à l’application' });
     expect(link).toHaveAttribute('href', '/tenant/t1/dashboard');
   });
+
+  it('intègre les actions remises par la coquille (cloche, messagerie, compte)', () => {
+    render(
+      <MemoryRouter>
+        <ShellHeaderSlotContext.Provider
+          value={
+            <>
+              <button type="button">Notifications</button>
+              <button type="button">Menu du compte</button>
+            </>
+          }
+        >
+          <AssistantHeader backTo="/dashboard" />
+        </ShellHeaderSlotContext.Provider>
+      </MemoryRouter>
+    );
+    const header = screen.getByRole('region', { name: 'ImmoCopilot' });
+    expect(within(header).getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
+    expect(within(header).getByRole('button', { name: 'Menu du compte' })).toBeInTheDocument();
+    expect(within(header).getByRole('link', { name: 'Retour à l’application' })).toBeInTheDocument();
+  });
+
+  it('n’ajoute rien hors de la coquille', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <AssistantHeader backTo="/dashboard" />
+      </MemoryRouter>
+    );
+    expect(container.querySelector('.assistant-header__shell')).toBeNull();
+  });
 });
 
 describe('AssistantToolbar', () => {
+  afterEach(() => {
+    breakpoint = DESKTOP;
+  });
+
   it('déclenche les raccourcis directs', () => {
     const props = renderToolbar();
     fireEvent.click(screen.getByRole('button', { name: 'Mes analyses' }));
@@ -107,5 +161,25 @@ describe('AssistantToolbar', () => {
     fireEvent.click(screen.getByRole('button', { name: /Résultats \(3\)/ }));
     expect(props.onOpenResults).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('combobox', { name: 'Langue de l’assistant' })).toBeInTheDocument();
+  });
+
+  it('affiche un libellé court pour « Langue de l’interface », le libellé complet en info-bulle', async () => {
+    renderToolbar({ languageValue: '' });
+    const select = screen.getByRole('combobox', { name: 'Langue de l’assistant' }).closest('.ant-select');
+    expect(select).not.toBeNull();
+    expect(within(select as HTMLElement).getByText('Langue')).toBeInTheDocument();
+    expect(within(select as HTMLElement).queryByText('Langue de l’interface')).not.toBeInTheDocument();
+    fireEvent.mouseEnter(select as HTMLElement);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Langue de l’assistant');
+  });
+
+  it('sur téléphone, range la langue dans « Plus d’actions »', async () => {
+    breakpoint = PHONE;
+    const props = renderToolbar({ languageValue: '' });
+    expect(screen.queryByRole('combobox', { name: 'Langue de l’assistant' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Plus d’actions' }));
+    expect(await screen.findByText('Langue de l’assistant')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: /English/ }));
+    expect(props.onLanguageChange).toHaveBeenCalledWith('en');
   });
 });

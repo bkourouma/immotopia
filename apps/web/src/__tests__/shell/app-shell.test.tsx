@@ -9,6 +9,7 @@ import { getNavigation } from '../../navigation/model';
 // La coquille porte desormais le selecteur de langue : sans ce provider,
 // `useLanguage` leve, et c'est voulu — un provider oublie doit se voir.
 import { LanguageProvider } from '../../i18n/LanguageProvider';
+import { useShellHeaderSlot } from '../../components/shell/shell-header-slot';
 
 // Lecture des droits d'abonnement : échec immédiat (menu non restreint). Sans
 // ce mock, l'appel réseau met du temps à échouer et le menu reste au socle.
@@ -270,5 +271,43 @@ describe('AppShell — compte non rattaché', () => {
     renderShell(makeAuth({}), '/properties');
     expect(screen.getByText('test@example.com')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Se déconnecter' })).toBeInTheDocument();
+  });
+});
+
+describe('AppShell — page Assistant', () => {
+  const SlotProbe: React.FC = () => <div data-testid="emplacement">{useShellHeaderSlot()}</div>;
+
+  function renderAssistant(path: string) {
+    return render(
+      <LanguageProvider>
+        <AuthContext.Provider value={collaborateur}>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes>
+              <Route element={<AppShell />}>
+                <Route path="*" element={<SlotProbe />} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </AuthContext.Provider>
+      </LanguageProvider>
+    );
+  }
+
+  it('masque l’en-tête blanc et la barre d’onglets, et remet le compte à l’en-tête de la page', async () => {
+    renderAssistant(`/tenant/${TENANT}/assistant`);
+    const slot = await screen.findByTestId('emplacement');
+    expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Navigation principale' })).not.toBeInTheDocument();
+    expect(within(slot).getByRole('button', { name: 'Menu du compte' })).toBeInTheDocument();
+    // Plein écran sous 992 px : la coquille retire sa marge.
+    expect(screen.getByRole('main')).toHaveStyle({ padding: '0px' });
+  });
+
+  it('garde l’en-tête et la barre d’onglets ailleurs, sans rien remettre à l’écran', async () => {
+    renderAssistant('/dashboard');
+    const slot = await screen.findByTestId('emplacement');
+    expect(screen.getByRole('banner')).toBeInTheDocument();
+    expect(await screen.findByRole('navigation', { name: 'Navigation principale' })).toBeInTheDocument();
+    expect(slot).toBeEmptyDOMElement();
   });
 });

@@ -112,6 +112,13 @@
   border-radius: var(--radius-lg);
 }
 
+/* Sous 992 px, la page occupe tout l'écran (la coquille retire sa marge) : pas de cadre. */
+.it-assistant-page--narrow {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
 /* Sous 992 px, la colonne des conversations vit dans un tiroir : on resserre les marges. */
 @media (max-width: 991px) {
   .it-assistant-footer {

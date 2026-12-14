@@ -2,6 +2,7 @@ import React from 'react';
 import {
   BarChartOutlined,
   BellOutlined,
+  CheckOutlined,
   CheckSquareOutlined,
   DatabaseOutlined,
   EllipsisOutlined,
@@ -12,7 +13,7 @@ import {
   TeamOutlined,
   UsergroupAddOutlined
 } from '@ant-design/icons';
-import { Button, Dropdown, Select } from 'antd';
+import { Button, Dropdown, Select, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
 import { HelpButton } from '../../help';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
@@ -55,6 +56,12 @@ export function AssistantToolbar(props: AssistantToolbarProps) {
     { key: 'tasks', label: t('Tâches'), icon: <CheckSquareOutlined />, onClick: props.onOpenTasks }
   ];
 
+  const languageLabel = t('Langue de l’assistant');
+  const languageOptions = [
+    { value: '', label: t('Langue de l’interface') },
+    ...assistantLanguageCodes.map(code => ({ value: code, label: assistantLanguages[code].label }))
+  ];
+
   const menuItems: NonNullable<MenuProps['items']> = [
     ...(compact ? shortcuts.map(({ key, label, icon, onClick }) => ({ key, label, icon, onClick })) : []),
     { key: 'shares', label: t('Partages'), icon: <ShareAltOutlined />, onClick: props.onOpenShares },
@@ -78,10 +85,33 @@ export function AssistantToolbar(props: AssistantToolbarProps) {
             onClick: props.onShareConversation
           }
         ]
+      : []),
+    // Sur téléphone, le choix de langue quitte la barre pour ce menu : un groupe
+    // à plat plutôt qu'un sous-menu, qui s'ouvrirait au survol (absent au toucher).
+    ...(compact
+      ? [
+          { type: 'divider' as const },
+          {
+            type: 'group' as const,
+            key: 'language',
+            label: (
+              <span className="assistant-toolbar__menu-group">
+                <GlobalOutlined aria-hidden="true" /> {languageLabel}
+              </span>
+            ),
+            children: languageOptions.map(option => ({
+              key: `language:${option.value}`,
+              label: option.label,
+              disabled: props.languageDisabled,
+              icon: option.value === props.languageValue ? <CheckOutlined /> : <span aria-hidden="true" />,
+              onClick: () => {
+                if (option.value !== props.languageValue) props.onLanguageChange(option.value);
+              }
+            }))
+          }
+        ]
       : [])
   ];
-
-  const languageLabel = t('Langue de l’assistant');
 
   return (
     <div className="assistant-toolbar">
@@ -130,20 +160,23 @@ export function AssistantToolbar(props: AssistantToolbarProps) {
             icon={<EllipsisOutlined aria-hidden="true" />}
           />
         </Dropdown>
-        <Select
-          className="assistant-toolbar__language"
-          size="middle"
-          value={props.languageValue}
-          onChange={props.onLanguageChange}
-          disabled={props.languageDisabled}
-          aria-label={languageLabel}
-          suffixIcon={<GlobalOutlined aria-hidden="true" />}
-          popupMatchSelectWidth={false}
-          options={[
-            { value: '', label: t('Langue de l’interface') },
-            ...assistantLanguageCodes.map(code => ({ value: code, label: assistantLanguages[code].label }))
-          ]}
-        />
+        {!compact ? (
+          <Tooltip title={languageLabel}>
+            <Select
+              className="assistant-toolbar__language"
+              size="middle"
+              value={props.languageValue}
+              onChange={props.onLanguageChange}
+              disabled={props.languageDisabled}
+              aria-label={languageLabel}
+              suffixIcon={<GlobalOutlined aria-hidden="true" />}
+              popupMatchSelectWidth={false}
+              // Libellé court dans le champ : « Langue de l’interface » y était tronqué.
+              labelRender={({ value, label }) => (value === '' ? t('Langue') : label)}
+              options={languageOptions}
+            />
+          </Tooltip>
+        ) : null}
       </div>
     </div>
   );

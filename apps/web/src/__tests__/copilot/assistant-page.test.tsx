@@ -1207,11 +1207,36 @@ describe('AssistantPage — arrivée depuis le raccourci de l’application', ()
 });
 
 describe('AssistantPage — hauteur', () => {
-  it('retranche la barre d’onglets au lieu de l’ajouter (bas parenthésé)', () => {
-    expect(pageHeight(true)).toBe(
-      'calc(100dvh - 64px - var(--page-padding) - (var(--control-h-lg) + var(--space-6) + env(safe-area-inset-bottom, 0px)))'
+  it('ne retranche plus l’en-tête ni la barre d’onglets de la coquille, masqués sur cette page', () => {
+    expect(pageHeight(true)).toBe('calc(100dvh - var(--impersonation-banner-h, 0px))');
+    expect(pageHeight(false)).toBe(
+      'calc(100dvh - var(--impersonation-banner-h, 0px) - var(--page-padding) - var(--page-padding))'
     );
-    expect(pageHeight(false)).toBe('calc(100dvh - 64px - var(--page-padding) - var(--page-padding))');
+    expect(pageHeight(false)).not.toContain('64px');
+  });
+});
+
+describe('AssistantPage — accueil en état vide', () => {
+  afterEach(() => setDesktop(false));
+
+  it('ramène le fil en haut pour que l’accueil et les suggestions restent visibles', async () => {
+    getStatus.mockResolvedValue(ENABLED);
+    const scrollTo = vi.fn();
+    const original = HTMLElement.prototype.scrollTo;
+    HTMLElement.prototype.scrollTo = scrollTo as unknown as typeof original;
+    try {
+      renderPage();
+      expect(await screen.findByRole('heading', { name: 'Bonjour, comment puis-je vous aider ?' })).toBeVisible();
+      const thread = screen.getByRole('log');
+      const threadCalls = scrollTo.mock.contexts
+        .map((context, index) => [context, scrollTo.mock.calls[index][0]] as const)
+        .filter(([context]) => context === thread);
+      expect(threadCalls.length).toBeGreaterThan(0);
+      expect(threadCalls.every(([, options]) => (options as ScrollToOptions).top === 0)).toBe(true);
+    } finally {
+      if (original) HTMLElement.prototype.scrollTo = original;
+      else delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo;
+    }
   });
 });
 

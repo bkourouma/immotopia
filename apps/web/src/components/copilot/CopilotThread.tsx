@@ -79,7 +79,10 @@ export const CopilotThread: React.FC<CopilotThreadProps> = ({
 
   useEffect(() => {
     const el = scrollRef.current;
-    if (el && typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight });
+    if (!el || typeof el.scrollTo !== 'function') return;
+    // Fil vide : l'accueil et les suggestions se lisent depuis le haut. Défiler
+    // vers le bas masquait « Bonjour, comment puis-je vous aider ? ».
+    el.scrollTo({ top: chat.messages.length === 0 ? 0 : el.scrollHeight });
   }, [chat.messages]);
 
   return (

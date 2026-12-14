@@ -63,17 +63,15 @@ function cycleResultFocus(event: React.KeyboardEvent<HTMLDivElement>) {
 }
 
 /**
- * Hauteur de la page : la fenêtre moins l'en-tête de la coquille (64 px) et les
- * marges de son contenu, pour que seul le fil des messages défile. Sous 992 px
- * la barre d'onglets basse prend sa place (voir `AppShell`, qui réserve
- * `--control-h-lg + --space-6 + zone sûre` sous le contenu). Le bas est
- * parenthésé : sans cela, `a - b + c` AJOUTAIT la réserve au lieu de la retrancher.
+ * Hauteur de la page, pour que seul le fil des messages défile. Sur cette page
+ * la coquille n'affiche ni son en-tête ni sa barre d'onglets (voir `AppShell`) :
+ * reste le bandeau d'accès support, nul hors accès. Sur ordinateur, le contenu
+ * garde la marge de la coquille en haut et en bas ; sous 992 px, la page occupe
+ * tout l'écran, sans marge.
  */
-export function pageHeight(hasTabs: boolean): string {
-  const bottom = hasTabs
-    ? '(var(--control-h-lg) + var(--space-6) + env(safe-area-inset-bottom, 0px))'
-    : 'var(--page-padding)';
-  return `calc(100dvh - 64px - var(--page-padding) - ${bottom})`;
+export function pageHeight(fullBleed: boolean): string {
+  const top = '100dvh - var(--impersonation-banner-h, 0px)';
+  return fullBleed ? `calc(${top})` : `calc(${top} - var(--page-padding) - var(--page-padding))`;
 }
 
 /** Pourquoi l'assistant est indisponible, d'après l'état renvoyé par l'API. */
@@ -99,10 +97,10 @@ export function unavailableMessage(
   };
 }
 
-const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; hasTabs: boolean; dockResults: boolean }> = ({
+const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; narrow: boolean; dockResults: boolean }> = ({
   tenantId,
   status,
-  hasTabs,
+  narrow,
   dockResults
 }) => {
   const { language, selected, t } = useAssistantTranslation();
@@ -600,11 +598,11 @@ const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; hasTabs: boo
   return (
     <div
       ref={frameRef}
-      className="it-assistant-page"
+      className={`it-assistant-page${narrow ? ' it-assistant-page--narrow' : ''}`}
       dir={direction}
       lang={language}
       style={
-        { height: pageHeight(hasTabs), '--it-assistant-reading-width': `${READING_WIDTH}px` } as React.CSSProperties
+        { height: pageHeight(narrow), '--it-assistant-reading-width': `${READING_WIDTH}px` } as React.CSSProperties
       }
     >
       <AssistantHeader backTo="/dashboard" />
@@ -720,7 +718,7 @@ const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; hasTabs: boo
             }}
           />
         )}
-        {!hasTabs ? (
+        {!narrow ? (
           <nav ref={historyRef} className="it-assistant-history" aria-label={t('Historique des conversations')}>
             {history}
           </nav>
@@ -763,7 +761,7 @@ const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; hasTabs: boo
             }}
             canOpenRentalAlerts={canOpenRentalAlerts}
             canShareConversation={Boolean(conversationId && activeId === conversationId && !streaming)}
-            showHistoryButton={hasTabs}
+            showHistoryButton={narrow}
             onOpenHistory={() => setHistoryOpen(true)}
             hasResults={hasArtifacts}
             showResults={hasArtifacts && (!dockResults || !desktopOpen)}
@@ -901,7 +899,7 @@ const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; hasTabs: boo
           }}
           title={t('Résultats et documents')}
           placement={direction === 'rtl' ? 'left' : 'right'}
-          size={hasTabs ? '100%' : 'min(720px, 100%)'}
+          size={narrow ? '100%' : 'min(720px, 100%)'}
           focusable={{ trap: true, focusTriggerAfterClose: false }}
           destroyOnHidden
         >
@@ -932,7 +930,7 @@ const AssistantPage: React.FC = () => {
         key={tenantId}
         tenantId={tenantId}
         status={status}
-        hasTabs={!isDesktop}
+        narrow={!isDesktop}
         dockResults={Boolean(screens.xl)}
       />
     </ConfigProvider>

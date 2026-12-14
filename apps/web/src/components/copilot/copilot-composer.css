@@ -172,6 +172,13 @@
   outline-offset: 2px;
 }
 
+/* La zone de saisie n'a pas d'anneau propre : le cadre du composeur
+   (« :focus-within » ci-dessus) est l'unique contour de focus. */
+.it-composer textarea:focus,
+.it-composer textarea:focus-visible {
+  outline: none;
+}
+
 /* Tactile : cibles de 44 px, aide visuellement masquée. */
 @media (max-width: 991.98px) {
   .it-composer-btn.ant-btn {

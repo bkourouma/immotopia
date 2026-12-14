@@ -48,6 +48,39 @@ describe('CopilotThread', () => {
     expect(onSuggestion).toHaveBeenCalledWith('Montre-moi les biens disponibles');
   });
 
+  it('place le fil en haut quand la conversation est vide, en bas sinon', () => {
+    const original = HTMLElement.prototype.scrollTo;
+    const scrollTo = vi.fn();
+    HTMLElement.prototype.scrollTo = scrollTo as unknown as typeof original;
+    try {
+      const view = render(
+        <CopilotThread
+          chat={makeChat()}
+          tenantId="agency"
+          status={status}
+          pathname="/tenant/agency/assistant"
+          onSuggestion={vi.fn()}
+        />
+      );
+      expect(scrollTo).toHaveBeenLastCalledWith({ top: 0 });
+      const log = screen.getByRole('log');
+      Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 900 });
+      view.rerender(
+        <CopilotThread
+          chat={makeChat({ messages: [{ id: 'u1', role: 'user', text: 'Bonjour', attachments: [] }] })}
+          tenantId="agency"
+          status={status}
+          pathname="/tenant/agency/assistant"
+          onSuggestion={vi.fn()}
+        />
+      );
+      expect(scrollTo).toHaveBeenLastCalledWith({ top: 900 });
+    } finally {
+      if (original) HTMLElement.prototype.scrollTo = original;
+      else delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo;
+    }
+  });
+
   it('ne propose que les suggestions permises par les outils', () => {
     renderThread(makeChat());
     expect(screen.getByRole('button', { name: 'Cherche un bail par numéro' })).toBeVisible();
