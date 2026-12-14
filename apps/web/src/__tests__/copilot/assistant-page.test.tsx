@@ -1,7 +1,7 @@
 import React from 'react';
 import { AxiosHeaders } from 'axios';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../../i18n/LanguageProvider';
 import { readAssistantLanguage, selectAssistantLanguage } from '../../i18n/assistant-language';
@@ -77,6 +77,29 @@ function renderPage(path = '/tenant/t1/assistant') {
   );
 }
 
+/**
+ * Sous Vitest, Ant Design donne le même identifiant (« test-id ») à tous ses composants :
+ * celui de la liste de langue masque le nom accessible des tiroirs et fenêtres. On retrouve
+ * donc la boîte de dialogue par son titre visible.
+ */
+function dialogByTitle(name: string): HTMLElement | null {
+  const title = Array.from(document.querySelectorAll('.ant-drawer-title, .ant-modal-title')).find(
+    element => element.textContent === name
+  );
+  return title?.closest<HTMLElement>('[role="dialog"]') ?? null;
+}
+function findDialog(name: string): Promise<HTMLElement> {
+  return waitFor(() => {
+    const dialog = dialogByTitle(name);
+    if (!dialog) throw new Error(`Boîte de dialogue introuvable : ${name}`);
+    return dialog;
+  });
+}
+
+async function openMoreActions() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Plus d’actions' }));
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(copilotService.savePreferredLanguage).mockImplementation(async language =>
@@ -128,17 +151,23 @@ describe('AssistantPage — artefacts', () => {
     getStatus.mockResolvedValue(ENABLED);
     renderPage();
     const select = await screen.findByRole('combobox', { name: 'Langue de l’assistant' });
-    for (const [language, message] of [
-      ['es', 'Su mensaje'],
-      ['zh', '您的消息'],
-      ['hi', 'आपका संदेश']
-    ]) {
-      fireEvent.change(select, { target: { value: language } });
+    // Options dans l'ordre de la liste : interface, fr, en, ar, es, zh, hi.
+    const choose = async (index: number) => {
+      fireEvent.mouseDown(select);
+      await waitFor(() => expect(document.querySelectorAll('.ant-select-item-option').length).toBeGreaterThan(index));
+      fireEvent.click(document.querySelectorAll('.ant-select-item-option')[index]);
+    };
+    for (const [index, language, message] of [
+      [4, 'es', 'Su mensaje'],
+      [5, 'zh', '您的消息'],
+      [6, 'hi', 'आपका संदेश']
+    ] as const) {
+      await choose(index);
       expect(await screen.findByRole('textbox', { name: message })).toBeVisible();
       expect(readAssistantLanguage()).toBe(language);
       await waitFor(() => expect(select).toBeEnabled());
     }
-    fireEvent.change(select, { target: { value: '' } });
+    await choose(0);
     expect(await screen.findByRole('textbox', { name: 'Votre message' })).toBeVisible();
   });
 
@@ -154,7 +183,7 @@ describe('AssistantPage — artefacts', () => {
     selectAssistantLanguage('zh');
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: '我的分析' }));
-    const analyses = await screen.findByRole('dialog', { name: '我的分析' });
+    const analyses = await findDialog('我的分析');
     expect(await within(analyses).findByRole('button', { name: title })).toBeVisible();
     fireEvent.click(within(analyses).getByRole('button', { name: '安排定期报告' }));
     const save = await screen.findByRole('button', { name: '保存草稿' });
@@ -273,7 +302,7 @@ describe('AssistantPage — artefacts', () => {
     vi.mocked(copilotService.notifyColleagues).mockResolvedValueOnce(undefined);
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Mes analyses' }));
-    const drawer = await screen.findByRole('dialog', { name: 'Mes analyses' });
+    const drawer = await findDialog('Mes analyses');
     fireEvent.click(await within(drawer).findByRole('button', { name: 'Notifier des collègues' }));
     const confirm = await screen.findByRole('button', { name: 'Confirmer l’envoi' });
     const dialog = within(confirm.closest<HTMLElement>('[role="dialog"]')!);
@@ -313,7 +342,7 @@ describe('AssistantPage — artefacts', () => {
       .mockResolvedValueOnce({ items: [{ ...task, completedAt: '2028-02-29T08:00:00Z' }] });
     vi.mocked(copilotService.setTaskCompleted).mockResolvedValueOnce(undefined);
     renderPage('/tenant/t1/assistant?tache=' + id);
-    const drawer = await screen.findByRole('dialog', { name: 'Tâches' });
+    const drawer = await findDialog('Tâches');
     expect(await within(drawer).findByText(task.title)).toBeInTheDocument();
     expect(within(drawer).getByRole('link', { name: 'Ouvrir l’analyse' })).toHaveAttribute(
       'href',
@@ -358,7 +387,7 @@ describe('AssistantPage — artefacts', () => {
         requestId: expect.any(String)
       })
     );
-    expect(await screen.findByRole('dialog', { name: 'Tâches' })).toBeInTheDocument();
+    expect(await findDialog('Tâches')).toBeInTheDocument();
   });
 
   it('ouvre les rapports depuis une notification et active le brouillon', async () => {
@@ -381,7 +410,7 @@ describe('AssistantPage — artefacts', () => {
     vi.mocked(copilotService.setScheduledReportActive).mockResolvedValue(undefined);
     renderPage('/tenant/t1/assistant?rapports=1');
 
-    const drawer = await screen.findByRole('dialog', { name: 'Rapports' });
+    const drawer = await findDialog('Rapports');
     expect(await within(drawer).findByText('Situation locative')).toBeInTheDocument();
     fireEvent.click(within(drawer).getByRole('button', { name: 'Activer' }));
     expect(await screen.findByText('Camille Destinataire')).toBeInTheDocument();
@@ -390,7 +419,7 @@ describe('AssistantPage — artefacts', () => {
     expect(copilotService.setScheduledReportActive).toHaveBeenCalledWith('t1', 'report-1', true, true);
     await waitFor(
       () => {
-        const reports = within(screen.getByRole('dialog', { name: 'Rapports' }));
+        const reports = within(dialogByTitle('Rapports')!);
         expect(reports.getByRole('button', { name: 'Mettre en pause' })).toBeEnabled();
         expect(reports.getByText(/Prochaine échéance/)).toBeInTheDocument();
       },
@@ -445,7 +474,7 @@ describe('AssistantPage — artefacts', () => {
       message: 'Bonjour',
       requestId: expect.any(String)
     });
-    const reports = await screen.findByRole('dialog', { name: 'Rapports' });
+    const reports = await findDialog('Rapports');
     expect(await within(reports).findByText('En attente d’envoi')).toBeInTheDocument();
   });
 
@@ -456,7 +485,7 @@ describe('AssistantPage — artefacts', () => {
       turns: [{ id: 'turn-1', startedAt: '2026-11-14', artifacts: [ARTIFACT_EVENT.artifact] }]
     });
     renderPage('/tenant/t1/assistant?partage=thread-share');
-    const drawer = await screen.findByRole('dialog', { name: 'Partages' });
+    const drawer = await findDialog('Partages');
     expect(await within(drawer).findByText('important')).toBeInTheDocument();
     expect(within(drawer).queryByRole('button', { name: 'Enregistrer dans Mes analyses' })).toBeNull();
   });
@@ -466,7 +495,7 @@ describe('AssistantPage — artefacts', () => {
     vi.mocked(copilotService.listAnalysisShares).mockResolvedValue({ items: [] });
     vi.mocked(copilotService.getSharedAnalysis).mockResolvedValueOnce(ARTIFACT_EVENT.artifact);
     renderPage('/tenant/t1/assistant?partage=notification-share');
-    const drawer = await screen.findByRole('dialog', { name: 'Partages' });
+    const drawer = await findDialog('Partages');
     expect(await within(drawer).findByText('important')).toBeInTheDocument();
     expect(copilotService.getSharedAnalysis).toHaveBeenCalledWith('t1', 'notification-share');
   });
@@ -484,8 +513,9 @@ describe('AssistantPage — artefacts', () => {
       rows: [{ lot: 'A01' }]
     });
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Partages' }));
-    const drawer = await screen.findByRole('dialog', { name: 'Partages' });
+    await openMoreActions();
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Partages/ }));
+    const drawer = await findDialog('Partages');
     fireEvent.click(await within(drawer).findByRole('button', { name: 'Épingler au tableau de bord' }));
     expect(await within(drawer).findByRole('button', { name: 'Désépingler' })).toBeEnabled();
     expect(copilotService.setAnalysisPin).toHaveBeenCalledWith('t1', 'p1', true);
@@ -515,7 +545,7 @@ describe('AssistantPage — artefacts', () => {
     vi.mocked(copilotService.removeSavedAnalysis).mockResolvedValue(undefined);
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Mes analyses' }));
-    const drawer = await screen.findByRole('dialog', { name: 'Mes analyses' });
+    const drawer = await findDialog('Mes analyses');
     fireEvent.click(await within(drawer).findByRole('button', { name: item.title }));
     expect(await within(drawer).findByText('important')).toBeInTheDocument();
     fireEvent.click(within(drawer).getByRole('button', { name: 'Retour aux analyses' }));
@@ -637,7 +667,7 @@ describe('AssistantPage — artefacts', () => {
     const expand = screen.getByRole('button', { name: 'Agrandir le panneau de résultats' });
     expand.focus();
     fireEvent.click(expand);
-    const dialog = await screen.findByRole('dialog', { name: 'Résultats et documents' });
+    const dialog = await findDialog('Résultats et documents');
     expect(within(dialog).getByText('important')).toBeInTheDocument();
     expect(screen.queryByRole('separator', { name: 'Redimensionner le panneau de résultats' })).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Fermer le panneau' }));
@@ -657,7 +687,7 @@ describe('AssistantPage — artefacts', () => {
     expect(screen.queryByRole('complementary')).toBeNull();
     chip.focus();
     fireEvent.click(chip);
-    const dialog = await screen.findByRole('dialog', { name: 'Résultats et documents' });
+    const dialog = await findDialog('Résultats et documents');
     expect(within(dialog).getByText('important')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Fermer le panneau' }));
     await waitFor(() => expect(chip).toHaveFocus());
@@ -990,13 +1020,11 @@ it.each([false, true])('rouvre le fil et ses artefacts depuis un lien (avec sour
   expect(screen.getByRole('button', { name: 'Ouvrir : Synthèse du mois' })).toBeInTheDocument();
   expect(getConversation).toHaveBeenCalledWith('t1', id);
   if (direct) {
-    const linked = await screen.findByRole('dialog', { name: 'Résultats et documents' });
+    const linked = await findDialog('Résultats et documents');
     expect(await within(linked).findByText('Comment j’ai calculé')).toBeInTheDocument();
     expect(copilotService.getArtifactVersion).toHaveBeenCalledWith('t1', id, sourceId, 1);
     fireEvent.click(within(linked).getByRole('button', { name: 'Fermer le panneau' }));
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Résultats et documents' })).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(dialogByTitle('Résultats et documents')).not.toBeInTheDocument());
   }
   const file = new Blob(['bilan']);
   vi.mocked(copilotService.downloadAttachment).mockResolvedValue({
@@ -1010,9 +1038,172 @@ it.each([false, true])('rouvre le fil et ses artefacts depuis un lien (avec sour
   await waitFor(() => expect(saveBlob).toHaveBeenCalledWith(file, 'bilan.pdf'));
   expect(copilotService.downloadAttachment).toHaveBeenCalledWith('t1', id, 'tour-1', 0);
   fireEvent.click(screen.getByRole('button', { name: 'Voir la source : Tableau locatif' }));
-  const results = await screen.findByRole('dialog', { name: 'Résultats et documents' });
+  const results = await findDialog('Résultats et documents');
   expect(await within(results).findByText('Comment j’ai calculé')).toBeInTheDocument();
   expect(copilotService.getArtifactVersion).toHaveBeenCalledWith('t1', id, sourceId, 1);
+});
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location">{JSON.stringify({ search: location.search, state: location.state })}</output>;
+}
+
+function renderLaunched(state: unknown, search = '') {
+  return render(
+    <LanguageProvider>
+      <MemoryRouter initialEntries={[{ pathname: '/tenant/t1/assistant', search, state }]}>
+        <Routes>
+          <Route
+            path="/tenant/:tenantId/assistant"
+            element={
+              <>
+                <AssistantPage />
+                <LocationProbe />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </LanguageProvider>
+  );
+}
+
+function probedLocation(): { search: string; state: unknown } {
+  return JSON.parse(screen.getByTestId('location').textContent ?? '{}');
+}
+
+describe('AssistantPage — cadre de marque et barre d’outils', () => {
+  afterEach(() => setDesktop(false));
+
+  it('affiche l’en-tête de marque avec le retour vers le tableau de bord', async () => {
+    getStatus.mockResolvedValue(ENABLED);
+    renderPage();
+    expect(await screen.findByRole('img', { name: 'ImmoTopia' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'ImmoCopilot' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Retour à l’application' })).toHaveAttribute('href', '/dashboard');
+  });
+
+  it('expose les raccourcis de la barre et range le reste dans « Plus d’actions »', async () => {
+    getStatus.mockResolvedValue({ ...ENABLED, tools: [...ENABLED.tools, 'prepare_rent_arrears_alert'] });
+    renderPage();
+    for (const name of ['Mes analyses', 'Rapports', 'Tâches']) {
+      expect(await screen.findByRole('button', { name: new RegExp(name) })).toBeVisible();
+    }
+    expect(screen.queryByRole('button', { name: 'Partages' })).not.toBeInTheDocument();
+    await openMoreActions();
+    for (const name of [/Partages/, /Alertes locatives/, /Notifier des collègues/]) {
+      expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole('menuitem', { name: /Partager la conversation/ })).not.toBeInTheDocument();
+  });
+
+  it('ouvre les alertes locatives et la notification depuis « Plus d’actions »', async () => {
+    getStatus.mockResolvedValue({ ...ENABLED, tools: [...ENABLED.tools, 'prepare_rent_arrears_alert'] });
+    vi.mocked(copilotService.listRentalAlerts).mockResolvedValue({ items: [] });
+    vi.mocked(copilotService.rentalAlertProperties).mockResolvedValue([]);
+    renderPage();
+    await openMoreActions();
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Alertes locatives/ }));
+    expect(await findDialog('Alertes locatives')).toBeInTheDocument();
+  });
+
+  it('propose « Partager la conversation » une fois la conversation créée', async () => {
+    getStatus.mockResolvedValue(ENABLED);
+    getConversation.mockResolvedValueOnce({
+      id: 'c1',
+      title: 'Suivi',
+      pinned: false,
+      archived: false,
+      updatedAt: '2026-11-14',
+      turns: [{ id: 't1', question: 'Bonjour', response: 'Salut.', result: null, outcome: 'end_turn' }]
+    });
+    renderPage('/tenant/t1/assistant?c=c1');
+    expect(await screen.findByText('Salut.')).toBeInTheDocument();
+    await openMoreActions();
+    expect(await screen.findByRole('menuitem', { name: /Partager la conversation/ })).toBeInTheDocument();
+  });
+
+  it('mobile : le bouton Historique ouvre le tiroir des conversations', async () => {
+    setDesktop(false);
+    getStatus.mockResolvedValue(ENABLED);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /Historique/ }));
+    expect(await findDialog('Historique des conversations')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Historique des conversations' })).not.toBeInTheDocument();
+  });
+
+  it('ordinateur : « Nouvelle conversation » réinitialise la conversation', async () => {
+    setDesktop(true);
+    getStatus.mockResolvedValue(ENABLED);
+    renderPage();
+    const history = await screen.findByRole('navigation', { name: 'Historique des conversations' });
+    const create = within(history).getByRole('button', { name: /Nouvelle conversation/ });
+    expect(create).toBeDisabled();
+    const input = await screen.findByLabelText('Votre message');
+    fireEvent.change(input, { target: { value: 'Montre les biens' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(await screen.findByText('Réponse')).toBeInTheDocument();
+    await waitFor(() => expect(create).toBeEnabled());
+    fireEvent.click(create);
+    await waitFor(() => expect(screen.queryByText('Réponse')).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', { name: 'Bonjour, comment puis-je vous aider ?' })).toBeInTheDocument();
+    await waitFor(() => expect(create).toBeDisabled());
+  });
+});
+
+describe('AssistantPage — arrivée depuis le raccourci de l’application', () => {
+  it('ouvre une conversation vide sans rien envoyer, focalise la saisie et purge l’état', async () => {
+    getStatus.mockResolvedValue(ENABLED);
+    getConversation.mockReturnValue(new Promise(() => undefined));
+    renderLaunched({ sourcePath: '/tenant/t1/properties?status=ACTIVE' }, '?c=ancien&resultat=a1&version=2&foo=bar');
+    expect(await screen.findByRole('heading', { name: 'Bonjour, comment puis-je vous aider ?' })).toBeInTheDocument();
+    // Le composeur est recréé quand `c` disparaît : on relit le champ courant.
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Votre message' })).toHaveFocus());
+    await waitFor(() => expect(probedLocation().state).toBeNull());
+    expect(probedLocation().search).toBe('?foo=bar');
+    expect(streamChat).not.toHaveBeenCalled();
+  });
+
+  it('transmet le contexte de l’écran d’origine à la première question seulement', async () => {
+    getStatus.mockResolvedValue(ENABLED);
+    renderLaunched({ sourcePath: '/tenant/t1/properties/p42' });
+    const input = await screen.findByRole('textbox', { name: 'Votre message' });
+    await waitFor(() => expect(probedLocation().state).toBeNull());
+    fireEvent.change(input, { target: { value: 'Que dire de ce bien ?' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(streamChat).toHaveBeenCalledTimes(1));
+    expect(streamChat.mock.calls[0][1].context).toMatchObject({
+      currentPath: '/tenant/t1/properties/p42',
+      activeEntityType: 'PROPERTY',
+      activeEntityId: 'p42'
+    });
+    await waitFor(() => expect(input).toHaveValue(''));
+    fireEvent.change(input, { target: { value: 'Et le suivant ?' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(streamChat).toHaveBeenCalledTimes(2));
+    expect(streamChat.mock.calls[1][1].context).toEqual({ currentPath: '/tenant/t1/assistant' });
+  });
+
+  it('ignore une origine hors de l’agence et garde le contexte de la page', async () => {
+    getStatus.mockResolvedValue(ENABLED);
+    renderLaunched({ sourcePath: '/tenant/autre/properties/p42' });
+    const input = await screen.findByRole('textbox', { name: 'Votre message' });
+    await waitFor(() => expect(probedLocation().state).toBeNull());
+    fireEvent.change(input, { target: { value: 'Bonjour' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(streamChat).toHaveBeenCalledTimes(1));
+    expect(streamChat.mock.calls[0][1].context).toEqual({ currentPath: '/tenant/t1/assistant' });
+  });
+
+  it('avec une question à envoyer, l’envoie aussitôt avec le contexte d’origine', async () => {
+    getStatus.mockResolvedValue(ENABLED);
+    renderLaunched({ prompt: 'Explique cet écran', sourcePath: '/tenant/t1/rental/leases/l7' });
+    await waitFor(() => expect(streamChat).toHaveBeenCalledTimes(1));
+    expect(streamChat.mock.calls[0][1].messages).toEqual([{ role: 'user', content: 'Explique cet écran' }]);
+    expect(streamChat.mock.calls[0][1].context).toMatchObject({ activeEntityType: 'LEASE', activeEntityId: 'l7' });
+    await waitFor(() => expect(probedLocation().state).toBeNull());
+    expect(streamChat).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('AssistantPage — hauteur', () => {

@@ -1,9 +1,43 @@
 import React, { useEffect, useRef } from 'react';
-import { Alert, Button, Space } from 'antd';
+import { Alert } from 'antd';
+import {
+  BarChartOutlined,
+  DatabaseOutlined,
+  FileTextOutlined,
+  HomeOutlined,
+  SearchOutlined,
+  ThunderboltOutlined,
+  ToolOutlined
+} from '@ant-design/icons';
 import { useAssistantTranslation } from '../../i18n/useAssistantTranslation';
 import type { CopilotStatus, UseCopilotChatResult } from '../../types/copilot';
 import { CopilotMessageList } from './CopilotMessageList';
-import { getCopilotSuggestions, getCopilotWelcome } from './copilot-suggestions';
+import { getCopilotSuggestions, getCopilotWelcome, type CopilotSuggestion } from './copilot-suggestions';
+import './copilot-thread.css';
+
+function suggestionIcon(s: CopilotSuggestion): React.ReactNode {
+  switch (s.requires) {
+    case 'rental_monthly_review':
+    case 'rental_arrears':
+    case 'property_portfolio':
+      return <BarChartOutlined />;
+    case 'search_properties':
+      return <HomeOutlined />;
+    case 'search_leases':
+    case 'lease_portfolio':
+      return <SearchOutlined />;
+    case 'propose_rental_document':
+    case 'list_lease_documents':
+    case 'list_property_documents':
+      return <FileTextOutlined />;
+    case 'maintenance_overview':
+      return <ToolOutlined />;
+    case 'list_datasets':
+      return <DatabaseOutlined />;
+    default:
+      return <ThunderboltOutlined />;
+  }
+}
 
 export interface CopilotThreadProps {
   chat: UseCopilotChatResult;
@@ -49,34 +83,37 @@ export const CopilotThread: React.FC<CopilotThreadProps> = ({
   }, [chat.messages]);
 
   return (
-    <div
-      ref={scrollRef}
-      style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 'var(--space-4)' }}
-      role="log"
-      lang={language}
-      aria-live="polite"
-      aria-busy={streaming}
-    >
-      <div style={{ maxWidth, marginInline: maxWidth ? 'auto' : undefined }}>
+    <div ref={scrollRef} className="it-chat-thread" role="log" lang={language} aria-live="polite" aria-busy={streaming}>
+      <div className="it-chat-column" style={{ maxWidth }}>
         {chat.messages.length === 0 && (
-          <div>
-            <p>{getCopilotWelcome(status.tools, t)}</p>
+          <div className="it-chat-empty">
+            <span className="it-chat-empty-mark" aria-hidden="true">
+              <ThunderboltOutlined />
+            </span>
+            <h2 className="it-chat-empty-title">{t('Bonjour, comment puis-je vous aider ?')}</h2>
+            <p className="it-chat-empty-text">{getCopilotWelcome(status.tools, t)}</p>
             {suggestions.length > 0 && (
-              <p style={{ color: 'var(--text-secondary, #8c8c8c)', marginBlockEnd: 8 }}>
-                {t('Touchez une question pour commencer, ou écrivez la vôtre.')}
-              </p>
+              <div className="it-chat-suggestions">
+                <p className="it-chat-suggestions-label">
+                  {t('Touchez une question pour commencer, ou écrivez la vôtre.')}
+                </p>
+                <div className="it-chat-suggestions-grid">
+                  {suggestions.map(s => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      className="it-chat-suggestion"
+                      onClick={() => onSuggestion(s.text)}
+                    >
+                      <span className="it-chat-suggestion-icon" aria-hidden="true">
+                        {suggestionIcon(s)}
+                      </span>
+                      <span>{s.text}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
-            <Space wrap>
-              {suggestions.map(s => (
-                <Button
-                  key={s.id}
-                  onClick={() => onSuggestion(s.text)}
-                  style={{ minHeight: 44, height: 'auto', whiteSpace: 'normal', textAlign: 'start' }}
-                >
-                  {s.text}
-                </Button>
-              ))}
-            </Space>
           </div>
         )}
         <CopilotMessageList
@@ -94,8 +131,16 @@ export const CopilotThread: React.FC<CopilotThreadProps> = ({
           onOpenArtifact={onOpenArtifact}
         />
         {thinking && (
-          <p role="status" style={{ color: 'var(--text-secondary, #8c8c8c)', marginBlockStart: 12 }}>
-            {t('ImmoCopilot réfléchit…')}
+          <p role="status" className="it-chat-thinking">
+            <span className="it-chat-avatar" aria-hidden="true">
+              <ThunderboltOutlined />
+            </span>
+            <span>{t('ImmoCopilot réfléchit…')}</span>
+            <span className="it-chat-dots" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
           </p>
         )}
         {chat.error && <Alert type="error" showIcon message={chat.error.message} style={{ marginBlockStart: 12 }} />}

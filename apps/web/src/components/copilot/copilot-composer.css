@@ -1,0 +1,279 @@
+/* Composeur ImmoCopilot : page plein écran et tiroir. Jetons uniquement, propriétés logiques (RTL). */
+
+.it-composer {
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-2) var(--space-3);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.it-composer:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-bg);
+}
+
+.it-composer--busy {
+  background: var(--surface-sunken);
+}
+
+.it-composer--busy:focus-within {
+  background: var(--surface-card);
+}
+
+.it-composer-input.ant-input {
+  resize: none;
+  padding: var(--space-1) 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.it-composer-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-block: var(--space-1) var(--space-2);
+  color: var(--color-error-text);
+  font-size: var(--text-sm, 13px);
+}
+
+.it-composer-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-end: var(--space-2);
+}
+
+.it-composer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-inline-size: 100%;
+  min-block-size: var(--control-h-sm);
+  padding-inline: var(--space-3) var(--space-1);
+  background: var(--color-primary-bg);
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--radius-full);
+  color: var(--text-primary);
+  font-size: var(--text-sm, 13px);
+}
+
+.it-composer-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-inline-size: 16rem;
+}
+
+.it-composer-chip-remove.ant-btn {
+  min-inline-size: var(--control-h-sm);
+  block-size: var(--control-h-sm);
+  color: var(--text-secondary);
+}
+
+.it-composer-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.it-composer-bar-start,
+.it-composer-bar-end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.it-composer-bar-start {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.it-composer-bar-end {
+  gap: var(--space-2);
+}
+
+.it-composer-btn.ant-btn {
+  min-inline-size: var(--control-h-md);
+  block-size: var(--control-h-md);
+  color: var(--text-secondary);
+}
+
+.it-composer-btn.ant-btn-primary {
+  color: #fff;
+}
+
+.it-composer-btn.it-composer-mic--active.ant-btn {
+  background: var(--color-error-bg);
+  border-color: var(--color-error);
+  color: var(--color-error-text);
+  animation: it-composer-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes it-composer-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 5px var(--color-error-bg);
+  }
+}
+
+.it-composer-status {
+  color: var(--text-secondary);
+  font-size: var(--text-sm, 13px);
+}
+
+.it-composer-status--listening {
+  color: var(--color-error-text);
+}
+
+.it-composer-counter {
+  color: var(--text-secondary);
+  font-size: var(--text-xs, 12px);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.it-composer-counter--limit {
+  color: var(--color-error-text);
+  font-weight: 600;
+}
+
+.it-composer-hint {
+  display: block;
+  margin-block-start: var(--space-1);
+  color: var(--text-tertiary);
+  font-size: var(--text-xs, 12px);
+}
+
+/* Masquage visuel qui garde le texte lisible par aria-describedby. */
+.it-composer-hint--hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.it-composer :focus-visible,
+.it-composer-options :focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Tactile : cibles de 44 px, aide visuellement masquée. */
+@media (max-width: 991.98px) {
+  .it-composer-btn.ant-btn {
+    min-inline-size: var(--control-h-lg);
+    block-size: var(--control-h-lg);
+  }
+  .it-composer-chip-remove.ant-btn {
+    min-inline-size: var(--control-h-lg);
+    block-size: var(--control-h-lg);
+  }
+  .it-composer-hint {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .it-composer,
+  .it-composer-btn.it-composer-mic--active.ant-btn {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* ---- Rangée d'options au-dessus du composeur ---- */
+
+.it-composer-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-block-end: var(--space-2);
+  padding-inline: var(--space-1);
+}
+
+.it-composer-options-deep {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--control-h-md);
+  color: var(--text-secondary);
+  font-size: var(--text-sm, 13px);
+}
+
+.it-composer-options-deep-label {
+  color: var(--text-primary);
+}
+
+.it-composer-options-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: var(--control-h-md);
+  min-block-size: var(--control-h-md);
+  color: var(--text-tertiary);
+  cursor: help;
+}
+
+.it-composer-options-focus {
+  display: flex;
+  align-items: center;
+  flex-basis: 100%;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm, 13px);
+}
+
+.it-composer-options-focus-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  padding-inline: var(--space-3) var(--space-1);
+  background: var(--color-primary-bg);
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--radius-full);
+  color: var(--text-primary);
+}
+
+.it-composer-options-focus-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-inline-size: 24rem;
+}
+
+@media (max-width: 991.98px) {
+  .it-composer-options-info,
+  .it-composer-options-deep {
+    min-block-size: var(--control-h-lg);
+  }
+  .it-composer-options-info {
+    min-inline-size: var(--control-h-lg);
+  }
+}
