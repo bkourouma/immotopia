@@ -27,7 +27,14 @@ vi.mock('../../hooks/useBreakpoint', () => ({
     isDesktop: isDesktop.value
   })
 }));
-const access = vi.hoisted(() => ({ value: { ready: true, permissions: null as Set<string> | null } }));
+const access = vi.hoisted(() => ({
+  value: { ready: true, permissions: null } as {
+    ready: boolean;
+    permissions: Set<string> | null;
+    failed?: boolean;
+    retry?: () => void;
+  }
+}));
 vi.mock('../../hooks/useMenuAccess', () => ({ useMyMenuAccess: () => access.value }));
 vi.mock('../../services/membership-service', () => ({
   listMembers: (...args: unknown[]) => listMembers(...args),
@@ -81,7 +88,7 @@ const T = { timeout: 8000 };
 
 beforeEach(() => {
   isDesktop.value = true;
-  access.value = { ready: true, permissions: null };
+  access.value = { ready: true, permissions: null, failed: false, retry: () => {} };
   listMembers.mockReset();
   listTenantRoles.mockReset();
   listMembers.mockResolvedValue(reponse([MEMBER]));
@@ -204,5 +211,20 @@ describe('CollaboratorsList : actions selon les droits (BUG-2026-12-12-005)', ()
     expect(invite()).not.toBeInTheDocument();
     expect(listMembers).not.toHaveBeenCalled();
     expect(listTenantRoles).not.toHaveBeenCalled();
+  });
+});
+
+describe('CollaboratorsList : lecture des droits en échec', () => {
+  it('affiche l\u2019état d\u2019erreur, pas « Accès non autorisé », aucun appel, et Réessayer relance la lecture', async () => {
+    const retry = vi.fn();
+    access.value = { ready: true, permissions: new Set(), failed: true, retry };
+    renderPage();
+    expect(await screen.findByTestId('access-read-error')).toBeInTheDocument();
+    expect(screen.getByText('Impossible de vérifier vos droits')).toBeInTheDocument();
+    expect(screen.queryByText('Accès non autorisé')).not.toBeInTheDocument();
+    expect(listMembers).not.toHaveBeenCalled();
+    expect(listTenantRoles).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });

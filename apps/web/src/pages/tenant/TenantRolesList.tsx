@@ -4,7 +4,14 @@ import { App, Button, Card, Space, Typography } from 'antd';
 import { CopyOutlined, DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ColumnsType } from 'antd/es/table';
-import { AccessDenied, ConfirmAction, PageHeader, StateBlock, Table } from '../../components/primitives';
+import {
+  AccessDenied,
+  AccessReadError,
+  ConfirmAction,
+  PageHeader,
+  StateBlock,
+  Table
+} from '../../components/primitives';
 import { CustomRoleTag } from '../../components/tenant/CustomRoleTag';
 import { CustomRolesLockedNotice } from '../../components/tenant/CustomRolesLockedNotice';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
@@ -76,6 +83,7 @@ export const TenantRolesList: React.FC = () => {
   const lockedReason = t('Votre abonnement ne comprend pas les profils personnalisés.');
   const limitReason = t('Nombre maximal de profils atteint.');
 
+  if (access.ready && access.failed) return <AccessReadError onRetry={access.retry} />;
   if (access.ready && !access.allowed) {
     return <AccessDenied reason="role" />;
   }

@@ -1,28 +1,16 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Avatar, Button, Dropdown, Layout, Space, Typography } from 'antd';
-import type { MenuProps } from 'antd';
-import { promptInstall, useInstallState } from '../../pwa/install';
-import {
-  DownloadOutlined,
-  LogoutOutlined,
-  MenuOutlined,
-  QuestionCircleOutlined,
-  SettingOutlined,
-  UserOutlined
-} from '@ant-design/icons';
-import { useAuth } from '../../hooks/useAuth';
+import { Button, Layout, Space } from 'antd';
+import { MenuOutlined } from '@ant-design/icons';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { Breadcrumbs } from './Breadcrumbs';
 import { LanguageSwitcher } from './LanguageSwitcher';
+import { UserMenu } from './UserMenu';
 import { TenantSwitcher } from '../TenantSwitcher';
 import { HelpButton } from '../../help/components/HelpButton';
 import { useHelp } from '../../help/help-context';
-import { HELP_CENTER_PATH } from '../../help/paths';
 import { t } from '../../i18n/t';
 
 const { Header: AntHeader } = Layout;
-const { Text } = Typography;
 
 /**
  * `<AppHeader>` — en-tête unique de l'application (REFONTE_UI_UX.md §3.6, §4.4).
@@ -49,63 +37,8 @@ export interface AppHeaderProps {
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenNavigation, actions }) => {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
   const { isDesktop } = useBreakpoint();
-  const installState = useInstallState();
   const help = useHelp();
-
-  const handleLogout = async () => {
-    await logout();
-    navigate('/login');
-  };
-
-  const initials = (name: string) =>
-    name
-      .split(' ')
-      .map(part => part[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2);
-
-  const userMenuItems: MenuProps['items'] = [
-    {
-      key: 'profile',
-      label: t('Profil'),
-      icon: <UserOutlined />,
-      onClick: () => navigate('/settings/profile')
-    },
-    {
-      key: 'settings',
-      label: t('Paramètres'),
-      icon: <SettingOutlined />,
-      onClick: () => navigate('/settings')
-    },
-    {
-      key: 'help-center',
-      label: t("Centre d'aide"),
-      icon: <QuestionCircleOutlined />,
-      onClick: () => navigate(HELP_CENTER_PATH)
-    },
-    ...(installState === 'prompt'
-      ? [
-          {
-            key: 'install',
-            label: t("Installer l'application"),
-            icon: <DownloadOutlined />,
-            onClick: () => void promptInstall()
-          }
-        ]
-      : []),
-    { type: 'divider' },
-    {
-      key: 'logout',
-      label: t('Déconnexion'),
-      icon: <LogoutOutlined />,
-      danger: true,
-      onClick: handleLogout
-    }
-  ];
 
   return (
     <AntHeader
@@ -147,30 +80,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenNavigation, actions 
         {help.available && help.pageHelpId && !help.pageHelpClaimed && <HelpButton helpId={help.pageHelpId} />}
         <TenantSwitcher />
         <LanguageSwitcher />
-        <Dropdown menu={{ items: userMenuItems }} placement="bottomRight" trigger={['click']}>
-          <Button
-            type="text"
-            aria-label={t('Menu du compte')}
-            style={{ height: 'auto', padding: 'var(--space-1) var(--space-3)', display: 'flex', alignItems: 'center' }}
-          >
-            <Space>
-              <Avatar src={user?.avatarUrl} style={{ backgroundColor: 'var(--color-primary)' }}>
-                {user?.fullName ? initials(user.fullName) : 'U'}
-              </Avatar>
-              {/* Le nom disparaît sous 992 px : l'avatar suffit à identifier. */}
-              {isDesktop && (
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
-                  <Text strong style={{ fontSize: 'var(--font-size-small)', lineHeight: 1.2 }}>
-                    {user?.fullName || t('Utilisateur')}
-                  </Text>
-                  <Text type="secondary" style={{ fontSize: 'var(--font-size-caption)', lineHeight: 1.2 }}>
-                    {user?.globalRole === 'SUPER_ADMIN' ? t('Administrateur') : t('Utilisateur')}
-                  </Text>
-                </div>
-              )}
-            </Space>
-          </Button>
-        </Dropdown>
+        {/* Le nom disparaît sous 992 px : l'avatar suffit à identifier. */}
+        <UserMenu showName={isDesktop} />
       </Space>
     </AntHeader>
   );
