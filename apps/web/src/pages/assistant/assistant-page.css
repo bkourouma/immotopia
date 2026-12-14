@@ -1,0 +1,124 @@
+/*
+ * Cadre de la page plein écran « Assistant » : bandeau de marque, colonne des
+ * conversations, zone de conversation et panneau de résultats.
+ * Jetons uniquement, propriétés logiques uniquement (l'arabe retourne la page).
+ */
+
+.it-assistant-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 320px;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  background: var(--surface-page);
+}
+
+.it-assistant-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  background: var(--surface-page);
+}
+
+/* --- Colonne des conversations (bureau) --- */
+.it-assistant-history {
+  flex: 0 0 300px;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-3);
+  background: var(--surface-card);
+  border-inline-end: 1px solid var(--border-subtle);
+}
+
+/* --- Zone de conversation --- */
+.it-assistant-conversation {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.it-assistant-reading {
+  width: 100%;
+  max-width: var(--it-assistant-reading-width);
+  margin-inline: auto;
+}
+
+/* --- Briefing du jour --- */
+.it-assistant-briefing-wrap {
+  flex: none;
+  max-height: 36%;
+  overflow-y: auto;
+  padding-block-start: var(--space-3);
+  padding-inline: var(--space-4);
+}
+
+.it-assistant-briefing {
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.it-assistant-briefing-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-md, 15px);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.it-assistant-briefing-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.it-assistant-briefing-item {
+  min-width: 0;
+}
+
+.it-assistant-briefing-desc {
+  display: block;
+  color: var(--text-secondary);
+}
+
+/* --- Pied de page : options d'envoi et composeur --- */
+.it-assistant-footer {
+  flex: none;
+  position: sticky;
+  inset-block-end: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-page);
+}
+
+/* --- Panneau de résultats ancré --- */
+.it-assistant-results {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  margin-block: var(--space-3);
+  margin-inline: var(--space-4) var(--space-3);
+  padding: var(--space-4);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+/* Sous 992 px, la colonne des conversations vit dans un tiroir : on resserre les marges. */
+@media (max-width: 991px) {
+  .it-assistant-footer {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .it-assistant-briefing-wrap {
+    padding-inline: var(--space-3);
+  }
+}
