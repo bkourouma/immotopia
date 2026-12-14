@@ -1,13 +1,22 @@
-import React, { useId, useRef, useState } from 'react';
-import { AudioOutlined, PaperClipOutlined, SendOutlined, StopOutlined } from '@ant-design/icons';
-import { Button, Input, Space } from 'antd';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import {
+  AudioOutlined,
+  CloseOutlined,
+  ExclamationCircleOutlined,
+  PaperClipOutlined,
+  SendOutlined,
+  StopOutlined
+} from '@ant-design/icons';
+import { Button, Input } from 'antd';
 import type { TextAreaRef } from 'antd/es/input/TextArea';
 import { appendDictation, useSpeechDictation } from '../../hooks/useSpeechDictation';
 import { useRecordedDictation } from '../../hooks/useRecordedDictation';
 import { useAssistantTranslation } from '../../i18n/useAssistantTranslation';
 
-/** Cible tactile minimale (44 px) pour les boutons ronds de la zone de saisie. */
-const TOUCH_TARGET = { minWidth: 44, height: 44 } as const;
+import './copilot-composer.css';
+
+/** Part du maximum à partir de laquelle le compteur passe en alerte. */
+const NEAR_LIMIT_RATIO = 0.95;
 
 export interface CopilotComposerProps {
   value: string;
@@ -22,6 +31,8 @@ export interface CopilotComposerProps {
   maxChars?: number;
   maxRows?: number;
   inputRef?: React.Ref<TextAreaRef>;
+  /** Focalise la saisie au montage. */
+  autoFocus?: boolean;
 }
 
 /**
@@ -40,7 +51,8 @@ export const CopilotComposer: React.FC<CopilotComposerProps> = ({
   onFilesChange,
   maxChars,
   maxRows = 8,
-  inputRef
+  inputRef,
+  autoFocus = false
 }) => {
   const { language, t } = useAssistantTranslation();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -48,6 +60,9 @@ export const CopilotComposer: React.FC<CopilotComposerProps> = ({
   const hintId = useId();
   // Après un envoi, le bouton qui avait le focus disparaît : on rend le focus à la saisie.
   const refocusInput = () => window.setTimeout(() => rootRef.current?.querySelector('textarea')?.focus(), 0);
+  useEffect(() => {
+    if (autoFocus) rootRef.current?.querySelector('textarea')?.focus();
+  }, [autoFocus]);
   const [fileError, setFileError] = useState('');
   function addFiles(selection: FileList | null) {
     if (!selection?.length) return;
@@ -79,19 +94,16 @@ export const CopilotComposer: React.FC<CopilotComposerProps> = ({
   // Le texte provisoire s'affiche à la suite de la saisie, sans y être encore écrit.
   const shown = dictation.interim ? appendDictation(value, dictation.interim) : value;
 
+  const hintHidden = listening || recorded.phase === 'processing' || Boolean(dictationError);
+  const nearLimit = maxChars !== undefined && maxChars > 0 && shown.length >= maxChars * NEAR_LIMIT_RATIO;
+  const canSend = !recordingBusy && (value.trim() !== '' || files.length > 0);
+
   return (
-    <div
-      ref={rootRef}
-      style={{
-        border: '1px solid var(--border-subtle, #d9d9d9)',
-        borderRadius: 'var(--radius-lg, 12px)',
-        background: 'var(--surface-card, #fff)',
-        padding: 'var(--space-2) var(--space-3)'
-      }}
-    >
+    <div ref={rootRef} className={`it-composer${streaming ? ' it-composer--busy' : ''}`}>
       <Input.TextArea
         dir="auto"
         ref={inputRef}
+        className="it-composer-input"
         variant="borderless"
         value={shown}
         // Pendant la reconnaissance, le texte provisoire n'est pas éditable.
@@ -109,7 +121,6 @@ export const CopilotComposer: React.FC<CopilotComposerProps> = ({
         placeholder={dictation.listening ? t('Parlez, je vous écoute…') : t('Écrivez votre message…')}
         aria-label={t('Votre message')}
         aria-describedby={hintId}
-        style={{ resize: 'none', padding: 'var(--space-1) 0' }}
       />
       {onFilesChange && (
         <>
@@ -124,103 +135,122 @@ export const CopilotComposer: React.FC<CopilotComposerProps> = ({
               event.currentTarget.value = '';
             }}
           />
-          {fileError && <div role="alert">{fileError}</div>}
+          {fileError && (
+            <div role="alert" className="it-composer-error">
+              <ExclamationCircleOutlined aria-hidden />
+              <span>{fileError}</span>
+            </div>
+          )}
           {files.length > 0 && (
-            <Space wrap style={{ marginBlockEnd: 8 }}>
+            <div className="it-composer-files">
               {files.map((file, index) => (
-                <Button
-                  key={index}
-                  size="small"
-                  disabled={streaming}
-                  onClick={() => {
-                    setFileError('');
-                    onFilesChange(files.filter((_, i) => i !== index));
-                  }}
-                  aria-label={t('Retirer {{name}}', { name: file.name })}
-                >
-                  <span dir="auto">{file.name}</span> ×
-                </Button>
+                <span key={index} className="it-composer-chip">
+                  <PaperClipOutlined aria-hidden />
+                  <span className="it-composer-chip-name" dir="auto" title={file.name}>
+                    {file.name}
+                  </span>
+                  <Button
+                    type="text"
+                    shape="circle"
+                    size="small"
+                    className="it-composer-chip-remove"
+                    icon={<CloseOutlined aria-hidden />}
+                    disabled={streaming}
+                    onClick={() => {
+                      setFileError('');
+                      onFilesChange(files.filter((_, i) => i !== index));
+                    }}
+                    aria-label={t('Retirer {{name}}', { name: file.name })}
+                  />
+                </span>
               ))}
-            </Space>
+            </div>
           )}
         </>
       )}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          {/* Aide discrète, lue avec le champ (aria-describedby) ; masquée pendant la dictée. */}
-          <span
-            id={hintId}
-            style={{
-              color: 'var(--text-secondary, #8c8c8c)',
-              fontSize: 'var(--text-xs, 12px)',
-              display: listening || recorded.phase === 'processing' || dictationError ? 'none' : undefined
-            }}
-          >
-            {t('Entrée pour envoyer, Maj+Entrée pour un saut de ligne')}
-          </span>
+      <div className="it-composer-bar">
+        <div className="it-composer-bar-start">
+          {onFilesChange && (
+            <Button
+              type="text"
+              shape="circle"
+              className="it-composer-btn"
+              icon={<PaperClipOutlined aria-hidden />}
+              onClick={() => fileInput.current?.click()}
+              disabled={streaming || files.length >= 5}
+              aria-label={t('Joindre des fichiers')}
+              title={t('Joindre des fichiers')}
+            />
+          )}
+          {(dictation.supported || recorded.supported) && (
+            <Button
+              type="text"
+              shape="circle"
+              className={`it-composer-btn${listening ? ' it-composer-mic--active' : ''}`}
+              icon={<AudioOutlined />}
+              onClick={dictation.supported ? dictation.toggle : () => void recorded.toggle()}
+              disabled={streaming || (recordingBusy && !listening)}
+              aria-pressed={listening}
+              aria-label={microphoneLabel}
+              title={microphoneLabel}
+            />
+          )}
           {listening && (
-            <span role="status" style={{ color: 'var(--color-danger, #cf1322)', fontSize: 'var(--text-sm, 13px)' }}>
+            <span role="status" className="it-composer-status it-composer-status--listening">
               {t('Écoute en cours…')}
             </span>
           )}
-          {recorded.phase === 'processing' && <span role="status">{t('Transcription en cours…')}</span>}
+          {recorded.phase === 'processing' && (
+            <span role="status" className="it-composer-status">
+              {t('Transcription en cours…')}
+            </span>
+          )}
           {!listening && dictationError && (
-            <span role="status" style={{ color: 'var(--text-secondary, #8c8c8c)', fontSize: 'var(--text-sm, 13px)' }}>
+            <span role="status" className="it-composer-status">
               {dictationError}
             </span>
           )}
         </div>
-        {onFilesChange && (
-          <Button
-            type="text"
-            shape="circle"
-            icon={<PaperClipOutlined aria-hidden />}
-            style={TOUCH_TARGET}
-            onClick={() => fileInput.current?.click()}
-            disabled={streaming || files.length >= 5}
-            aria-label={t('Joindre des fichiers')}
-            title={t('Joindre des fichiers')}
-          />
-        )}
-        {(dictation.supported || recorded.supported) && (
-          <Button
-            type={listening ? 'primary' : 'text'}
-            danger={listening}
-            shape="circle"
-            icon={<AudioOutlined />}
-            style={TOUCH_TARGET}
-            onClick={dictation.supported ? dictation.toggle : () => void recorded.toggle()}
-            disabled={streaming || (recordingBusy && !listening)}
-            aria-pressed={listening}
-            aria-label={microphoneLabel}
-            title={microphoneLabel}
-          />
-        )}
-        {streaming ? (
-          <Button
-            shape="circle"
-            icon={<StopOutlined />}
-            onClick={onStop}
-            aria-label={t('Arrêter la réponse')}
-            title={t('Arrêter la réponse')}
-            style={TOUCH_TARGET}
-          />
-        ) : (
-          <Button
-            type="primary"
-            shape="circle"
-            icon={<SendOutlined />}
-            disabled={recordingBusy || (!value.trim() && files.length === 0)}
-            onClick={() => {
-              onSubmit(value);
-              refocusInput();
-            }}
-            aria-label={t('Envoyer')}
-            title={t('Envoyer')}
-            style={TOUCH_TARGET}
-          />
-        )}
+        <div className="it-composer-bar-end">
+          {maxChars !== undefined && (
+            <span
+              role="status"
+              aria-live="off"
+              className={`it-composer-counter${nearLimit ? ' it-composer-counter--limit' : ''}`}
+            >
+              {t('{{count}} / {{max}}', { count: shown.length, max: maxChars })}
+            </span>
+          )}
+          {streaming ? (
+            <Button
+              shape="circle"
+              className="it-composer-btn"
+              icon={<StopOutlined />}
+              onClick={onStop}
+              aria-label={t('Arrêter la réponse')}
+              title={t('Arrêter la réponse')}
+            />
+          ) : (
+            <Button
+              type="primary"
+              shape="circle"
+              className="it-composer-btn"
+              icon={<SendOutlined />}
+              disabled={!canSend}
+              onClick={() => {
+                onSubmit(value);
+                refocusInput();
+              }}
+              aria-label={t('Envoyer')}
+              title={t('Envoyer')}
+            />
+          )}
+        </div>
       </div>
+      {/* Aide discrète, lue avec le champ (aria-describedby) ; reste dans le DOM même masquée. */}
+      <span id={hintId} className={`it-composer-hint${hintHidden ? ' it-composer-hint--hidden' : ''}`}>
+        {t('Entrée pour envoyer, Maj+Entrée pour un saut de ligne')}
+      </span>
     </div>
   );
 };

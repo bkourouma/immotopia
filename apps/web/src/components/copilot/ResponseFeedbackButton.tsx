@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button, Input, Modal, Radio } from 'antd';
+import { CommentOutlined, EditOutlined } from '@ant-design/icons';
 import { useAssistantTranslation } from '../../i18n/useAssistantTranslation';
 import { copilotService } from '../../services/copilot-service';
 import type { CopilotUiMessage, ResponseFeedback } from '../../types/copilot';
@@ -38,12 +39,13 @@ export function ResponseFeedbackButton({ tenantId, conversationId, rating }: Pro
       <Button
         type="text"
         size="small"
+        icon={saved ? <EditOutlined aria-hidden="true" /> : <CommentOutlined aria-hidden="true" />}
         onClick={() => {
           setError(false);
           setDraft({ helpful: saved?.helpful, comment: saved?.comment ?? '' });
         }}
       >
-        {saved ? t('Modifier mon avis') : t('Donner un avis')}
+        <span className="it-chat-action-label">{saved ? t('Modifier mon avis') : t('Donner un avis')}</span>
       </Button>
       <Modal
         open={!!draft}
