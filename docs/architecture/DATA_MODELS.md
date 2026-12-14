@@ -35,7 +35,7 @@ fois au CRM et à la gestion locative).
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Plateforme / agences                 | `Tenant`, `TenantModule`, `Invitation`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | L'agence elle-même, ses modules activés, ses invitations.                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Abonnements & facturation par packs  | `Subscription`, `SubscriptionItem`, `Invoice`, `InvoiceLine`, `PlatformInvoiceSequence`, `PlatformInvoicePayment`, `PlatformPaymentCheckout`, `CatalogItem`, `CatalogCapacity`, `CapacityOverride`, `LotActivation`, `UsageSnapshot`, `QuotaAlert`, `SubscriptionExtensionRequest`                                                                                                                                                                                                                                                                                                                                   | Packs commerciaux, réserve de lots, dépassements facturés, factures émises par la plateforme (voir [PLAN-ABONNEMENTS.md](PLAN-ABONNEMENTS.md)).                                                                                                                                                                                                                                                                                                                        |
-| Utilisateurs / RBAC                  | `User`, `RefreshToken`, `PasswordResetToken`, `EmailVerificationToken`, `Membership`, `Role`, `Permission`, `RolePermission`, `UserRole`, `RoleMenuAccess`                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Comptes, sessions, rattachement à une ou plusieurs agences (`Membership`), permissions.                                                                                                                                                                                                                                                                                                                                                                                |
+| Utilisateurs / RBAC                  | `User`, `RefreshToken`, `PasswordResetToken`, `EmailVerificationToken`, `Membership`, `Role`, `Permission`, `RolePermission`, `UserRole`, `RoleMenuAccess`                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Comptes, sessions, rattachement à une ou plusieurs agences (`Membership`), permissions, profils d'utilisateurs (standards, ou propres à une agence par `Role.tenantId`).                                                                                                                                                                                                                                                                                               |
 | CRM                                  | `CrmContact`, `CrmContactRole`, `CrmDeal`, `CrmActivity`, `CrmDealProperty`, `CrmTag`, `CrmContactTag`, `CrmContactTargetZone`, `CrmNote`                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Contacts, opportunités, activités commerciales.                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Biens                                | `Property`, `PropertyTypeTemplate`, `PropertyMedia`, `PropertyDocument`, `PropertyStatusHistory`, `PropertyVisit`, `PropertyVisitCollaborator`, `PropertyMandate`, `PropertyQualityScore`, `PropertyOwnershipShare`                                                                                                                                                                                                                                                                                                                                                                                                  | Fiches de biens, médias, mandats, visites, indivision.                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Géographie                           | `Country`, `Region`, `Commune`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Référentiel hiérarchique public, partagé entre agences.                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -132,10 +132,16 @@ vérifiées automatiquement par
   → `property`, `ChargePayment` → `chargeCall` → `syndicate`).
 - **GLOBAL** : plateforme, sans notion d'agence, listé et commenté un par un
   dans `GLOBAL_MODELS` — par exemple `User` (un compte peut appartenir à
-  plusieurs agences via `Membership`), `Tenant` lui-même, `Role` et
-  `Permission` (catalogues), `Country`/`Region`/`Commune` (référentiel
+  plusieurs agences via `Membership`), `Tenant` lui-même, `Permission`
+  (catalogue), `Country`/`Region`/`Commune` (référentiel
   géographique public), `PropertyTypeTemplate` et `CatalogItem`/
   `CatalogCapacity` (catalogues partagés entre agences).
+
+`Role` n'est plus GLOBAL : il porte un `tenantId` facultatif (NULL = profil standard
+de la plateforme). Il n'est donc ni dans `GLOBAL_MODELS` ni cloisonné par la garde
+Prisma : il figure dans `EXEMPT_MODELS` de `utils/prisma-tenant-guard-extension.ts`, et
+son périmètre d'agence est posé par `lib/rbac/tenant-roles.ts` (voir
+[`Role`](#role--profils-standards-et-profils-dagence)).
 
 Un nouveau modèle qui n'entre dans aucune des trois catégories fait échouer
 ce test avec un message qui indique quoi faire — c'est le test à faire
@@ -149,10 +155,46 @@ le bien n'existe pas ou appartient à une autre agence — la même erreur dans
 les deux cas, pour ne jamais confirmer l'existence d'un bien d'une agence
 tierce.
 
+### `Role` — profils standards et profils d'agence
+
+Table `roles`. Le modèle n'est plus purement global : depuis la migration
+`20261212090000_tenant_custom_roles`, une agence peut créer ses propres
+profils d'utilisateurs ([spec 052](../../specs/052-profils-utilisateurs/spec.md)).
+
+| Champ                              | Sens                                                                                                                                                                                                     |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tenantId` (nullable, FK `Tenant`) | `onDelete: Cascade`, index. **NULL** : profil standard de la plateforme (`TENANT_ADMIN`, `TENANT_AGENT`…, rôles `PLATFORM`). **Agence** : profil personnalisé de cette agence seule, supprimé avec elle. |
+| `key` (`@unique`)                  | Unique sur toute la plateforme. Pour un profil personnalisé : clé générée par le serveur, `TENANT_CUSTOM_` + 32 caractères hexadécimaux (uuid sans tirets, majuscules), jamais saisie ni affichée.       |
+| `scope`                            | `TENANT` pour un profil personnalisé.                                                                                                                                                                    |
+
+Règles :
+
+- Les lignes existantes gardent `tenant_id` NULL : elles restent des profils
+  standards, sans changement de comportement.
+- `Role` est exempté de la garde tenant Prisma (`EXEMPT_MODELS` de
+  `prisma-tenant-guard-extension.ts`) : `tenantId` est nullable par conception.
+  Le périmètre d'agence est posé par `packages/api/src/lib/rbac/tenant-roles.ts`
+  (`tenantRoleScopeWhere`, `findAssignableRolesOrThrow`, `SYSTEM_ROLE_WHERE`).
+  Tout code qui lit ou attribue un rôle pour une agence passe par cette brique
+  (règle : [SECURITY.md](../governance/SECURITY.md) §4).
+- Le nom d'un profil personnalisé est unique dans l'agence (sans casse ni
+  espaces de bord) et distinct de celui d'un profil standard. Ce contrôle vit
+  dans le service, pas dans une contrainte SQL : seul `key` est `@unique`.
+- Plafond : 50 profils personnalisés par agence (`MAX_CUSTOM_ROLES_PER_TENANT`).
+- La permission `TENANT_ROLES_MANAGE` (gestion des profils), créée par la même
+  migration, est accordée à `TENANT_ADMIN` et `PLATFORM_SUPER_ADMIN` ; elle n'est
+  jamais attribuable à un profil personnalisé.
+- `UserRole` est inchangé ; le calcul des permissions ignore un profil rattaché à une autre
+  agence que celle du contexte ; les invitations revalident leurs profils à l'acceptation (un
+  profil disparu ou d'une autre agence est ignoré). Un profil personnalisé se porte comme
+  n'importe quel rôle.
+- Migration additive et idempotente : colonne, index, clé étrangère, permission.
+
 ### `RoleMenuAccess` — menus coupés : défaut + surcharge par agence
 
-Table `role_menu_access`. Les rôles (`Role.key`) sont globaux. Une décision de
-menu est soit un **défaut** valable pour toutes les agences, soit une
+Table `role_menu_access`. Les clés de rôle (`Role.key`) sont uniques sur toute la
+plateforme, y compris celles des profils d'agence (`TENANT_CUSTOM_<hex>`). Une
+décision de menu est soit un **défaut** valable pour toutes les agences, soit une
 **surcharge** propre à une agence.
 
 | Champ                              | Sens                                                                                                                                                                                            |

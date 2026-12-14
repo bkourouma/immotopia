@@ -166,6 +166,33 @@ describe('D2 — dérivation du schéma (dmmf)', () => {
     expect(warnSpy).not.toHaveBeenCalled();
   });
 
+  it('exempte Role (profil standard tenantId null lu par clé), même en enforce', async () => {
+    const loaded = load('enforce', [{ name: 'Role', fields: [{ name: 'id' }, { name: 'key' }, { name: 'tenantId' }] }]);
+    const errorSpy = jest.spyOn(loaded.logger, 'error').mockImplementation(() => loaded.logger);
+    const standardRole = { id: 'r1', key: 'TENANT_ADMIN', tenantId: null };
+    const customRoleOfAnotherAgency = { id: 'r2', key: 'TENANT_CUSTOM_X', tenantId: 't2' };
+
+    await loaded.runWithTenantContext({ tenantId: 't1' }, async () => {
+      const byKey = call(loaded, {
+        model: 'Role',
+        operation: 'findUnique',
+        args: { where: { key: 'TENANT_ADMIN' } },
+        query: jest.fn(async () => standardRole)
+      });
+      await expect(byKey.promise).resolves.toEqual(standardRole);
+      // L'extension ne juge pas Role : le périmètre est posé par lib/rbac/tenant-roles.ts.
+      const list = call(loaded, {
+        model: 'Role',
+        operation: 'findMany',
+        args: { where: {} },
+        query: jest.fn(async () => [customRoleOfAnotherAgency])
+      });
+      await expect(list.promise).resolves.toEqual([customRoleOfAnotherAgency]);
+    });
+
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
   it('ne casse rien quand @prisma/client ne fournit pas de dmmf (mock sans Prisma)', async () => {
     let loaded: Loaded | undefined;
     jest.isolateModules(() => {

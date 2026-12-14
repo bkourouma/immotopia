@@ -2916,6 +2916,50 @@
       "sensitive": true
     },
     {
+      "id": "GET /api/tenants/:tenantId/roles",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/roles",
+      "pathParams": [],
+      "module": "roles",
+      "summary": "roles",
+      "permissions": null,
+      "anyOfPermissions": [["TENANT_ROLES_MANAGE", "USERS_CREATE", "USERS_EDIT", "USERS_VIEW"]],
+      "sensitive": true
+    },
+    {
+      "id": "GET /api/tenants/:tenantId/roles/:roleId",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/roles/:roleId",
+      "pathParams": ["roleId"],
+      "module": "roles",
+      "summary": "roles / {roleId}",
+      "permissions": null,
+      "anyOfPermissions": [["TENANT_ROLES_MANAGE", "USERS_CREATE", "USERS_EDIT", "USERS_VIEW"]],
+      "sensitive": true
+    },
+    {
+      "id": "GET /api/tenants/:tenantId/roles/capabilities",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/roles/capabilities",
+      "pathParams": [],
+      "module": "roles",
+      "summary": "roles / capabilities",
+      "permissions": null,
+      "anyOfPermissions": [["TENANT_ROLES_MANAGE", "USERS_CREATE", "USERS_EDIT", "USERS_VIEW"]],
+      "sensitive": true
+    },
+    {
+      "id": "GET /api/tenants/:tenantId/roles/permissions",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/roles/permissions",
+      "pathParams": [],
+      "module": "roles",
+      "summary": "roles / permissions",
+      "permissions": ["TENANT_ROLES_MANAGE"],
+      "anyOfPermissions": null,
+      "sensitive": true
+    },
+    {
       "id": "GET /api/tenants/:tenantId/sales/agreements",
       "method": "GET",
       "path": "/api/tenants/:tenantId/sales/agreements",
@@ -4727,6 +4771,17 @@
       "module": "rental",
       "summary": "rental / receiving-numbers / {numberId}",
       "permissions": ["RENTAL_PAYMENTS_ALLOCATE"],
+      "anyOfPermissions": null,
+      "sensitive": true
+    },
+    {
+      "id": "PATCH /api/tenants/:tenantId/roles/:roleId",
+      "method": "PATCH",
+      "path": "/api/tenants/:tenantId/roles/:roleId",
+      "pathParams": ["roleId"],
+      "module": "roles",
+      "summary": "roles / {roleId}",
+      "permissions": ["TENANT_ROLES_MANAGE"],
       "anyOfPermissions": null,
       "sensitive": true
     },
@@ -7281,6 +7336,17 @@
       "module": "rental",
       "summary": "rental / receiving-numbers",
       "permissions": ["RENTAL_PAYMENTS_ALLOCATE"],
+      "anyOfPermissions": null,
+      "sensitive": true
+    },
+    {
+      "id": "POST /api/tenants/:tenantId/roles",
+      "method": "POST",
+      "path": "/api/tenants/:tenantId/roles",
+      "pathParams": [],
+      "module": "roles",
+      "summary": "roles",
+      "permissions": ["TENANT_ROLES_MANAGE"],
       "anyOfPermissions": null,
       "sensitive": true
     },

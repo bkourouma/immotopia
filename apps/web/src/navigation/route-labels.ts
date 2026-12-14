@@ -170,6 +170,7 @@ function buildRouteLabels(): Record<string, string> {
     collaborators: t('Collaborateurs'),
     invite: t('Inviter'),
     invitations: t('Invitations'),
+    roles: t("Profils d'utilisateurs"),
     activity: t("Journal d'activité"),
     'notifications-journal': t('Journal des notifications'),
 

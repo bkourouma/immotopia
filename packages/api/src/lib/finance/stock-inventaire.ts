@@ -595,7 +595,12 @@ export async function hasOtherActiveCountValidator(
       userRoles: {
         some: {
           tenantId,
-          role: { permissions: { some: { permission: { key: COUNT_VALIDATE_PERMISSION } } } }
+          // Profil standard, ou profil personnalisé de CETTE agence : une ligne
+          // user_roles qui pointerait le profil d'une autre agence ne compte pas.
+          role: {
+            permissions: { some: { permission: { key: COUNT_VALIDATE_PERMISSION } } },
+            OR: [{ tenantId: null }, { tenantId }]
+          }
         }
       }
     },

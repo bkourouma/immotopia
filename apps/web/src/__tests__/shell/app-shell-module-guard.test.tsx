@@ -9,6 +9,13 @@ import { LanguageProvider } from '../../i18n/LanguageProvider';
 import type { MenuEntitlements } from '../../services/entitlements-service';
 
 const getMenuEntitlements = vi.fn();
+// Lecture des menus coupés et des permissions : échec immédiat (menu non
+// restreint). La coquille masque tout tant que cette réponse n'est pas arrivée
+// (BUG-2026-12-12-004) ; sans ce mock, l'appel réseau met du temps à échouer.
+vi.mock('../../services/role-menu-service', () => ({
+  getMyMenuAccess: () => Promise.reject(new Error('hors ligne'))
+}));
+
 vi.mock('../../services/entitlements-service', () => ({
   getMenuEntitlements: (...args: unknown[]) => getMenuEntitlements(...args)
 }));

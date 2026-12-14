@@ -85,6 +85,14 @@ export const TENANT_ROUTE_FEATURES: readonly RouteFeatureRule[] = [
   { prefix: '/invitations', feature: 'CORE' },
   { prefix: '/users', feature: 'CORE' },
   { prefix: '/members', feature: 'CORE', note: 'Membres assignables (liste minimale pour les listes deroulantes).' },
+  {
+    prefix: '/roles',
+    feature: 'CORE',
+    note:
+      "Profils d'utilisateurs de l'agence : classé CORE car la table ne distingue pas les méthodes et la liste sert aux " +
+      'listes de choix de tous les packs ; le verrou de pack (option CUSTOM_ROLES) est posé dans tenant-role-service ' +
+      '(création et modification seulement).'
+  },
   { prefix: '/dashboard', feature: 'CORE' },
   { prefix: '/audit', feature: 'CORE', note: "Journal d'activité de l'agence (ADR-006) : lecture seule." },
   {

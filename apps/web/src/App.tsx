@@ -517,6 +517,14 @@ const InviteCollaborator = lazy(() =>
 const InvitationsList = lazy(() =>
   import(/* webpackChunkName: "tenant" */ './pages/tenant/InvitationsList').then(m => ({ default: m.InvitationsList }))
 );
+const TenantRolesList = lazy(() =>
+  import(/* webpackChunkName: "tenant" */ './pages/tenant/TenantRolesList').then(m => ({ default: m.TenantRolesList }))
+);
+const TenantRoleEditor = lazy(() =>
+  import(/* webpackChunkName: "tenant" */ './pages/tenant/TenantRoleEditor').then(m => ({
+    default: m.TenantRoleEditor
+  }))
+);
 const TenantSettings = lazy(() =>
   import(/* webpackChunkName: "tenant" */ './pages/tenant/TenantSettings').then(m => ({ default: m.TenantSettings }))
 );
@@ -1122,6 +1130,9 @@ function App() {
                           <Route path="/tenant/:tenantId/collaborators/:userId" element={<CollaboratorDetail />} />
                           <Route path="/tenant/:tenantId/invite" element={<InviteCollaborator />} />
                           <Route path="/tenant/:tenantId/invitations" element={<InvitationsList />} />
+                          <Route path="/tenant/:tenantId/roles" element={<TenantRolesList />} />
+                          <Route path="/tenant/:tenantId/roles/new" element={<TenantRoleEditor />} />
+                          <Route path="/tenant/:tenantId/roles/:roleId" element={<TenantRoleEditor />} />
                           <Route path="/tenant/:tenantId/settings" element={<TenantSettings />} />
                           <Route path="/tenant/:tenantId/activity" element={<TenantActivityLog />} />
                           <Route path="/tenant/:tenantId/demarrage" element={<OnboardingPage />} />

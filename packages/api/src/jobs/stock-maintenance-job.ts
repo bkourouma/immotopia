@@ -142,11 +142,16 @@ export async function resolveStockAlertRecipients(tenantId: string): Promise<Sto
     where: { tenantId, role: { scope: 'TENANT' } },
     select: {
       userId: true,
-      role: { select: { permissions: { select: { permission: { select: { key: true } } } } } }
+      role: {
+        select: { tenantId: true, permissions: { select: { permission: { select: { key: true } } } } }
+      }
     }
   });
   const keysByUser = new Map<string, Set<string>>();
   for (const link of links) {
+    // Profil standard, ou profil personnalisé de CETTE agence : une ligne
+    // user_roles qui pointerait le profil d'une autre agence est ignorée.
+    if (link.role?.tenantId != null && link.role.tenantId !== tenantId) continue;
     const keys = keysByUser.get(link.userId) ?? new Set<string>();
     for (const rolePermission of link.role?.permissions ?? []) {
       keys.add(rolePermission.permission.key);

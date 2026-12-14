@@ -10,11 +10,12 @@ import {
   type Member,
   type MembershipFilters
 } from '../../../services/membership-service';
-import { listRoles, type Role } from '../../../services/role-service';
+import { listTenantRoles, type TenantRoleSummary } from '../../../services/tenant-role-service';
 import { useListSearch } from '../../../hooks/useListSearch';
 import { collectAllPages } from '../../../utils/table-export/collect';
 import { Table, StateBlock, useConfirmAction } from '../../primitives';
-import { getRoleLabelFr } from '../../../constants/permissions-labels';
+import { roleDisplayName } from '../../../utils/role-display';
+import { CustomRoleTag } from '../../tenant/CustomRoleTag';
 import { activeLocale } from '../../../i18n/format';
 import { t } from '../../../i18n/t';
 import { HelpSectionTitle } from '../../../help';
@@ -54,10 +55,10 @@ export const CollaboratorsTab: React.FC<{ tenantId: string }> = ({ tenantId }) =
   const latest = useRef(0);
 
   // Rôles d'agence pour le critère « Rôle » ; un échec laisse le critère sans options.
-  const [roles, setRoles] = useState<Role[]>([]);
+  const [roles, setRoles] = useState<TenantRoleSummary[]>([]);
   useEffect(() => {
     let cancelled = false;
-    listRoles('TENANT')
+    listTenantRoles(tenantId)
       .then(found => {
         if (!cancelled) setRoles(found);
       })
@@ -65,7 +66,7 @@ export const CollaboratorsTab: React.FC<{ tenantId: string }> = ({ tenantId }) =
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [tenantId]);
 
   // Recherche multicritères (état dans l'URL, préfixe `collab` : l'onglet partage l'écran de l'agence).
   const search = useListSearch({
@@ -89,7 +90,10 @@ export const CollaboratorsTab: React.FC<{ tenantId: string }> = ({ tenantId }) =
         label: t('Rôle'),
         primary: true,
         api: 'roleId',
-        options: roles.map(role => ({ value: role.id, label: getRoleLabelFr(role.key, role.name).name }))
+        options: roles.map(role => ({
+          value: role.id,
+          label: role.isCustom ? `${roleDisplayName(role)} (${t('Personnalisé')})` : roleDisplayName(role)
+        }))
       }
     ]
   });
@@ -178,7 +182,8 @@ export const CollaboratorsTab: React.FC<{ tenantId: string }> = ({ tenantId }) =
               key={role.id}
               className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-primary-bg text-primary-active"
             >
-              {getRoleLabelFr(role.key, role.name).name}
+              {roleDisplayName(role)}
+              {role.isCustom && <CustomRoleTag />}
             </span>
           ))}
         </div>

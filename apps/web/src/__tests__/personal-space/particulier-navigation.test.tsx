@@ -15,6 +15,13 @@ import { resetTenantTypeCache } from '../../hooks/useTenantType';
  * par le serveur, et non par SUBSCRIPTION_ENFORCEMENT (ici `warn`).
  */
 
+// Lecture des menus coupés et des permissions : échec immédiat (menu non
+// restreint). La coquille masque tout tant que cette réponse n'est pas arrivée
+// (BUG-2026-12-12-004).
+vi.mock('../../services/role-menu-service', () => ({
+  getMyMenuAccess: () => Promise.reject(new Error('hors ligne'))
+}));
+
 vi.mock('antd', async importOriginal => {
   const actual = await importOriginal<typeof import('antd')>();
   return {
@@ -147,8 +154,10 @@ describe('AppShell — espace particulier', () => {
   it('réduit le menu dès que la réponse porte le type, même en mode warn', async () => {
     monter(auth('PARTICULIER'));
     const menu = sidebar();
-    expect(within(menu).getByText('Valeur nette')).toBeInTheDocument();
-    expect(within(menu).getByText('Biens')).toBeInTheDocument();
+    // Le menu complet de l'agence n'apparaît à aucun moment avant le menu réduit.
+    expect(within(menu).queryByText('Ventes')).not.toBeInTheDocument();
+    expect(await within(menu).findByText('Valeur nette')).toBeInTheDocument();
+    expect(await within(menu).findByText('Biens')).toBeInTheDocument();
     // Pendant la lecture des droits, le menu ne montre que le socle (BUG-010) : attendre la réponse.
     expect(await within(menu).findByText('Baux')).toBeInTheDocument();
     expect(within(menu).queryByText('Ventes')).not.toBeInTheDocument();
