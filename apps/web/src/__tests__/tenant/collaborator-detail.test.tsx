@@ -17,7 +17,14 @@ import { i18next } from '../../i18n';
 const getMember = vi.hoisted(() => vi.fn());
 const updateMember = vi.hoisted(() => vi.fn());
 const listTenantRoles = vi.hoisted(() => vi.fn());
-const access = vi.hoisted(() => ({ value: { ready: true, permissions: null as Set<string> | null } }));
+const access = vi.hoisted(() => ({
+  value: { ready: true, permissions: null } as {
+    ready: boolean;
+    permissions: Set<string> | null;
+    failed?: boolean;
+    retry?: () => void;
+  }
+}));
 
 vi.mock('../../services/membership-service', () => ({
   getMember: (...args: unknown[]) => getMember(...args),
@@ -69,7 +76,7 @@ const T = { timeout: 8000 };
 const checkbox = (name: string) => screen.getByRole('checkbox', { name });
 
 beforeEach(() => {
-  access.value = { ready: true, permissions: null };
+  access.value = { ready: true, permissions: null, failed: false, retry: () => {} };
   getMember.mockReset();
   updateMember.mockReset();
   listTenantRoles.mockReset();
@@ -230,5 +237,20 @@ describe('CollaboratorDetail : statut traduit (BUG-008)', () => {
     } finally {
       await i18next.changeLanguage('fr');
     }
+  });
+});
+
+describe('CollaboratorDetail : lecture des droits en échec', () => {
+  it('affiche l\u2019état d\u2019erreur, pas « Accès non autorisé », aucun appel, et Réessayer relance la lecture', async () => {
+    const retry = vi.fn();
+    access.value = { ready: true, permissions: new Set(), failed: true, retry };
+    renderPage();
+    expect(await screen.findByTestId('access-read-error')).toBeInTheDocument();
+    expect(screen.getByText('Impossible de vérifier vos droits')).toBeInTheDocument();
+    expect(screen.queryByText('Accès non autorisé')).not.toBeInTheDocument();
+    expect(getMember).not.toHaveBeenCalled();
+    expect(listTenantRoles).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });

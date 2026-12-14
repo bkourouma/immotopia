@@ -14,7 +14,9 @@ vi.mock('../../services/invitation-service', async importOriginal => ({
   ...(await importOriginal<typeof import('../../services/invitation-service')>()),
   inviteCollaborator: (...args: unknown[]) => inviteCollaborator(...args)
 }));
-const access = vi.hoisted(() => ({ value: { ready: true, allowed: true } }));
+const access = vi.hoisted(() => ({
+  value: { ready: true, allowed: true } as { ready: boolean; allowed: boolean; failed?: boolean; retry?: () => void }
+}));
 vi.mock('../../hooks/useMenuAccess', () => ({ useMenuEntryAccess: () => access.value }));
 vi.mock('../../utils/api-client', () => ({ default: { get: (...args: unknown[]) => apiGet(...args) } }));
 
@@ -127,5 +129,22 @@ describe('isInvitationEmailNotSent', () => {
     expect(isInvitationEmailNotSent({ message: WARNING }, WARNING)).toBe(true);
     expect(isInvitationEmailNotSent({ message: 'Invitation envoyée avec succès.' }, WARNING)).toBe(false);
     expect(isInvitationEmailNotSent({}, WARNING)).toBe(false);
+  });
+});
+
+describe('InviteCollaborator : lecture des droits en échec', () => {
+  it('affiche l\u2019état d\u2019erreur, pas « Accès non autorisé », aucun appel, et Réessayer relance la lecture', async () => {
+    apiGet.mockReset();
+    const retry = vi.fn();
+    access.value = { ready: true, allowed: false, failed: true, retry };
+    renderPage();
+    expect(await screen.findByTestId('access-read-error')).toBeInTheDocument();
+    expect(screen.getByText('Impossible de vérifier vos droits')).toBeInTheDocument();
+    expect(screen.queryByText('Accès non autorisé')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(apiGet).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+    expect(retry).toHaveBeenCalledTimes(1);
+    access.value = { ready: true, allowed: true, failed: false, retry: () => {} };
   });
 });

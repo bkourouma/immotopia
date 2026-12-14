@@ -19,7 +19,7 @@ import { getAssetUsage } from '../../services/personal-space-service';
 const getOwnEntitlements = vi.fn();
 const useMenuEntryAccess = vi.fn();
 // Sans restriction connue (permissions null) : les actions d'écriture restent visibles.
-const useMyMenuAccess = vi.fn(() => ({ permissions: null, ready: true }));
+const useMyMenuAccess = vi.fn(() => ({ permissions: null, ready: true, failed: false, retry: vi.fn() }));
 const createExtensionRequest = vi.fn();
 const listOwnExtensionRequests = vi.fn();
 const listExtensionOffers = vi.fn();
@@ -354,5 +354,22 @@ describe('<TenantSubscriptionSettings> — retour de paiement (?paiement=)', () 
 
     expect(await screen.findByText('Formule')).toBeInTheDocument();
     expect(screen.queryByText(/Page Facturation/)).not.toBeInTheDocument();
+  });
+});
+
+describe('<TenantSubscriptionSettings> — lecture des droits en échec', () => {
+  it('affiche l\u2019état d\u2019erreur, pas « Accès réservé », aucun appel, et Réessayer relance la lecture', async () => {
+    const retry = vi.fn();
+    useMenuEntryAccess.mockReturnValue({ ready: true, allowed: false, failed: true, retry });
+    mount();
+
+    expect(await screen.findByTestId('access-read-error')).toBeInTheDocument();
+    expect(screen.getByText('Impossible de vérifier vos droits')).toBeInTheDocument();
+    expect(screen.queryByText('Accès réservé')).not.toBeInTheDocument();
+    expect(getOwnEntitlements).not.toHaveBeenCalled();
+    expect(listExtensionOffers).not.toHaveBeenCalled();
+    expect(listOwnExtensionRequests).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });

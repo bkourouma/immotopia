@@ -1468,6 +1468,8 @@
   "Impossible de traiter la décision. Réessayez.": "Could not process the decision. Try again.",
   "Impossible de transcrire cet enregistrement.": "Unable to transcribe this recording.",
   "Impossible de vérifier ce paiement.": "This payment could not be checked.",
+  "Impossible de vérifier vos droits": "Your permissions could not be checked",
+  "Impossible de vérifier vos droits : des entrées du menu et des actions sont masquées.": "Your permissions could not be checked: some menu entries and actions are hidden.",
   "Imprimer / enregistrer en PDF": "Print / save as PDF",
   "Inactif": "Inactive",
   "Incendie": "Fire",

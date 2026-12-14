@@ -9,7 +9,9 @@ import { TenantRolesList } from '../../pages/tenant/TenantRolesList';
 
 /** Profils d'utilisateurs : liste, navigation, suppression, états. Mock à la frontière réseau. */
 
-const access = vi.hoisted(() => ({ value: { ready: true, allowed: true } }));
+const access = vi.hoisted(() => ({
+  value: { ready: true, allowed: true } as { ready: boolean; allowed: boolean; failed?: boolean; retry?: () => void }
+}));
 const get = vi.hoisted(() => vi.fn());
 const del = vi.hoisted(() => vi.fn());
 
@@ -98,7 +100,7 @@ function mockNetwork(opts: { roles?: unknown[]; caps?: unknown; capsFails?: bool
 }
 
 beforeEach(() => {
-  access.value = { ready: true, allowed: true };
+  access.value = { ready: true, allowed: true, failed: false, retry: () => {} };
   viewport.mobile = false;
   get.mockReset();
   del.mockReset();
@@ -273,5 +275,19 @@ describe('TenantRolesList', () => {
     renderPage();
     expect(await screen.findByText('Accès non autorisé', undefined, T)).toBeInTheDocument();
     expect(get).not.toHaveBeenCalled();
+  });
+});
+
+describe('TenantRolesList : lecture des droits en échec', () => {
+  it('affiche l\u2019état d\u2019erreur, pas « Accès non autorisé », aucun appel, et Réessayer relance la lecture', async () => {
+    const retry = vi.fn();
+    access.value = { ready: true, allowed: false, failed: true, retry };
+    renderPage();
+    expect(await screen.findByTestId('access-read-error')).toBeInTheDocument();
+    expect(screen.getByText('Impossible de vérifier vos droits')).toBeInTheDocument();
+    expect(screen.queryByText('Accès non autorisé')).not.toBeInTheDocument();
+    expect(get).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });

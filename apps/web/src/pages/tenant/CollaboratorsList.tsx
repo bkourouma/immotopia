@@ -8,7 +8,14 @@ import { listTenantRoles } from '../../services/tenant-role-service';
 import { roleDisplayName } from '../../utils/role-display';
 import { CustomRoleTag } from '../../components/tenant/CustomRoleTag';
 import type { ColumnsType } from 'antd/es/table';
-import { AccessDenied, ConfirmAction, PageHeader, StateBlock, Table } from '../../components/primitives';
+import {
+  AccessDenied,
+  AccessReadError,
+  ConfirmAction,
+  PageHeader,
+  StateBlock,
+  Table
+} from '../../components/primitives';
 import { useListSearch } from '../../hooks/useListSearch';
 import { queryKey, entityKeyPrefix, STALE_TIME } from '../../lib/query-keys';
 import { collectAllPages } from '../../utils/table-export/collect';
@@ -43,7 +50,7 @@ export const CollaboratorsList: React.FC = () => {
   const access = useMyMenuAccess(tenantId);
   const can = (permission: string) =>
     access.ready && (access.permissions === null || access.permissions.has(permission));
-  // Lecture (liste, fiche, invitations) : USERS_VIEW. Si la lecture des droits échoue, `permissions` est nul : comportement inchangé.
+  // Lecture (liste, fiche, invitations) : USERS_VIEW. Si la lecture des droits échoue, `permissions` est vide et l'écran affiche l'état d'erreur.
   const canView = can('USERS_VIEW');
   const canInvite = can('USERS_CREATE');
   const canDisable = can('USERS_DISABLE');
@@ -237,6 +244,7 @@ export const CollaboratorsList: React.FC = () => {
   ];
 
   if (!access.ready) return <StateBlock variant="loading" />;
+  if (access.failed) return <AccessReadError onRetry={access.retry} />;
   if (!canView) return <AccessDenied reason="role" />;
 
   return (

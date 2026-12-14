@@ -15,7 +15,13 @@ import { detailKey, entityKeyPrefix, queryKey, STALE_TIME } from '../../lib/quer
 import { listTenantRoles, type TenantRoleSummary } from '../../services/tenant-role-service';
 import { roleDisplayName, roleDisplayDescription } from '../../utils/role-display';
 import { CustomRoleTag } from '../../components/tenant/CustomRoleTag';
-import { AccessDenied, SkeletonDetail, StateBlock, useConfirmAction } from '../../components/primitives';
+import {
+  AccessDenied,
+  AccessReadError,
+  SkeletonDetail,
+  StateBlock,
+  useConfirmAction
+} from '../../components/primitives';
 import { t } from '../../i18n/t';
 import { HelpSectionTitle } from '../../help';
 import { localizedRecord } from '../../i18n/localized';
@@ -44,7 +50,7 @@ export const CollaboratorDetail: React.FC = () => {
   // Mêmes droits que l'API (USERS_EDIT : rôles, mot de passe, sessions). Avant la réponse, rien n'est proposé ;
   // administrateur d'agence et super-admin : `permissions` vaut null, tout reste proposé.
   const access = useMyMenuAccess(tenantId);
-  // Lecture de la fiche : USERS_VIEW. Si la lecture des droits échoue, `permissions` est nul : comportement inchangé.
+  // Lecture de la fiche : USERS_VIEW. Si la lecture des droits échoue, `permissions` est vide et l'écran affiche l'état d'erreur.
   const canView = access.ready && (access.permissions === null || access.permissions.has('USERS_VIEW'));
   const canEdit = access.ready && (access.permissions === null || access.permissions.has('USERS_EDIT'));
 
@@ -149,6 +155,7 @@ export const CollaboratorDetail: React.FC = () => {
   };
 
   if (!access.ready) return <StateBlock variant="loading" />;
+  if (access.failed) return <AccessReadError onRetry={access.retry} />;
   if (!canView) return <AccessDenied reason="role" />;
 
   if (loading) {

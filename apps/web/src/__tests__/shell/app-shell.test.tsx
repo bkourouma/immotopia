@@ -11,11 +11,12 @@ import { getNavigation } from '../../navigation/model';
 import { LanguageProvider } from '../../i18n/LanguageProvider';
 import { useShellHeaderSlot } from '../../components/shell/shell-header-slot';
 
-// Lecture des menus coupés et des permissions : échec immédiat (menu non
-// restreint). La coquille masque tout tant que cette réponse n'est pas arrivée
-// (BUG-2026-12-12-004) ; sans ce mock, l'appel réseau met du temps à échouer.
+// Lecture des menus coupés et des permissions : réponse immédiate « sans
+// restriction ». La coquille masque tout tant que cette réponse n'est pas
+// arrivée (BUG-2026-12-12-004), et un échec de lecture refuse par défaut au
+// collaborateur ; sans ce mock, l'appel réseau met du temps à répondre.
 vi.mock('../../services/role-menu-service', () => ({
-  getMyMenuAccess: () => Promise.reject(new Error('hors ligne'))
+  getMyMenuAccess: () => Promise.resolve({ disabledMenuKeys: [], enabledMenuKeys: [], permissionKeys: null })
 }));
 
 // Lecture des droits d'abonnement : échec immédiat (menu non restreint). Sans
