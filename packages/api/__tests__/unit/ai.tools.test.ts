@@ -70,7 +70,9 @@ const ALL_PERMS = [
   'FINANCE_SITES_MANAGE',
   'FINANCE_ACCOUNTS_READ',
   'OWNER_STATEMENTS_VIEW',
-  'PATRIMOINE_PERSONAL_VIEW'
+  'PATRIMOINE_PERSONAL_VIEW',
+  'CRM_CONTACTS_VIEW',
+  'USERS_VIEW'
 ];
 
 const ctx = (perms: string[] = ALL_PERMS, seen: string[] = [LEASE_ID]): CopilotToolContext => ({
@@ -130,6 +132,13 @@ describe('registre', () => {
         'search_syndicate_lots',
         'search_sale_mandates',
         'search_construction_sites',
+        'list_contacts',
+        'list_owners',
+        'list_renters',
+        'list_co_owners',
+        'list_users',
+        'list_suppliers',
+        'list_general_meetings',
         'show_artifact',
         'rental_arrears',
         'rental_receipts',
@@ -252,7 +261,12 @@ describe('registre', () => {
       'chart_analysis',
       'compose_report',
       'list_capabilities',
+      'list_contacts',
+      'list_owners',
       'list_property_documents',
+      'list_renters',
+      'list_suppliers',
+      'list_users',
       'maintenance_overview',
       'pivot_analysis',
       'plan_write',
@@ -355,6 +369,18 @@ describe('search_properties', () => {
     tenant: { id: TENANT, name: 'Agence A' },
     media: [{ fileUrl: `/uploads/properties/p-${i}/a.jpg`, filePath: '/var/data/private/a.jpg' }],
     ...extra
+  });
+
+  it('liste tout sans filtre (q vide accepté), avec total, truncated et page suivante', async () => {
+    mockListProperties.mockResolvedValue({ properties: [property(1), property(2)], total: 25 });
+    const parsed = tool('search_properties').inputSchema.parse({ q: '', page: 2, limit: 2 });
+    const result = await tool('search_properties').execute(parsed, ctx());
+    expect(mockListProperties).toHaveBeenCalledWith(
+      TENANT,
+      USER,
+      expect.objectContaining({ q: undefined, page: 2, limit: 2 })
+    );
+    expect(result.modelResult).toMatchObject({ total: 25, count: 2, page: 2, truncated: true, nextPage: 3 });
   });
 
   it('passe tenantId et userId du contexte, jamais de l’entrée', async () => {
