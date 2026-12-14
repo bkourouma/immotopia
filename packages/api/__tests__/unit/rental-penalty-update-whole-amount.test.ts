@@ -3,6 +3,10 @@
  * FCFA/XOF/XAF (400) et accepté dans une devise à sous-unité.
  */
 const findFirst = jest.fn();
+// Garde « bail clos » (spec 053) : hors sujet ici, le test ne mocke pas rentalLease.
+jest.mock('../../src/lib/lease-endings/lease-guards', () => ({
+  assertLeaseWritable: jest.fn().mockResolvedValue(undefined)
+}));
 jest.mock('../../src/utils/database', () => ({
   prisma: { rentalPenalty: { findFirst: (...a: any[]) => findFirst(...a) }, $transaction: jest.fn() }
 }));

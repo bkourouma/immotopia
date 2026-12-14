@@ -11,6 +11,7 @@ import { startSyndicChargeCallSchedulerJob } from './jobs/syndic-charge-call-sch
 import { recoverTenantDataExports } from './services/tenant-data-export/export-service';
 import { startTenantDataExportExpiryJob } from './jobs/tenant-data-export-expiry-job';
 import { startDocumentExpiryAlertJob } from './jobs/document-expiry-alert-job';
+import { startLeaseEndingsJob } from './jobs/lease-endings-job';
 import { startOwnerMonthlyReportJob } from './jobs/owner-monthly-report-job';
 import { startAssistantReportJob } from './jobs/assistant-report-job';
 import { startAssistantRentalAlertJob } from './jobs/assistant-rental-alert-job';
@@ -70,6 +71,8 @@ app.listen(PORT, () => {
     startTenantDataExportExpiryJob();
     // Lot Patrimoine : alerte quotidienne d'expiration des documents (7 h UTC).
     startDocumentExpiryAlertJob();
+    // Spec 053 : fins de bail (reconduction, congés, contentieux, alertes), chaque jour à 6 h UTC.
+    startLeaseEndingsJob();
     // Lot A3 : rapport mensuel propriétaire (liens sécurisés), coupé par défaut.
     if (env.PATRIMOINE_MONTHLY_REPORT_JOB_ENABLED) startOwnerMonthlyReportJob();
     startAssistantReportJob();

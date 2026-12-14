@@ -11,6 +11,7 @@ import { badRequest, conflict, notFound } from '../errors';
 import { AppError, ErrorCode } from '../../middleware/error-middleware';
 import { cancelOpenRequestsForTarget } from '../signature/cancel';
 import { detectImageKind } from '../../utils/file-signature';
+import { assertLeaseWritable } from '../lease-endings/lease-guards';
 import {
   CONDITIONS,
   DEDUCTION_SOURCES,
@@ -251,6 +252,7 @@ export async function createInspection(
 ): Promise<LeaseInspectionDto> {
   const input = createInspectionSchema.parse(body);
   await assertLeaseForTenant(tenantId, leaseId);
+  await assertLeaseWritable(prisma, tenantId, leaseId);
 
   const existing = await prisma.leaseInspection.findFirst({
     where: { leaseId, tenantId, type: input.type },
@@ -496,6 +498,7 @@ export async function updateInspection(
   body: unknown
 ): Promise<LeaseInspectionDto> {
   await assertLeaseForTenant(tenantId, leaseId);
+  await assertLeaseWritable(prisma, tenantId, leaseId);
   const existing = await getInspectionRow(tenantId, leaseId, inspectionId);
   if (existing.status === LeaseInspectionStatus.FINALIZED) {
     throw conflict('Cet état des lieux est finalisé : il ne peut plus être modifié.');
@@ -540,6 +543,7 @@ export async function finalizeInspection(
   userId: string | undefined
 ): Promise<LeaseInspectionDto> {
   await assertLeaseForTenant(tenantId, leaseId);
+  await assertLeaseWritable(prisma, tenantId, leaseId);
   const existing = await getInspectionRow(tenantId, leaseId, inspectionId);
   if (existing.status === LeaseInspectionStatus.FINALIZED) {
     throw conflict('Cet état des lieux est déjà finalisé.');
@@ -598,6 +602,7 @@ export async function deleteInspection(
   actorUserId?: string
 ): Promise<void> {
   await assertLeaseForTenant(tenantId, leaseId);
+  await assertLeaseWritable(prisma, tenantId, leaseId);
   const existing = await getInspectionRow(tenantId, leaseId, inspectionId);
   if (existing.status === LeaseInspectionStatus.FINALIZED) {
     throw conflict('Cet état des lieux est finalisé : il ne peut plus être supprimé.');
@@ -677,6 +682,7 @@ export async function addInspectionPhoto(
   userId: string | undefined
 ): Promise<InspectionPhotoDto> {
   await assertLeaseForTenant(tenantId, leaseId);
+  await assertLeaseWritable(prisma, tenantId, leaseId);
   const inspection = await getInspectionRow(tenantId, leaseId, inspectionId);
   if (inspection.status === LeaseInspectionStatus.FINALIZED) {
     throw conflict('Cet état des lieux est finalisé : il ne peut plus recevoir de photos.');
@@ -760,6 +766,7 @@ export async function deleteInspectionPhoto(
   photoId: string
 ): Promise<void> {
   await assertLeaseForTenant(tenantId, leaseId);
+  await assertLeaseWritable(prisma, tenantId, leaseId);
   const inspection = await getInspectionRow(tenantId, leaseId, inspectionId);
   if (inspection.status === LeaseInspectionStatus.FINALIZED) {
     throw conflict('Cet état des lieux est finalisé : ses photos ne peuvent plus être supprimées.');

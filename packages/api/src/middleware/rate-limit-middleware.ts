@@ -1307,3 +1307,24 @@ export const helpFeedbackDailyLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false
 });
+
+/**
+ * Dépôt d'un préavis en ligne par le locataire (spec 053, contracts.md §10.1) :
+ * 5 par heure et par COMPTE (clé = utilisateur authentifié, jamais l'adresse IP :
+ * plusieurs locataires peuvent partager une connexion). Sans utilisateur
+ * authentifié (route mal câblée), repli sur l'adresse du client.
+ */
+export const tenantPortalNoticeLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 5,
+  keyGenerator: req => `tenant-portal-notice:${req.user?.userId ?? clientIpKey(req)}`,
+  handler: (_req, res) => {
+    res.status(429).json({
+      success: false,
+      code: 'RATE_LIMITED',
+      message: t('Trop de préavis déposés. Veuillez réessayer dans une heure.')
+    });
+  },
+  standardHeaders: true,
+  legacyHeaders: false
+});

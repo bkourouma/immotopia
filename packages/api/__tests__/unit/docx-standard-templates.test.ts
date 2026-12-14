@@ -18,6 +18,14 @@ import {
   standardTemplateForDocType,
   type StandardTemplateKey
 } from '../../src/lib/documents/docx-standard-templates';
+import {
+  LEASE_ENDING_DOC_TYPES,
+  LEASE_ENDING_CONTENT,
+  LEASE_ENDING_TEMPLATE_META,
+  PRACTICE_MENTION,
+  type LeaseEndingTemplateKey,
+  REVIEW_FOOTER
+} from '../../src/lib/documents/docx-lease-ending-content';
 import { renderDocxBuffer } from '../../src/services/docx-renderer';
 
 beforeAll(() => {
@@ -56,6 +64,60 @@ function fakeContext(tags: Set<string>, sections: Set<string>): Record<string, u
   for (const section of sections) context[section] = [flat, flat];
   return context;
 }
+
+describe('modeles DOCX standard : union fermee des cles', () => {
+  const ORIGINAL_KEYS = [
+    'bail_habitation',
+    'bail_commercial',
+    'recu_loyer',
+    'releve_locatif',
+    'compte_rendu_assemblee_generale',
+    'avis_appel_charges',
+    'quittance_charges',
+    'convocation_assemblee_generale'
+  ] as const;
+  // Record exhaustif : une cle oubliee ou en trop dans l'union est une erreur de compilation.
+  const LEASE_ENDING_KEYS: Record<LeaseEndingTemplateKey, true> = {
+    avis_echeance_bail: true,
+    demande_instruction_proprietaire: true,
+    proposition_renouvellement: true,
+    avenant_renouvellement: true,
+    conge_bailleur_reprise: true,
+    notification_non_renouvellement: true,
+    accuse_reception_preavis: true,
+    reponse_demande_renouvellement: true,
+    convocation_etat_des_lieux_sortie: true,
+    proces_verbal_remise_cles: true,
+    decompte_sortie: true,
+    lettre_restitution_depot: true,
+    attestation_fin_bail: true,
+    mise_en_demeure_payer: true,
+    lettre_demande_resiliation: true,
+    protocole_accord_echeancier: true,
+    engagement_liberer_lieux: true,
+    bordereau_transmission_juridique: true,
+    fiche_suivi_contentieux: true,
+    avenant_enregistre: true
+  };
+  const expected: StandardTemplateKey[] = [
+    ...ORIGINAL_KEYS,
+    ...(Object.keys(LEASE_ENDING_KEYS) as LeaseEndingTemplateKey[])
+  ];
+
+  it('STANDARD_TEMPLATES couvre exactement les 8 cles d’origine et les 20 nouvelles, sans doublon', () => {
+    const keys = STANDARD_TEMPLATES.map(info => info.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).toHaveLength(28);
+    expect([...keys].sort()).toEqual([...expected].sort());
+  });
+
+  it('LEASE_ENDING_TEMPLATE_META et LEASE_ENDING_CONTENT ont exactement les 20 cles', () => {
+    const metaKeys = Object.values(LEASE_ENDING_TEMPLATE_META).map(meta => meta.key);
+    expect(new Set(metaKeys).size).toBe(20);
+    expect([...metaKeys].sort()).toEqual(Object.keys(LEASE_ENDING_KEYS).sort());
+    expect(Object.keys(LEASE_ENDING_CONTENT).sort()).toEqual(Object.keys(LEASE_ENDING_KEYS).sort());
+  });
+});
 
 describe('modeles DOCX standard : structure', () => {
   it.each(STANDARD_TEMPLATES.map(info => [info.key]))('%s : package complet et coherent', key => {
@@ -103,10 +165,19 @@ describe('modeles DOCX standard : structure', () => {
   });
 
   it('les fichiers livres dans assets/modeles_standard sont a jour', () => {
+    // Les 20 modeles de fin de bail ne sont livres qu'apres `build-standard-docx-templates` (lot 0, chef de lot) :
+    // present, un fichier doit etre a jour ; son existence est verifiee par le test suivant.
     for (const info of STANDARD_TEMPLATES) {
-      const shipped = fs.readFileSync(path.join(STANDARD_DIR, info.fileName));
-      expect(shipped.equals(buildStandardTemplate(info.key))).toBe(true);
+      const file = path.join(STANDARD_DIR, info.fileName);
+      if (info.docType && LEASE_ENDING_DOC_TYPES.includes(info.docType as never) && !fs.existsSync(file)) continue;
+      expect(fs.readFileSync(file).equals(buildStandardTemplate(info.key))).toBe(true);
     }
+  });
+
+  it('les huit modeles d origine sont toujours livres', () => {
+    const shipped = STANDARD_TEMPLATES.filter(info => !LEASE_ENDING_DOC_TYPES.includes((info.docType ?? '') as never));
+    expect(shipped).toHaveLength(8);
+    for (const info of shipped) expect(fs.existsSync(path.join(STANDARD_DIR, info.fileName))).toBe(true);
   });
 
   it('loadStandardTemplate lit le fichier livre', async () => {
@@ -123,7 +194,7 @@ describe('modeles DOCX standard : structure', () => {
 
 describe('modeles DOCX standard : rendu', () => {
   it.each(STANDARD_TEMPLATES.map(info => [info.key]))('%s : aucune balise non resolue', key => {
-    const template = buildStandardTemplate(key as StandardTemplateKey);
+    const template = buildStandardTemplate(key);
     const { tags, sections } = tagsOf(templateText(template));
     const context = fakeContext(tags, sections);
 
@@ -190,7 +261,7 @@ describe('modeles locatifs standard : balises des modeles d’origine', () => {
       new PizZip(fs.readFileSync(path.join(MODELS_DIR, original))).file('word/document.xml')!.asText()
     );
     const originalTags = tagsOf(originalText).tags;
-    const standardTags = tagsOf(templateText(buildStandardTemplate(key))).tags;
+    const standardTags = tagsOf(templateText(buildStandardTemplate(key as StandardTemplateKey))).tags;
 
     expect(originalTags.size).toBeGreaterThan(5);
     const missing = [...originalTags].filter(tag => !standardTags.has(tag));
@@ -225,5 +296,71 @@ describe('compte rendu standard : balises du generateur', () => {
       expect(tags.has(tag)).toBe(true);
     }
     expect([...sections].sort()).toEqual(['AGENDA_ITEMS', 'ATTENDANCE', 'PROXIES', 'RESOLUTIONS']);
+  });
+});
+
+describe('modeles de fin de bail (spec 053)', () => {
+  const leaseEnding = STANDARD_TEMPLATES.filter(info => LEASE_ENDING_DOC_TYPES.includes((info.docType ?? '') as never));
+
+  it('porte les 20 types, avec cles, fichiers et noms uniques', () => {
+    expect(STANDARD_TEMPLATES).toHaveLength(28);
+    expect(leaseEnding).toHaveLength(20);
+    for (const docType of LEASE_ENDING_DOC_TYPES) {
+      expect(standardTemplateForDocType(docType)?.key).toBe(LEASE_ENDING_TEMPLATE_META[docType].key);
+    }
+    for (const field of ['key', 'fileName', 'label'] as const) {
+      expect(new Set(STANDARD_TEMPLATES.map(info => info[field])).size).toBe(STANDARD_TEMPLATES.length);
+    }
+    expect(standardTemplateForDocType('LANDLORD_REPOSSESSION_NOTICE')?.label).toBe('Congé du bailleur pour reprise');
+    expect(standardTemplateForDocType('LEGAL_CASE_FOLLOWUP_SHEET')?.label).toBe(
+      'Fiche de suivi du dossier contentieux'
+    );
+    expect(standardTemplateForDocType('LEASE_AMENDMENT')?.label).toBe('Avenant enregistré');
+  });
+
+  it.each(leaseEnding.map(info => [info.key, info.docType]))(
+    '%s : contenu non vide, variables communes, titre et article cites',
+    (key, docType) => {
+      const meta = LEASE_ENDING_TEMPLATE_META[docType as keyof typeof LEASE_ENDING_TEMPLATE_META];
+      const text = templateText(buildStandardTemplate(key as StandardTemplateKey));
+      const { tags } = tagsOf(text);
+      for (const tag of ['AGENCE_NOM', 'LOCATAIRE_NOM', 'BAIL_NUMERO', 'BAIL_LOYER_MENSUEL']) {
+        expect(tags.has(tag)).toBe(true);
+      }
+      expect(text.toUpperCase()).toContain(meta.title.toUpperCase());
+      expect(meta.article.length).toBeGreaterThan(5);
+      expect(text).toContain(meta.article);
+      expect(meta.article.startsWith('Art. ') || meta.article === PRACTICE_MENTION).toBe(true);
+    }
+  );
+
+  it('la mention de relecture figure sur les modeles 5, 6, 14, 15, 16 et 17, et sur eux seuls', () => {
+    const reviewed = [
+      'LANDLORD_REPOSSESSION_NOTICE',
+      'NON_RENEWAL_NOTICE',
+      'PAYMENT_FORMAL_NOTICE',
+      'TERMINATION_REQUEST_LETTER',
+      'PAYMENT_PLAN_AGREEMENT',
+      'VACATE_COMMITMENT'
+    ];
+    for (const info of leaseEnding) {
+      const text = templateText(buildStandardTemplate(info.key));
+      const expected = reviewed.includes(info.docType as string);
+      expect(LEASE_ENDING_TEMPLATE_META[info.docType as keyof typeof LEASE_ENDING_TEMPLATE_META].reviewRequired).toBe(
+        expected
+      );
+      expect(text.includes(REVIEW_FOOTER)).toBe(expected);
+    }
+  });
+
+  it('cite les articles de la spec pour les modeles qui ont une base legale', () => {
+    const article = (type: keyof typeof LEASE_ENDING_TEMPLATE_META) => LEASE_ENDING_TEMPLATE_META[type].article;
+    expect(article('LANDLORD_REPOSSESSION_NOTICE')).toContain('Art. 440');
+    expect(article('RENEWAL_REQUEST_RESPONSE')).toContain('AUDCG');
+    expect(article('RENEWAL_REQUEST_RESPONSE')).toContain('124');
+    expect(article('PAYMENT_FORMAL_NOTICE')).toContain('133');
+    expect(article('TERMINATION_REQUEST_LETTER')).toContain('443');
+    expect(article('DEPOSIT_REFUND_LETTER')).toContain('416');
+    expect(article('OWNER_END_INSTRUCTION_REQUEST')).toBe(PRACTICE_MENTION);
   });
 });

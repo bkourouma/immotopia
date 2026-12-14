@@ -25,6 +25,8 @@ import { t } from '../i18n';
 import { resolveDocumentBranding } from '../lib/documents/document-branding';
 import { buildCommonDocumentContext } from '../lib/documents/docx-branding';
 import { NotFoundError, BadRequestError } from '../middleware/error-middleware';
+import { isLeaseEndingDocType } from '../lib/lease-endings/documents/generate';
+import { buildLeaseEndingContext } from '../lib/lease-endings/documents/context';
 
 /** Montant Prisma (`Decimal`), nombre ou chaine. */
 type AmountInput = number | string | null | undefined | { toString(): string };
@@ -847,6 +849,15 @@ export async function buildRentReceiptContext(
     DATE_PAIEMENT: orDash(formatDate(payment.succeeded_at || payment.initiated_at))
   };
 
+  // H9 : le reçu d'une échéance d'indemnité d'occupation (bail terminé, locataire resté) le dit.
+  // Une échéance de loyer garde exactement le contexte d'avant.
+  const isOccupancyIndemnity =
+    coveredInstallments.length > 0 && coveredInstallments.every(inst => inst?.kind === 'OCCUPANCY_INDEMNITY');
+  if (isOccupancyIndemnity) {
+    context.TITRE_DOCUMENT = t("Indemnité d'occupation");
+    context.NATURE_REGLEMENT = t("Indemnité d'occupation");
+  }
+
   return withCommonContext(tenantId, context, context.RECU_NUMERO);
 }
 
@@ -1106,6 +1117,10 @@ export async function buildDocumentContext(
       return buildRentStatementContext(tenantId, sourceKey, additionalParams.startDate, additionalParams.endDate);
 
     default:
+      // Documents de fin de bail (spec 053) : contexte écrit au lot 5.
+      if (isLeaseEndingDocType(docType)) {
+        return buildLeaseEndingContext(tenantId, docType, { leaseId: sourceKey });
+      }
       throw new Error(`Unsupported document type: ${docType}`);
   }
 }

@@ -227,6 +227,20 @@ export const PERMISSION_LABELS_FR: Record<string, PermissionLabelFr> = localized
     label: t('Modifier les baux'),
     description: t('Modifier les baux existants.')
   },
+  RENTAL_LEASES_ARCHIVE: {
+    label: t('Clore, archiver et rouvrir les baux'),
+    description: t('Clore un bail, l’archiver, le rouvrir et gérer la conservation des baux et de leurs documents.')
+  },
+  RENTAL_LITIGATION_VIEW: {
+    label: t('Consulter les contentieux locatifs'),
+    description: t('Consulter les dossiers de contentieux et d’expulsion, leurs étapes et les intervenants juridiques.')
+  },
+  RENTAL_LITIGATION_MANAGE: {
+    label: t('Gérer les contentieux locatifs'),
+    description: t(
+      'Ouvrir et suivre les dossiers de contentieux et d’expulsion, saisir les actes, les audiences et les frais.'
+    )
+  },
   RENTAL_INSTALLMENTS_VIEW: {
     label: t('Voir les échéances'),
     description: t('Consulter les échéances de loyer.')

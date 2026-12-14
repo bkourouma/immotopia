@@ -150,7 +150,16 @@ const MENU_REQUIREMENTS: Record<string, string[]> = {
   'properties-visits-calendar': ['PROPERTIES_VISITS_SCHEDULE', 'PROPERTIES_VIEW'],
 
   // Gestion locative.
-  baux: ['RENTAL_LEASES_VIEW'],
+  // Le groupe Baux s'ouvre dès qu'UNE de ses feuilles s'ouvre (union).
+  baux: ['RENTAL_LEASES_VIEW', 'RENTAL_LITIGATION_VIEW'],
+  'rental-leases-list': ['RENTAL_LEASES_VIEW'],
+  'rental-lease-endings': ['RENTAL_LEASES_VIEW'],
+  'rental-notices': ['RENTAL_LEASES_VIEW'],
+  'rental-exits': ['RENTAL_LEASES_VIEW'],
+  'rental-legal-cases': ['RENTAL_LITIGATION_VIEW'],
+  'rental-legal-partners': ['RENTAL_LITIGATION_VIEW'],
+  'rental-lease-calendar': ['RENTAL_LEASES_VIEW'],
+  'rental-lease-indicators': ['RENTAL_LEASES_VIEW'],
   encaisser: ['RENTAL_INSTALLMENTS_VIEW', 'RENTAL_PAYMENTS_VIEW'],
   'rental-installments': ['RENTAL_INSTALLMENTS_VIEW'],
   'rental-payments': ['RENTAL_PAYMENTS_VIEW'],
@@ -256,6 +265,7 @@ const MENU_REQUIREMENTS: Record<string, string[]> = {
   'agence-settings': ['TENANT_SETTINGS_VIEW'],
   'agence-finance-settings': ['TENANT_SETTINGS_VIEW'],
   'agence-form-settings': ['TENANT_SETTINGS_VIEW'],
+  'agence-lease-ending-settings': ['RENTAL_LEASES_ARCHIVE'],
   'agence-activity': ['TENANT_AUDIT_VIEW'],
   'agence-help-feedback': ['TENANT_AUDIT_VIEW'],
   'agence-notifications': ['TENANT_NOTIFICATIONS_ADMIN'],

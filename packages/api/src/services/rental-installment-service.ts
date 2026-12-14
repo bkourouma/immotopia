@@ -16,6 +16,7 @@ import { pendingDeclarationsByInstallment } from '../lib/rental/declared-payment
 import type { PendingDeclarationSummary } from '../lib/rental/declared-payment/types';
 import { applyInstallmentListExtras, type InstallmentListExtras } from '../lib/rental/lease-list-filters';
 import { BadRequestError, ConflictError, NotFoundError } from '../middleware/error-middleware';
+import { assertLeaseWritable } from '../lib/lease-endings/lease-guards';
 
 // ---------------------------------------------------------------------------
 // Pont vers le grand livre des comptes de tiers — lot 1, tâche 1.3
@@ -357,6 +358,7 @@ export function statutEcheance(echeance: InstallmentForStatus, now: Date): Renta
  * @returns Array of created installments
  */
 export async function generateInstallments(tenantId: string, leaseId: string, actorUserId: string): Promise<any[]> {
+  await assertLeaseWritable(prisma, tenantId, leaseId);
   // Get lease with validation
   const lease = await prisma.rentalLease.findFirst({
     where: {
@@ -898,6 +900,7 @@ export async function markOverdueInstallments(
  * @returns Number of deleted installments
  */
 export async function deleteAllInstallments(tenantId: string, leaseId: string, actorUserId: string): Promise<number> {
+  await assertLeaseWritable(prisma, tenantId, leaseId);
   // Verify lease exists and belongs to tenant
   const lease = await prisma.rentalLease.findFirst({
     where: {

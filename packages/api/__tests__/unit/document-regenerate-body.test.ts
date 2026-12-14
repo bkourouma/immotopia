@@ -7,6 +7,7 @@ jest.mock('../../src/services/document-generation-service', () => ({
   getDocumentFile: jest.fn(),
   resolveLeaseDocumentType: jest.fn()
 }));
+jest.mock('../../src/services/permission-service', () => ({ hasPermission: jest.fn(async () => false) }));
 jest.mock('../../src/services/rental-document-service', () => ({
   toRentalDocumentDto: (d: any) => ({ id: d.id })
 }));
@@ -49,7 +50,7 @@ describe('régénération : corps du POST', () => {
   ])('%s : service appelé', async (_label, body, expected) => {
     const { res, next } = await run(body);
     expect(next).not.toHaveBeenCalled();
-    expect(regenerateDocument).toHaveBeenCalledWith('t', 'doc-1', expected, 'u');
+    expect(regenerateDocument).toHaveBeenCalledWith('t', 'doc-1', expected, 'u', { canViewLitigation: false });
     expect(res.json).toHaveBeenCalled();
   });
 });

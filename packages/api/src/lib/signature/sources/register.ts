@@ -10,3 +10,4 @@ import './sale-agreement';
 import './management-mandate';
 import './sale-mandate';
 import './direct-debit-mandate';
+import './rental-document';

@@ -198,10 +198,10 @@ describe('Fiche du bail : onglets paresseux', () => {
     expect(url).toContain('origine=crm');
   });
 
-  it('expose neuf onglets pour un bail locatif', async () => {
+  it('expose quatorze onglets pour un bail locatif', async () => {
     renderPage();
     await screen.findByText('mock-installments', undefined, T);
-    expect(within(document.body).getAllByRole('tab')).toHaveLength(9);
+    expect(within(document.body).getAllByRole('tab')).toHaveLength(14);
   });
 
   it('le dépôt de garantie garde sa saisie après un changement d’onglet ; les listes lourdes sont démontées', async () => {

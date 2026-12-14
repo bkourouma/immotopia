@@ -250,6 +250,28 @@ describe('Schema — couverture multi-tenant de chaque modele (lot E, E3)', () =
     expect(withoutTenant).toEqual([]);
   });
 
+  it('les modèles de fin de bail et de contentieux (spec 053) portent un tenantId (CLOISONNÉS)', () => {
+    const leaseEndingModels = [
+      'RentalLeaseEndingSettings',
+      'LeaseNotice',
+      'LeaseExit',
+      'LeaseExitStep',
+      'LegalCase',
+      'LegalCaseStep',
+      'LegalCaseHearing',
+      'LegalCaseCost',
+      'LegalCaseJournalEntry',
+      'LegalPartner',
+      'RentalPaymentPlan',
+      'RentalPaymentPlanLine'
+    ];
+    const withoutTenant = leaseEndingModels.filter(name => {
+      const model = modelsByName.get(name);
+      return !model || !tenantFieldOf(model);
+    });
+    expect(withoutTenant).toEqual([]);
+  });
+
   it('les modeles des formulaires parametrables portent un tenantId (CLOISONNES)', () => {
     const formModels = ['TenantFormFieldSetting', 'TenantFormFieldUnlock'];
     const withoutTenant = formModels.filter(name => {

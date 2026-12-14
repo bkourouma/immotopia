@@ -195,8 +195,72 @@ export const EMAIL_NOTIFICATION_DEFAULT_TEMPLATES: Record<EmailNotificationKey, 
   LEASE_ENDING_SOON: {
     subject: 'Fin de bail prochaine - {{leaseLabel}}',
     bodyHtml: `<h1 style="margin:0 0 8px 0; font-size:22px; color:#d97706;">Fin de bail prochaine</h1>
-<p style="margin:0 0 20px 0; color:#666; font-size:15px;">Bonjour {{contactName}},</p>
-<p style="margin:0 0 20px 0;">Votre bail {{leaseLabel}} arrive à échéance le <strong>{{leaseEndDate}}</strong>. Merci de prendre contact avec {{agencyName}} pour les suites à donner.</p>
+<p style="margin:0 0 20px 0; color:#666; font-size:15px;">Bonjour {{ownerName}},</p>
+<p style="margin:0 0 20px 0;">Le bail <strong>{{leaseLabel}}</strong> de votre bien arrive à échéance le <strong>{{leaseEndDate}}</strong>.</p>
+<table cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-bottom:20px;">
+  <tr><td style="padding:8px 0;"><strong>Bien :</strong> {{propertyTitle}}</td></tr>
+  <tr><td style="padding:8px 0;"><strong>Locataire :</strong> {{tenantName}}</td></tr>
+  <tr><td style="padding:8px 0;"><strong>Fin du bail :</strong> {{leaseEndDate}}</td></tr>
+  <tr><td style="padding:8px 0;"><strong>Ce que nous faisons ensuite :</strong> {{nextStep}}</td></tr>
+</table>
+<p style="margin:0 0 20px 0;">{{agencyName}} vous tient informé de la suite.</p>
+<p style="margin:20px 0 0 0; font-size:14px;">Cordialement,<br/>{{agencyName}}</p>`
+  },
+  LEASE_ENDING_TENANT_NOTICE: {
+    subject: 'Fin de votre bail - {{leaseLabel}}',
+    bodyHtml: `<h1 style="margin:0 0 8px 0; font-size:22px; color:#d97706;">Fin de votre bail</h1>
+<p style="margin:0 0 20px 0; color:#666; font-size:15px;">Bonjour {{tenantName}},</p>
+<p style="margin:0 0 20px 0;">Votre bail <strong>{{leaseLabel}}</strong> ({{propertyTitle}}) arrive à échéance le <strong>{{endDate}}</strong>.</p>
+<p style="margin:0 0 20px 0; padding:14px; background:#fffbeb; border-radius:8px; font-size:14px;">{{nextStep}}</p>
+<p style="margin:0 0 20px 0;">Pour toute question, contactez {{agencyName}}.</p>
+<p style="margin:20px 0 0 0; font-size:14px;">Cordialement,<br/>{{agencyName}}</p>`
+  },
+  LEASE_ENDING_WEEKLY_DIGEST: {
+    subject: 'Baux arrivant à échéance - récapitulatif de la semaine',
+    bodyHtml: `<h1 style="margin:0 0 8px 0; font-size:22px; color:#d97706;">Baux arrivant à échéance</h1>
+<p style="margin:0 0 20px 0; color:#666; font-size:15px;">Bonjour {{managerName}},</p>
+<p style="margin:0 0 20px 0;"><strong>{{leaseCount}}</strong> bail(s) de <strong>{{agencyName}}</strong> arrivent à échéance ou sont échus et attendent une décision.</p>
+<p style="margin:0 0 20px 0; padding:14px; background:#fffbeb; border-radius:8px; font-size:14px; line-height:1.6; white-space:pre-line;">{{digestLines}}</p>
+<p style="margin:0 0 20px 0; padding:14px; background:#fffbeb; border-radius:8px; font-size:14px;"><a href="{{leasesUrl}}" style="color:#b45309; font-weight:600; text-decoration:underline;">Ouvrir les fins de bail</a></p>
+<p style="margin:20px 0 0 0; font-size:14px;">Cordialement,<br/>{{agencyName}}</p>`
+  },
+  LEASE_NOTICE_DEADLINE_ALERT: {
+    subject: 'Date limite de congé proche - {{leaseNumber}}',
+    bodyHtml: `<h1 style="margin:0 0 8px 0; font-size:22px; color:#b45309;">Date limite de congé proche</h1>
+<p style="margin:0 0 20px 0; color:#666; font-size:15px;">Bonjour {{managerName}},</p>
+<p style="margin:0 0 20px 0;">La date limite pour donner congé du bail <strong>{{leaseNumber}}</strong> approche : il reste <strong>{{daysRemaining}}</strong> jour(s).</p>
+<table cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-bottom:20px;">
+  <tr><td style="padding:8px 0;"><strong>Bien :</strong> {{propertyTitle}}</td></tr>
+  <tr><td style="padding:8px 0;"><strong>Date limite de congé :</strong> {{noticeDeadline}}</td></tr>
+  <tr><td style="padding:8px 0;"><strong>Fin du bail :</strong> {{endDate}}</td></tr>
+</table>
+<p style="margin:0 0 20px 0; padding:14px; background:#fffbeb; border-radius:8px; font-size:14px;"><a href="{{leaseUrl}}" style="color:#b45309; font-weight:600; text-decoration:underline;">Ouvrir le bail</a></p>
+<p style="margin:20px 0 0 0; font-size:14px;">Cordialement,<br/>{{agencyName}}</p>`
+  },
+  LEASE_DEPOSIT_REFUND_DUE: {
+    subject: 'Restitution du dépôt de garantie à échéance - {{leaseNumber}}',
+    bodyHtml: `<h1 style="margin:0 0 8px 0; font-size:22px; color:#b45309;">Restitution du dépôt de garantie à échéance</h1>
+<p style="margin:0 0 20px 0; color:#666; font-size:15px;">Bonjour {{managerName}},</p>
+<p style="margin:0 0 20px 0;">Le dépôt de garantie du bail <strong>{{leaseNumber}}</strong> n'est pas soldé et sa date limite de restitution approche : il reste <strong>{{daysRemaining}}</strong> jour(s).</p>
+<table cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-bottom:20px;">
+  <tr><td style="padding:8px 0;"><strong>Bien :</strong> {{propertyTitle}}</td></tr>
+  <tr><td style="padding:8px 0;"><strong>Date limite de restitution :</strong> {{depositRefundDeadline}}</td></tr>
+  <tr><td style="padding:8px 0;"><strong>Solde du dépôt :</strong> {{depositBalance}}</td></tr>
+</table>
+<p style="margin:0 0 20px 0; padding:14px; background:#fffbeb; border-radius:8px; font-size:14px;"><a href="{{leaseUrl}}" style="color:#b45309; font-weight:600; text-decoration:underline;">Ouvrir le bail</a></p>
+<p style="margin:20px 0 0 0; font-size:14px;">Cordialement,<br/>{{agencyName}}</p>`
+  },
+  LEGAL_CASE_DEADLINE_REMINDER: {
+    subject: 'Échéance du dossier contentieux - {{leaseNumber}}',
+    bodyHtml: `<h1 style="margin:0 0 8px 0; font-size:22px; color:#b45309;">Échéance du dossier contentieux</h1>
+<p style="margin:0 0 20px 0; color:#666; font-size:15px;">Bonjour {{managerName}},</p>
+<p style="margin:0 0 20px 0;">Une échéance du dossier contentieux du bail <strong>{{leaseNumber}}</strong> approche : {{deadlineLabel}}, dans <strong>{{daysRemaining}}</strong> jour(s).</p>
+<table cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-bottom:20px;">
+  <tr><td style="padding:8px 0;"><strong>Bien :</strong> {{propertyTitle}}</td></tr>
+  <tr><td style="padding:8px 0;"><strong>Échéance :</strong> {{deadlineLabel}}</td></tr>
+  <tr><td style="padding:8px 0;"><strong>Date :</strong> {{deadlineDate}}</td></tr>
+</table>
+<p style="margin:0 0 20px 0; padding:14px; background:#fffbeb; border-radius:8px; font-size:14px;"><a href="{{caseUrl}}" style="color:#b45309; font-weight:600; text-decoration:underline;">Ouvrir le dossier</a></p>
 <p style="margin:20px 0 0 0; font-size:14px;">Cordialement,<br/>{{agencyName}}</p>`
   },
   DEAL_CREATED: {

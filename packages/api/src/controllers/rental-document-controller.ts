@@ -14,6 +14,14 @@ import { parseDocumentListExtras } from '../lib/rental/document-list-filters';
 import { asyncHandler, NotFoundError, UnauthorizedError } from '../middleware/error-middleware';
 import { t } from '../i18n';
 import { getTenantIdFromRequest } from '../middleware/tenant-isolation-middleware';
+import { hasPermission } from '../services/permission-service';
+
+/** Pièces de contentieux (053) : visibles seulement avec RENTAL_LITIGATION_VIEW. */
+async function canViewLitigation(req: Request, tenantId: string): Promise<boolean> {
+  const userId = req.user?.userId;
+  if (!userId) return false;
+  return hasPermission(userId, 'RENTAL_LITIGATION_VIEW', tenantId);
+}
 
 const generateDocumentSchema = z.object({
   type: z.enum([
@@ -76,7 +84,7 @@ export const getDocumentHandler = asyncHandler(async (req: Request, res: Respons
   const tenantId = getTenantIdFromRequest(req);
   const { documentId } = req.params;
 
-  const document = await getDocumentById(tenantId, documentId);
+  const document = await getDocumentById(tenantId, documentId, await canViewLitigation(req, tenantId));
 
   if (!document) {
     throw new NotFoundError('Document non trouvé');
@@ -119,7 +127,7 @@ export const listDocumentsHandler = asyncHandler(async (req: Request, res: Respo
   // Un 400 de parsePagination reste un 400 (plus converti en 500).
   const { page, limit } = parsePagination(req.query);
 
-  const result = await listDocuments(tenantId, filters, { page, limit });
+  const result = await listDocuments(tenantId, filters, { page, limit }, await canViewLitigation(req, tenantId));
 
   res.json({
     success: true,
@@ -147,7 +155,8 @@ export const updateDocumentStatusHandler = asyncHandler(async (req: Request, res
     tenantId,
     documentId,
     validatedData.status as RentalDocumentStatus,
-    actorUserId
+    actorUserId,
+    await canViewLitigation(req, tenantId)
   );
 
   res.json({

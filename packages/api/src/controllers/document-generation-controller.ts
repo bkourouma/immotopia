@@ -10,7 +10,9 @@ import { toRentalDocumentDto } from '../services/rental-document-service';
 import { DocumentType } from '@prisma/client';
 import { AppError, BadRequestError, asyncHandler, UnauthorizedError } from '../middleware/error-middleware';
 import { t } from '../i18n';
+import { hasPermission } from '../services/permission-service';
 import { visibleIssues } from '../lib/zod-compat';
+import { LEASE_ENDING_DOC_TYPES, isLeaseEndingDocType } from '../lib/lease-endings/documents/generate';
 
 const UNSUPPORTED_DOC_TYPES = ['LEASE_ADDENDUM', 'RENT_QUITTANCE', 'DEPOSIT_RECEIPT', 'OTHER'] as const;
 
@@ -23,7 +25,9 @@ const generateDocumentSchema = z.object({
     'RENT_RECEIPT',
     'RENT_STATEMENT',
     // Types connus mais sans générateur : refusés par une 400 explicite (BUG-2026-11-04-028/029).
-    ...UNSUPPORTED_DOC_TYPES
+    ...UNSUPPORTED_DOC_TYPES,
+    // Spec 053 : acceptés par le schéma, refusés par le handler (une seule entrée : la génération de fin de bail).
+    ...LEASE_ENDING_DOC_TYPES
   ]),
   sourceKey: z.string().guid(), // leaseId or paymentId
   templateId: z.string().guid().optional(),
@@ -33,6 +37,12 @@ const generateDocumentSchema = z.object({
   title: z.string().trim().max(200).optional(),
   description: z.string().trim().max(2000).optional()
 });
+
+/** Pièces de contentieux (053) : lisibles seulement avec RENTAL_LITIGATION_VIEW. */
+async function canViewLitigation(userId: string | undefined, tenantId: string): Promise<boolean> {
+  if (!userId) return false;
+  return hasPermission(userId, 'RENTAL_LITIGATION_VIEW', tenantId);
+}
 
 /** Corps de la régénération : `templateId` UUID ou absent (jamais un objet de filtre Prisma). */
 const regenerateDocumentSchema = z.object({ templateId: z.string().guid().nullish() }).strict();
@@ -77,6 +87,9 @@ export async function generateDocumentHandler(req: Request, res: Response): Prom
     const additionalParams: any = {};
     if (validatedData.installmentId) {
       additionalParams.installmentId = validatedData.installmentId;
+    }
+    if (isLeaseEndingDocType(validatedData.docType)) {
+      throw new BadRequestError(t('Utilisez la génération de fin de bail.'));
     }
     if ((UNSUPPORTED_DOC_TYPES as readonly string[]).includes(validatedData.docType)) {
       throw new BadRequestError(
@@ -157,7 +170,9 @@ export const regenerateDocumentHandler = asyncHandler(async (req: Request, res: 
 
   // Une erreur non typee (ENOENT/EACCES citant un chemin absolu) part vers
   // `errorHandler`, qui renvoie un message generique et journalise le detail.
-  const document = await regenerateDocument(tenantId, id, templateId ?? undefined, actorUserId);
+  const document = await regenerateDocument(tenantId, id, templateId ?? undefined, actorUserId, {
+    canViewLitigation: await canViewLitigation(actorUserId, tenantId)
+  });
 
   res.json({
     success: true,
@@ -200,10 +215,13 @@ export async function downloadDocumentHandler(req: Request, res: Response): Prom
       documentId: id
     });
 
+    // Dossier de contentieux sans droit : le filtre rend la même 404 qu'un document inexistant.
+    const litigationAllowed = await canViewLitigation(req.user?.userId, tenantId);
     const document = await prisma.rentalDocument.findFirst({
       where: {
         id,
-        tenant_id: tenantId
+        tenant_id: tenantId,
+        ...(litigationAllowed ? {} : { legal_case_id: null })
       },
       select: {
         id: true,
@@ -249,7 +267,7 @@ export async function downloadDocumentHandler(req: Request, res: Response): Prom
       documentId: id
     });
 
-    const buffer = await getDocumentFile(tenantId, id);
+    const buffer = await getDocumentFile(tenantId, id, { canViewLitigation: litigationAllowed });
 
     logger.info('downloadDocumentHandler: File buffer retrieved', {
       documentId: id,

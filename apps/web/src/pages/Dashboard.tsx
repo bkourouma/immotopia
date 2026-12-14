@@ -38,6 +38,11 @@ import { t } from '../i18n/t';
 import { activeLocale } from '../i18n/format';
 const PinnedAnalyses = React.lazy(() => import('../components/home/PinnedAnalyses'));
 const OnboardingCard = React.lazy(() => import('../components/onboarding/OnboardingCard'));
+const LeaseEndingsDashboardBlock = React.lazy(() =>
+  import('../components/rental/lease-endings/LeaseEndingsDashboardBlock').then(m => ({
+    default: m.LeaseEndingsDashboardBlock
+  }))
+);
 const { Text } = Typography;
 
 /**
@@ -755,6 +760,12 @@ export const Dashboard: React.FC = () => {
               </Col>
             ))}
           </Row>
+
+          {rentalOk && (
+            <React.Suspense fallback={null}>
+              <LeaseEndingsDashboardBlock tenantId={tenantId} />
+            </React.Suspense>
+          )}
 
           {isDesktop ? (
             <>

@@ -1,6 +1,7 @@
 import apiClient, { FILE_DOWNLOAD_TIMEOUT_MS } from '../utils/api-client';
 import { filenameFromDisposition } from '../utils/save-blob';
 import type { OnlineCheckoutSummary } from './payment-gateway-service';
+import type { LeaseType, RenewalMode } from './lease-endings-service';
 
 // Enums matching Prisma schema
 export enum RentalLeaseStatus {
@@ -111,6 +112,14 @@ export interface RentalLease {
   penalty_cap_amount?: number | null;
   notes?: string | null;
   terms_json?: any;
+  /** Spec 053 : fin de bail, clôture, archivage (contracts.md §1.7). */
+  lease_type?: LeaseType;
+  renewal_mode?: RenewalMode | null;
+  closed_at?: string | null;
+  archived_at?: string | null;
+  retention_until?: string | null;
+  keys_returned_at?: string | null;
+  relisting_available_from?: string | null;
   created_by_user_id: string;
   created_at: string;
   updated_at: string;
@@ -206,6 +215,15 @@ export interface LeaseFilters {
   search?: string;
   page?: number;
   limit?: number;
+  /** Spec 053 (contracts.md §1.7) : `end_date` dans l'intervalle, jours inclus. */
+  endFrom?: string;
+  endTo?: string;
+  /** Défaut côté API : `exclude`. */
+  archived?: 'exclude' | 'only' | 'include';
+  /** Défaut côté API : `leaseNumber`. */
+  sort?: 'leaseNumber' | 'endDate';
+  /** Défaut côté API : `desc`. */
+  order?: 'asc' | 'desc';
 }
 
 export interface LeaseListResponse {

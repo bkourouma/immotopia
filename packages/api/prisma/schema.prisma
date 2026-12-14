@@ -868,6 +868,20 @@ model Tenant {
   // Avis sur les fiches d'aide interne rattaches a cette agence.
   helpFeedbacks                  HelpFeedback[]
 
+  // Spec 053 : fin de bail, sortie, contentieux
+  rentalLeaseEndingSettings RentalLeaseEndingSettings?
+  leaseNotices              LeaseNotice[]
+  leaseExits                LeaseExit[]
+  leaseExitSteps            LeaseExitStep[]
+  legalCases                LegalCase[]
+  legalCaseSteps            LegalCaseStep[]
+  legalCaseHearings         LegalCaseHearing[]
+  legalCaseCosts            LegalCaseCost[]
+  legalCaseJournalEntries   LegalCaseJournalEntry[]
+  legalPartners             LegalPartner[]
+  rentalPaymentPlans        RentalPaymentPlan[]
+  rentalPaymentPlanLines    RentalPaymentPlanLine[]
+
   @@index([slug])
   @@index([status])
   @@index([contactEmail])
@@ -2764,6 +2778,27 @@ enum DocumentType {
   LEASE_COMMERCIAL
   RENT_RECEIPT
   RENT_STATEMENT
+  // Spec 053 — partie G (n° du tableau entre parenthèses)
+  LEASE_END_NOTICE                // (1) Avis d'échéance du bail
+  OWNER_END_INSTRUCTION_REQUEST   // (2) Information du propriétaire, demande d'instruction
+  RENEWAL_PROPOSAL                // (3) Proposition de renouvellement
+  RENEWAL_ADDENDUM                // (4) Avenant de renouvellement
+  LANDLORD_REPOSSESSION_NOTICE    // (5) Congé du bailleur pour reprise
+  NON_RENEWAL_NOTICE              // (6) Notification de non-renouvellement motivée
+  TENANT_NOTICE_ACKNOWLEDGMENT    // (7) Accusé de réception du préavis
+  RENEWAL_REQUEST_RESPONSE        // (8) Réponse à la demande de renouvellement
+  EXIT_INSPECTION_CONVOCATION     // (9) Convocation à l'état des lieux de sortie
+  KEYS_HANDOVER_REPORT            // (10) Procès-verbal de remise des clés
+  EXIT_FINAL_STATEMENT            // (11) Décompte de sortie
+  DEPOSIT_REFUND_LETTER           // (12) Lettre de restitution du dépôt
+  LEASE_END_CERTIFICATE           // (13) Attestation de fin de bail
+  PAYMENT_FORMAL_NOTICE           // (14) Mise en demeure de payer
+  TERMINATION_REQUEST_LETTER      // (15) Lettre de demande de résiliation
+  PAYMENT_PLAN_AGREEMENT          // (16) Protocole d'accord et échéancier
+  VACATE_COMMITMENT               // (17) Engagement de libérer les lieux
+  LEGAL_TRANSMITTAL_SLIP          // (18) Bordereau de transmission
+  LEGAL_CASE_FOLLOWUP_SHEET       // Fiche de suivi du dossier pour le propriétaire
+  LEASE_AMENDMENT                 // Correction 6 : avenant enregistré
 }
 
 // =============================================================
@@ -2839,6 +2874,55 @@ model RentalLease {
   created_at               DateTime               @default(now()) @map("created_at")
   updated_at               DateTime               @updatedAt @map("updated_at")
 
+  // --- Spec 053, partie A : durée et fin du bail ---------------------------
+  /// Déduit du bien à la migration (même règle que `resolveLeaseDocumentType`).
+  lease_type                    RentalLeaseType        @default(HABITATION) @map("lease_type")
+  /// Durée en mois ; null = durée indéterminée (pas de `end_date`).
+  duration_months               Int?                   @map("duration_months")
+  /// null = « À préciser » (H2). Jamais deviné à la migration.
+  renewal_mode                  LeaseRenewalMode?      @map("renewal_mode")
+  /// Durée de chaque reconduction ; null = la durée initiale.
+  renewal_term_months           Int?                   @map("renewal_term_months")
+  /// Préavis en mois ; null = valeur par défaut des réglages d'agence pour ce type de bail.
+  landlord_notice_months        Int?                   @map("landlord_notice_months")
+  tenant_notice_months          Int?                   @map("tenant_notice_months")
+  /// Professionnel : clause résolutoire de plein droit (oriente la voie de procédure).
+  termination_clause            Boolean                @default(false) @map("termination_clause")
+  /// Professionnel : début d'exploitation (droit au renouvellement après 2 ans).
+  operation_start_date          DateTime?              @map("operation_start_date") @db.Date
+  /// Instruction du propriétaire pour le terme `owner_instruction_end_date` (portail ou agence).
+  owner_instruction             LeaseOwnerInstruction? @map("owner_instruction")
+  owner_instruction_end_date    DateTime?              @map("owner_instruction_end_date") @db.Date
+  owner_instruction_at          DateTime?              @map("owner_instruction_at")
+  owner_instruction_note        String?                @map("owner_instruction_note") @db.VarChar(1000)
+  /// Reconduction tacite non appliquée par la tâche quotidienne (H1, H3) :
+  /// 'OVERLAP' (autre bail du bien), 'AUTO_RENEWAL_DISABLED' (réglage d'agence),
+  /// 'PENDING_NOTICE' (congé ou préavis en cours). Remis à null à la reconduction.
+  auto_renewal_blocked_reason   String?                @map("auto_renewal_blocked_reason") @db.VarChar(40)
+  auto_renewal_blocked_at       DateTime?              @map("auto_renewal_blocked_at")
+  /// Remise des clés constatée (H4). Le bien ne redevient « Disponible » qu'à cette date.
+  keys_returned_at              DateTime?              @map("keys_returned_at")
+  /// Remise en location : date de disponibilité annoncée, posée dès le préavis (J3) ou à
+  /// l'étape 3 de la sortie ; le bien passe alors `availability = SOON_AVAILABLE`.
+  relisting_available_from      DateTime?              @map("relisting_available_from") @db.Date
+  /// Indemnité d'occupation (H9), activée par le gestionnaire sur un bail terminé.
+  occupancy_indemnity_enabled_at DateTime?             @map("occupancy_indemnity_enabled_at")
+  occupancy_indemnity_amount    Decimal?               @map("occupancy_indemnity_amount") @db.Decimal(12, 2)
+  occupancy_indemnity_enabled_by String?               @map("occupancy_indemnity_enabled_by")
+  occupancy_indemnity_stopped_at DateTime?             @map("occupancy_indemnity_stopped_at") @db.Date
+
+  // --- Spec 053, partie H : clôture, archivage, conservation ---------------
+  closed_at                     DateTime?              @map("closed_at")
+  closed_by_user_id             String?                @map("closed_by_user_id")
+  close_note                    String?                @map("close_note") @db.VarChar(1000)
+  archived_at                   DateTime?              @map("archived_at")
+  archived_by_user_id           String?                @map("archived_by_user_id")
+  /// Fin de conservation (H10) = clôture + `retention_years` des réglages, figée à la clôture.
+  retention_until               DateTime?              @map("retention_until") @db.Date
+  reopened_at                   DateTime?              @map("reopened_at")
+  reopened_by_user_id           String?                @map("reopened_by_user_id")
+  reopen_reason                 String?                @map("reopen_reason") @db.VarChar(1000)
+
   tenant                     Tenant                      @relation(fields: [tenant_id], references: [id])
   property                   Property                    @relation(fields: [property_id], references: [id])
   primaryRenter              TenantClient                @relation("RentalLeasePrimaryRenter", fields: [primary_renter_client_id], references: [id])
@@ -2858,6 +2942,10 @@ model RentalLease {
   inspections                LeaseInspection[]
   directDebitMandates        DirectDebitMandate[]
   directDebitRemittanceLines DirectDebitRemittanceLine[]
+  notices                       LeaseNotice[]
+  exits                         LeaseExit[]
+  legalCases                    LegalCase[]
+  paymentPlans                  RentalPaymentPlan[]
 
   @@unique([tenant_id, lease_number])
   @@index([tenant_id])
@@ -2868,6 +2956,9 @@ model RentalLease {
   @@index([start_date])
   @@index([end_date])
   @@index([owner_client_id])
+  @@index([tenant_id, status, end_date])
+  @@index([tenant_id, archived_at])
+  @@index([tenant_id, renewal_mode])
   @@map("rental_leases")
 }
 
@@ -2924,12 +3015,16 @@ model RentalInstallment {
 
   partnershipDistributions PartnershipDistribution[]
 
+  /// RENT pour toute échéance existante ; OCCUPANCY_INDEMNITY après la fin du bail (H9).
+  kind  RentalInstallmentKind  @default(RENT)
+
   @@unique([lease_id, period_year, period_month])
   @@index([tenant_id])
   @@index([tenant_id, status])
   @@index([tenant_id, due_date])
   @@index([lease_id])
   @@index([invoice_id])
+  @@index([lease_id, kind])
   @@map("rental_installments")
 }
 
@@ -3289,6 +3384,34 @@ model RentalDocument {
   supersededBy RentalDocument?    @relation("DocumentSuperseded", fields: [superseded_by_id], references: [id])
   supersedes   RentalDocument[]   @relation("DocumentSuperseded")
 
+  /// GENERATED pour tout ce qui existe déjà et tout ce que l'application produit.
+  origin              RentalDocumentOrigin      @default(GENERATED)
+  /// Modèle de la partie G qui a produit ce document (null pour un document antérieur à 053 ou déposé).
+  generated_doc_type  DocumentType?             @map("generated_doc_type")
+  /// Pièce déposée seulement.
+  category            RentalAttachmentCategory?
+  /// Date portée par la pièce (date de l'acte, de la décision…), distincte du dépôt.
+  document_date       DateTime?                 @map("document_date") @db.Date
+  original_filename   String?                   @map("original_filename") @db.VarChar(255)
+  size_bytes          Int?                      @map("size_bytes")
+  /// Visibilité dans les portails. Défaut true = comportement antérieur à 053.
+  visible_to_tenant   Boolean                   @default(true) @map("visible_to_tenant")
+  visible_to_owner    Boolean                   @default(true) @map("visible_to_owner")
+  /// Rattachements 053 (tous facultatifs, tous dans la même agence que le document).
+  notice_id           String?                   @map("notice_id") @db.Uuid
+  exit_id             String?                   @map("exit_id") @db.Uuid
+  exit_step_id        String?                   @map("exit_step_id") @db.Uuid
+  legal_case_id       String?                   @map("legal_case_id") @db.Uuid
+  legal_case_step_id  String?                   @map("legal_case_step_id") @db.Uuid
+  payment_plan_id     String?                   @map("payment_plan_id") @db.Uuid
+
+  notice          LeaseNotice?       @relation(fields: [notice_id], references: [id], onDelete: SetNull)
+  exit            LeaseExit?         @relation(fields: [exit_id], references: [id], onDelete: SetNull)
+  exitStep        LeaseExitStep?     @relation(fields: [exit_step_id], references: [id], onDelete: SetNull)
+  legalCase       LegalCase?         @relation(fields: [legal_case_id], references: [id], onDelete: SetNull)
+  legalCaseStep   LegalCaseStep?     @relation(fields: [legal_case_step_id], references: [id], onDelete: SetNull)
+  paymentPlan     RentalPaymentPlan? @relation(fields: [payment_plan_id], references: [id], onDelete: SetNull)
+
   @@unique([tenant_id, document_number])
   @@index([tenant_id])
   @@index([tenant_id, type])
@@ -3298,6 +3421,11 @@ model RentalDocument {
   @@index([issued_at])
   @@index([template_id])
   @@index([superseded_by_id])
+  @@index([lease_id, origin])
+  @@index([notice_id])
+  @@index([exit_id])
+  @@index([legal_case_id])
+  @@index([tenant_id, generated_doc_type])
   @@map("rental_documents")
 }
 
@@ -10717,6 +10845,8 @@ enum SignatureDocumentKind {
   DIRECT_DEBIT_MANDATE
   /// Autorisation de prélèvement d'un mandat de copropriété (spec 042 §10).
   SYNDIC_DIRECT_DEBIT_MANDATE
+  /// Spec 053 : un RentalDocument généré (avenant de renouvellement, documents de sortie, protocole).
+  RENTAL_DOCUMENT
 }
 
 enum SignatureRequestStatus {
@@ -11927,4 +12057,656 @@ model ImpersonationSession {
   @@index([targetUserId, startedAt(sort: Desc)])
   @@index([endedAt, expiresAt])
   @@map("impersonation_sessions")
+}
+
+// =============================================================
+// GESTION LOCATIVE — Spec 053, fin de bail, congés, sortie, contentieux
+// =============================================================
+
+/// Type de bail (spec 053, partie A). Choisit les délais par défaut, les textes
+/// cités et le référentiel de procédure.
+enum RentalLeaseType {
+  HABITATION
+  PROFESSIONAL
+  OTHER
+}
+
+/// Reconduction du bail. `null` sur le bail = « À préciser » (H2).
+enum LeaseRenewalMode {
+  TACIT
+  EXPRESS_AGREEMENT
+  NON_RENEWABLE
+}
+
+/// Instruction du propriétaire sur l'échéance (modèle n° 2, portail H14).
+enum LeaseOwnerInstruction {
+  RENEW
+  REPOSSESS
+  AGENCY_DECIDES
+}
+
+/// Nature d'un congé (partie D).
+enum LeaseNoticeKind {
+  LANDLORD_NOTICE
+  TENANT_NOTICE
+  RENEWAL_REQUEST
+  RENEWAL_RESPONSE
+  TERMINATION_REQUEST
+}
+
+/// Motif d'un congé ; la liste permise dépend du type de bail
+/// (`lib/lease-endings/lease-term-reference.ts`).
+enum LeaseNoticeReason {
+  REPOSSESSION_FOR_OCCUPATION
+  TENANT_BREACH
+  SERIOUS_LEGITIMATE_REASON
+  SALE
+  REFUSAL_WITH_EVICTION_INDEMNITY
+  DEMOLITION_RECONSTRUCTION
+  TENANT_DEPARTURE
+  RENEWAL_ACCEPTED
+  RENEWAL_ACCEPTED_NEW_TERMS
+  RENEWAL_REFUSED
+  UNPAID_RENT
+  OTHER
+}
+
+enum LeaseNoticeDelivery {
+  BAILIFF
+  HAND_DELIVERY_RECEIPT
+  REGISTERED_LETTER
+  ACCEPTED_EMAIL
+  PORTAL
+}
+
+enum LeaseNoticeStatus {
+  DRAFT
+  NOTIFIED
+  CONTESTED
+  WITHDRAWN
+  EFFECTIVE
+}
+
+/// Qui a saisi le congé : l'agence, ou le locataire et le propriétaire depuis leur portail.
+enum LeaseNoticeOrigin {
+  AGENCY
+  TENANT_PORTAL
+  OWNER_PORTAL
+}
+
+enum LeaseExitReason {
+  LANDLORD_NOTICE
+  TENANT_NOTICE
+  TERMINATION
+  TERM_REACHED
+  EVICTION
+  ABANDONMENT
+  MUTUAL_AGREEMENT
+}
+
+enum LeaseExitStatus {
+  OPEN
+  COMPLETED
+  CANCELED
+}
+
+/// Les neuf étapes du dossier de sortie (partie E), dans l'ordre.
+enum LeaseExitStepCode {
+  ANNOUNCEMENT
+  PRE_VISIT
+  RELETTING
+  EXIT_INSPECTION
+  KEYS_HANDOVER
+  FINAL_STATEMENT
+  DEPOSIT_REFUND
+  END_CERTIFICATE
+  CLOSING
+}
+
+/// État d'une étape de sortie ou de contentieux.
+enum LeaseCaseStepStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+  NOT_APPLICABLE
+}
+
+enum LegalCaseReason {
+  UNPAID_RENT
+  HOLDING_OVER
+  OTHER_BREACH
+  ABANDONMENT
+}
+
+/// Trame de procédure suivie : habitation, professionnel (art. 133 AUDCG) ou abandon des lieux.
+enum LegalCaseTrack {
+  HABITATION
+  PROFESSIONAL
+  ABANDONMENT
+}
+
+enum LegalCaseStatus {
+  OPEN
+  CLOSED
+}
+
+enum LegalCasePhase {
+  AMICABLE
+  PRELIMINARY
+  JUDICIAL
+  ENFORCEMENT
+  CLOSING
+}
+
+enum LegalCaseOutcome {
+  SETTLED
+  PLAN_HONORED
+  VOLUNTARY_DEPARTURE
+  EVICTION_EXECUTED
+  CLAIM_REJECTED
+  ABANDONED
+  IRRECOVERABLE
+}
+
+/// Accord du propriétaire au passage judiciaire (H7).
+enum LegalOwnerConsentStatus {
+  NOT_REQUIRED
+  PENDING
+  GRANTED
+  REFUSED
+}
+
+enum LegalConsentChannel {
+  AGENCY
+  OWNER_PORTAL
+}
+
+enum LegalHearingResult {
+  PENDING
+  POSTPONED
+  DECIDED
+  STRUCK_OFF
+}
+
+enum LegalCaseCostNature {
+  BAILIFF_FEES
+  LAWYER_FEES
+  COURT_FEES
+  STORAGE_FEES
+  OTHER
+}
+
+/// Qui a avancé un frais (H8).
+enum LegalCaseCostPayer {
+  AGENCY
+  OWNER
+}
+
+enum LegalPartnerKind {
+  BAILIFF
+  LAWYER
+  OTHER
+}
+
+enum RentalPaymentPlanStatus {
+  ACTIVE
+  COMPLETED
+  BROKEN
+  CANCELED
+}
+
+enum RentalPaymentPlanLineStatus {
+  PENDING
+  PAID
+  PARTIAL
+  LATE
+}
+
+/// Origine d'un document du bail : généré par l'application, ou déposé (pièce reçue).
+enum RentalDocumentOrigin {
+  GENERATED
+  UPLOADED
+}
+
+/// Catégorie d'une pièce déposée (partie H).
+enum RentalAttachmentCategory {
+  SERVED_ACT
+  COURT_DECISION
+  ACKNOWLEDGMENT_OF_RECEIPT
+  PROOF_OF_DELIVERY
+  INCOMING_LETTER
+  PHOTO
+  OWNER_CONSENT
+  COST_RECEIPT
+  SIGNED_COPY
+  OTHER
+}
+
+/// Nature d'une échéance : loyer, ou indemnité d'occupation après la fin du bail (H9).
+enum RentalInstallmentKind {
+  RENT
+  OCCUPANCY_INDEMNITY
+}
+
+/// Réglages de fin de bail d'une agence (spec 053). Une ligne par agence ;
+/// absente = les valeurs par défaut ci-dessous.
+model RentalLeaseEndingSettings {
+  id                              String   @id @default(uuid()) @db.Uuid
+  tenantId                        String   @unique @map("tenant_id")
+  /// H1 : reconduction tacite appliquée par la tâche quotidienne.
+  autoTacitRenewal                Boolean  @default(true) @map("auto_tacit_renewal")
+  /// H13 : paliers d'alerte, en jours avant le terme (0 = le jour même).
+  alertDaysBefore                 Int[]    @default([120, 90, 60, 30, 7, 0]) @map("alert_days_before")
+  /// H13 : alerte hebdomadaire tant que le bail est échu.
+  weeklyOverdueAlert              Boolean  @default(true) @map("weekly_overdue_alert")
+  /// H13 : alerte propre avant la date limite de congé.
+  noticeDeadlineAlertDays         Int      @default(15) @map("notice_deadline_alert_days")
+  /// H12 : destinataires externes.
+  alertTenant                     Boolean  @default(true) @map("alert_tenant")
+  alertOwner                      Boolean  @default(true) @map("alert_owner")
+  /// H12 : récapitulatif hebdomadaire par e-mail aux gestionnaires (1 = lundi, ISO 8601).
+  weeklyDigestEnabled             Boolean  @default(true) @map("weekly_digest_enabled")
+  weeklyDigestWeekday             Int      @default(1) @map("weekly_digest_weekday")
+  /// H10 : durée de conservation après clôture.
+  retentionYears                  Int      @default(10) @map("retention_years")
+  /// Mise en demeure de payer, bail d'habitation (spec F : 8 jours par défaut).
+  formalNoticeDays                Int      @default(8) @map("formal_notice_days")
+  /// Alerte avant la date limite de restitution du dépôt (critère 7).
+  depositRefundAlertDays          Int      @default(7) @map("deposit_refund_alert_days")
+  /// Délais par défaut par type de bail, en mois (H5 : sous le minimum légal = avertissement).
+  habitationLandlordNoticeMonths  Int      @default(3) @map("habitation_landlord_notice_months")
+  habitationTenantNoticeMonths    Int      @default(3) @map("habitation_tenant_notice_months")
+  professionalLandlordNoticeMonths Int     @default(6) @map("professional_landlord_notice_months")
+  professionalTenantNoticeMonths  Int      @default(6) @map("professional_tenant_notice_months")
+  otherLandlordNoticeMonths       Int      @default(3) @map("other_landlord_notice_months")
+  otherTenantNoticeMonths         Int      @default(3) @map("other_tenant_notice_months")
+  updatedByUserId                 String?  @map("updated_by_user_id")
+  createdAt                       DateTime @default(now()) @map("created_at")
+  updatedAt                       DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("rental_lease_ending_settings")
+}
+
+/// Congé, préavis, demande ou réponse de renouvellement, lettre de demande de
+/// résiliation (spec 053, partie D). Devenu EFFECTIVE, il a déclenché la
+/// résiliation existante (`terminationEventId`) et ouvert la sortie (`exitId`).
+model LeaseNotice {
+  id                      String               @id @default(uuid()) @db.Uuid
+  tenantId                String               @map("tenant_id")
+  leaseId                 String               @map("lease_id") @db.Uuid
+  kind                    LeaseNoticeKind
+  reason                  LeaseNoticeReason?
+  reasonDetails           String?              @map("reason_details") @db.Text
+  /// Reprise pour occupation : bénéficiaire et lien avec le bailleur.
+  beneficiaryName         String?              @map("beneficiary_name") @db.VarChar(200)
+  beneficiaryRelationship String?              @map("beneficiary_relationship") @db.VarChar(120)
+  deliveryMethod          LeaseNoticeDelivery? @map("delivery_method")
+  sentAt                  DateTime?            @map("sent_at") @db.Date
+  receivedAt              DateTime?            @map("received_at") @db.Date
+  requestedEffectiveDate  DateTime             @map("requested_effective_date") @db.Date
+  /// Calculé à la notification : la date d'effet retenue (null si le congé est tardif
+  /// et que le bail sera reconduit).
+  effectiveDate           DateTime?            @map("effective_date") @db.Date
+  /// Congé hors délai : accepté, signalé « tardif : le bail sera reconduit ».
+  isLate                  Boolean              @default(false) @map("is_late")
+  /// Fin du délai de contestation (30 jours en habitation, date d'effet en professionnel).
+  contestationDeadline    DateTime?            @map("contestation_deadline") @db.Date
+  /// Reprise pour occupation : occupation à prouver avant cette date (3 mois).
+  occupyByDate            DateTime?            @map("occupy_by_date") @db.Date
+  /// Réponse de renouvellement avec conditions nouvelles.
+  proposedRent            Decimal?             @map("proposed_rent") @db.Decimal(12, 2)
+  proposedTermMonths      Int?                 @map("proposed_term_months")
+  /// Une réponse pointe la demande à laquelle elle répond.
+  respondsToNoticeId      String?              @map("responds_to_notice_id") @db.Uuid
+  status                  LeaseNoticeStatus    @default(DRAFT)
+  notifiedAt              DateTime?            @map("notified_at")
+  contestedAt             DateTime?            @map("contested_at")
+  contestNote             String?              @map("contest_note") @db.Text
+  withdrawnAt             DateTime?            @map("withdrawn_at")
+  withdrawnReason         String?              @map("withdrawn_reason") @db.VarChar(1000)
+  effectiveAt             DateTime?            @map("effective_at")
+  terminationEventId      String?              @map("termination_event_id") @db.Uuid
+  exitId                  String?              @map("exit_id") @db.Uuid
+  /// Avertissements calculés : `[{ code, legalRef, params }]` (H5, art. 439…).
+  warnings                Json                 @default("[]")
+  /// Version du référentiel de délais utilisée pour les contrôles.
+  referenceVersion        String               @map("reference_version") @db.VarChar(40)
+  origin                  LeaseNoticeOrigin    @default(AGENCY)
+  createdByUserId         String?              @map("created_by_user_id")
+  updatedByUserId         String?              @map("updated_by_user_id")
+  createdAt               DateTime             @default(now()) @map("created_at")
+  updatedAt               DateTime             @updatedAt @map("updated_at")
+
+  tenant      Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lease       RentalLease      @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  respondsTo  LeaseNotice?     @relation("LeaseNoticeResponse", fields: [respondsToNoticeId], references: [id], onDelete: SetNull)
+  responses   LeaseNotice[]    @relation("LeaseNoticeResponse")
+  exit        LeaseExit?       @relation("LeaseExitFromNotice", fields: [exitId], references: [id], onDelete: SetNull)
+  documents   RentalDocument[]
+
+  @@index([tenantId, status])
+  @@index([tenantId, kind, createdAt])
+  @@index([leaseId, status])
+  @@map("lease_notices")
+}
+
+/// Dossier de sortie d'un bail (spec 053, partie E). Un seul OPEN par bail
+/// (index unique partiel `lease_exits_one_open_per_lease`, écrit à la main).
+model LeaseExit {
+  id                    String          @id @default(uuid()) @db.Uuid
+  tenantId              String          @map("tenant_id")
+  leaseId               String          @map("lease_id") @db.Uuid
+  reason                LeaseExitReason
+  status                LeaseExitStatus @default(OPEN)
+  legalCaseId           String?         @map("legal_case_id") @db.Uuid
+  plannedDepartureDate  DateTime?       @map("planned_departure_date") @db.Date
+  /// Étape 3 : la date de disponibilité vit sur `RentalLease.relisting_available_from`
+  /// (une seule source, partagée avec la remise en location anticipée J3).
+  /// Étape 5 : remise des clés.
+  keysReturnedAt        DateTime?       @map("keys_returned_at")
+  keysCount             Int?            @map("keys_count")
+  /// `{ electricity?, water?, gas? }` en texte, comme `LeaseInspection.meters`.
+  meters                Json?
+  tenantNewAddress      String?         @map("tenant_new_address") @db.VarChar(1000)
+  keysReceivedByUserId  String?         @map("keys_received_by_user_id")
+  /// keysReturnedAt + 1 mois (CCH) : date limite de restitution du dépôt (critère 7).
+  depositRefundDeadline DateTime?       @map("deposit_refund_deadline") @db.Date
+  /// Étape 6 : décompte arrêté (copie figée de `getFinalSettlement`, voir contracts.md §5).
+  finalStatement        Json?           @map("final_statement")
+  finalBalance          Decimal?        @map("final_balance") @db.Decimal(12, 2)
+  finalStatementLockedAt DateTime?      @map("final_statement_locked_at")
+  finalStatementLockedBy String?        @map("final_statement_locked_by")
+  openedAt              DateTime        @default(now()) @map("opened_at")
+  openedByUserId        String?         @map("opened_by_user_id")
+  completedAt           DateTime?       @map("completed_at")
+  completedByUserId     String?         @map("completed_by_user_id")
+  canceledAt            DateTime?       @map("canceled_at")
+  cancelReason          String?         @map("cancel_reason") @db.VarChar(1000)
+  createdAt             DateTime        @default(now()) @map("created_at")
+  updatedAt             DateTime        @updatedAt @map("updated_at")
+
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lease      RentalLease      @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  legalCase  LegalCase?       @relation("LeaseExitLegalCase", fields: [legalCaseId], references: [id], onDelete: SetNull)
+  steps      LeaseExitStep[]
+  notices    LeaseNotice[]    @relation("LeaseExitFromNotice")
+  documents  RentalDocument[]
+
+  @@index([tenantId, status])
+  @@index([leaseId])
+  @@index([tenantId, depositRefundDeadline])
+  @@map("lease_exits")
+}
+
+/// Étape d'un dossier de sortie : état, date, auteur, note, données propres et pièces.
+model LeaseExitStep {
+  id           String              @id @default(uuid()) @db.Uuid
+  tenantId     String              @map("tenant_id")
+  exitId       String              @map("exit_id") @db.Uuid
+  code         LeaseExitStepCode
+  position     Int
+  status       LeaseCaseStepStatus @default(TODO)
+  doneAt       DateTime?           @map("done_at")
+  doneByUserId String?             @map("done_by_user_id")
+  note         String?             @db.Text
+  /// Données propres à l'étape (ex. PRE_VISIT : `{ repairs: [{ label, done }] }`).
+  data         Json?
+  createdAt    DateTime            @default(now()) @map("created_at")
+  updatedAt    DateTime            @updatedAt @map("updated_at")
+
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exit      LeaseExit        @relation(fields: [exitId], references: [id], onDelete: Cascade)
+  documents RentalDocument[]
+
+  @@unique([exitId, code])
+  @@index([tenantId])
+  @@map("lease_exit_steps")
+}
+
+/// Dossier contentieux (spec 053, partie F). `procedureVersion` fige la version du
+/// référentiel ; les étapes sont des codes texte de cette version.
+model LegalCase {
+  id                       String                  @id @default(uuid()) @db.Uuid
+  tenantId                 String                  @map("tenant_id")
+  leaseId                  String                  @map("lease_id") @db.Uuid
+  /// CTX-AAAA-NNNN, unique par agence.
+  reference                String                  @db.VarChar(30)
+  reason                   LegalCaseReason
+  track                    LegalCaseTrack
+  procedureVersion         String                  @map("procedure_version") @db.VarChar(40)
+  status                   LegalCaseStatus         @default(OPEN)
+  phase                    LegalCasePhase          @default(AMICABLE)
+  currentStepCode          String?                 @map("current_step_code") @db.VarChar(60)
+  /// Prochaine date utile (échéance d'étape, audience, délai) : tri de la liste, rappels.
+  nextDeadline             DateTime?               @map("next_deadline") @db.Date
+  outcome                  LegalCaseOutcome?
+  /// Échéance impayée d'origine, quand le dossier s'ouvre depuis une échéance.
+  sourceInstallmentId      String?                 @map("source_installment_id") @db.Uuid
+  /// Créance arrêtée à l'ouverture ; la créance courante est recalculée à la lecture.
+  claimAtOpening           Decimal                 @default(0) @map("claim_at_opening") @db.Decimal(14, 2)
+  /// `{ rent, charges, penalties, occupancyIndemnities, costs }` à l'ouverture, en chaînes décimales.
+  claimBreakdownAtOpening  Json                    @map("claim_breakdown_at_opening")
+  bailiffPartnerId         String?                 @map("bailiff_partner_id") @db.Uuid
+  lawyerPartnerId          String?                 @map("lawyer_partner_id") @db.Uuid
+  /// H7 : bien sous mandat (bail avec `owner_client_id`) → accord requis avant la phase judiciaire.
+  ownerConsentStatus       LegalOwnerConsentStatus @default(NOT_REQUIRED) @map("owner_consent_status")
+  ownerConsentAt           DateTime?               @map("owner_consent_at")
+  ownerConsentVia          LegalConsentChannel?    @map("owner_consent_via")
+  ownerConsentDocumentId   String?                 @map("owner_consent_document_id") @db.Uuid
+  ownerConsentNote         String?                 @map("owner_consent_note") @db.VarChar(1000)
+  provisionRequestedAmount Decimal?                @map("provision_requested_amount") @db.Decimal(12, 2)
+  provisionRequestedAt     DateTime?               @map("provision_requested_at") @db.Date
+  provisionReceivedAmount  Decimal?                @map("provision_received_amount") @db.Decimal(12, 2)
+  provisionReceivedAt      DateTime?               @map("provision_received_at") @db.Date
+  court                    String?                 @db.VarChar(200)
+  docketNumber             String?                 @map("docket_number") @db.VarChar(80)
+  openedAt                 DateTime                @default(now()) @map("opened_at")
+  openedByUserId           String?                 @map("opened_by_user_id")
+  closedAt                 DateTime?               @map("closed_at")
+  closedByUserId           String?                 @map("closed_by_user_id")
+  closingNote              String?                 @map("closing_note") @db.Text
+  createdAt                DateTime                @default(now()) @map("created_at")
+  updatedAt                DateTime                @updatedAt @map("updated_at")
+
+  tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lease     RentalLease         @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  bailiff   LegalPartner?       @relation("LegalCaseBailiff", fields: [bailiffPartnerId], references: [id], onDelete: SetNull)
+  lawyer    LegalPartner?       @relation("LegalCaseLawyer", fields: [lawyerPartnerId], references: [id], onDelete: SetNull)
+  steps     LegalCaseStep[]
+  hearings  LegalCaseHearing[]
+  costs     LegalCaseCost[]
+  journal   LegalCaseJournalEntry[]
+  plans     RentalPaymentPlan[]
+  exits     LeaseExit[]         @relation("LeaseExitLegalCase")
+  documents RentalDocument[]
+
+  @@unique([tenantId, reference])
+  @@index([tenantId, status, phase])
+  @@index([tenantId, nextDeadline])
+  @@index([leaseId, status])
+  @@map("legal_cases")
+}
+
+/// Étape d'un dossier. `code` appartient à `procedureVersion` du dossier
+/// (`PROCEDURE_REFERENCE_VERSIONS[version].tracks[track].steps`).
+model LegalCaseStep {
+  id           String              @id @default(uuid()) @db.Uuid
+  tenantId     String              @map("tenant_id")
+  legalCaseId  String              @map("legal_case_id") @db.Uuid
+  code         String              @db.VarChar(60)
+  phase        LegalCasePhase
+  position     Int
+  status       LeaseCaseStepStatus @default(TODO)
+  /// Délai calculé par le référentiel (ex. libération ≥ signification + 8 jours).
+  dueDate      DateTime?           @map("due_date") @db.Date
+  doneAt       DateTime?           @map("done_at")
+  doneByUserId String?             @map("done_by_user_id")
+  note         String?             @db.Text
+  /// Données propres à l'étape, validées par le schéma zod du référentiel
+  /// (ex. COMMAND_TO_VACATE : `{ servedOn, vacateBy }`, GRACE_PERIOD : `{ months, until }`).
+  data         Json?
+  createdAt    DateTime            @default(now()) @map("created_at")
+  updatedAt    DateTime            @updatedAt @map("updated_at")
+
+  tenant    Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  legalCase LegalCase        @relation(fields: [legalCaseId], references: [id], onDelete: Cascade)
+  documents RentalDocument[]
+
+  @@unique([legalCaseId, code])
+  @@index([tenantId])
+  @@map("legal_case_steps")
+}
+
+/// Audience, avec renvois (un renvoi crée l'audience suivante et pointe celle d'avant).
+model LegalCaseHearing {
+  id                  String             @id @default(uuid()) @db.Uuid
+  tenantId            String             @map("tenant_id")
+  legalCaseId         String             @map("legal_case_id") @db.Uuid
+  scheduledAt         DateTime           @map("scheduled_at")
+  court               String?            @db.VarChar(200)
+  chamber             String?            @db.VarChar(120)
+  purpose             String?            @db.VarChar(500)
+  result              LegalHearingResult @default(PENDING)
+  resultNote          String?            @map("result_note") @db.Text
+  postponedFromId     String?            @map("postponed_from_id") @db.Uuid
+  reminderSentAt      DateTime?          @map("reminder_sent_at")
+  createdByUserId     String?            @map("created_by_user_id")
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime           @updatedAt @map("updated_at")
+
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  legalCase     LegalCase          @relation(fields: [legalCaseId], references: [id], onDelete: Cascade)
+  postponedFrom LegalCaseHearing?  @relation("HearingPostponement", fields: [postponedFromId], references: [id], onDelete: SetNull)
+  postponements LegalCaseHearing[] @relation("HearingPostponement")
+
+  @@index([tenantId, scheduledAt])
+  @@index([legalCaseId])
+  @@map("legal_case_hearings")
+}
+
+/// Frais de procédure (H8) : aucune écriture comptable automatique.
+model LegalCaseCost {
+  id                    String              @id @default(uuid()) @db.Uuid
+  tenantId              String              @map("tenant_id")
+  legalCaseId           String              @map("legal_case_id") @db.Uuid
+  nature                LegalCaseCostNature
+  label                 String              @db.VarChar(200)
+  amount                Decimal             @db.Decimal(12, 2)
+  currency              String              @default("FCFA") @db.VarChar(10)
+  incurredOn            DateTime            @map("incurred_on") @db.Date
+  advancedBy            LegalCaseCostPayer  @map("advanced_by")
+  recoverableFromTenant Boolean             @default(true) @map("recoverable_from_tenant")
+  recoveredAmount       Decimal             @default(0) @map("recovered_amount") @db.Decimal(12, 2)
+  /// Justificatif : un RentalDocument déposé du même dossier.
+  receiptDocumentId     String?             @map("receipt_document_id") @db.Uuid
+  createdByUserId       String?             @map("created_by_user_id")
+  createdAt             DateTime            @default(now()) @map("created_at")
+  updatedAt             DateTime            @updatedAt @map("updated_at")
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  legalCase LegalCase @relation(fields: [legalCaseId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([legalCaseId])
+  @@map("legal_case_costs")
+}
+
+/// Journal daté d'un dossier : tout ce qui est fait, par qui. Jamais modifié.
+model LegalCaseJournalEntry {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id")
+  legalCaseId String   @map("legal_case_id") @db.Uuid
+  occurredAt  DateTime @default(now()) @map("occurred_at")
+  /// Code stable : CASE_OPENED, STEP_DONE, HEARING_ADDED, COST_ADDED, CONSENT_GRANTED…
+  kind        String   @db.VarChar(60)
+  /// Données de l'entrée (codes et identifiants, jamais de texte traduit).
+  data        Json?
+  userId      String?  @map("user_id")
+
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  legalCase LegalCase @relation(fields: [legalCaseId], references: [id], onDelete: Cascade)
+
+  @@index([legalCaseId, occurredAt])
+  @@index([tenantId])
+  @@map("legal_case_journal_entries")
+}
+
+/// Annuaire des intervenants juridiques de l'agence.
+model LegalPartner {
+  id           String           @id @default(uuid()) @db.Uuid
+  tenantId     String           @map("tenant_id")
+  kind         LegalPartnerKind
+  /// Étude ou cabinet.
+  name         String           @db.VarChar(200)
+  contactName  String?          @map("contact_name") @db.VarChar(200)
+  /// Ressort (juridiction de compétence).
+  jurisdiction String?          @db.VarChar(200)
+  phone        String?          @db.VarChar(40)
+  email        String?          @db.VarChar(254)
+  address      String?          @db.VarChar(500)
+  notes        String?          @db.Text
+  isActive     Boolean          @default(true) @map("is_active")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  updatedAt    DateTime         @updatedAt @map("updated_at")
+
+  tenant         Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  bailiffOfCases LegalCase[] @relation("LegalCaseBailiff")
+  lawyerOfCases  LegalCase[] @relation("LegalCaseLawyer")
+
+  @@index([tenantId, kind, isActive])
+  @@map("legal_partners")
+}
+
+/// Protocole d'accord et échéancier de règlement (spec 053, partie F, étape amiable).
+/// Le suivi compare les paiements du bail reçus depuis `startDate` au cumul dû.
+model RentalPaymentPlan {
+  id              String                  @id @default(uuid()) @db.Uuid
+  tenantId        String                  @map("tenant_id")
+  leaseId         String                  @map("lease_id") @db.Uuid
+  legalCaseId     String?                 @map("legal_case_id") @db.Uuid
+  status          RentalPaymentPlanStatus @default(ACTIVE)
+  totalAmount     Decimal                 @map("total_amount") @db.Decimal(14, 2)
+  currency        String                  @default("FCFA") @db.VarChar(10)
+  startDate       DateTime                @map("start_date") @db.Date
+  /// Tolérance avant de déclarer une ligne en retard.
+  graceDays       Int                     @default(5) @map("grace_days")
+  signedAt        DateTime?               @map("signed_at") @db.Date
+  brokenAt        DateTime?               @map("broken_at")
+  notes           String?                 @db.Text
+  createdByUserId String?                 @map("created_by_user_id")
+  createdAt       DateTime                @default(now()) @map("created_at")
+  updatedAt       DateTime                @updatedAt @map("updated_at")
+
+  tenant    Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lease     RentalLease             @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  legalCase LegalCase?              @relation(fields: [legalCaseId], references: [id], onDelete: SetNull)
+  lines     RentalPaymentPlanLine[]
+  documents RentalDocument[]
+
+  @@index([tenantId, status])
+  @@index([leaseId])
+  @@map("rental_payment_plans")
+}
+
+model RentalPaymentPlanLine {
+  id         String                      @id @default(uuid()) @db.Uuid
+  tenantId   String                      @map("tenant_id")
+  planId     String                      @map("plan_id") @db.Uuid
+  sequence   Int
+  dueDate    DateTime                    @map("due_date") @db.Date
+  amount     Decimal                     @db.Decimal(12, 2)
+  /// Part imputée par le suivi (cumul des paiements reçus, dans l'ordre des lignes).
+  paidAmount Decimal                     @default(0) @map("paid_amount") @db.Decimal(12, 2)
+  status     RentalPaymentPlanLineStatus @default(PENDING)
+  createdAt  DateTime                    @default(now()) @map("created_at")
+  updatedAt  DateTime                    @updatedAt @map("updated_at")
+
+  tenant Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan   RentalPaymentPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, sequence])
+  @@index([tenantId])
+  @@map("rental_payment_plan_lines")
 }

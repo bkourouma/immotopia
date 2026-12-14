@@ -19,6 +19,7 @@ jest.mock('../../src/services/rental-document-service', () => ({
   listDocuments: (...a: any[]) => mockRental.listDocuments(...a),
   toRentalDocumentDto: (d: any) => d
 }));
+jest.mock('../../src/services/permission-service', () => ({ hasPermission: jest.fn(async () => false) }));
 const mockRegen = jest.fn();
 jest.mock('../../src/services/document-generation-service', () => ({
   generateDocument: jest.fn(),

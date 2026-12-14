@@ -1,22 +1,78 @@
 import { prisma } from '../utils/database';
 import { cancelOpenRequestsForTarget } from '../lib/signature/cancel';
 import { logger } from '../utils/logger';
-import { BadRequestError, NotFoundError } from '../middleware/error-middleware';
+import { AppError, BadRequestError, NotFoundError } from '../middleware/error-middleware';
 import { t } from '../i18n';
 import { logAuditEvent } from './audit-service';
-import { DocumentType, RentalDocumentStatus, RentalDocumentType } from '@prisma/client';
+import { DocumentType, RentalDocumentOrigin, RentalDocumentStatus, RentalDocumentType } from '@prisma/client';
 import { resolveTemplate } from './document-template-service';
 import { buildDocumentContext, validateContext } from './document-context-builder';
 import { renderDocx, calculateHash, saveGeneratedDocument } from './docx-renderer';
 import { withDocumentNumberLock } from './document-number-lock';
+import { assertLeaseWritable } from '../lib/lease-endings/lease-guards';
+import { generateLeaseEndingDocument, isLeaseEndingDocType } from '../lib/lease-endings/documents/generate';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { getGeneratedDocumentsDir, getLegacyGeneratedDocumentsDir, isInsideDir } from '../utils/assets-paths';
 
 /**
+ * Préfixes de numérotation des documents de fin de bail (spec 053, data-model.md §6) :
+ * `<PRÉFIXE>-AAAA-NNNN`, compteur annuel par agence et par type.
+ */
+export const LEASE_ENDING_NUMBER_PREFIXES: Readonly<Partial<Record<DocumentType, string>>> = {
+  [DocumentType.LEASE_END_NOTICE]: 'AEB',
+  [DocumentType.OWNER_END_INSTRUCTION_REQUEST]: 'DIP',
+  [DocumentType.RENEWAL_PROPOSAL]: 'PRN',
+  [DocumentType.RENEWAL_ADDENDUM]: 'AVR',
+  [DocumentType.LANDLORD_REPOSSESSION_NOTICE]: 'CGR',
+  [DocumentType.NON_RENEWAL_NOTICE]: 'NRN',
+  [DocumentType.TENANT_NOTICE_ACKNOWLEDGMENT]: 'ARP',
+  [DocumentType.RENEWAL_REQUEST_RESPONSE]: 'RDR',
+  [DocumentType.EXIT_INSPECTION_CONVOCATION]: 'CES',
+  [DocumentType.KEYS_HANDOVER_REPORT]: 'PVC',
+  [DocumentType.EXIT_FINAL_STATEMENT]: 'DSO',
+  [DocumentType.DEPOSIT_REFUND_LETTER]: 'RDG',
+  [DocumentType.LEASE_END_CERTIFICATE]: 'AFB',
+  [DocumentType.PAYMENT_FORMAL_NOTICE]: 'MED',
+  [DocumentType.TERMINATION_REQUEST_LETTER]: 'LDR',
+  [DocumentType.PAYMENT_PLAN_AGREEMENT]: 'PAE',
+  [DocumentType.VACATE_COMMITMENT]: 'ELL',
+  [DocumentType.LEGAL_TRANSMITTAL_SLIP]: 'BTJ',
+  [DocumentType.LEGAL_CASE_FOLLOWUP_SHEET]: 'FSD',
+  [DocumentType.LEASE_AMENDMENT]: 'AVN'
+};
+
+/** Type de pièce du dossier du bail pour un document de fin de bail (avenants : LEASE_ADDENDUM, sinon OTHER). */
+export function rentalDocumentTypeForLeaseEnding(docType: DocumentType): RentalDocumentType {
+  return docType === DocumentType.RENEWAL_ADDENDUM || docType === DocumentType.LEASE_AMENDMENT
+    ? RentalDocumentType.LEASE_ADDENDUM
+    : RentalDocumentType.OTHER;
+}
+
+/**
+ * Portée « contentieux » (spec 053) : un document rattaché à un dossier
+ * (`legal_case_id` non nul) n'est lisible côté agence qu'avec
+ * `RENTAL_LITIGATION_VIEW`. Par défaut le filtre s'applique (le plus prudent) ;
+ * `ignoreLitigationScope` est réservé aux portails, qui ont leur propre règle
+ * (`visible_to_tenant` / `visible_to_owner`), et aux sources déjà bornées par type.
+ */
+export interface DocumentAccessOptions {
+  canViewLitigation?: boolean;
+  ignoreLitigationScope?: boolean;
+}
+
+function litigationScope(options?: DocumentAccessOptions): { legal_case_id?: null } {
+  return options?.ignoreLitigationScope || options?.canViewLitigation ? {} : { legal_case_id: null };
+}
+
+/**
  * Generate document number based on type and period
  */
-async function generateDocumentNumber(tenantId: string, docType: DocumentType, periodKey: string): Promise<string> {
+export async function generateDocumentNumber(
+  tenantId: string,
+  docType: DocumentType,
+  periodKey: string
+): Promise<string> {
   // Incrément atomique (INSERT ... ON CONFLICT DO UPDATE) : deux générations
   // simultanées ne lisent plus le même « dernier numéro » (P2002 sur l'index unique).
   const counter = await prisma.documentCounter.upsert({
@@ -68,8 +124,13 @@ async function generateDocumentNumber(tenantId: string, docType: DocumentType, p
       break;
     }
 
-    default:
-      documentNumber = `DOC-${paddedNumber}`;
+    default: {
+      const leaseEndingPrefix = LEASE_ENDING_NUMBER_PREFIXES[docType];
+      // <PRÉFIXE>-AAAA-NNNN : compteur annuel (getPeriodKey renvoie l'année par défaut).
+      documentNumber = leaseEndingPrefix
+        ? `${leaseEndingPrefix}-${new Date().getFullYear()}-${paddedNumber}`
+        : `DOC-${paddedNumber}`;
+    }
   }
 
   return documentNumber;
@@ -226,6 +287,12 @@ export async function generateDocument(
     actorUserId
   });
 
+  // Spec 053 : un contrat sur un bail clos (résilié, terminé) est refusé en 409 LEASE_CLOSED.
+  // Quittance et relevé restent possibles sur un bail clos (solde final, indemnité d'occupation).
+  if (docType === DocumentType.LEASE_HABITATION || docType === DocumentType.LEASE_COMMERCIAL) {
+    await assertLeaseWritable(prisma, tenantId, sourceKey);
+  }
+
   // Une quittance porte sur un paiement : un bail designe son dernier paiement encaisse.
   if (docType === DocumentType.RENT_RECEIPT) {
     sourceKey = await resolveReceiptPaymentId(tenantId, sourceKey, additionalParams?.installmentId);
@@ -347,7 +414,8 @@ export async function generateDocument(
       rentalDocType = RentalDocumentType.STATEMENT;
       break;
     default:
-      rentalDocType = RentalDocumentType.OTHER;
+      // Documents de fin de bail (spec 053) : LEASE_ADDENDUM pour les deux avenants, OTHER sinon.
+      rentalDocType = rentalDocumentTypeForLeaseEnding(docType);
   }
 
   // 8 + 10. Save file and create the document record
@@ -459,13 +527,15 @@ export async function regenerateDocument(
   tenantId: string,
   documentId: string,
   templateId: string | undefined,
-  actorUserId: string
+  actorUserId: string,
+  options?: DocumentAccessOptions
 ) {
-  // Get existing document
+  // Get existing document (même 404 qu'un document inexistant pour un dossier sans droit)
   const existingDoc = await prisma.rentalDocument.findFirst({
     where: {
       id: documentId,
-      tenant_id: tenantId
+      tenant_id: tenantId,
+      ...litigationScope(options)
     },
     include: {
       template: true
@@ -474,6 +544,28 @@ export async function regenerateDocument(
 
   if (!existingDoc) {
     throw new NotFoundError(t('Document introuvable.'));
+  }
+
+  // Une pièce déposée n'a pas de modèle : rien à régénérer.
+  if (existingDoc.origin === RentalDocumentOrigin.UPLOADED) {
+    throw new AppError(t('Une pièce déposée ne peut pas être régénérée.'), 409, 'UPLOADED_NOT_REGENERABLE');
+  }
+
+  // Documents de fin de bail (spec 053) : le générateur dédié connaît leurs sources.
+  const leaseEndingDocType = existingDoc.generated_doc_type ?? existingDoc.template?.doc_type;
+  if (isLeaseEndingDocType(leaseEndingDocType)) {
+    const generated = await generateLeaseEndingDocument({
+      tenantId,
+      actorUserId,
+      docType: leaseEndingDocType,
+      leaseId: existingDoc.lease_id ?? '',
+      noticeId: existingDoc.notice_id,
+      exitId: existingDoc.exit_id,
+      legalCaseId: existingDoc.legal_case_id,
+      paymentPlanId: existingDoc.payment_plan_id,
+      templateId: templateId ?? existingDoc.template_id
+    });
+    return generated.document;
   }
 
   // Determine source key and docType
@@ -611,11 +703,16 @@ export async function regenerateDocument(
 /**
  * Get document file buffer
  */
-export async function getDocumentFile(tenantId: string, documentId: string): Promise<Buffer> {
+export async function getDocumentFile(
+  tenantId: string,
+  documentId: string,
+  options?: DocumentAccessOptions
+): Promise<Buffer> {
   const document = await prisma.rentalDocument.findFirst({
     where: {
       id: documentId,
-      tenant_id: tenantId
+      tenant_id: tenantId,
+      ...litigationScope(options)
     }
   });
 

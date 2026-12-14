@@ -118,6 +118,14 @@ describe('seed RBAC : droits locatifs du Comptable', () => {
     );
   });
 
+  it('le comptable lit le contentieux (RENTAL_LITIGATION_VIEW) sans pouvoir le gérer ni archiver un bail', () => {
+    const comptable = keysOf('TENANT_ACCOUNTANT');
+
+    expect(comptable).toContain('RENTAL_LITIGATION_VIEW');
+    expect(comptable).not.toContain('RENTAL_LITIGATION_MANAGE');
+    expect(comptable).not.toContain('RENTAL_LEASES_ARCHIVE');
+  });
+
   it("le comptable n'a AUCUN droit locatif d'écriture", () => {
     const ecriture = keysOf('TENANT_ACCOUNTANT').filter(k => k.startsWith('RENTAL_') && !k.endsWith('_VIEW'));
 

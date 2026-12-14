@@ -18,7 +18,9 @@ const WHATSAPP_OPT_IN_KEYS: ReadonlySet<WhatsappNotificationKey> = new Set<Whats
   'OWNER_LEASE_ENDING_SOON',
   'OWNER_DOCUMENT_EXPIRY_ALERT',
   'OWNER_MONTHLY_REPORT_SENT',
-  'RENTER_PAYMENT_LINK_SENT'
+  'RENTER_PAYMENT_LINK_SENT',
+  // Fin de bail (spec 053) : message au locataire, jamais envoyé avant le lot 1
+  'LEASE_ENDING_SOON'
 ]);
 
 /** État d'activation d'une clé quand l'agence n'a aucune ligne de configuration. */
