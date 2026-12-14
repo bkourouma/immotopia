@@ -27,6 +27,8 @@ export interface OpenLeaseExitInput {
   actorUserId: string;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const exitInclude = { steps: { orderBy: { position: 'asc' as const } } };
 
 function findOpenExit(tx: PrismaTransactionClient, tenantId: string, leaseId: string) {
@@ -50,6 +52,9 @@ function findOpenExit(tx: PrismaTransactionClient, tenantId: string, leaseId: st
  */
 export async function openLeaseExitTx(tx: PrismaTransactionClient, input: OpenLeaseExitInput) {
   const { tenantId, leaseId, reason, noticeId, legalCaseId, plannedDepartureDate, actorUserId } = input;
+
+  // Un identifiant mal formé ferait échouer le cast ::uuid en erreur 500 : même 404 qu'un bail absent.
+  if (!UUID_RE.test(leaseId)) throw new NotFoundError('Bail introuvable.');
 
   const locked = await tx.$queryRaw<Array<{ id: string }>>`
     SELECT id FROM rental_leases WHERE id = ${leaseId}::uuid AND tenant_id = ${tenantId} FOR UPDATE`;
@@ -104,7 +109,7 @@ export async function openLeaseExitTx(tx: PrismaTransactionClient, input: OpenLe
   });
 
   if (noticeId) {
-    await tx.leaseNotice.update({ where: { id: noticeId }, data: { exitId: created.id } });
+    await tx.leaseNotice.update({ where: { id: noticeId, tenantId }, data: { exitId: created.id } });
   }
 
   return created;
