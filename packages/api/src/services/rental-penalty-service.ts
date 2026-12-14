@@ -6,6 +6,7 @@ import { diffForAudit } from '../lib/audit/changes';
 import { Prisma, RentalPenaltyMode } from '@prisma/client';
 import { roundForCurrency } from '../lib/finance/currency-rounding';
 import { hasForbiddenDecimals } from '../lib/rental/payment-schemas';
+import { assertLeaseWritable } from '../lib/lease-endings/lease-guards';
 import {
   compteLocataireTx,
   libellePeriodeEcheance,
@@ -577,6 +578,8 @@ export async function updatePenalty(
     throw new NotFoundError(t('Pénalité introuvable'));
   }
 
+  await assertLeaseWritable(prisma, tenantId, penalty.installment.lease_id);
+
   // Franc CFA : montant entier, refusé (400) et non arrondi, comme ailleurs.
   if (hasForbiddenDecimals(amount, penalty.installment?.currency)) {
     throw new BadRequestError(t('Le montant doit être un nombre entier en FCFA.'));
@@ -860,6 +863,8 @@ export async function deletePenalty(tenantId: string, penaltyId: string, actorUs
     throw new NotFoundError(t('Pénalité introuvable'));
   }
 
+  await assertLeaseWritable(prisma, tenantId, penalty.installment.lease_id);
+
   // La suppression et la remise qu'elle vaut au compte du locataire sont
   // indivisibles : une pénalité supprimée dont le débit resterait inscrit
   // rendrait le solde faux sans que rien ne le signale.
@@ -959,12 +964,17 @@ export async function uploadPenaltyJustification(
     where: {
       id: penaltyId,
       tenant_id: tenantId
+    },
+    include: {
+      installment: { select: { lease_id: true } }
     }
   });
 
   if (!penalty) {
     throw new NotFoundError(t('Pénalité introuvable'));
   }
+
+  await assertLeaseWritable(prisma, tenantId, penalty.installment.lease_id);
 
   // Validate file type (PDF, images, documents)
   const allowedTypes = [

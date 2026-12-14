@@ -13,7 +13,9 @@ export const ACCOUNTANT_RENTAL_READ_PERMISSION_KEYS = [
   'RENTAL_INSTALLMENTS_VIEW',
   'RENTAL_PAYMENTS_VIEW',
   'RENTAL_PENALTIES_VIEW',
-  'RENTAL_DEPOSITS_VIEW'
+  'RENTAL_DEPOSITS_VIEW',
+  // Contentieux : lecture seule (spec 053) ; la gestion et l'archivage lui restent interdits.
+  'RENTAL_LITIGATION_VIEW'
 ];
 
 async function seedRentalPermissions() {
@@ -52,7 +54,12 @@ async function seedRentalPermissions() {
 
     // Direct debit permissions (spec 042)
     { key: 'RENTAL_DIRECT_DEBIT_VIEW', description: 'View direct debit creditors and mandates (masked IBAN)' },
-    { key: 'RENTAL_DIRECT_DEBIT_MANAGE', description: 'Manage direct debit creditors and mandates' }
+    { key: 'RENTAL_DIRECT_DEBIT_MANAGE', description: 'Manage direct debit creditors and mandates' },
+
+    // Lease ending, litigation and archiving permissions (spec 053)
+    { key: 'RENTAL_LITIGATION_VIEW', description: 'View legal cases, legal partners and payment plans' },
+    { key: 'RENTAL_LITIGATION_MANAGE', description: 'Manage legal cases, legal partners and payment plans' },
+    { key: 'RENTAL_LEASES_ARCHIVE', description: 'Close (archive) and reopen rental leases' }
   ];
 
   console.log('  Creating Rental permissions...');

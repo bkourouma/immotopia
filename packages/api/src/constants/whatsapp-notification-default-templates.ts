@@ -24,7 +24,7 @@ export const WHATSAPP_NOTIFICATION_DEFAULT_TEMPLATES: Record<WhatsappNotificatio
   LEASE_ACTIVATED:
     'Bonjour {{tenantName}}, votre bail {{leaseLabel}} a été activé. Période : {{leaseStartDate}} à {{leaseEndDate}}. Loyer : {{rentAmount}}. Connexion : {{loginUrl}}. Mot de passe oublié : {{forgotPasswordUrl}}. {{agencyName}} vous souhaite une bonne installation.',
   LEASE_ENDING_SOON:
-    'Bonjour {{tenantName}}, votre bail se termine bientôt ({{endDate}}). Pensez à prendre contact avec {{agencyName}} pour la suite.',
+    'Bonjour {{tenantName}}, votre bail {{leaseLabel}} se termine le {{endDate}}. Prochaine étape : {{nextStep}}. Pour toute question, contactez {{agencyName}}.',
   DEPOSIT_MOVEMENT_TENANT:
     'Bonjour {{tenantName}}, un mouvement sur votre dépôt de garantie : {{movementTypeLabel}}, {{amount}} {{currency}}. Bail {{leaseLabel}}. {{agencyName}}.',
   APPOINTMENT_REMINDER: 'Rappel : vous avez un rendez-vous prévu le {{appointmentDate}}. {{agencyName}}.',

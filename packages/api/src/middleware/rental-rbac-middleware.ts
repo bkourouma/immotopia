@@ -99,3 +99,18 @@ export const requireDirectDebitView = requirePermission('RENTAL_DIRECT_DEBIT_VIE
  * Middleware to require RENTAL_DIRECT_DEBIT_MANAGE permission
  */
 export const requireDirectDebitManage = requirePermission('RENTAL_DIRECT_DEBIT_MANAGE');
+
+/**
+ * Middleware to require RENTAL_LITIGATION_VIEW permission
+ */
+export const requireLitigationView = requirePermission('RENTAL_LITIGATION_VIEW');
+
+/**
+ * Middleware to require RENTAL_LITIGATION_MANAGE permission
+ */
+export const requireLitigationManage = requirePermission('RENTAL_LITIGATION_MANAGE');
+
+/**
+ * Middleware to require RENTAL_LEASES_ARCHIVE permission
+ */
+export const requireLeasesArchive = requirePermission('RENTAL_LEASES_ARCHIVE');

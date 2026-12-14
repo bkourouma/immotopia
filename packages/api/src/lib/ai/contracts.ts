@@ -91,7 +91,9 @@ export type CopilotToolName =
   | 'prepare_budget_alert'
   | 'prepare_lease_expiry_alert'
   | 'prepare_declaration_alert'
-  | 'prepare_rent_arrears_alert';
+  | 'prepare_rent_arrears_alert'
+  | 'lease_endings'
+  | 'legal_case_status';
 
 export type PreparedAlert =
   | {

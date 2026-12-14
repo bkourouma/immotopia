@@ -16,6 +16,7 @@ import { actorMayTouchAdmin } from './tenant-admin-guard';
 import { montantDisponibleTx } from './rental-payment-service';
 import { hasForbiddenDecimals } from '../lib/rental/payment-schemas';
 import { env } from '../config/env';
+import { assertLeaseWritable } from '../lib/lease-endings/lease-guards';
 
 /**
  * Create security deposit for a lease
@@ -25,6 +26,7 @@ import { env } from '../config/env';
  * @returns Created deposit
  */
 export async function createDeposit(tenantId: string, leaseId: string, actorUserId: string) {
+  await assertLeaseWritable(prisma, tenantId, leaseId);
   // Verify lease exists and belongs to tenant
   const lease = await prisma.rentalLease.findFirst({
     where: {
@@ -177,8 +179,12 @@ export async function getDeposit(tenantId: string, leaseId: string, actorUserId?
 
   let deposit = await findDepositByLease(leaseId);
 
+  // Bail clos : lecture seule, aucun dépôt n'est créé à la volée (spec 053).
+  // Un dépôt absent est rendu tel quel (null), comme pour un bail sans dépôt.
+  const leaseClosed = Boolean(lease.closed_at);
+
   // If deposit doesn't exist but lease has security_deposit_amount, create it automatically
-  if (!deposit && lease.security_deposit_amount && Number(lease.security_deposit_amount) > 0) {
+  if (!deposit && !leaseClosed && lease.security_deposit_amount && Number(lease.security_deposit_amount) > 0) {
     try {
       deposit = await prisma.rentalSecurityDeposit.create({
         data: {
@@ -633,6 +639,7 @@ export async function createDepositMovement(
         throw new NotFoundError(t('Dépôt de garantie introuvable'));
       }
 
+      await assertLeaseWritable(tx, tenantId, locked.lease_id);
       await assertDepositMovementAllowedTx(tx, tenantId, locked, type, amount, paymentId);
       if (type === 'REFUND' && treasuryAccountId) {
         // Sortie d'argent : compte actif de l'agence dont la nature peut payer

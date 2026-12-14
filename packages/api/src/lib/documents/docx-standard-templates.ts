@@ -2,8 +2,15 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import PizZip from 'pizzip';
 import { logger } from '../../utils/logger';
-import { STANDARD_CONTENT, type StandardTemplateKey } from './docx-standard-content';
-import { footerContent, headerContent, renderBlocks } from './docx-standard-blocks';
+import { STANDARD_CONTENT, type StandardTemplateKey as BaseTemplateKey } from './docx-standard-content';
+import {
+  LEASE_ENDING_CONTENT,
+  LEASE_ENDING_DOC_TYPES,
+  LEASE_ENDING_TEMPLATE_META,
+  type LeaseEndingDocType,
+  type LeaseEndingTemplateKey
+} from './docx-lease-ending-content';
+import { footerContent, headerContent, renderBlocks, type Block } from './docx-standard-blocks';
 import { documentXml, escapeXml, footerXml, headerXml, settingsXml, stylesXml } from './docx-template-xml';
 
 /**
@@ -17,14 +24,24 @@ import { documentXml, escapeXml, footerXml, headerXml, settingsXml, stylesXml } 
  * le contenu redonne la même empreinte.
  */
 
-export type { StandardTemplateKey } from './docx-standard-content';
+/**
+ * Clé d'un modèle standard : les huit modèles d'origine (`STANDARD_CONTENT`) et
+ * les vingt modèles de fin de bail (`LEASE_ENDING_CONTENT`) : union fermée.
+ */
+export type StandardTemplateKey = BaseTemplateKey | LeaseEndingTemplateKey;
+
+/** Contenu de tous les modèles standard, par clé. */
+const ALL_CONTENT: Readonly<Record<StandardTemplateKey, () => Block[]>> = {
+  ...STANDARD_CONTENT,
+  ...LEASE_ENDING_CONTENT
+};
 
 export interface StandardTemplateInfo {
   key: StandardTemplateKey;
   fileName: string;
   label: string;
   /** Type de document locatif (`DocumentType`) servi par ce modèle, sinon `null`. */
-  docType: 'LEASE_HABITATION' | 'LEASE_COMMERCIAL' | 'RENT_RECEIPT' | 'RENT_STATEMENT' | null;
+  docType: 'LEASE_HABITATION' | 'LEASE_COMMERCIAL' | 'RENT_RECEIPT' | 'RENT_STATEMENT' | LeaseEndingDocType | null;
 }
 
 export const STANDARD_TEMPLATES: readonly StandardTemplateInfo[] = [
@@ -60,7 +77,14 @@ export const STANDARD_TEMPLATES: readonly StandardTemplateInfo[] = [
     fileName: 'convocation_assemblee_generale.docx',
     label: 'Convocation à l’assemblée générale',
     docType: null
-  }
+  },
+  // Modèles de fin de bail, congé, sortie et contentieux (spec 053, lot 0).
+  ...LEASE_ENDING_DOC_TYPES.map((docType): StandardTemplateInfo => ({
+    key: LEASE_ENDING_TEMPLATE_META[docType].key,
+    fileName: LEASE_ENDING_TEMPLATE_META[docType].fileName,
+    label: LEASE_ENDING_TEMPLATE_META[docType].title,
+    docType
+  }))
 ];
 
 export function standardTemplateInfo(key: StandardTemplateKey): StandardTemplateInfo {
@@ -134,7 +158,7 @@ export function buildStandardTemplate(key: StandardTemplateKey): Buffer {
   add('_rels/.rels', rootRelsXml());
   add('docProps/core.xml', corePropsXml(info.label));
   add('docProps/app.xml', appPropsXml());
-  add('word/document.xml', documentXml(renderBlocks(STANDARD_CONTENT[key]()), SECTION_PROPS));
+  add('word/document.xml', documentXml(renderBlocks(ALL_CONTENT[key]()), SECTION_PROPS));
   add('word/_rels/document.xml.rels', documentRelsXml());
   add('word/styles.xml', stylesXml());
   add('word/settings.xml', settingsXml());

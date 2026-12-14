@@ -93,6 +93,10 @@ const mockPrisma: any = {
   $transaction: jest.fn(async (cb: any) => cb(fakeTx))
 };
 
+// Garde « bail clos » (spec 053) : hors sujet ici, le test ne mocke pas rentalLease.
+jest.mock('../../src/lib/lease-endings/lease-guards', () => ({
+  assertLeaseWritable: jest.fn().mockResolvedValue(undefined)
+}));
 jest.mock('../../src/utils/database', () => ({ prisma: mockPrisma }));
 jest.mock('../../src/utils/logger', () => ({
   logger: { info: jest.fn(), debug: jest.fn(), error: jest.fn(), warn: jest.fn() }

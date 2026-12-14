@@ -332,7 +332,38 @@ function buildNavigation(): Record<PersonaId, PersonaNav> {
           zone: 'primary',
           section: 'locatif',
           feature: 'RENTAL',
-          href: '/tenant/:tenantId/rental/leases'
+          href: '/tenant/:tenantId/rental/leases',
+          children: [
+            { key: 'rental-leases-list', label: t('Tous les baux'), href: '/tenant/:tenantId/rental/leases' },
+            {
+              key: 'rental-lease-endings',
+              label: t('Fins de bail'),
+              href: '/tenant/:tenantId/rental/lease-endings'
+            },
+            { key: 'rental-notices', label: t('Congés et préavis'), href: '/tenant/:tenantId/rental/notices' },
+            { key: 'rental-exits', label: t('Sorties'), href: '/tenant/:tenantId/rental/exits' },
+            {
+              // Le menu n'a pas de sous-titre : « déguerpissement » (spec 053, H6) est porté par l'écran.
+              key: 'rental-legal-cases',
+              label: t('Contentieux et expulsions'),
+              href: '/tenant/:tenantId/rental/legal-cases'
+            },
+            {
+              key: 'rental-legal-partners',
+              label: t('Intervenants juridiques'),
+              href: '/tenant/:tenantId/rental/legal-partners'
+            },
+            {
+              key: 'rental-lease-calendar',
+              label: t('Calendrier des échéances'),
+              href: '/tenant/:tenantId/rental/lease-endings/calendar'
+            },
+            {
+              key: 'rental-lease-indicators',
+              label: t('Indicateurs'),
+              href: '/tenant/:tenantId/rental/lease-endings/indicators'
+            }
+          ]
         },
         {
           key: 'encaisser',
@@ -750,6 +781,11 @@ function buildNavigation(): Record<PersonaId, PersonaNav> {
               label: t('Formulaires'),
               href: '/tenant/:tenantId/settings/formulaires'
             },
+            {
+              key: 'agence-lease-ending-settings',
+              label: t('Fin de bail'),
+              href: '/tenant/:tenantId/settings/fin-de-bail'
+            },
             { key: 'agence-activity', label: t("Journal d'activité"), href: '/tenant/:tenantId/activity' },
             {
               key: 'agence-help-feedback',
@@ -845,6 +881,8 @@ function buildNavigation(): Record<PersonaId, PersonaNav> {
           icon: <EllipsisOutlined />,
           zone: 'more',
           children: [
+            { key: 'owner-lease-endings', label: t('Fins de bail'), href: '/owner/lease-endings' },
+            { key: 'owner-legal-cases', label: t('Procédures'), href: '/owner/legal-cases' },
             { key: 'owner-documents', label: t('Documents'), href: '/owner/documents' },
             { key: 'owner-reports', label: t('Rapports'), href: '/owner/reports' },
             // Un bailleur peut AUSSI etre coproprietaire d'un lot : l'espace
@@ -886,6 +924,7 @@ function buildNavigation(): Record<PersonaId, PersonaNav> {
           icon: <EllipsisOutlined />,
           zone: 'more',
           children: [
+            { key: 'tenant-lease-ending', label: t('Mon départ'), href: '/tenant/lease-ending' },
             { key: 'tenant-notifications', label: t('Notifications'), href: '/notifications' },
             { key: 'tenant-messagerie', label: t('Messagerie'), href: '/messages' }
           ]

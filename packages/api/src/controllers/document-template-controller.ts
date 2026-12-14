@@ -14,6 +14,7 @@ import { asyncHandler } from '../middleware/error-middleware';
 import { DocumentType, DocumentTemplateStatus } from '@prisma/client';
 import { badRequest } from '../lib/errors';
 import { parseEnumParam } from '../utils/query-params';
+import { LEASE_ENDING_DOC_TYPES } from '../lib/lease-endings/documents/generate';
 
 /**
  * Un modele ne sort jamais avec son chemin de stockage disque (`storage_path`)
@@ -45,7 +46,13 @@ function getOwnTenantId(req: Request): string {
 }
 
 const uploadTemplateSchema = z.object({
-  docType: z.enum(['LEASE_HABITATION', 'LEASE_COMMERCIAL', 'RENT_RECEIPT', 'RENT_STATEMENT']),
+  docType: z.enum([
+    'LEASE_HABITATION',
+    'LEASE_COMMERCIAL',
+    'RENT_RECEIPT',
+    'RENT_STATEMENT',
+    ...LEASE_ENDING_DOC_TYPES
+  ]),
   name: z.string().min(1).max(255)
 });
 
@@ -246,7 +253,14 @@ export async function deleteTemplateHandler(req: Request, res: Response, next: N
 
 const availabilityQuerySchema = z
   .object({
-    docType: z.enum(['LEASE_CONTRACT', 'LEASE_HABITATION', 'LEASE_COMMERCIAL', 'RENT_RECEIPT', 'RENT_STATEMENT']),
+    docType: z.enum([
+      'LEASE_CONTRACT',
+      'LEASE_HABITATION',
+      'LEASE_COMMERCIAL',
+      'RENT_RECEIPT',
+      'RENT_STATEMENT',
+      ...LEASE_ENDING_DOC_TYPES
+    ]),
     // Bail dont le type de modele (habitation ou commercial) est deduit pour LEASE_CONTRACT.
     sourceKey: z.string().guid().optional()
   })

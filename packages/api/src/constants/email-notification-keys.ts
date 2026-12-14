@@ -24,6 +24,11 @@ export const EMAIL_NOTIFICATION_KEYS = [
   // Baux
   'LEASE_ACTIVATED',
   'LEASE_ENDING_SOON',
+  'LEASE_ENDING_WEEKLY_DIGEST',
+  'LEASE_ENDING_TENANT_NOTICE',
+  'LEASE_NOTICE_DEADLINE_ALERT',
+  'LEASE_DEPOSIT_REFUND_DUE',
+  'LEGAL_CASE_DEADLINE_REMINDER',
   'DEPOSIT_MOVEMENT_TENANT',
   'DEPOSIT_MOVEMENT_OWNER',
   // CRM
@@ -210,8 +215,43 @@ export const EMAIL_NOTIFICATION_META: Record<EmailNotificationKey, EmailNotifica
   LEASE_ENDING_SOON: {
     key: 'LEASE_ENDING_SOON',
     label: 'Fin de bail prochaine',
-    description: 'Rappel de fin de bail (ex. 30 jours avant).',
-    recipientLabel: 'Locataire / Propriétaire'
+    description:
+      "Envoyé au propriétaire lorsqu'un bail de son bien atteint un palier avant son terme, avec ce que l'agence prévoit ensuite. Le message au locataire est configuré avec l'événement « Fin de bail prochaine (locataire) ».",
+    recipientLabel: 'Propriétaire'
+  },
+  LEASE_ENDING_TENANT_NOTICE: {
+    key: 'LEASE_ENDING_TENANT_NOTICE',
+    label: 'Fin de bail prochaine (locataire)',
+    description:
+      "Envoyé au locataire lorsque son bail atteint un palier avant son terme : reconduction prévue ou démarche attendue de sa part. Le canal WhatsApp utilise l'événement WhatsApp « Fin de bail prochaine ».",
+    recipientLabel: 'Locataire'
+  },
+  LEASE_ENDING_WEEKLY_DIGEST: {
+    key: 'LEASE_ENDING_WEEKLY_DIGEST',
+    label: 'Récapitulatif hebdomadaire des fins de bail',
+    description:
+      'Récapitulatif envoyé chaque semaine aux gestionnaires : baux arrivant à échéance et baux échus à traiter.',
+    recipientLabel: 'Gestionnaires'
+  },
+  LEASE_NOTICE_DEADLINE_ALERT: {
+    key: 'LEASE_NOTICE_DEADLINE_ALERT',
+    label: 'Date limite de congé proche',
+    description: "Alerte envoyée au gestionnaire quelques jours avant la date limite pour donner congé d'un bail.",
+    recipientLabel: 'Gestionnaire'
+  },
+  LEASE_DEPOSIT_REFUND_DUE: {
+    key: 'LEASE_DEPOSIT_REFUND_DUE',
+    label: 'Restitution du dépôt de garantie à échéance',
+    description:
+      "Alerte envoyée au gestionnaire quelques jours avant la date limite de restitution du dépôt de garantie, tant que le dépôt n'est pas soldé.",
+    recipientLabel: 'Gestionnaire'
+  },
+  LEGAL_CASE_DEADLINE_REMINDER: {
+    key: 'LEGAL_CASE_DEADLINE_REMINDER',
+    label: "Échéance d'un dossier contentieux",
+    description:
+      "Rappel au gestionnaire d'une échéance d'un dossier de recouvrement ou d'expulsion : audience, fin de délai de grâce, date de libération des lieux, fin de garde des biens.",
+    recipientLabel: 'Gestionnaire'
   },
   DEAL_CREATED: {
     key: 'DEAL_CREATED',

@@ -40,7 +40,28 @@ const DOC_TYPES = [
   { value: 'LEASE_HABITATION', label: translate('Bail Habitation') },
   { value: 'LEASE_COMMERCIAL', label: translate('Bail Commercial') },
   { value: 'RENT_RECEIPT', label: translate('Reçu de Loyer') },
-  { value: 'RENT_STATEMENT', label: translate('Relevé de Compte') }
+  { value: 'RENT_STATEMENT', label: translate('Relevé de Compte') },
+  // Spec 053, partie G : fin de bail, sortie et contentieux.
+  { value: 'LEASE_END_NOTICE', label: translate("Avis d'échéance du bail") },
+  { value: 'OWNER_END_INSTRUCTION_REQUEST', label: translate("Information du propriétaire sur l'échéance") },
+  { value: 'RENEWAL_PROPOSAL', label: translate('Proposition de renouvellement') },
+  { value: 'RENEWAL_ADDENDUM', label: translate('Avenant de renouvellement') },
+  { value: 'LANDLORD_REPOSSESSION_NOTICE', label: translate('Congé du bailleur pour reprise') },
+  { value: 'NON_RENEWAL_NOTICE', label: translate('Notification de non-renouvellement') },
+  { value: 'TENANT_NOTICE_ACKNOWLEDGMENT', label: translate('Accusé de réception du préavis') },
+  { value: 'RENEWAL_REQUEST_RESPONSE', label: translate('Réponse à la demande de renouvellement') },
+  { value: 'EXIT_INSPECTION_CONVOCATION', label: translate("Convocation à l'état des lieux de sortie") },
+  { value: 'KEYS_HANDOVER_REPORT', label: translate('Procès-verbal de remise des clés') },
+  { value: 'EXIT_FINAL_STATEMENT', label: translate('Décompte de sortie') },
+  { value: 'DEPOSIT_REFUND_LETTER', label: translate('Lettre de restitution du dépôt de garantie') },
+  { value: 'LEASE_END_CERTIFICATE', label: translate('Attestation de fin de bail') },
+  { value: 'PAYMENT_FORMAL_NOTICE', label: translate('Mise en demeure de payer') },
+  { value: 'TERMINATION_REQUEST_LETTER', label: translate('Lettre de demande de résiliation') },
+  { value: 'PAYMENT_PLAN_AGREEMENT', label: translate("Protocole d'accord et échéancier") },
+  { value: 'VACATE_COMMITMENT', label: translate('Engagement de libérer les lieux') },
+  { value: 'LEGAL_TRANSMITTAL_SLIP', label: translate('Bordereau de transmission') },
+  { value: 'LEGAL_CASE_FOLLOWUP_SHEET', label: translate('Fiche de suivi du dossier contentieux') },
+  { value: 'LEASE_AMENDMENT', label: translate('Avenant enregistré') }
 ];
 
 // Constants for displaying placeholder syntax in JSX

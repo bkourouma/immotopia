@@ -22,7 +22,14 @@ export const MARKER_KIND = {
   maintenanceDue: 'PATRIMOINE_MAINTENANCE_DUE_ALERT_SENT',
   landStepOverdue: 'PATRIMOINE_LAND_STEP_OVERDUE_ALERT_SENT',
   ownerMonthlyReport: 'PATRIMOINE_OWNER_MONTHLY_REPORT_SENT',
-  convocationDelivery: 'SYNDIC_MEETING_CONVOCATION_DELIVERY'
+  convocationDelivery: 'SYNDIC_MEETING_CONVOCATION_DELIVERY',
+  // Fin de bail, congés, sortie et expulsion (spec 053) : une marque par palier et par terme
+  leaseEndingThreshold: 'LEASE_ENDING_THRESHOLD_SENT',
+  leaseEndingOverdueWeekly: 'LEASE_ENDING_OVERDUE_WEEKLY_SENT',
+  leaseNoticeDeadline: 'LEASE_NOTICE_DEADLINE_ALERT_SENT',
+  depositRefundDue: 'LEASE_DEPOSIT_REFUND_DUE_SENT',
+  legalDeadline: 'LEGAL_CASE_DEADLINE_REMINDER_SENT',
+  leaseEndingDigest: 'LEASE_ENDING_WEEKLY_DIGEST_SENT'
 } as const;
 export type MarkerKind = (typeof MARKER_KIND)[keyof typeof MARKER_KIND];
 

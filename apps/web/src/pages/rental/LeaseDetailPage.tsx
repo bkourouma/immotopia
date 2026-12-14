@@ -10,7 +10,11 @@ import {
   SafetyOutlined,
   HistoryOutlined,
   FileSearchOutlined,
-  BankOutlined
+  BankOutlined,
+  LogoutOutlined,
+  NotificationOutlined,
+  AuditOutlined,
+  PaperClipOutlined
 } from '@ant-design/icons';
 import { getLease, RentalLease, RentalLeaseStatus, updateLeaseStatus } from '../../services/rental-service';
 import { getContact } from '../../services/crm-service';
@@ -27,6 +31,14 @@ import { LeaseInspectionsPanel } from '../../components/rental/inspections/Lease
 import { SignaturesPanel } from '../../components/signature/SignaturesPanel';
 import type { SignerInput } from '../../types/signature-types';
 import { LeaseDirectDebitPanel } from '../../components/rental/direct-debit/LeaseDirectDebitPanel';
+import { LeaseEndingTab } from '../../components/rental/lease-endings/LeaseEndingTab';
+import { LeaseNoticesTab } from '../../components/rental/lease-endings/LeaseNoticesTab';
+import { LeaseExitTab } from '../../components/rental/lease-endings/LeaseExitTab';
+import { LeaseLegalCasesTab } from '../../components/rental/lease-endings/LeaseLegalCasesTab';
+import { LeaseAttachmentsPanel } from '../../components/rental/lease-endings/LeaseAttachmentsPanel';
+import { OccupancyIndemnityCard } from '../../components/rental/lease-endings/OccupancyIndemnityCard';
+import { EarlyRelistingCard } from '../../components/rental/lease-endings/EarlyRelistingCard';
+import { LeaseClosureBanner } from '../../components/rental/lease-endings/LeaseClosureBanner';
 import { useMyMenuAccess } from '../../hooks/useMenuAccess';
 import { HelpButton, HelpSectionTitle } from '../../help';
 import { PageHeader } from '../../components/primitives/PageHeader';
@@ -58,7 +70,9 @@ export const LeaseDetailPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { permissions, ready } = useMyMenuAccess(tenantId);
   // Modifier le bail et changer son statut exigent RENTAL_LEASES_EDIT (BUG-2026-11-03-011).
-  const peutModifier = ready && (permissions === null || permissions.has('RENTAL_LEASES_EDIT'));
+  // Un bail clos (spec 053) est en lecture seule : aucune écriture, même avec le droit.
+  const peutModifierDroit = ready && (permissions === null || permissions.has('RENTAL_LEASES_EDIT'));
+  const peutVoirContentieux = ready && (permissions === null || permissions.has('RENTAL_LITIGATION_VIEW'));
   const peutVoirPrelevements = ready && (permissions === null || permissions.has('RENTAL_DIRECT_DEBIT_VIEW'));
 
   // L'onglet principal actif vit dans l'URL (`tab`) : il survit au rechargement
@@ -78,6 +92,8 @@ export const LeaseDetailPage: React.FC = () => {
   };
   const activeTab = searchParams.get(ONGLET_PRINCIPAL_PARAM) ?? searchParams.get(LEASE_TAB_PARAM);
   const [lease, setLease] = useState<RentalLease | null>(null);
+  const bailClos = Boolean(lease?.closed_at);
+  const peutModifier = peutModifierDroit && !bailClos;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [contactNameById, setContactNameById] = useState<Record<string, string>>({});
@@ -330,6 +346,8 @@ export const LeaseDetailPage: React.FC = () => {
               : undefined
           }
         />
+
+        <LeaseClosureBanner lease={lease} onChanged={() => void refreshLease()} />
 
         <Row gutter={[16, 16]}>
           <Col xs={24} md={12}>
@@ -638,6 +656,77 @@ export const LeaseDetailPage: React.FC = () => {
                 ) : null
               },
               {
+                key: 'ending',
+                label: (
+                  <span>
+                    <LogoutOutlined />
+                    {translate('Fin de bail')}
+                  </span>
+                ),
+                children:
+                  tenantId && leaseId ? (
+                    <>
+                      <LeaseEndingTab tenantId={tenantId} leaseId={leaseId} readOnly={!peutModifier} />
+                      <OccupancyIndemnityCard tenantId={tenantId} leaseId={leaseId} readOnly={!peutModifier} />
+                    </>
+                  ) : null
+              },
+              {
+                key: 'notices',
+                label: (
+                  <span>
+                    <NotificationOutlined />
+                    {translate('Congés et préavis')}
+                  </span>
+                ),
+                children:
+                  tenantId && leaseId ? (
+                    <>
+                      <LeaseNoticesTab tenantId={tenantId} leaseId={leaseId} readOnly={!peutModifier} />
+                      <EarlyRelistingCard tenantId={tenantId} leaseId={leaseId} readOnly={!peutModifier} />
+                    </>
+                  ) : null
+              },
+              {
+                key: 'exit',
+                label: (
+                  <span>
+                    <FileSearchOutlined />
+                    {translate('Sortie')}
+                  </span>
+                ),
+                children:
+                  tenantId && leaseId ? (
+                    <LeaseExitTab tenantId={tenantId} leaseId={leaseId} readOnly={!peutModifier} />
+                  ) : null
+              },
+              {
+                key: 'legal',
+                label: (
+                  <span>
+                    <AuditOutlined />
+                    {translate('Contentieux')}
+                  </span>
+                ),
+                children:
+                  tenantId && leaseId ? (
+                    <LeaseLegalCasesTab tenantId={tenantId} leaseId={leaseId} readOnly={!peutModifier} />
+                  ) : null
+              },
+              {
+                key: 'attachments',
+                label: (
+                  <span>
+                    <PaperClipOutlined />
+                    {translate('Pièces du bail')}
+                  </span>
+                ),
+                children:
+                  tenantId && leaseId ? (
+                    <LeaseAttachmentsPanel tenantId={tenantId} leaseId={leaseId} readOnly={!peutModifier} />
+                  ) : null
+              },
+              {
                 key: 'direct-debit',
                 label: (
                   <span>
@@ -660,7 +749,9 @@ export const LeaseDetailPage: React.FC = () => {
             ];
 
             const tabItems = allTabItems.filter(tab =>
-              isSaleOnly ? tab.key === 'documents' : tab.key !== 'direct-debit' || peutVoirPrelevements
+              isSaleOnly
+                ? tab.key === 'documents'
+                : (tab.key !== 'direct-debit' || peutVoirPrelevements) && (tab.key !== 'legal' || peutVoirContentieux)
             );
 
             // BUG-2026-11-04-035 : sur une barre qui défile (375 px), le focus

@@ -2452,6 +2452,9 @@ export class OwnerPortalService {
       const where: any = {
         tenant_id: tenantId,
         // Documents finaux seuls : ni brouillon, ni remplacé, ni annulé (H4).
+        // Lot 7 : les pièces déposées (UPLOADED) n'ont pas encore de téléchargement portail.
+        origin: 'GENERATED',
+        visible_to_owner: true,
         status: RentalDocumentStatus.FINAL,
         OR: [
           {
@@ -2561,6 +2564,9 @@ export class OwnerPortalService {
         where: {
           id: documentId,
           tenant_id: tenantId,
+          // Lot 7 : pièces déposées exclues ; document non visible au propriétaire = 404.
+          origin: 'GENERATED',
+          visible_to_owner: true,
           status: RentalDocumentStatus.FINAL,
           OR: [
             {
@@ -2591,7 +2597,7 @@ export class OwnerPortalService {
       }
 
       // Get document file
-      const buffer = await getDocumentFile(tenantId, documentId);
+      const buffer = await getDocumentFile(tenantId, documentId, { ignoreLitigationScope: true });
 
       // Determine file name
       const fileExtension = document.file_path ? document.file_path.split('.').pop() : 'pdf';

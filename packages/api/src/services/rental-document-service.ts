@@ -25,6 +25,15 @@ export function toRentalDocumentDto<T extends Record<string, any>>(document: T) 
 }
 
 /**
+ * Pièces de contentieux (053) : réservées à RENTAL_LITIGATION_VIEW. Sans ce droit
+ * elles sont exclues dans le `where` lui-même (jamais filtrées après coup), de
+ * sorte qu'une lecture par identifiant répond 404 comme pour un objet inconnu.
+ */
+function withLitigationScope<W extends Record<string, any>>(where: W, canViewLitigation: boolean): W {
+  return canViewLitigation ? where : { ...where, legal_case_id: null };
+}
+
+/**
  * Generate document number in format YYYY-NNN (sequential per tenant per year)
  * @param tenantId - Tenant ID
  * @param year - Year (defaults to current year)
@@ -196,13 +205,11 @@ export async function updateDocumentStatus(
   tenantId: string,
   documentId: string,
   status: RentalDocumentStatus,
-  actorUserId: string
+  actorUserId: string,
+  canViewLitigation: boolean = false
 ) {
   const document = await prisma.rentalDocument.findFirst({
-    where: {
-      id: documentId,
-      tenant_id: tenantId
-    }
+    where: withLitigationScope({ id: documentId, tenant_id: tenantId }, canViewLitigation)
   });
 
   if (!document) {
@@ -210,10 +217,7 @@ export async function updateDocumentStatus(
   }
 
   const updatedDocument = await prisma.rentalDocument.update({
-    where: {
-      id: documentId,
-      tenant_id: tenantId
-    },
+    where: withLitigationScope({ id: documentId, tenant_id: tenantId }, canViewLitigation),
     data: {
       status: status
     },
@@ -282,12 +286,9 @@ export async function updateDocumentStatus(
  * @param documentId - Document ID
  * @returns Document or null
  */
-export async function getDocumentById(tenantId: string, documentId: string) {
+export async function getDocumentById(tenantId: string, documentId: string, canViewLitigation: boolean = false) {
   const document = await prisma.rentalDocument.findFirst({
-    where: {
-      id: documentId,
-      tenant_id: tenantId
-    },
+    where: withLitigationScope({ id: documentId, tenant_id: tenantId }, canViewLitigation),
     include: {
       lease: {
         select: {
@@ -344,11 +345,10 @@ export async function listDocuments(
   pagination?: {
     page?: number;
     limit?: number;
-  }
+  },
+  canViewLitigation: boolean = false
 ) {
-  const where: any = {
-    tenant_id: tenantId
-  };
+  const where: any = withLitigationScope({ tenant_id: tenantId }, canViewLitigation);
 
   if (filters?.type) {
     where.type = filters.type;

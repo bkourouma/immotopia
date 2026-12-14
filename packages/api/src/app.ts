@@ -103,6 +103,16 @@ import managementFeeRoutes from './routes/management-fee-routes';
 import ownerAccountRoutes, { ownerAccountPortalRouter } from './routes/owner-account-routes';
 import leaseLifecycleRoutes from './routes/lease-lifecycle-routes';
 import leaseInspectionRoutes from './routes/lease-inspection-routes';
+import leaseEndingsRoutes from './routes/lease-endings-routes';
+import leaseNoticesRoutes from './routes/lease-notices-routes';
+import leaseExitRoutes from './routes/lease-exit-routes';
+import leaseArchiveRoutes from './routes/lease-archive-routes';
+import legalCasesRoutes from './routes/legal-cases-routes';
+import leaseEndingDocumentsRoutes from './routes/lease-ending-documents-routes';
+import leaseEndingsInsightsRoutes from './routes/lease-endings-insights-routes';
+import leaseAttachmentsRoutes from './routes/lease-attachments-routes';
+import tenantPortalLeaseEndingRoutes from './routes/tenant-portal-lease-ending-routes';
+import ownerPortalLeaseEndingRoutes from './routes/owner-portal-lease-ending-routes';
 import directDebitRoutes from './routes/direct-debit-routes';
 import syndicDirectDebitRoutes from './routes/syndic-direct-debit-routes';
 import accountingExportsRoutes from './routes/accounting-exports-routes';
@@ -299,6 +309,17 @@ app.use('/api/tenants', tenantRoutes);
 app.use('/api/tenants', dashboardRoutes); // Generic tenant dashboard figures
 app.use('/api/tenants', crmRoutes); // CRM routes are tenant-scoped
 app.use('/api/tenants/:tenantId/crm/contacts-search', contactSearchRoutes);
+// Spec 053 (fin de bail) : routes STATIQUES sous /leases (ex. GET /leases/retention) montees AVANT
+// rentalRoutes, dont GET /:tenantId/rental/leases/:leaseId les masquerait. Les huit routeurs d'agence
+// restent ensemble ici ; gardes posees avec leur chemin dans chaque routeur.
+app.use('/api', leaseEndingsRoutes); // Fins de bail : terme, reconduction, situation
+app.use('/api', leaseNoticesRoutes); // Conges, preavis, lettres de resiliation
+app.use('/api', leaseExitRoutes); // Sortie du locataire : etat des lieux, cles, depot
+app.use('/api', leaseArchiveRoutes); // Archives et conservation des baux
+app.use('/api', legalCasesRoutes); // Dossiers de contentieux
+app.use('/api', leaseEndingDocumentsRoutes); // Documents de fin de bail
+app.use('/api', leaseEndingsInsightsRoutes); // Indicateurs et syntheses de fin de bail
+app.use('/api', leaseAttachmentsRoutes); // Pieces jointes d'un bail
 app.use('/api/tenants', rentalRoutes); // Rental routes are tenant-scoped
 // Paiement locatif, parite Syndic : routeurs gestionnaire montes sur /api (gardes posees avec leur chemin).
 app.use('/api', rentalDeclaredPaymentRoutes); // Paiement de loyer declare, cote gestionnaire
@@ -344,6 +365,9 @@ app.use('/api/tenants/:tenantId/newsletter', newsletterRoutes); // Newsletter / 
 app.use('/api/newsletter', newsletterPublicRoutes); // Newsletter public (subscribe, confirm, unsubscribe)
 // Chemins litteraux du paiement declare AVANT les chemins a parametres de tenantPortalRoutes.
 app.use('/api/portal/tenant', tenantPortalDeclaredPaymentRoutes); // Paiement de loyer declare, portail locataire
+// Spec 053 : chemins litteraux /lease-ending* AVANT les chemins a parametres des portails.
+app.use('/api/portal/tenant', tenantPortalLeaseEndingRoutes); // Portail locataire : fin de bail, preavis en ligne
+app.use('/api/portal/owner', ownerPortalLeaseEndingRoutes); // Portail proprietaire : fins de bail, contentieux
 app.use('/api/portal/tenant', tenantPortalRoutes); // Tenant portal routes
 app.use('/api/portal/owner', ownerPortalRoutes); // Owner portal routes
 app.use('/api/portal/owner', ownerAccountPortalRouter); // Compte courant du proprietaire connecte

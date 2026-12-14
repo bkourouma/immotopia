@@ -581,6 +581,9 @@ export class TenantPortalService {
           where: {
             lease_id: leaseId,
             tenant_id: tenantId,
+            // Lot 7 : les pièces déposées (UPLOADED) n'ont pas encore de téléchargement portail.
+            origin: 'GENERATED',
+            visible_to_tenant: true,
             status: {
               not: 'VOID'
             }
@@ -1914,6 +1917,9 @@ export class TenantPortalService {
       const where: any = {
         lease_id: { in: leaseIds && leaseIds.length > 0 ? leaseIds : [leaseId] },
         tenant_id: tenantId,
+        // Lot 7 : les pièces déposées (UPLOADED) n'ont pas encore de téléchargement portail.
+        origin: 'GENERATED' as const,
+        visible_to_tenant: true,
         // Documents finaux seuls : ni brouillon, ni remplacé, ni annulé (H4).
         status: RentalDocumentStatus.FINAL
       };
@@ -1987,6 +1993,9 @@ export class TenantPortalService {
           id: documentId,
           lease_id: { in: leaseIds && leaseIds.length > 0 ? leaseIds : [leaseId] },
           tenant_id: tenantId,
+          // Lot 7 : pièces déposées exclues ; document non visible = 404.
+          origin: 'GENERATED',
+          visible_to_tenant: true,
           status: RentalDocumentStatus.FINAL
         }
       });
@@ -1996,7 +2005,7 @@ export class TenantPortalService {
       }
 
       // Get document file (T106)
-      const buffer = await getDocumentFile(tenantId, documentId);
+      const buffer = await getDocumentFile(tenantId, documentId, { ignoreLitigationScope: true });
 
       // Determine file name
       const fileExtension = document.file_path ? document.file_path.split('.').pop() : 'pdf';

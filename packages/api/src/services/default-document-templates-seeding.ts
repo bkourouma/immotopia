@@ -15,7 +15,7 @@ import { extractPlaceholders, uploadTemplate } from './document-template-service
 
 /**
  * Semis des modèles de documents globaux par défaut (bail habitation, bail
- * commercial, reçu de loyer, relevé locatif).
+ * commercial, reçu de loyer, relevé locatif, puis les 20 modèles de fin de bail).
  *
  * Utilisable en production dans le conteneur de l'API (pas de ts-node) :
  *   docker exec immotopia-prod-api node dist/scripts/seed-default-document-templates.js
@@ -81,6 +81,127 @@ export const DEFAULT_TEMPLATES: readonly DefaultTemplateConfig[] = [
     filename: 'RENT_STATEMENT.docx',
     legacyFilename: 'Releve_Compte.docx',
     name: 'Relevé de Compte Locatif (Par défaut)'
+  },
+  // Fin de bail, congé, sortie et contentieux (spec 053) : fichiers produits par le script de génération des modèles standard.
+  {
+    type: DocumentType.LEASE_END_NOTICE,
+    filename: 'LEASE_END_NOTICE.docx',
+    legacyFilename: 'LEASE_END_NOTICE.docx',
+    name: 'Avis d’échéance du bail (Par défaut)'
+  },
+  {
+    type: DocumentType.OWNER_END_INSTRUCTION_REQUEST,
+    filename: 'OWNER_END_INSTRUCTION_REQUEST.docx',
+    legacyFilename: 'OWNER_END_INSTRUCTION_REQUEST.docx',
+    name: 'Information du propriétaire sur l’échéance du bail et demande d’instruction (Par défaut)'
+  },
+  {
+    type: DocumentType.RENEWAL_PROPOSAL,
+    filename: 'RENEWAL_PROPOSAL.docx',
+    legacyFilename: 'RENEWAL_PROPOSAL.docx',
+    name: 'Proposition de renouvellement du bail (Par défaut)'
+  },
+  {
+    type: DocumentType.RENEWAL_ADDENDUM,
+    filename: 'RENEWAL_ADDENDUM.docx',
+    legacyFilename: 'RENEWAL_ADDENDUM.docx',
+    name: 'Avenant de renouvellement du bail (Par défaut)'
+  },
+  {
+    type: DocumentType.LANDLORD_REPOSSESSION_NOTICE,
+    filename: 'LANDLORD_REPOSSESSION_NOTICE.docx',
+    legacyFilename: 'LANDLORD_REPOSSESSION_NOTICE.docx',
+    name: 'Congé du bailleur pour reprise (Par défaut)'
+  },
+  {
+    type: DocumentType.NON_RENEWAL_NOTICE,
+    filename: 'NON_RENEWAL_NOTICE.docx',
+    legacyFilename: 'NON_RENEWAL_NOTICE.docx',
+    name: 'Notification de non-renouvellement motivée (Par défaut)'
+  },
+  {
+    type: DocumentType.TENANT_NOTICE_ACKNOWLEDGMENT,
+    filename: 'TENANT_NOTICE_ACKNOWLEDGMENT.docx',
+    legacyFilename: 'TENANT_NOTICE_ACKNOWLEDGMENT.docx',
+    name: 'Accusé de réception du préavis du locataire (Par défaut)'
+  },
+  {
+    type: DocumentType.RENEWAL_REQUEST_RESPONSE,
+    filename: 'RENEWAL_REQUEST_RESPONSE.docx',
+    legacyFilename: 'RENEWAL_REQUEST_RESPONSE.docx',
+    name: 'Réponse à la demande de renouvellement (Par défaut)'
+  },
+  {
+    type: DocumentType.EXIT_INSPECTION_CONVOCATION,
+    filename: 'EXIT_INSPECTION_CONVOCATION.docx',
+    legacyFilename: 'EXIT_INSPECTION_CONVOCATION.docx',
+    name: 'Convocation à l’état des lieux de sortie (Par défaut)'
+  },
+  {
+    type: DocumentType.KEYS_HANDOVER_REPORT,
+    filename: 'KEYS_HANDOVER_REPORT.docx',
+    legacyFilename: 'KEYS_HANDOVER_REPORT.docx',
+    name: 'Procès-verbal de remise des clés (Par défaut)'
+  },
+  {
+    type: DocumentType.EXIT_FINAL_STATEMENT,
+    filename: 'EXIT_FINAL_STATEMENT.docx',
+    legacyFilename: 'EXIT_FINAL_STATEMENT.docx',
+    name: 'Décompte de sortie (Par défaut)'
+  },
+  {
+    type: DocumentType.DEPOSIT_REFUND_LETTER,
+    filename: 'DEPOSIT_REFUND_LETTER.docx',
+    legacyFilename: 'DEPOSIT_REFUND_LETTER.docx',
+    name: 'Lettre de restitution du dépôt de garantie (Par défaut)'
+  },
+  {
+    type: DocumentType.LEASE_END_CERTIFICATE,
+    filename: 'LEASE_END_CERTIFICATE.docx',
+    legacyFilename: 'LEASE_END_CERTIFICATE.docx',
+    name: 'Attestation de fin de bail (Par défaut)'
+  },
+  {
+    type: DocumentType.PAYMENT_FORMAL_NOTICE,
+    filename: 'PAYMENT_FORMAL_NOTICE.docx',
+    legacyFilename: 'PAYMENT_FORMAL_NOTICE.docx',
+    name: 'Mise en demeure de payer (Par défaut)'
+  },
+  {
+    type: DocumentType.TERMINATION_REQUEST_LETTER,
+    filename: 'TERMINATION_REQUEST_LETTER.docx',
+    legacyFilename: 'TERMINATION_REQUEST_LETTER.docx',
+    name: 'Lettre de demande de résiliation (Par défaut)'
+  },
+  {
+    type: DocumentType.PAYMENT_PLAN_AGREEMENT,
+    filename: 'PAYMENT_PLAN_AGREEMENT.docx',
+    legacyFilename: 'PAYMENT_PLAN_AGREEMENT.docx',
+    name: 'Protocole d’accord et échéancier de règlement (Par défaut)'
+  },
+  {
+    type: DocumentType.VACATE_COMMITMENT,
+    filename: 'VACATE_COMMITMENT.docx',
+    legacyFilename: 'VACATE_COMMITMENT.docx',
+    name: 'Engagement de libérer les lieux (Par défaut)'
+  },
+  {
+    type: DocumentType.LEGAL_TRANSMITTAL_SLIP,
+    filename: 'LEGAL_TRANSMITTAL_SLIP.docx',
+    legacyFilename: 'LEGAL_TRANSMITTAL_SLIP.docx',
+    name: 'Bordereau de transmission au commissaire de justice ou à l’avocat (Par défaut)'
+  },
+  {
+    type: DocumentType.LEGAL_CASE_FOLLOWUP_SHEET,
+    filename: 'LEGAL_CASE_FOLLOWUP_SHEET.docx',
+    legacyFilename: 'LEGAL_CASE_FOLLOWUP_SHEET.docx',
+    name: 'Fiche de suivi du dossier contentieux (Par défaut)'
+  },
+  {
+    type: DocumentType.LEASE_AMENDMENT,
+    filename: 'LEASE_AMENDMENT.docx',
+    legacyFilename: 'LEASE_AMENDMENT.docx',
+    name: 'Avenant enregistré (Par défaut)'
   }
 ];
 

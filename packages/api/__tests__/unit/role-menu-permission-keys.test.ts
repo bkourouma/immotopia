@@ -41,4 +41,18 @@ describe('getMenuPermissionKeysForUser', () => {
     expect(await getMenuPermissionKeysForUser('u', 't', 'USER')).toEqual(['PROPERTIES_VIEW']);
     expect(getUserPermissions).toHaveBeenCalledWith('u', 't');
   });
+
+  it('renvoie telles quelles les permissions de fin de bail et de contentieux (spec 053)', async () => {
+    userRoleFindMany.mockResolvedValue([{ role: { key: 'TENANT_AGENT' } }]);
+    getUserPermissions.mockResolvedValue([
+      'RENTAL_LITIGATION_VIEW',
+      'RENTAL_LITIGATION_MANAGE',
+      'RENTAL_LEASES_ARCHIVE'
+    ]);
+    expect(await getMenuPermissionKeysForUser('u', 't', 'USER')).toEqual([
+      'RENTAL_LITIGATION_VIEW',
+      'RENTAL_LITIGATION_MANAGE',
+      'RENTAL_LEASES_ARCHIVE'
+    ]);
+  });
 });

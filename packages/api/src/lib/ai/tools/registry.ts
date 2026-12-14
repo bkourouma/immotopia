@@ -9,6 +9,7 @@ import { listPropertyDocumentsTool } from './list-property-documents';
 import { planWriteTool } from './plan-write';
 import { proposeFollowUpTool } from './propose-follow-up';
 import { prepareBudgetAlertTool } from './prepare-budget-alert';
+import { leaseEndingTools } from './lease-endings-tools';
 import { rentalAlertTools } from './prepare-rental-alerts';
 import { proposeRentalDocumentTool } from './propose-rental-document';
 import { searchLeasesTool } from './search-leases';
@@ -93,7 +94,8 @@ export const ALL_TOOLS: readonly CopilotToolDefinition[] = [
   planWriteTool,
   proposeFollowUpTool,
   prepareBudgetAlertTool,
-  ...rentalAlertTools
+  ...rentalAlertTools,
+  ...leaseEndingTools
 ] as readonly CopilotToolDefinition[];
 
 export type ToolFeature = CopilotToolDefinition['feature'];

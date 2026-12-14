@@ -19,12 +19,44 @@ jest.mock('../../src/services/document-template-service', () => ({
   uploadTemplate: (...args: unknown[]) => mockUpload(...args),
   extractPlaceholders: jest.fn().mockResolvedValue(['A'])
 }));
+// Les 20 modèles de fin de bail (spec 053) n'ont leur fichier livré qu'après `build-standard-docx-templates` :
+// tant qu'il manque, un octet factice le remplace (les quatre modèles d'origine restent lus sur disque).
+jest.mock('fs/promises', () => {
+  const actual = jest.requireActual('fs/promises');
+  const missingLeaseEnding = (file: string) => {
+    const { LEASE_ENDING_DOC_TYPES: types, LEASE_ENDING_TEMPLATE_META: meta } = jest.requireActual(
+      '../../src/lib/documents/docx-lease-ending-content'
+    );
+    return types.some((type: string) => `${meta[type].key}.docx` === require('path').basename(file));
+  };
+  return {
+    ...actual,
+    access: async (file: string, ...rest: unknown[]) => {
+      try {
+        return await actual.access(file, ...rest);
+      } catch (error) {
+        if (missingLeaseEnding(file)) return undefined;
+        throw error;
+      }
+    },
+    readFile: async (file: string, ...rest: unknown[]) => {
+      try {
+        return await actual.readFile(file, ...rest);
+      } catch (error) {
+        if (missingLeaseEnding(file)) return Buffer.from('docx');
+        throw error;
+      }
+    }
+  };
+});
 jest.mock('../../src/utils/assets-paths', () => ({
   ...jest.requireActual('../../src/utils/assets-paths'),
   getTemplatesWriteDir: () => mockWriteDir
 }));
 
+import { LEASE_ENDING_DOC_TYPES, LEASE_ENDING_TEMPLATE_META } from '../../src/lib/documents/docx-lease-ending-content';
 import {
+  DEFAULT_TEMPLATES,
   decideSeedAction,
   ensureTenantDefaultDocumentTemplates,
   MissingSuperAdminError,
@@ -77,16 +109,16 @@ describe('seedDefaultDocumentTemplates', () => {
     expect(mockUpload).not.toHaveBeenCalled();
   });
 
-  it('cree les 4 modeles avec le plus ancien SUPER_ADMIN', async () => {
+  it('cree les modeles (4 d origine + 20 de fin de bail) avec le plus ancien SUPER_ADMIN', async () => {
     mockPrisma.documentTemplate.findFirst.mockResolvedValue(null);
     mockPrisma.user.findFirst.mockResolvedValue({ id: 'admin-1' });
     mockUpload.mockImplementation(async () => ({ id: 'tpl' }));
 
     const report = await seedDefaultDocumentTemplates(insertOnly, log);
 
-    expect(report.created).toHaveLength(4);
+    expect(report.created).toHaveLength(DEFAULT_TEMPLATES.length);
     expect(report.errors).toHaveLength(0);
-    expect(mockUpload).toHaveBeenCalledTimes(4);
+    expect(mockUpload).toHaveBeenCalledTimes(DEFAULT_TEMPLATES.length);
     expect(mockUpload.mock.calls[0][0]).toBeNull();
     expect(mockUpload.mock.calls[0][5]).toBe('admin-1');
     expect(mockPrisma.user.create).not.toHaveBeenCalled();
@@ -100,7 +132,7 @@ describe('seedDefaultDocumentTemplates', () => {
 
     const report = await seedDefaultDocumentTemplates(insertOnly, log);
 
-    expect(report.skipped).toHaveLength(4);
+    expect(report.skipped).toHaveLength(DEFAULT_TEMPLATES.length);
     expect(report.created).toHaveLength(0);
     expect(mockPrisma.user.findFirst).not.toHaveBeenCalled();
     expect(mockUpload).not.toHaveBeenCalled();
@@ -115,7 +147,7 @@ describe('seedDefaultDocumentTemplates', () => {
     const report = await seedDefaultDocumentTemplates(insertOnly, log);
 
     expect(report.errors).toHaveLength(1);
-    expect(report.created).toHaveLength(3);
+    expect(report.created).toHaveLength(DEFAULT_TEMPLATES.length - 1);
   });
 });
 
@@ -127,11 +159,11 @@ describe('ensureTenantDefaultDocumentTemplates', () => {
     mockUpload.mockImplementation(async () => ({ id: 'tpl' }));
   });
 
-  it('cree les 4 modeles de l agence, par defaut et actifs, avec le createur fourni', async () => {
+  it('cree tous les modeles de l agence, par defaut et actifs, avec le createur fourni', async () => {
     const report = await ensureTenantDefaultDocumentTemplates('t1', { creatorUserId: 'sa-1' });
 
-    expect(report.created).toHaveLength(4);
-    expect(mockUpload).toHaveBeenCalledTimes(4);
+    expect(report.created).toHaveLength(DEFAULT_TEMPLATES.length);
+    expect(mockUpload).toHaveBeenCalledTimes(DEFAULT_TEMPLATES.length);
     expect(mockUpload.mock.calls[0][0]).toBe('t1');
     expect(mockUpload.mock.calls[0][5]).toBe('sa-1');
     expect(mockPrisma.user.findFirst).not.toHaveBeenCalled();
@@ -158,20 +190,49 @@ describe('ensureTenantDefaultDocumentTemplates', () => {
     );
     const report = await ensureTenantDefaultDocumentTemplates('t1', { creatorUserId: 'sa-1' });
     expect(report.skipped).toEqual(['RENT_RECEIPT']);
-    expect(report.created).toHaveLength(3);
-    expect(mockUpload).toHaveBeenCalledTimes(3);
+    expect(report.created).toHaveLength(DEFAULT_TEMPLATES.length - 1);
+    expect(mockUpload).toHaveBeenCalledTimes(DEFAULT_TEMPLATES.length - 1);
   });
 
   it('continue quand un type echoue', async () => {
     mockUpload.mockRejectedValueOnce(new Error('disque plein'));
     const report = await ensureTenantDefaultDocumentTemplates('t1', { creatorUserId: 'sa-1' });
     expect(report.errors).toHaveLength(1);
-    expect(report.created).toHaveLength(3);
+    expect(report.created).toHaveLength(DEFAULT_TEMPLATES.length - 1);
   });
 
   it('dryRun n ecrit rien', async () => {
     const report = await ensureTenantDefaultDocumentTemplates('t1', { dryRun: true });
-    expect(report.created).toHaveLength(4);
+    expect(report.created).toHaveLength(DEFAULT_TEMPLATES.length);
     expect(mockUpload).not.toHaveBeenCalled();
+  });
+});
+
+describe('DEFAULT_TEMPLATES : modeles de fin de bail (spec 053)', () => {
+  it('compte 24 modeles : 4 d origine + 20 de fin de bail', () => {
+    expect(DEFAULT_TEMPLATES).toHaveLength(24);
+    expect(LEASE_ENDING_DOC_TYPES).toHaveLength(20);
+  });
+
+  it('porte chacun des 20 types, une seule fois, avec nom et fichier uniques', () => {
+    const types = DEFAULT_TEMPLATES.map(config => config.type as string);
+    for (const type of LEASE_ENDING_DOC_TYPES) expect(types.filter(candidate => candidate === type)).toHaveLength(1);
+    expect(new Set(types).size).toBe(types.length);
+    expect(new Set(DEFAULT_TEMPLATES.map(config => config.name)).size).toBe(DEFAULT_TEMPLATES.length);
+    expect(new Set(DEFAULT_TEMPLATES.map(config => config.filename)).size).toBe(DEFAULT_TEMPLATES.length);
+  });
+
+  it('chaque nom est lisible et porte le suffixe des modeles livres', () => {
+    for (const config of DEFAULT_TEMPLATES) {
+      expect(config.name).toMatch(/ \(Par défaut\)$/);
+      expect(config.filename).toBe(`${config.type}.docx`);
+    }
+  });
+
+  it('le nom de chaque modele de fin de bail reprend le titre du modele standard', () => {
+    for (const type of LEASE_ENDING_DOC_TYPES) {
+      const config = DEFAULT_TEMPLATES.find(candidate => candidate.type === type)!;
+      expect(config.name).toBe(`${LEASE_ENDING_TEMPLATE_META[type].title} (Par défaut)`);
+    }
   });
 });

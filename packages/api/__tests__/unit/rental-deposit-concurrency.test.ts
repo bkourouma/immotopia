@@ -97,6 +97,10 @@ const mockPrisma: Row = {
   })
 };
 
+// Garde « bail clos » (spec 053) : hors sujet ici, le test ne mocke pas rentalLease.
+jest.mock('../../src/lib/lease-endings/lease-guards', () => ({
+  assertLeaseWritable: jest.fn().mockResolvedValue(undefined)
+}));
 jest.mock('../../src/utils/database', () => ({
   prisma: new Proxy({}, { get: (_t, prop) => (mockPrisma as any)[prop] })
 }));

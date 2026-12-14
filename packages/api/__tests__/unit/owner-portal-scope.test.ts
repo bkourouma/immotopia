@@ -93,11 +93,21 @@ beforeEach(() => {
     { id: 'tk-foreign', tenant_id: TENANT, property_id: FOREIGN }
   ];
   store.documents = [
-    { id: 'doc-own-lease', tenant_id: TENANT, status: 'FINAL', lease_id: 'lease-own', lease: { property_id: OWN } },
+    {
+      id: 'doc-own-lease',
+      tenant_id: TENANT,
+      status: 'FINAL',
+      origin: 'GENERATED',
+      visible_to_owner: true,
+      lease_id: 'lease-own',
+      lease: { property_id: OWN }
+    },
     {
       id: 'doc-own-inst',
       tenant_id: TENANT,
       status: 'FINAL',
+      origin: 'GENERATED',
+      visible_to_owner: true,
       lease_id: null,
       installment: { lease: { property_id: OWN } }
     },
@@ -105,6 +115,8 @@ beforeEach(() => {
       id: 'doc-foreign-lease',
       tenant_id: TENANT,
       status: 'FINAL',
+      origin: 'GENERATED',
+      visible_to_owner: true,
       lease_id: FOREIGN_LEASE,
       lease: { property_id: FOREIGN }
     },
@@ -112,6 +124,8 @@ beforeEach(() => {
       id: 'doc-foreign-inst',
       tenant_id: TENANT,
       status: 'FINAL',
+      origin: 'GENERATED',
+      visible_to_owner: true,
       lease_id: null,
       installment: { lease: { property_id: FOREIGN } }
     },
@@ -119,6 +133,8 @@ beforeEach(() => {
       id: 'doc-foreign-pay',
       tenant_id: TENANT,
       status: 'FINAL',
+      origin: 'GENERATED',
+      visible_to_owner: true,
       lease_id: null,
       payment: { lease: { property_id: FOREIGN } }
     }
@@ -195,6 +211,8 @@ describe('portail propriétaire — le filtre propertyId restreint le périmètr
         id: 'doc-own-' + status,
         tenant_id: TENANT,
         status,
+        origin: 'GENERATED',
+        visible_to_owner: true,
         lease_id: 'lease-own',
         lease: { property_id: OWN }
       });

@@ -544,6 +544,9 @@ const TenantSubscriptionSettings = lazy(() =>
     default: m.TenantSubscriptionSettings
   }))
 );
+const LeaseEndingSettingsPage = lazy(
+  () => import(/* webpackChunkName: "settings" */ './pages/settings/LeaseEndingSettingsPage')
+);
 const FormFieldSettingsPage = lazy(() =>
   import(/* webpackChunkName: "settings" */ './pages/settings/FormFieldSettingsPage').then(m => ({
     default: m.FormFieldSettingsPage
@@ -590,6 +593,22 @@ const LeaseFormPage = lazy(() =>
 );
 const LeaseDetailPage = lazy(() =>
   import(/* webpackChunkName: "rental" */ './pages/rental/LeaseDetailPage').then(m => ({ default: m.LeaseDetailPage }))
+);
+// Fin de bail, congés, sorties et contentieux (spec 053)
+const LeaseEndingsPage = lazy(() => import(/* webpackChunkName: "rental" */ './pages/rental/LeaseEndingsPage'));
+const LeaseNoticesRegisterPage = lazy(
+  () => import(/* webpackChunkName: "rental" */ './pages/rental/LeaseNoticesRegisterPage')
+);
+const LegalCasesPage = lazy(() => import(/* webpackChunkName: "rental" */ './pages/rental/LegalCasesPage'));
+const LegalCaseDetailPage = lazy(() => import(/* webpackChunkName: "rental" */ './pages/rental/LegalCaseDetailPage'));
+const LegalPartnersPage = lazy(() => import(/* webpackChunkName: "rental" */ './pages/rental/LegalPartnersPage'));
+const LeaseExitsPage = lazy(() => import(/* webpackChunkName: "rental" */ './pages/rental/LeaseExitsPage'));
+const LeaseRetentionPage = lazy(() => import(/* webpackChunkName: "rental" */ './pages/rental/LeaseRetentionPage'));
+const LeaseEndingsCalendarPage = lazy(
+  () => import(/* webpackChunkName: "rental" */ './pages/rental/LeaseEndingsCalendarPage')
+);
+const LeaseEndingsIndicatorsPage = lazy(
+  () => import(/* webpackChunkName: "rental" */ './pages/rental/LeaseEndingsIndicatorsPage')
 );
 const Installments = lazy(() =>
   import(/* webpackChunkName: "rental" */ './pages/rental/Installments').then(m => ({ default: m.Installments }))
@@ -739,6 +758,9 @@ const HelpCenterPage = lazy(() =>
 // Reports page
 // Tenant Portal pages
 const TenantDashboard = lazy(() => import(/* webpackChunkName: "tenant-portal" */ './pages/TenantPortal/Dashboard'));
+const TenantLeaseEnding = lazy(
+  () => import(/* webpackChunkName: "tenant-portal" */ './pages/TenantPortal/LeaseEnding')
+);
 const TenantLease = lazy(() => import(/* webpackChunkName: "tenant-portal" */ './pages/TenantPortal/Lease'));
 const TenantPayments = lazy(() => import(/* webpackChunkName: "tenant-portal" */ './pages/TenantPortal/Payments'));
 const TenantDeposit = lazy(() => import(/* webpackChunkName: "tenant-portal" */ './pages/TenantPortal/Deposit'));
@@ -751,6 +773,11 @@ const OwnerDashboard = lazy(() => import(/* webpackChunkName: "owner-portal" */ 
 const OwnerProperties = lazy(() => import(/* webpackChunkName: "owner-portal" */ './pages/OwnerPortal/Properties'));
 const OwnerPropertyDetails = lazy(
   () => import(/* webpackChunkName: "owner-portal" */ './pages/OwnerPortal/PropertyDetails')
+);
+const OwnerLeaseEndings = lazy(() => import(/* webpackChunkName: "owner-portal" */ './pages/OwnerPortal/LeaseEndings'));
+const OwnerLegalCases = lazy(() => import(/* webpackChunkName: "owner-portal" */ './pages/OwnerPortal/LegalCases'));
+const OwnerLegalCaseDetail = lazy(
+  () => import(/* webpackChunkName: "owner-portal" */ './pages/OwnerPortal/LegalCaseDetail')
 );
 const OwnerLeases = lazy(() => import(/* webpackChunkName: "owner-portal" */ './pages/OwnerPortal/Leases'));
 const OwnerLeaseDetails = lazy(() => import(/* webpackChunkName: "owner-portal" */ './pages/OwnerPortal/LeaseDetails'));
@@ -1150,6 +1177,14 @@ function App() {
                             element={<TenantSubscriptionSettings />}
                           />
                           <Route path="/tenant/:tenantId/settings/formulaires" element={<FormFieldSettingsPage />} />
+                          <Route
+                            path="/tenant/:tenantId/settings/fin-de-bail"
+                            element={
+                              <ProtectedRoute requiredPermissions="RENTAL_LEASES_ARCHIVE">
+                                <LeaseEndingSettingsPage />
+                              </ProtectedRoute>
+                            }
+                          />
                           <Route path="/tenant/:tenantId/settings/facturation" element={<TenantBillingSettings />} />
                           <Route path="/tenant/:tenantId/documents/templates" element={<DocumentTemplates />} />
                           <Route path="/tenant/:tenantId/signatures" element={<SignaturesPage />} />
@@ -1170,6 +1205,49 @@ function App() {
                           <Route path="/tenant/:tenantId/rental/leases/new" element={<LeaseFormPage />} />
                           <Route path="/tenant/:tenantId/rental/leases/:leaseId" element={<LeaseDetailPage />} />
                           <Route path="/tenant/:tenantId/rental/leases/:leaseId/edit" element={<LeaseFormPage />} />
+                          <Route path="/tenant/:tenantId/rental/lease-endings" element={<LeaseEndingsPage />} />
+                          <Route
+                            path="/tenant/:tenantId/rental/lease-endings/calendar"
+                            element={<LeaseEndingsCalendarPage />}
+                          />
+                          <Route
+                            path="/tenant/:tenantId/rental/lease-endings/indicators"
+                            element={<LeaseEndingsIndicatorsPage />}
+                          />
+                          <Route path="/tenant/:tenantId/rental/notices" element={<LeaseNoticesRegisterPage />} />
+                          <Route path="/tenant/:tenantId/rental/exits" element={<LeaseExitsPage />} />
+                          <Route
+                            path="/tenant/:tenantId/rental/legal-cases"
+                            element={
+                              <ProtectedRoute requiredPermissions="RENTAL_LITIGATION_VIEW">
+                                <LegalCasesPage />
+                              </ProtectedRoute>
+                            }
+                          />
+                          <Route
+                            path="/tenant/:tenantId/rental/legal-cases/:caseId"
+                            element={
+                              <ProtectedRoute requiredPermissions="RENTAL_LITIGATION_VIEW">
+                                <LegalCaseDetailPage />
+                              </ProtectedRoute>
+                            }
+                          />
+                          <Route
+                            path="/tenant/:tenantId/rental/legal-partners"
+                            element={
+                              <ProtectedRoute requiredPermissions="RENTAL_LITIGATION_VIEW">
+                                <LegalPartnersPage />
+                              </ProtectedRoute>
+                            }
+                          />
+                          <Route
+                            path="/tenant/:tenantId/rental/lease-retention"
+                            element={
+                              <ProtectedRoute requiredPermissions="RENTAL_LEASES_ARCHIVE">
+                                <LeaseRetentionPage />
+                              </ProtectedRoute>
+                            }
+                          />
                           <Route path="/tenant/:tenantId/rental/installments" element={<Installments />} />
                           <Route
                             path="/tenant/:tenantId/rental/installments/:installmentId"
@@ -1496,6 +1574,7 @@ function App() {
                         >
                           <Route index element={<TenantDashboard />} />
                           <Route path="lease" element={<TenantLease />} />
+                          <Route path="lease-ending" element={<TenantLeaseEnding />} />
                           <Route path="payments" element={<TenantPayments />} />
                           <Route path="deposit" element={<TenantDeposit />} />
                           <Route path="maintenance" element={<TenantMaintenance />} />
@@ -1517,6 +1596,9 @@ function App() {
                           <Route path="properties/:id" element={<OwnerPropertyDetails />} />
                           <Route path="leases" element={<OwnerLeases />} />
                           <Route path="leases/:id" element={<OwnerLeaseDetails />} />
+                          <Route path="lease-endings" element={<OwnerLeaseEndings />} />
+                          <Route path="legal-cases" element={<OwnerLegalCases />} />
+                          <Route path="legal-cases/:caseId" element={<OwnerLegalCaseDetail />} />
                           <Route path="revenues" element={<OwnerRevenues />} />
                           <Route path="installments" element={<OwnerInstallments />} />
                           <Route path="payments" element={<OwnerPayments />} />

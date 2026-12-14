@@ -15,7 +15,7 @@ export function resolveLeaseTab(requested: string | null, availableKeys: readonl
   return requested !== null && availableKeys.includes(requested) ? requested : fallback;
 }
 
-const LEASE_TAB_PARAM_PREFIXES = ['ech.', 'pai.', 'pen.', 'doc.'];
+const LEASE_TAB_PARAM_PREFIXES = ['ech.', 'pai.', 'pen.', 'doc.', 'cng.', 'ctx.', 'pcs.'];
 
 /** Change d'onglet sans conserver les critères des autres listes intégrées. */
 export function withLeaseTab(previous: URLSearchParams, key: string): URLSearchParams {
@@ -30,9 +30,9 @@ export function withLeaseTab(previous: URLSearchParams, key: string): URLSearchP
 /**
  * Onglets qui restent montés une fois ouverts : ils portent un formulaire en
  * ligne dont la saisie serait perdue au changement d'onglet (mouvement de dépôt
- * de garantie, mode édition d'un état des lieux). Les autres, à gros tableaux, sont démontés quand on les quitte.
+ * de garantie, mode édition d'un état des lieux, formulaire de sortie). Les autres, à gros tableaux, sont démontés quand on les quitte.
  */
-export const LEASE_KEEP_MOUNTED_TABS: readonly string[] = ['deposit', 'inspections'];
+export const LEASE_KEEP_MOUNTED_TABS: readonly string[] = ['deposit', 'inspections', 'exit'];
 
 /**
  * Pose `destroyOnHidden` par onglet (la prop globale de `<Tabs>` l'emporterait

@@ -29,7 +29,7 @@ describe('listDocuments : where', () => {
 
   it('sans filtre : seulement l agence', async () => {
     await listDocuments('T1');
-    expect(whereOf()).toEqual({ tenant_id: 'T1' });
+    expect(whereOf()).toEqual({ tenant_id: 'T1', legal_case_id: null }); // 053 : sans RENTAL_LITIGATION_VIEW
   });
 
   it('recherche sur numéro, titre et numéro de bail, avec le tenant et le bail', async () => {
@@ -37,6 +37,7 @@ describe('listDocuments : where', () => {
     const contains = { contains: 'bail', mode: 'insensitive' };
     expect(whereOf()).toEqual({
       tenant_id: 'T1',
+      legal_case_id: null,
       lease_id: 'L1',
       AND: [{ OR: [{ document_number: contains }, { title: contains }, { lease: { is: { lease_number: contains } } }] }]
     });

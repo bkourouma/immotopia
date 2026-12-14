@@ -58,7 +58,7 @@ export const leaseContractSource: SignatureDocumentSource = {
     }
     const { getDocumentFile } = await import('../../../services/document-generation-service');
     const { convertDocxToPdf } = await import('../../pdf-convert');
-    const file = await getDocumentFile(ctx.tenantId, document.id);
+    const file = await getDocumentFile(ctx.tenantId, document.id, { ignoreLitigationScope: true });
     const pdf = document.mime_type === 'application/pdf' ? file : await convertDocxToPdf(file);
     if (pdf.subarray(0, 4).toString('latin1') !== '%PDF') {
       throw new AppError(t('La conversion du contrat en PDF a échoué.'), 502, 'SERVICE_UNAVAILABLE');

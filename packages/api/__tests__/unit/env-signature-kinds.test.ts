@@ -82,3 +82,26 @@ describe('SIGNATURE_PROVIDER_REQUIRED_KINDS', () => {
     }
   });
 });
+
+describe('SIGNATURE_DOCUMENT_KINDS', () => {
+  it('RENTAL_DOCUMENT figure dans la liste, alignée sur l’enum Prisma SignatureDocumentKind', () => {
+    // Lu dans le schéma : le client Prisma est simulé par de nombreux tests.
+    const fs = require('fs') as typeof import('fs');
+    const path = require('path') as typeof import('path');
+    const schema = fs.readFileSync(path.join(__dirname, '../../prisma/schema.prisma'), 'utf8');
+    const block = /enum SignatureDocumentKind \{([^}]*)\}/.exec(schema);
+    expect(block).not.toBeNull();
+    const enumValues = block![1]
+      .split(/\r?\n/)
+      .map(line => line.replace(/\/\/.*$/, '').trim())
+      .filter(Boolean)
+      .sort();
+    process.env = { ...saved, ...BASE_ENV };
+    let kinds: readonly string[] = [];
+    jest.isolateModules(() => {
+      kinds = require('../../src/config/env').SIGNATURE_DOCUMENT_KINDS;
+    });
+    expect(enumValues).toContain('RENTAL_DOCUMENT');
+    expect([...kinds].sort()).toEqual(enumValues);
+  });
+});
