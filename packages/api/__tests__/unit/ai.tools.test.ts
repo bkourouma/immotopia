@@ -476,6 +476,34 @@ describe('search_leases', () => {
     expect((result.modelResult.items as Array<{ id: string }>).map(i => i.id)).toEqual(['l-1', 'l-3']);
   });
 
+  it('renvoie total, truncated, offset et nextOffset (liste complète sans filtre)', async () => {
+    mockListLeases.mockResolvedValue({
+      data: [lease(1, 'Awa Koné'), lease(2, 'Jean Traoré')],
+      pagination: { page: 1, limit: 2, total: 5, totalPages: 3 }
+    });
+    const result = await tool('search_leases').execute({ leaseNumber: '', renterName: '', limit: 2 }, ctx());
+    expect(mockListLeases).toHaveBeenCalledWith(TENANT, expect.objectContaining({ search: '' }), { page: 1, limit: 2 });
+    expect(result.modelResult).toMatchObject({ total: 5, count: 2, offset: 0, truncated: true, nextOffset: null });
+  });
+
+  it('total exact et truncated=false quand toute la liste tient dans la page', async () => {
+    mockListLeases.mockResolvedValue({
+      data: [lease(1, 'Awa Koné')],
+      pagination: { page: 1, limit: 10, total: 1, totalPages: 1 }
+    });
+    const result = await tool('search_leases').execute({}, ctx());
+    expect(result.modelResult).toMatchObject({ total: 1, count: 1, truncated: false });
+  });
+
+  it('filtre par locataire : total = correspondances, truncated si au-delà de la limite', async () => {
+    mockListLeases.mockResolvedValue({
+      data: [lease(1, 'Awa Koné'), lease(2, 'Kone Ibrahim'), lease(3, 'Koné Paul')],
+      pagination: { page: 1, limit: 50, total: 3, totalPages: 1 }
+    });
+    const result = await tool('search_leases').execute({ renterName: 'kone', limit: 2 }, ctx());
+    expect(result.modelResult).toMatchObject({ total: 3, count: 2, truncated: true });
+  });
+
   it('refuse un bien d’une autre agence (NotFoundError) sans interroger les baux', async () => {
     mockGetPropertyForTenant.mockRejectedValue(new NotFoundError('Bien introuvable.'));
     await expect(tool('search_leases').execute({ propertyId: PROPERTY_ID }, ctx())).rejects.toBeInstanceOf(

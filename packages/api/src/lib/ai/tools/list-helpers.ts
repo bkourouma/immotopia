@@ -61,7 +61,7 @@ export function pageArgs(input: { limit?: number; offset?: number }): ListPageAr
   return { limit: clampLimit(input.limit), offset: Math.max(input.offset ?? 0, 0) };
 }
 
-export type ListRecord = Record<string, string | number | null> & { id: string; href: string };
+export type ListRecord = Record<string, string | number | null> & { id: string; href?: string };
 
 /**
  * Résultat d'un listing : `items` (page courante), `total` exact de la

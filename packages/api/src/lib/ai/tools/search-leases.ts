@@ -61,20 +61,29 @@ export const searchLeasesTool: CopilotToolDefinition<typeof inputSchema> = {
     const filters = { status: input.status, propertyId: input.propertyId, search: input.leaseNumber };
     const wanted = input.renterName ? normalize(input.renterName) : null;
     const rows: LeaseRow[] = [];
+    // Total exact des baux correspondants (filtre en mémoire : exact seulement si le parcours est complet).
+    let total = 0;
+    let exact = true;
 
     if (!wanted) {
-      const { data } = await listLeases(ctx.tenantId, filters, { page: 1, limit });
+      const { data, pagination } = await listLeases(ctx.tenantId, filters, { page: 1, limit });
       rows.push(...(data as unknown as LeaseRow[]));
+      total = pagination?.total ?? rows.length;
     } else {
       // Pas de recherche par locataire côté service : filtre en mémoire.
+      exact = false;
       for (let page = 1; page <= MAX_SCANNED_PAGES && rows.length < limit; page += 1) {
         const { data, pagination } = await listLeases(ctx.tenantId, filters, { page, limit: PAGE_SIZE });
         for (const lease of data as unknown as LeaseRow[]) {
           const name = lease.primaryRenter?.user?.fullName;
           if (name && normalize(name).includes(wanted)) rows.push(lease);
         }
-        if (page >= pagination.totalPages) break;
+        if (page >= pagination.totalPages) {
+          exact = true;
+          break;
+        }
       }
+      total = rows.length;
     }
 
     const items: LeaseCardItem[] = rows.slice(0, limit).map(lease => ({
@@ -90,6 +99,11 @@ export const searchLeasesTool: CopilotToolDefinition<typeof inputSchema> = {
 
     for (const item of items) ctx.seenLeaseIds.add(item.id);
 
-    return outcome({ count: items.length, items }, { type: 'lease_results', items });
+    // Pas de paramètre `offset` sur cet outil : la page est toujours la première.
+    const truncated = !exact || items.length < total;
+    return outcome(
+      { total: Math.max(total, items.length), count: items.length, offset: 0, truncated, nextOffset: null, items },
+      { type: 'lease_results', items }
+    );
   }
 };
