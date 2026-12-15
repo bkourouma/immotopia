@@ -241,7 +241,7 @@ export interface FakeModel {
   deleteMany: jest.Mock;
 }
 
-function createModel(name: string): FakeModel {
+export function createModel(name: string): FakeModel {
   const model: any = { rows: [] as Row[] };
   const find = (args: any = {}) =>
     sortRows(
