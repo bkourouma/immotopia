@@ -10,7 +10,8 @@ import type {
   FieldDef,
   FieldValue,
   FormStepDef,
-  FormValues
+  FormValues,
+  StepDef
 } from '../../types/document-generator';
 
 /**
@@ -79,17 +80,46 @@ function isBlankPrefill(value: FieldValue): boolean {
   return value === null || value === undefined || value === '';
 }
 
+/** Résultat d'un rapprochement de pré-remplissage. */
+export interface PrefillOutcome {
+  values: FormValues;
+  /** Clés dont la valeur courante vient du serveur et n'a pas été modifiée à la main. */
+  prefilledKeys: Set<string>;
+}
+
+function resetValue(defaults: FormValues, key: string): FieldValue | undefined {
+  const initial = defaults[key];
+  return Array.isArray(initial) ? [...initial] : initial;
+}
+
 /**
- * Applique un préremplissage serveur : il écrase les valeurs courantes, sauf
- * celles que l'utilisateur a déjà modifiées, et une valeur vide n'efface rien.
+ * Rapproche les valeurs d'une nouvelle réponse de pré-remplissage : les clés
+ * remplies précédemment par le serveur et absentes (ou vides) de la nouvelle
+ * réponse reviennent à leur défaut (`defaults` = `buildInitialValues`), sauf si
+ * l'utilisateur les a modifiées. Une réponse vide (sélection vidée) réinitialise
+ * donc tout ce que le serveur avait rempli.
  */
-export function mergePrefill(current: FormValues, prefilled: FormValues, touched: ReadonlySet<string>): FormValues {
-  const merged: FormValues = { ...current };
+export function reconcilePrefill(
+  current: FormValues,
+  prefilled: FormValues,
+  touched: ReadonlySet<string>,
+  previousKeys: ReadonlySet<string>,
+  defaults: FormValues
+): PrefillOutcome {
+  const values: FormValues = { ...current };
+  const prefilledKeys = new Set<string>();
+  for (const key of previousKeys) {
+    if (touched.has(key) || !isBlankPrefill(prefilled[key])) continue;
+    const initial = resetValue(defaults, key);
+    if (initial === undefined) delete values[key];
+    else values[key] = initial;
+  }
   for (const [key, value] of Object.entries(prefilled)) {
     if (touched.has(key) || isBlankPrefill(value)) continue;
-    merged[key] = value;
+    values[key] = value;
+    prefilledKeys.add(key);
   }
-  return merged;
+  return { values, prefilledKeys };
 }
 
 /**
@@ -121,12 +151,11 @@ function isEmptyValue(field: FieldDef, value: FieldValue): boolean {
 }
 
 function isValidIsoDate(value: string): boolean {
-  if (ISO_DATE.test(value)) {
-    const [year, month, day] = value.split('-').map(Number);
-    const date = new Date(Date.UTC(year, month - 1, day));
-    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-  }
-  return dayjs(value).isValid();
+  // Aligné sur le serveur (validation.ts) : seul AAAA-MM-JJ, jour réel du calendrier.
+  if (!ISO_DATE.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
 function toNumber(value: FieldValue): number | null {
@@ -192,6 +221,76 @@ export function validateFields(fields: FieldDef[], values: FormValues): Record<s
     if (message) errors[field.key] = message;
   }
   return errors;
+}
+
+/** Erreur d'une étape d'entité obligatoire non renseignée, ou `undefined`. */
+export function entityStepError(step: EntityStepDef, steps: StepDef[], selection: EntitySelection): string | undefined {
+  if (!step.required || selection[step.key]) return undefined;
+  if (!isEntityStepReady(step, selection)) {
+    const parent = steps.find(candidate => candidate.key === step.dependsOn);
+    return t("Choisissez d'abord : {{label}}", { label: parent?.label ?? '' });
+  }
+  return t('Cette sélection est obligatoire');
+}
+
+export interface FullValidation {
+  entityErrors: Record<string, string>;
+  errors: Record<string, string>;
+  /** Index de la première étape invalide, -1 si tout est valide. */
+  firstInvalid: number;
+  /** Clé à focaliser (`entity:<étape>` pour une étape d'entité). */
+  firstField?: string;
+}
+
+/** Revalidation complète : entités requises, puis champs visibles de chaque étape. */
+export function validateAll(steps: StepDef[], selection: EntitySelection, values: FormValues): FullValidation {
+  const result: FullValidation = { entityErrors: {}, errors: {}, firstInvalid: -1 };
+  const flag = (index: number, field: string) => {
+    if (result.firstInvalid >= 0) return;
+    result.firstInvalid = index;
+    result.firstField = field;
+  };
+  steps.forEach((step, index) => {
+    if (step.kind === 'entity') {
+      const message = entityStepError(step, steps, selection);
+      if (!message) return;
+      result.entityErrors[step.key] = message;
+      flag(index, `entity:${step.key}`);
+      return;
+    }
+    const found = validateFields(step.fields, values);
+    Object.assign(result.errors, found);
+    const first = visibleFields(step.fields, values).find(field => found[field.key]);
+    if (first) flag(index, first.key);
+  });
+  return result;
+}
+
+export interface ServerFieldErrors {
+  byField: Record<string, string>;
+  stepIndex: number;
+  firstKey?: string;
+}
+
+function formFieldKeys(step: StepDef): string[] {
+  return step.kind === 'form' ? step.fields.map(field => field.key) : [];
+}
+
+/**
+ * Rattache les erreurs par champ d'une réponse 400 aux champs connus des
+ * étapes ; `null` si aucune ne correspond.
+ */
+export function attachServerErrors(steps: StepDef[], raw: unknown): ServerFieldErrors | null {
+  if (!Array.isArray(raw)) return null;
+  const known = new Set(steps.flatMap(formFieldKeys));
+  const byField: Record<string, string> = {};
+  for (const item of raw as Array<{ field?: string; message?: string } | null>) {
+    if (item?.field && item.message && known.has(item.field)) byField[item.field] = item.message;
+  }
+  if (Object.keys(byField).length === 0) return null;
+  const stepIndex = steps.findIndex(step => formFieldKeys(step).some(key => byField[key]));
+  const firstKey = formFieldKeys(steps[stepIndex]).find(key => byField[key]);
+  return { byField, stepIndex, firstKey };
 }
 
 // ---------------------------------------------------------------- entités

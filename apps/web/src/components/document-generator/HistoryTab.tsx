@@ -181,7 +181,7 @@ export function HistoryTab({ tenantId, types }: HistoryTabProps) {
           >
             {t('Télécharger')}
           </Button>
-          {row.status !== 'VOID' && (
+          {row.status !== 'VOID' && row.canVoid && (
             <ConfirmAction {...confirmTexts(row)} danger onConfirm={() => handleVoid(row)}>
               <Button
                 type="link"
@@ -199,7 +199,7 @@ export function HistoryTab({ tenantId, types }: HistoryTabProps) {
   ];
 
   const secondaryActions = (row: GeneratedDocumentRow): MenuProps['items'] =>
-    row.status === 'VOID'
+    row.status === 'VOID' || !row.canVoid
       ? undefined
       : [
           {

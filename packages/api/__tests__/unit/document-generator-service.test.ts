@@ -8,6 +8,9 @@ import { createHash } from 'crypto';
  */
 
 const mockPrisma = {
+  $queryRaw: jest.fn(),
+  property: { findMany: jest.fn() },
+  rentalDocument: { deleteMany: jest.fn() },
   generatedDocument: {
     findMany: jest.fn(),
     findFirst: jest.fn(),
@@ -152,6 +155,9 @@ beforeEach(() => {
     title: 'Avis DG'
   });
   mockPrisma.generatedDocument.findMany.mockResolvedValue([]);
+  mockPrisma.$queryRaw.mockResolvedValue([{ max: null }]);
+  mockPrisma.property.findMany.mockResolvedValue([]);
+  mockPrisma.rentalDocument.deleteMany.mockResolvedValue({ count: 1 });
   mockPrisma.generatedDocument.create.mockImplementation(async ({ data }: any) => ({
     id: 'doc-1',
     number: data.number,
@@ -182,17 +188,103 @@ describe('numérotation', () => {
     expect(mockedLock).toHaveBeenCalledWith(`generated-document:${TENANT}:${year}`, expect.any(Function));
   });
 
-  it('suit le plus grand numéro existant, annulés compris, et lit avec tenantId', async () => {
-    mockPrisma.generatedDocument.findMany.mockResolvedValue([
-      { number: `DG-${year}-0003` },
-      { number: `DG-${year}-0012` },
-      { number: `DG-${year}-0009` }
-    ]);
+  it('suit le plus grand suffixe existant (lecture bornée, filtrée par agence)', async () => {
+    mockPrisma.$queryRaw.mockResolvedValue([{ max: BigInt(12) }]);
     const result = await generateDocumentForType(ACTOR, request);
     expect(result.number).toBe(`DG-${year}-0013`);
-    const where = mockPrisma.generatedDocument.findMany.mock.calls[0][0].where;
-    expect(where.tenantId).toBe(TENANT);
-    expect(where.number.startsWith).toBe(`DG-${year}-`);
+    expect(mockPrisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.generatedDocument.findMany).not.toHaveBeenCalled();
+    const sql = mockPrisma.$queryRaw.mock.calls[0][0];
+    expect(sql.values).toEqual(expect.arrayContaining([TENANT, `DG-${year}-%`]));
+  });
+
+  it.each([
+    [9999, `DG-${year}-10000`],
+    [10000, `DG-${year}-10001`]
+  ])('après %i : %s (numérique, pas lexicographique)', async (max, expected) => {
+    mockPrisma.$queryRaw.mockResolvedValue([{ max: BigInt(max) }]);
+    const result = await generateDocumentForType(ACTOR, request);
+    expect(result.number).toBe(expected);
+  });
+});
+
+describe('collision de numéro (P2002)', () => {
+  const p2002 = () =>
+    Object.assign(new Error('Unique constraint'), { code: 'P2002', meta: { target: ['tenantId', 'number'] } });
+  const leaseResolved = { lease: { kind: 'lease', id: LEASE_ID, record: { id: LEASE_ID, property_id: PROPERTY_ID } } };
+
+  it('une collision puis succès : numéro recalculé, fichier réécrit, orphelin supprimé', async () => {
+    mockPrisma.$queryRaw.mockResolvedValueOnce([{ max: null }]).mockResolvedValueOnce([{ max: BigInt(1) }]);
+    mockPrisma.generatedDocument.create.mockRejectedValueOnce(p2002());
+    const result = await generateDocumentForType(ACTOR, request);
+    expect(result.number).toBe(`DG-${year}-0002`);
+    expect(mockFs.writeFile).toHaveBeenCalledTimes(2);
+    expect(mockFs.unlink).toHaveBeenCalledTimes(1);
+    expect(mockedRender).toHaveBeenCalledTimes(2);
+  });
+
+  it('deux collisions : ConflictError 409, deux fichiers supprimés', async () => {
+    mockPrisma.generatedDocument.create.mockRejectedValue(p2002());
+    await expect(generateDocumentForType(ACTOR, request)).rejects.toMatchObject({ statusCode: 409 });
+    expect(mockPrisma.generatedDocument.create).toHaveBeenCalledTimes(2);
+    expect(mockFs.unlink).toHaveBeenCalledTimes(2);
+    expect(mockedAudit).not.toHaveBeenCalled();
+  });
+
+  it('une erreur autre que P2002 : propagée sans nouvelle tentative', async () => {
+    mockPrisma.generatedDocument.create.mockRejectedValue(new Error('boom'));
+    await expect(generateDocumentForType(ACTOR, request)).rejects.toThrow('boom');
+    expect(mockPrisma.generatedDocument.create).toHaveBeenCalledTimes(1);
+  });
+
+  describe('chemin builtin', () => {
+    beforeEach(() => {
+      mockedGetDefinition.mockReturnValue(builtinDef);
+      mockedResolve.mockResolvedValue(leaseResolved);
+      mockedGenerate.mockResolvedValue({
+        id: 'rental-1',
+        file_path: '/legacy/generated_documents/t/x.docx',
+        title: 'R'
+      });
+      mockedGetFile.mockResolvedValue(Buffer.from('PK'));
+    });
+    const builtinRequest = {
+      typeKey: 'lease-test',
+      entities: { lease: LEASE_ID },
+      values: { from: '2026-01-01', to: '2026-03-31' },
+      format: 'docx' as const
+    };
+
+    it('collision puis succès : un seul RentalDocument créé, aucun nettoyage', async () => {
+      mockPrisma.generatedDocument.create.mockRejectedValueOnce(p2002());
+      const result = await generateDocumentForType(ACTOR, builtinRequest);
+      expect(result.id).toBe('doc-1');
+      expect(mockedGenerate).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.rentalDocument.deleteMany).not.toHaveBeenCalled();
+      expect(mockFs.unlink).not.toHaveBeenCalled();
+    });
+
+    it('échec définitif : RentalDocument supprimé (filtré agence), fichier physique conservé', async () => {
+      mockPrisma.generatedDocument.create.mockRejectedValue(new Error('boom'));
+      await expect(generateDocumentForType(ACTOR, builtinRequest)).rejects.toThrow('boom');
+      expect(mockPrisma.rentalDocument.deleteMany).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.rentalDocument.deleteMany).toHaveBeenCalledWith({
+        where: { id: 'rental-1', tenant_id: TENANT }
+      });
+      expect(mockFs.unlink).not.toHaveBeenCalled();
+    });
+
+    it('deux collisions : ConflictError et RentalDocument nettoyé une seule fois', async () => {
+      mockPrisma.generatedDocument.create.mockRejectedValue(p2002());
+      await expect(generateDocumentForType(ACTOR, builtinRequest)).rejects.toMatchObject({ statusCode: 409 });
+      expect(mockPrisma.rentalDocument.deleteMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('échec du nettoyage : l’erreur d’origine n’est pas masquée', async () => {
+      mockPrisma.generatedDocument.create.mockRejectedValue(new Error('boom'));
+      mockPrisma.rentalDocument.deleteMany.mockRejectedValue(new Error('cleanup failed'));
+      await expect(generateDocumentForType(ACTOR, builtinRequest)).rejects.toThrow('boom');
+    });
   });
 });
 
@@ -373,7 +465,12 @@ describe('historique', () => {
       { id: 'a', status: 'VOID', createdBy: { id: 'u', fullName: 'Awa' } }
     ]);
 
-    const page = await listGeneratedDocuments(TENANT, { typeKeys: ['t1', 't2'], page: 2, pageSize: 20 });
+    const page = await listGeneratedDocuments(TENANT, {
+      typeKeys: ['t1', 't2'],
+      voidableTypeKeys: [],
+      page: 2,
+      pageSize: 20
+    });
 
     const args = mockPrisma.generatedDocument.findMany.mock.calls[0][0];
     expect(args.where).toEqual({ tenantId: TENANT, typeKey: { in: ['t1', 't2'] } });
@@ -388,7 +485,13 @@ describe('historique', () => {
   });
 
   it('un typeKey non permis donne une liste vide sans lire la base', async () => {
-    const page = await listGeneratedDocuments(TENANT, { typeKeys: ['t1'], typeKey: 'secret', page: 1, pageSize: 20 });
+    const page = await listGeneratedDocuments(TENANT, {
+      typeKeys: ['t1'],
+      voidableTypeKeys: [],
+      typeKey: 'secret',
+      page: 1,
+      pageSize: 20
+    });
     expect(page.items).toEqual([]);
     expect(mockPrisma.generatedDocument.findMany).not.toHaveBeenCalled();
   });
@@ -396,12 +499,70 @@ describe('historique', () => {
   it('applique le filtre bien dans la même clause tenant', async () => {
     mockPrisma.generatedDocument.count.mockResolvedValue(0);
     mockPrisma.generatedDocument.findMany.mockResolvedValue([]);
-    await listGeneratedDocuments(TENANT, { typeKeys: ['t1'], typeKey: 't1', propertyId: 'p1', page: 1, pageSize: 10 });
+    await listGeneratedDocuments(TENANT, {
+      typeKeys: ['t1'],
+      voidableTypeKeys: [],
+      typeKey: 't1',
+      propertyId: 'p1',
+      page: 1,
+      pageSize: 10
+    });
     expect(mockPrisma.generatedDocument.findMany.mock.calls[0][0].where).toEqual({
       tenantId: TENANT,
       typeKey: 't1',
       propertyId: 'p1'
     });
+  });
+});
+
+describe('historique : bien et annulation par ligne', () => {
+  it('une seule requête bien, filtrée agence, et canVoid par type', async () => {
+    mockPrisma.generatedDocument.count.mockResolvedValue(3);
+    mockPrisma.generatedDocument.findMany.mockResolvedValue([
+      { id: 'a', typeKey: 't1', propertyId: 'p1', createdBy: null },
+      { id: 'b', typeKey: 't2', propertyId: 'p1', createdBy: null },
+      { id: 'c', typeKey: 't1', propertyId: null, createdBy: null }
+    ]);
+    mockPrisma.property.findMany.mockResolvedValue([{ id: 'p1', title: 'Villa Cocody' }]);
+
+    const page = await listGeneratedDocuments(TENANT, {
+      typeKeys: ['t1', 't2'],
+      voidableTypeKeys: ['t1'],
+      page: 1,
+      pageSize: 20
+    });
+
+    expect(mockPrisma.property.findMany).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.property.findMany).toHaveBeenCalledWith({
+      where: { tenantId: TENANT, id: { in: ['p1'] } },
+      select: { id: true, title: true }
+    });
+    expect(page.items.map(i => [i.propertyLabel, i.canVoid])).toEqual([
+      ['Villa Cocody', true],
+      ['Villa Cocody', false],
+      [null, true]
+    ]);
+  });
+
+  it('bien introuvable dans l’agence : propertyLabel null ; aucun propertyId : aucune requête bien', async () => {
+    mockPrisma.generatedDocument.count.mockResolvedValue(1);
+    mockPrisma.generatedDocument.findMany.mockResolvedValue([
+      { id: 'a', typeKey: 't1', propertyId: 'ailleurs', createdBy: null }
+    ]);
+    const first = await listGeneratedDocuments(TENANT, {
+      typeKeys: ['t1'],
+      voidableTypeKeys: [],
+      page: 1,
+      pageSize: 20
+    });
+    expect(first.items[0].propertyLabel).toBeNull();
+
+    mockPrisma.property.findMany.mockClear();
+    mockPrisma.generatedDocument.findMany.mockResolvedValue([
+      { id: 'b', typeKey: 't1', propertyId: null, createdBy: null }
+    ]);
+    await listGeneratedDocuments(TENANT, { typeKeys: ['t1'], voidableTypeKeys: [], page: 1, pageSize: 20 });
+    expect(mockPrisma.property.findMany).not.toHaveBeenCalled();
   });
 });
 

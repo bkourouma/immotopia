@@ -25,7 +25,7 @@ import {
   listGeneratedDocuments,
   voidGeneratedDocument
 } from '../services/document-generator/generated-document-service';
-import type { DocumentDefinition, EntityKind, GeneratorActor } from '../services/document-generator/types';
+import type { EntityKind, GeneratorActor } from '../services/document-generator/types';
 
 /**
  * Réponses : `{ success: true, data }`, comme les autres contrôleurs du dépôt. Le tenant et
@@ -83,11 +83,18 @@ function requireDocumentId(raw: unknown): string {
   return raw;
 }
 
-/** Définitions que l'utilisateur peut employer (permission propre au type), permissions lues UNE fois. */
-async function permittedDefinitions(actor: GeneratorActor): Promise<DocumentDefinition[]> {
-  const permissions = new Set(await getUserPermissions(actor.userId, actor.tenantId));
-  return getDefinitions().filter(def => permissions.has(def.requiredPermission));
-}
+/**
+ * Droit de lecture du module de l'entité, exigé EN PLUS de la permission d'un type de document.
+ * Types absents (owner, tenantClient, vendor, maintenanceTicket, user) : pas de permission de
+ * lecture évidente, seule la permission propre d'un type de document utilisant l'entité s'applique.
+ */
+const ENTITY_READ_PERMISSION: Partial<Record<EntityKind, string>> = {
+  property: 'PROPERTIES_VIEW',
+  lease: 'RENTAL_LEASES_VIEW',
+  contact: 'CRM_CONTACTS_VIEW',
+  syndicate: 'SYNDIC_VIEW',
+  coOwner: 'SYNDIC_VIEW'
+};
 
 /**
  * Clés des types dont l'utilisateur détient `requiredPermission` ET le droit de lecture
@@ -123,11 +130,17 @@ export const listEntitiesHandler = asyncHandler(async (req: Request, res: Respon
   // Règle : un type d'entité ne se liste que si l'utilisateur détient la permission propre
   // d'AU MOINS UN type de document dont une étape `entity` porte ce type d'entité. Sans cela,
   // n'importe quel membre (DOCUMENT_GENERATOR_USE suffit pour entrer) listerait contacts,
-  // propriétaires, etc. sans droit sur le module qui les concerne.
-  const usable = (await permittedDefinitions(actor)).some(def =>
-    def.steps.some(step => step.kind === 'entity' && step.entity === entity)
-  );
-  if (!usable) throw new ForbiddenError(t("Vous n'avez pas les droits nécessaires pour effectuer cette action."));
+  // propriétaires, etc. sans droit sur le module qui les concerne. S'y ajoute, pour les types
+  // listés dans ENTITY_READ_PERMISSION, la permission de lecture du module de l'entité.
+  const permissions = new Set(await getUserPermissions(actor.userId, actor.tenantId));
+  const usable = getDefinitions()
+    .filter(def => permissions.has(def.requiredPermission))
+    .some(def => def.steps.some(step => step.kind === 'entity' && step.entity === entity));
+  // Droit de lecture du module de l'entité : la permission du type de document ne suffit pas.
+  const readPermission = ENTITY_READ_PERMISSION[entity];
+  if (!usable || (readPermission && !permissions.has(readPermission))) {
+    throw new ForbiddenError(t("Vous n'avez pas les droits nécessaires pour effectuer cette action."));
+  }
 
   const items = await listEntities(actor.tenantId, entity, {
     search: optionalText(req.query.search, 'search'),
@@ -170,10 +183,15 @@ export const generateHandler = asyncHandler(async (req: Request, res: Response) 
     }
   }
 
+  const rawEntities = body.entities ?? {};
+  if (!isRecord(rawEntities)) throw new BadRequestError(t('Les entités choisies sont invalides.'));
+  const rawValues = body.values ?? {};
+  if (!isRecord(rawValues)) throw new BadRequestError(t('Les valeurs saisies sont invalides.'));
+
   const result = await generateDocumentForType(actor, {
     typeKey,
-    entities: (body.entities ?? {}) as Record<string, string>,
-    values: (body.values ?? {}) as Record<string, unknown>,
+    entities: rawEntities as Record<string, string>,
+    values: rawValues,
     format: body.format as 'pdf' | 'docx',
     title: typeof body.title === 'string' ? body.title : undefined
   });
@@ -184,10 +202,11 @@ export const listHistoryHandler = asyncHandler(async (req: Request, res: Respons
   const actor = requireActor(req);
   const page = parseIntParam(req.query.page, 'page', { min: 1, max: 100000 }) ?? 1;
   const pageSize = parseIntParam(req.query.pageSize, 'pageSize', { min: 1, max: 100 }) ?? DEFAULT_PAGE_SIZE;
-  const typeKeys = await viewableTypeKeys(actor);
+  const [typeKeys, voidableKeys] = await Promise.all([viewableTypeKeys(actor), voidableTypeKeys(actor)]);
 
   const data = await listGeneratedDocuments(actor.tenantId, {
     typeKeys,
+    voidableTypeKeys: voidableKeys,
     typeKey: optionalText(req.query.typeKey, 'typeKey'),
     propertyId: optionalText(req.query.propertyId, 'propertyId'),
     page,

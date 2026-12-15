@@ -19,13 +19,18 @@ jest.mock('../../src/services/document-generator/entity-resolvers', () => ({ lis
 jest.mock('../../src/services/document-generator/prefill', () => ({ prefillFor: jest.fn() }));
 
 import { getUserPermissions } from '../../src/services/permission-service';
+import { listEntities } from '../../src/services/document-generator/entity-resolvers';
+import { getDefinitions } from '../../src/services/document-generator/registry';
 import {
+  generateDocumentForType,
   getGeneratedDocumentFile,
   listGeneratedDocuments,
   voidGeneratedDocument
 } from '../../src/services/document-generator/generated-document-service';
 import {
   downloadHistoryHandler,
+  generateHandler,
+  listEntitiesHandler,
   listHistoryHandler,
   voidHistoryHandler
 } from '../../src/controllers/document-generator-controller';
@@ -34,6 +39,8 @@ const mockPerms = getUserPermissions as jest.Mock;
 const mockList = listGeneratedDocuments as jest.Mock;
 const mockFile = getGeneratedDocumentFile as jest.Mock;
 const mockVoid = voidGeneratedDocument as jest.Mock;
+const mockListEntities = listEntities as jest.Mock;
+const mockGenerate = generateDocumentForType as jest.Mock;
 
 const DOC_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -121,5 +128,84 @@ describe('annulation : voidPermission', () => {
     mockPerms.mockResolvedValue(['MAINTENANCE_ADMIN']);
     await call(voidHistoryHandler, { params: { id: DOC_ID } });
     expect(mockVoid.mock.calls[0][2].voidable).toContain('intervention-sheet');
+  });
+});
+
+describe('historique : voidableTypeKeys transmis au service', () => {
+  it('sans RENTAL_DOCUMENTS_EDIT : types locatifs lisibles mais non annulables', async () => {
+    mockPerms.mockResolvedValue(['RENTAL_DOCUMENTS_GENERATE', 'RENTAL_DOCUMENTS_VIEW']);
+    await call(listHistoryHandler, {});
+    const query = mockList.mock.calls[0][1];
+    expect(query.typeKeys).toContain('rent-receipt');
+    expect(query.voidableTypeKeys).not.toContain('rent-receipt');
+  });
+
+  it('avec RENTAL_DOCUMENTS_EDIT : annulables', async () => {
+    mockPerms.mockResolvedValue(['RENTAL_DOCUMENTS_GENERATE', 'RENTAL_DOCUMENTS_VIEW', 'RENTAL_DOCUMENTS_EDIT']);
+    await call(listHistoryHandler, {});
+    expect(mockList.mock.calls[0][1].voidableTypeKeys).toContain('rent-receipt');
+  });
+});
+
+describe('liste d’entités : permission de lecture du module', () => {
+  beforeEach(() => mockListEntities.mockResolvedValue([]));
+
+  it.each([
+    ['property', 'PROPERTIES_VIEW'],
+    ['lease', 'RENTAL_LEASES_VIEW']
+  ])('%s : la permission du type seule donne 403, avec %s la liste passe', async (entity, readPermission) => {
+    mockPerms.mockResolvedValue(['RENTAL_DOCUMENTS_GENERATE']);
+    const denied = await call(listEntitiesHandler, { params: { entity } });
+    expect(denied.next.mock.calls[0][0]).toMatchObject({ statusCode: 403 });
+    expect(mockListEntities).not.toHaveBeenCalled();
+
+    mockPerms.mockResolvedValue(['RENTAL_DOCUMENTS_GENERATE', readPermission]);
+    const allowed = await call(listEntitiesHandler, { params: { entity } });
+    expect(allowed.next).not.toHaveBeenCalled();
+    expect(mockListEntities).toHaveBeenCalledTimes(1);
+  });
+
+  it('lecture du module sans permission de type : 403', async () => {
+    mockPerms.mockResolvedValue(['RENTAL_LEASES_VIEW']);
+    const { next } = await call(listEntitiesHandler, { params: { entity: 'lease' } });
+    expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 403 });
+    expect(mockListEntities).not.toHaveBeenCalled();
+  });
+
+  it('entité sans mapping (owner) : la permission propre du type suffit, comportement inchangé', async () => {
+    const def = getDefinitions().find(d => d.steps.some(step => step.kind === 'entity' && step.entity === 'owner'));
+    expect(def).toBeDefined();
+    mockPerms.mockResolvedValue([def!.requiredPermission]);
+    const { next } = await call(listEntitiesHandler, { params: { entity: 'owner' } });
+    expect(next).not.toHaveBeenCalled();
+    expect(mockListEntities).toHaveBeenCalledTimes(1);
+  });
+
+  it('permissions lues une seule fois par requête', async () => {
+    mockPerms.mockResolvedValue(['RENTAL_DOCUMENTS_GENERATE', 'PROPERTIES_VIEW']);
+    await call(listEntitiesHandler, { params: { entity: 'property' } });
+    expect(mockPerms).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('génération : entités et valeurs', () => {
+  beforeEach(() => mockGenerate.mockResolvedValue({ id: 'x' }));
+  const body = (extra: Record<string, unknown>) => ({ body: { typeKey: 'rent-receipt', format: 'pdf', ...extra } });
+
+  it.each([[['a']], ['chaîne'], [42]])('entities non objet (%p) : 400', async entities => {
+    const { next } = await call(generateHandler, body({ entities }));
+    expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 400 });
+    expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
+  it.each([[['a']], ['chaîne'], [42]])('values non objet (%p) : 400', async values => {
+    const { next } = await call(generateHandler, body({ values }));
+    expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 400 });
+    expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
+  it('entities et values absents : {} transmis au service', async () => {
+    await call(generateHandler, body({}));
+    expect(mockGenerate.mock.calls[0][1]).toMatchObject({ entities: {}, values: {} });
   });
 });
