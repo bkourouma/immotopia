@@ -282,6 +282,7 @@ export const AUDIT_CATALOG: Record<AuditActionKey, AuditCatalogEntry> = {
   // Documents
   [AuditActionKey.DOCUMENT_GENERATED]: tenant('DATA'),
   [AuditActionKey.DOCUMENT_REGENERATED]: tenant('DATA'),
+  [AuditActionKey.DOCUMENT_VOIDED]: tenant('DATA'),
   [AuditActionKey.DOCUMENT_TEMPLATE_UPLOADED]: tenant('ADMIN'),
   [AuditActionKey.DOCUMENT_TEMPLATE_ACTIVATED]: tenant('ADMIN'),
   [AuditActionKey.DOCUMENT_TEMPLATE_DEACTIVATED]: tenant('ADMIN'),
