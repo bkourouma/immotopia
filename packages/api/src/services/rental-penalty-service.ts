@@ -19,7 +19,7 @@ import { getProjectRoot } from '../utils/project-root';
 import { runWithTenantContext } from '../utils/tenant-context';
 import { t } from '../i18n';
 import { contentMatchesDeclaredType, detectDocumentKind, extensionForKind } from '../utils/file-signature';
-import { NotFoundError, BadRequestError } from '../middleware/error-middleware';
+import { AppError, NotFoundError, BadRequestError } from '../middleware/error-middleware';
 import { corrigerNomFichier } from '../utils/multipart-filename';
 import { containsFoldedSql, searchWordsSql } from '../utils/sql-text-search';
 
@@ -131,6 +131,12 @@ export async function calculatePenalty(tenantId: string, installmentId: string, 
 
   if (!installment) {
     throw new NotFoundError(t('Échéance introuvable'));
+  }
+
+  // Bail clos : lecture seule (spec 053). Même code et même message que `assertLeaseWritable` ;
+  // le bail est déjà chargé ci-dessus, la garde se fait donc sur lui.
+  if (installment.lease.closed_at) {
+    throw new AppError('Ce bail est clos : il est en lecture seule.', 409, 'LEASE_CLOSED');
   }
 
   // Une échéance annulée ne doit rien, une échéance soldée n'a plus de retard :
@@ -395,6 +401,8 @@ export async function calculatePenaltiesForOverdueInstallments(tenantId?: string
     // Lecture transverse ci-dessus ; chaque echeance est traitee dans le
     // contexte de SON agence, pour le garde-fou Prisma.
     await runWithTenantContext({ tenantId: installment.tenant_id }, async () => {
+      // Un bail clos (spec 053) est en lecture seule : sauté sans erreur ni calcul.
+      if (installment.lease.closed_at) return;
       try {
         // Check if there's already a manual override penalty for this installment
         const existingPenalty = await prisma.rentalPenalty.findFirst({

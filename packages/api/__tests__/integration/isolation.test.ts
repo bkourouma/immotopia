@@ -24,6 +24,7 @@
 import '../helpers/app-shims';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs/promises';
+import * as nodePath from 'path';
 import PizZip from 'pizzip';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { Workbook } from 'exceljs';
@@ -48,6 +49,7 @@ import { createSupplierTx } from '../../src/lib/finance/suppliers';
 import { getEntitlements, invalidateEntitlements } from '../../src/services/subscription-v2-service';
 import { clearOnboardingCache } from '../../src/services/onboarding-service';
 import { env } from '../../src/config/env';
+import { getUploadsRoot } from '../../src/utils/project-root';
 import { deleteCapturePhoto, storeCapturePhoto } from '../../src/lib/stock-whatsapp/capture-files';
 import {
   applyPlatformProviderStatus,
@@ -8266,6 +8268,977 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
         expect(bodyOfB).not.toContain(propertyOfA);
         expect(bodyOfB).not.toContain(agencyA.id);
       });
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Spec 053 — fin de bail et expulsion : A contre B (critere d'acceptation 12)
+  // -------------------------------------------------------------------------
+
+  describe('Spec 053 — fin de bail et expulsion', () => {
+    type Method = 'get' | 'post' | 'patch' | 'put' | 'delete';
+    type Reply = { status: number; body: any };
+
+    interface Seed {
+      fixture: RentalFixture;
+      noticeId: string;
+      exitId: string;
+      partnerId: string;
+      legalCaseId: string;
+      stepCode: string;
+      hearingId: string;
+      costId: string;
+      planId: string;
+      generatedDocumentId: string;
+      uploadedDocumentId: string;
+      caseDocumentId: string;
+      partnerName: string;
+      caseReference: string;
+      documentNumber: string;
+      documentTitles: string[];
+    }
+
+    // Roles dedies (cles uniques : createTenantMemberUser ne retire jamais un droit d'un role existant).
+    const MANAGER_PERMISSIONS = [
+      'RENTAL_LEASES_VIEW',
+      'RENTAL_LEASES_EDIT',
+      'RENTAL_LEASES_ARCHIVE',
+      'RENTAL_DEPOSITS_EDIT',
+      'RENTAL_INSTALLMENTS_GENERATE',
+      'RENTAL_DOCUMENTS_VIEW',
+      'RENTAL_DOCUMENTS_EDIT',
+      'RENTAL_DOCUMENTS_GENERATE',
+      'RENTAL_LITIGATION_VIEW',
+      'RENTAL_LITIGATION_MANAGE',
+      'TENANT_SETTINGS_EDIT'
+    ];
+    const R = (tenantId: string) => `/api/tenants/${tenantId}/rental`;
+    const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n');
+
+    let managerA: TestUser;
+    let managerB: TestUser;
+    let archiverA: TestUser;
+    let readerA: TestUser;
+    let seedA: Seed;
+    let seedB: Seed;
+    let closedB: RentalFixture;
+
+    const idsOfSeed = (seed: Seed): string[] => [
+      seed.fixture.leaseId,
+      seed.fixture.propertyId,
+      seed.fixture.installmentId,
+      seed.fixture.paymentId,
+      seed.fixture.documentId,
+      seed.noticeId,
+      seed.exitId,
+      seed.partnerId,
+      seed.legalCaseId,
+      seed.hearingId,
+      seed.costId,
+      seed.planId,
+      seed.generatedDocumentId,
+      seed.uploadedDocumentId,
+      seed.caseDocumentId
+    ];
+    const idsOfB = (): string[] => [
+      ...idsOfSeed(seedB),
+      closedB.leaseId,
+      closedB.propertyId,
+      closedB.installmentId,
+      closedB.paymentId,
+      closedB.documentId
+    ];
+    const markersOfB = (): string[] => [
+      seedB.fixture.leaseNumber,
+      seedB.fixture.renterName,
+      seedB.fixture.propertyReference,
+      seedB.partnerName,
+      seedB.caseReference,
+      seedB.documentNumber,
+      ...seedB.documentTitles,
+      closedB.leaseNumber,
+      closedB.renterName,
+      closedB.propertyReference,
+      tenantB.id,
+      tenantB.slug,
+      managerB.email
+    ];
+
+    function expectNoTraceOfB(value: string): void {
+      for (const secret of [...idsOfB(), ...markersOfB()]) {
+        expect(value).not.toContain(secret);
+      }
+    }
+
+    function call(user: TestUser, method: Method, url: string, body?: Record<string, unknown>) {
+      const req = request(app)[method](url).set(authed(user));
+      return body === undefined ? req : req.send(body);
+    }
+
+    /** Meme requete, mais chaque identifiant de B est remplace par un identifiant inexistant. */
+    function twinOf(text: string): string {
+      let out = text;
+      for (const id of idsOfB()) out = out.split(id).join(randomUUID());
+      return out;
+    }
+
+    const shapeOf = (reply: Reply) => ({
+      status: reply.status,
+      code: reply.body?.code,
+      message: reply.body?.message
+    });
+
+    function expectSameNotFound(route: string, foreign: Reply, missing: Reply): void {
+      expect({ route, status: foreign.status }).toEqual({ route, status: 404 });
+      expect({ route, ...shapeOf(missing) }).toEqual({ route, ...shapeOf(foreign) });
+      expectNoTraceOfB(JSON.stringify(foreign.body ?? {}));
+    }
+
+    /** 404 de A sur un objet de B : indiscernable de celui d'un identifiant inexistant. */
+    async function expectLikeMissing(
+      user: TestUser,
+      method: Method,
+      url: string,
+      body?: Record<string, unknown>
+    ): Promise<void> {
+      const foreign = await call(user, method, url, body);
+      const missing = await call(
+        user,
+        method,
+        twinOf(url),
+        body === undefined ? undefined : JSON.parse(twinOf(JSON.stringify(body)))
+      );
+      expectSameNotFound(`${method.toUpperCase()} ${url}`, foreign, missing);
+    }
+
+    function uploadOf(user: TestUser, tenantId: string, leaseId: string, payload: Record<string, unknown>) {
+      return request(app)
+        .post(`${R(tenantId)}/leases/${leaseId}/attachments`)
+        .set(authed(user))
+        .field('payload', JSON.stringify(payload))
+        .attach('file', PDF, { filename: 'piece.pdf', contentType: 'application/pdf' });
+    }
+
+    /** Photographie de la base : relue apres les tentatives, elle doit etre identique. */
+    async function freeze(read: () => Promise<unknown>): Promise<() => Promise<void>> {
+      const before = JSON.stringify(await read());
+      return async () => {
+        expect(JSON.stringify(await read())).toBe(before);
+      };
+    }
+
+    const leaseState = (leaseId: string, propertyId: string) =>
+      Promise.all([
+        prisma.rentalLease.findUnique({ where: { id: leaseId } }),
+        prisma.property.findUnique({ where: { id: propertyId } }),
+        prisma.rentalInstallment.findMany({ where: { lease_id: leaseId }, orderBy: { id: 'asc' } }),
+        prisma.rentalDocument.findMany({ where: { lease_id: leaseId }, orderBy: { id: 'asc' } })
+      ]);
+
+    const stateOf = (seed: Seed) =>
+      Promise.all([
+        leaseState(seed.fixture.leaseId, seed.fixture.propertyId),
+        prisma.leaseNotice.findMany({ where: { leaseId: seed.fixture.leaseId }, orderBy: { id: 'asc' } }),
+        prisma.leaseExit.findMany({
+          where: { leaseId: seed.fixture.leaseId },
+          include: { steps: { orderBy: { position: 'asc' } } },
+          orderBy: { id: 'asc' }
+        }),
+        prisma.legalCase.findMany({
+          where: { leaseId: seed.fixture.leaseId },
+          include: {
+            steps: { orderBy: { position: 'asc' } },
+            hearings: { orderBy: { id: 'asc' } },
+            costs: { orderBy: { id: 'asc' } },
+            journal: { orderBy: { id: 'asc' } }
+          },
+          orderBy: { id: 'asc' }
+        }),
+        prisma.legalPartner.findUnique({ where: { id: seed.partnerId } }),
+        prisma.rentalPaymentPlan.findMany({
+          where: { leaseId: seed.fixture.leaseId },
+          include: { lines: { orderBy: { sequence: 'asc' } } },
+          orderBy: { id: 'asc' }
+        })
+      ]);
+
+    /** Compteurs des deux agences : « aucune ligne creee » se mesure partout. */
+    const rowCounts = async () => {
+      const both = [tenantA.id, tenantB.id];
+      return {
+        notices: await prisma.leaseNotice.count({ where: { tenantId: { in: both } } }),
+        exits: await prisma.leaseExit.count({ where: { tenantId: { in: both } } }),
+        cases: await prisma.legalCase.count({ where: { tenantId: { in: both } } }),
+        partners: await prisma.legalPartner.count({ where: { tenantId: { in: both } } }),
+        plans: await prisma.rentalPaymentPlan.count({ where: { tenantId: { in: both } } }),
+        documents: await prisma.rentalDocument.count({ where: { tenant_id: { in: both } } })
+      };
+    };
+
+    async function seedLeaseEnding(tenantId: string, userId: string, label: string): Promise<Seed> {
+      const suffix = randomUUID().slice(0, 8);
+      const fixture = await createRentalFixtureDirect(tenantId, userId, label);
+      const leaseId = fixture.leaseId;
+      const notice = await prisma.leaseNotice.create({
+        data: {
+          tenantId,
+          leaseId,
+          kind: 'LANDLORD_NOTICE',
+          reason: 'SALE',
+          reasonDetails: `Motif secret ${suffix}`,
+          deliveryMethod: 'REGISTERED_LETTER',
+          sentAt: new Date('2026-11-01T00:00:00.000Z'),
+          requestedEffectiveDate: new Date('2027-06-30T00:00:00.000Z'),
+          status: 'NOTIFIED',
+          referenceVersion: 'test-053',
+          createdByUserId: userId
+        }
+      });
+      const exit = await prisma.leaseExit.create({
+        data: { tenantId, leaseId, reason: 'TERMINATION', status: 'OPEN', openedByUserId: userId }
+      });
+      await prisma.leaseExitStep.createMany({
+        data: [
+          { tenantId, exitId: exit.id, code: 'EXIT_INSPECTION', position: 4 },
+          { tenantId, exitId: exit.id, code: 'KEYS_HANDOVER', position: 5 },
+          { tenantId, exitId: exit.id, code: 'FINAL_STATEMENT', position: 6 },
+          { tenantId, exitId: exit.id, code: 'DEPOSIT_REFUND', position: 7 },
+          { tenantId, exitId: exit.id, code: 'END_CERTIFICATE', position: 8 }
+        ]
+      });
+      const partnerName = `Etude Secrete ${label} ${suffix}`;
+      const partner = await prisma.legalPartner.create({
+        data: { tenantId, kind: 'BAILIFF', name: partnerName, contactName: `Maitre ${suffix}` }
+      });
+      const caseReference = `CTX-${suffix}`;
+      const legalCase = await prisma.legalCase.create({
+        data: {
+          tenantId,
+          leaseId,
+          reference: caseReference,
+          reason: 'UNPAID_RENT',
+          track: 'HABITATION',
+          procedureVersion: 'CI-2026-12-14',
+          currentStepCode: 'REMINDERS',
+          claimBreakdownAtOpening: {
+            rent: '0.00',
+            charges: '0.00',
+            penalties: '0.00',
+            occupancyIndemnities: '0.00',
+            costs: '0.00'
+          },
+          bailiffPartnerId: partner.id,
+          openedByUserId: userId
+        }
+      });
+      await prisma.legalCaseStep.createMany({
+        data: [
+          {
+            tenantId,
+            legalCaseId: legalCase.id,
+            code: 'REMINDERS',
+            phase: 'AMICABLE',
+            position: 1,
+            status: 'IN_PROGRESS'
+          },
+          { tenantId, legalCaseId: legalCase.id, code: 'COMMAND_TO_VACATE', phase: 'ENFORCEMENT', position: 6 }
+        ]
+      });
+      const hearing = await prisma.legalCaseHearing.create({
+        data: { tenantId, legalCaseId: legalCase.id, scheduledAt: new Date('2027-02-01T09:00:00.000Z') }
+      });
+      const cost = await prisma.legalCaseCost.create({
+        data: {
+          tenantId,
+          legalCaseId: legalCase.id,
+          nature: 'BAILIFF_FEES',
+          label: `Frais secrets ${suffix}`,
+          amount: 5000,
+          incurredOn: new Date('2026-12-01T00:00:00.000Z'),
+          advancedBy: 'AGENCY'
+        }
+      });
+      await prisma.legalCaseJournalEntry.create({
+        data: { tenantId, legalCaseId: legalCase.id, kind: 'CASE_OPENED', userId }
+      });
+      const plan = await prisma.rentalPaymentPlan.create({
+        data: {
+          tenantId,
+          leaseId,
+          legalCaseId: legalCase.id,
+          totalAmount: 10000,
+          startDate: new Date('2027-01-01T00:00:00.000Z'),
+          notes: `Echeancier secret ${suffix}`
+        }
+      });
+      await prisma.rentalPaymentPlanLine.createMany({
+        data: [{ tenantId, planId: plan.id, sequence: 1, dueDate: new Date('2027-02-01T00:00:00.000Z'), amount: 10000 }]
+      });
+
+      const documentNumber = `DOC053-${suffix}`;
+      const generatedTitle = `Avis secret ${suffix}`;
+      const uploadedTitle = `Courrier secret ${suffix}`;
+      const caseTitle = `Acte secret ${suffix}`;
+      const folder = `/uploads/rental/lease-attachments/${tenantId}/${leaseId}`;
+      const generated = await prisma.rentalDocument.create({
+        data: {
+          tenant_id: tenantId,
+          type: 'OTHER',
+          status: 'FINAL',
+          lease_id: leaseId,
+          origin: 'GENERATED',
+          generated_doc_type: 'LEASE_END_NOTICE',
+          document_number: documentNumber,
+          title: generatedTitle,
+          notice_id: notice.id,
+          created_by_user_id: userId
+        }
+      });
+      const uploaded = await prisma.rentalDocument.create({
+        data: {
+          tenant_id: tenantId,
+          type: 'OTHER',
+          status: 'FINAL',
+          lease_id: leaseId,
+          origin: 'UPLOADED',
+          category: 'INCOMING_LETTER',
+          title: uploadedTitle,
+          original_filename: `courrier-${suffix}.pdf`,
+          mime_type: 'application/pdf',
+          size_bytes: PDF.length,
+          file_url: `${folder}/${randomUUID()}.pdf`,
+          visible_to_tenant: false,
+          visible_to_owner: false,
+          created_by_user_id: userId
+        }
+      });
+      const caseDocument = await prisma.rentalDocument.create({
+        data: {
+          tenant_id: tenantId,
+          type: 'OTHER',
+          status: 'FINAL',
+          lease_id: leaseId,
+          origin: 'UPLOADED',
+          category: 'SERVED_ACT',
+          title: caseTitle,
+          original_filename: `acte-${suffix}.pdf`,
+          mime_type: 'application/pdf',
+          size_bytes: PDF.length,
+          file_url: `${folder}/${randomUUID()}.pdf`,
+          legal_case_id: legalCase.id,
+          visible_to_tenant: false,
+          visible_to_owner: false,
+          created_by_user_id: userId
+        }
+      });
+      return {
+        fixture,
+        noticeId: notice.id,
+        exitId: exit.id,
+        partnerId: partner.id,
+        legalCaseId: legalCase.id,
+        stepCode: 'REMINDERS',
+        hearingId: hearing.id,
+        costId: cost.id,
+        planId: plan.id,
+        generatedDocumentId: generated.id,
+        uploadedDocumentId: uploaded.id,
+        caseDocumentId: caseDocument.id,
+        partnerName,
+        caseReference,
+        documentNumber,
+        documentTitles: [generatedTitle, uploadedTitle, caseTitle]
+      };
+    }
+
+    /** Bail termine, clos et archive ; `expired` : conservation echue. */
+    async function createClosedLeaseDirect(
+      tenantId: string,
+      userId: string,
+      label: string,
+      expired = true
+    ): Promise<RentalFixture> {
+      const fixture = await createRentalFixtureDirect(tenantId, userId, label);
+      await prisma.rentalLease.update({
+        where: { id: fixture.leaseId },
+        data: {
+          status: 'ENDED',
+          end_date: new Date('2026-06-30T00:00:00.000Z'),
+          keys_returned_at: new Date('2026-07-01T09:00:00.000Z'),
+          closed_at: new Date('2026-08-01T09:00:00.000Z'),
+          closed_by_user_id: userId,
+          close_note: 'Cloture de test',
+          archived_at: new Date('2026-08-01T09:00:00.000Z'),
+          archived_by_user_id: userId,
+          retention_until: new Date(expired ? '2026-09-01T00:00:00.000Z' : '2036-08-01T00:00:00.000Z')
+        }
+      });
+      return fixture;
+    }
+
+    beforeAll(async () => {
+      managerA = await createTenantMemberUser(tenantA, 'fdb053-a', 'FDB053_ISOLATION_MANAGER', MANAGER_PERMISSIONS);
+      managerB = await createTenantMemberUser(tenantB, 'fdb053-b', 'FDB053_ISOLATION_MANAGER', MANAGER_PERMISSIONS);
+      archiverA = await createTenantMemberUser(tenantA, 'fdb053-a-archiver', 'FDB053_ISOLATION_ARCHIVER', [
+        'RENTAL_LEASES_VIEW',
+        'RENTAL_LEASES_ARCHIVE'
+      ]);
+      readerA = await createTenantMemberUser(tenantA, 'fdb053-a-reader', 'FDB053_ISOLATION_READER', [
+        'RENTAL_LEASES_VIEW',
+        'RENTAL_DOCUMENTS_VIEW'
+      ]);
+      seedA = await seedLeaseEnding(tenantA.id, managerA.id, 'A053');
+      seedB = await seedLeaseEnding(tenantB.id, managerB.id, 'B053');
+      closedB = await createClosedLeaseDirect(tenantB.id, managerB.id, 'B053-CLOS');
+    });
+
+    afterAll(async () => {
+      // Pieces deposees reellement par les tests : hors base, a retirer avec les agences.
+      for (const tenantId of [tenantA.id, tenantB.id]) {
+        await fs.rm(nodePath.join(getUploadsRoot(env.UPLOADS_DIR), 'rental', 'lease-attachments', tenantId), {
+          recursive: true,
+          force: true
+        });
+      }
+    });
+
+    // -- 1. Baux clos ------------------------------------------------------
+
+    it('baux clos de B : fiche, closure-check, close, archive, unarchive, reopen, export -> 404 comme un bail inexistant, bail intact', async () => {
+      const unchangedClosed = await freeze(() => leaseState(closedB.leaseId, closedB.propertyId));
+      const unchangedOpen = await freeze(() => stateOf(seedB));
+      const before = await rowCounts();
+
+      for (const leaseId of [closedB.leaseId, seedB.fixture.leaseId]) {
+        const base = `${R(tenantA.id)}/leases/${leaseId}`;
+        await expectLikeMissing(managerA, 'get', base);
+        await expectLikeMissing(managerA, 'get', `${base}/closure-check`);
+        await expectLikeMissing(managerA, 'post', `${base}/close`, {});
+        await expectLikeMissing(managerA, 'post', `${base}/archive`, {});
+        await expectLikeMissing(managerA, 'post', `${base}/unarchive`, {});
+        await expectLikeMissing(managerA, 'post', `${base}/reopen`, { reason: 'Motif de test suffisamment long' });
+        await expectLikeMissing(managerA, 'get', `${base}/dossier-export`);
+      }
+
+      await unchangedClosed();
+      await unchangedOpen();
+      expect(await rowCounts()).toEqual(before);
+      const lease = await prisma.rentalLease.findUnique({ where: { id: closedB.leaseId } });
+      expect(lease?.closed_at).not.toBeNull();
+      expect(lease?.archived_at).not.toBeNull();
+      expect(lease?.reopened_at).toBeNull();
+    });
+
+    it('conservation : la liste de A ne contient aucun bail de B ; celle de B contient le sien', async () => {
+      const own = await createClosedLeaseDirect(tenantA.id, managerA.id, 'A053-CLOS');
+
+      const listOfA = await call(managerA, 'get', `${R(tenantA.id)}/leases/retention?status=all&limit=1000`);
+      expect(listOfA.status).toBe(200);
+      const idsOfA = (listOfA.body.data as Array<{ lease: { id: string } }>).map(item => item.lease.id);
+      expect(idsOfA).toContain(own.leaseId);
+      expect(idsOfA).not.toContain(closedB.leaseId);
+      expectNoTraceOfB(JSON.stringify(listOfA.body));
+
+      const listOfB = await call(managerB, 'get', `${R(tenantB.id)}/leases/retention?status=expired&limit=1000`);
+      expect(listOfB.status).toBe(200);
+      const idsOfBLeases = (listOfB.body.data as Array<{ lease: { id: string } }>).map(item => item.lease.id);
+      expect(idsOfBLeases).toContain(closedB.leaseId);
+      expect(idsOfBLeases).not.toContain(own.leaseId);
+
+      const check = await call(managerB, 'get', `${R(tenantB.id)}/leases/${closedB.leaseId}/closure-check`);
+      expect(check.status).toBe(200);
+    });
+
+    // -- 2. Objets de B : lecture et ecriture ------------------------------
+
+    it('conges de B : lecture et ecriture par A -> 404, conge de B intact', async () => {
+      const unchanged = await freeze(() => stateOf(seedB));
+      const before = await rowCounts();
+      const base = R(tenantA.id);
+      const n = seedB.noticeId;
+      const l = seedB.fixture.leaseId;
+      const body = { kind: 'TENANT_NOTICE', reason: 'TENANT_DEPARTURE', requestedEffectiveDate: '2027-06-30' };
+
+      await expectLikeMissing(managerA, 'get', `${base}/notices/${n}`);
+      await expectLikeMissing(managerA, 'patch', `${base}/notices/${n}`, { reasonDetails: 'Modifie par A' });
+      await expectLikeMissing(managerA, 'post', `${base}/notices/${n}/notify`, {
+        deliveryMethod: 'REGISTERED_LETTER',
+        sentAt: '2026-12-01'
+      });
+      await expectLikeMissing(managerA, 'post', `${base}/notices/${n}/contest`, {
+        contestedAt: '2026-12-02',
+        note: 'Contestation de test'
+      });
+      await expectLikeMissing(managerA, 'post', `${base}/notices/${n}/withdraw`, { reason: 'Retrait de test' });
+      await expectLikeMissing(managerA, 'post', `${base}/notices/${n}/make-effective`, {});
+      await expectLikeMissing(managerA, 'get', `${base}/leases/${l}/notices`);
+      await expectLikeMissing(managerA, 'post', `${base}/leases/${l}/notices`, body);
+      await expectLikeMissing(managerA, 'post', `${base}/leases/${l}/notices/check`, body);
+
+      await unchanged();
+      expect(await rowCounts()).toEqual(before);
+    });
+
+    it('sorties de B : lecture et ecriture par A -> 404, sortie de B intacte', async () => {
+      const unchanged = await freeze(() => stateOf(seedB));
+      const before = await rowCounts();
+      const base = R(tenantA.id);
+      const e = seedB.exitId;
+      const l = seedB.fixture.leaseId;
+
+      await expectLikeMissing(managerA, 'get', `${base}/leases/${l}/exit`);
+      await expectLikeMissing(managerA, 'post', `${base}/leases/${l}/exit`, { reason: 'TERMINATION' });
+      await expectLikeMissing(managerA, 'patch', `${base}/exits/${e}`, { plannedDepartureDate: '2027-01-31' });
+      await expectLikeMissing(managerA, 'patch', `${base}/exits/${e}/steps/EXIT_INSPECTION`, { status: 'DONE' });
+      await expectLikeMissing(managerA, 'post', `${base}/exits/${e}/keys-handover`, {
+        keysReturnedAt: '2026-12-10T09:00:00.000Z',
+        keysCount: 2
+      });
+      await expectLikeMissing(managerA, 'post', `${base}/exits/${e}/final-statement/lock`, {});
+      await expectLikeMissing(managerA, 'post', `${base}/exits/${e}/deposit-refund`, {
+        refundAmount: '0',
+        forfeitAmount: '0',
+        paidAt: '2026-12-10',
+        method: 'CASH'
+      });
+      await expectLikeMissing(managerA, 'post', `${base}/exits/${e}/complete`, {});
+      await expectLikeMissing(managerA, 'post', `${base}/exits/${e}/cancel`, { reason: 'Annulation de test' });
+
+      await unchanged();
+      expect(await rowCounts()).toEqual(before);
+    });
+
+    it('dossiers de contentieux de B : lecture et ecriture par A -> 404, dossier de B intact', async () => {
+      const unchanged = await freeze(() => stateOf(seedB));
+      const before = await rowCounts();
+      const base = R(tenantA.id);
+      const c = seedB.legalCaseId;
+      const l = seedB.fixture.leaseId;
+      const cost = {
+        nature: 'BAILIFF_FEES',
+        label: 'Frais modifies par A',
+        amount: '1000',
+        incurredOn: '2026-12-01',
+        advancedBy: 'AGENCY'
+      };
+
+      await expectLikeMissing(managerA, 'get', `${base}/legal-cases/${c}`);
+      await expectLikeMissing(managerA, 'get', `${base}/legal-cases/${c}/journal`);
+      await expectLikeMissing(managerA, 'patch', `${base}/legal-cases/${c}`, { court: 'Tribunal de A' });
+      await expectLikeMissing(managerA, 'patch', `${base}/legal-cases/${c}/steps/${seedB.stepCode}`, {
+        status: 'DONE'
+      });
+      await expectLikeMissing(managerA, 'post', `${base}/legal-cases/${c}/owner-consent`, {
+        status: 'GRANTED',
+        at: '2026-12-10'
+      });
+      await expectLikeMissing(managerA, 'post', `${base}/legal-cases/${c}/hearings`, {
+        scheduledAt: '2027-01-15T09:00:00.000Z'
+      });
+      await expectLikeMissing(managerA, 'patch', `${base}/legal-cases/${c}/hearings/${seedB.hearingId}`, {
+        result: 'DECIDED'
+      });
+      await expectLikeMissing(managerA, 'post', `${base}/legal-cases/${c}/costs`, cost);
+      await expectLikeMissing(managerA, 'patch', `${base}/legal-cases/${c}/costs/${seedB.costId}`, cost);
+      await expectLikeMissing(managerA, 'delete', `${base}/legal-cases/${c}/costs/${seedB.costId}`);
+      await expectLikeMissing(managerA, 'post', `${base}/legal-cases/${c}/close`, {
+        outcome: 'SETTLED',
+        exitAction: 'NONE'
+      });
+      await expectLikeMissing(managerA, 'post', `${base}/leases/${l}/legal-cases`, { reason: 'HOLDING_OVER' });
+      await expectLikeMissing(managerA, 'post', `${base}/leases/${l}/occupancy-indemnity`, {});
+      await expectLikeMissing(managerA, 'delete', `${base}/leases/${l}/occupancy-indemnity`);
+
+      await unchanged();
+      expect(await rowCounts()).toEqual(before);
+    });
+
+    it('intervenants de B : modification par A -> 404, intervenant de B intact ; A garde les siens', async () => {
+      const unchanged = await freeze(() => stateOf(seedB));
+      const before = await rowCounts();
+
+      await expectLikeMissing(managerA, 'patch', `${R(tenantA.id)}/legal-partners/${seedB.partnerId}`, {
+        kind: 'BAILIFF',
+        name: 'Renomme par A'
+      });
+      await unchanged();
+      expect(await rowCounts()).toEqual(before);
+
+      const list = await call(managerA, 'get', `${R(tenantA.id)}/legal-partners?active=all&limit=100`);
+      expect(list.status).toBe(200);
+      expect(JSON.stringify(list.body)).toContain(seedA.partnerId);
+      expectNoTraceOfB(JSON.stringify(list.body));
+    });
+
+    it('echeanciers de B : lecture et ecriture par A -> 404, echeancier de B intact', async () => {
+      const unchanged = await freeze(() => stateOf(seedB));
+      const before = await rowCounts();
+      const base = R(tenantA.id);
+      const l = seedB.fixture.leaseId;
+
+      await expectLikeMissing(managerA, 'get', `${base}/leases/${l}/payment-plans`);
+      await expectLikeMissing(managerA, 'post', `${base}/leases/${l}/payment-plans`, {
+        startDate: '2027-01-01',
+        lines: [{ dueDate: '2027-02-01', amount: '1000' }]
+      });
+      await expectLikeMissing(managerA, 'patch', `${base}/payment-plans/${seedB.planId}`, { status: 'CANCELED' });
+
+      await unchanged();
+      expect(await rowCounts()).toEqual(before);
+    });
+
+    it('pieces deposees de B : liste, telechargement, modification, depot par A -> 404, rien de cree ni de modifie', async () => {
+      const unchanged = await freeze(() => stateOf(seedB));
+      const before = await rowCounts();
+      const base = R(tenantA.id);
+      const lB = seedB.fixture.leaseId;
+      const lA = seedA.fixture.leaseId;
+
+      await expectLikeMissing(managerA, 'get', `${base}/leases/${lB}/attachments`);
+      for (const documentId of [seedB.uploadedDocumentId, seedB.caseDocumentId, seedB.generatedDocumentId]) {
+        // Par le bail de B, puis par SON PROPRE bail avec le document de B.
+        await expectLikeMissing(managerA, 'get', `${base}/leases/${lB}/attachments/${documentId}/download`);
+        await expectLikeMissing(managerA, 'get', `${base}/leases/${lA}/attachments/${documentId}/download`);
+      }
+      for (const leaseId of [lB, lA]) {
+        await expectLikeMissing(
+          managerA,
+          'patch',
+          `${base}/leases/${leaseId}/attachments/${seedB.uploadedDocumentId}`,
+          { title: 'Modifie par A' }
+        );
+      }
+
+      const payload = { category: 'OTHER', title: 'Depot de A chez B' };
+      const foreign = await uploadOf(managerA, tenantA.id, lB, payload);
+      const missing = await uploadOf(managerA, tenantA.id, randomUUID(), payload);
+      expectSameNotFound('POST attachments (bail de B)', foreign, missing);
+
+      await unchanged();
+      expect(await rowCounts()).toEqual(before);
+    });
+
+    it('documents generes de B : generation et envoi en lot par A -> aucun document cree', async () => {
+      const unchanged = await freeze(() => stateOf(seedB));
+      const before = await rowCounts();
+      const base = R(tenantA.id);
+      const lB = seedB.fixture.leaseId;
+
+      await expectLikeMissing(managerA, 'post', `${base}/lease-ending-documents`, {
+        docType: 'LEASE_END_NOTICE',
+        leaseId: lB
+      });
+
+      // La route de lot renvoie l'identifiant de bail fourni par l'appelant dans `failed` : ce n'est pas
+      // une fuite. On compare donc la reponse a celle d'un identifiant inexistant, puis on cherche toute
+      // AUTRE trace de B une fois l'identifiant fourni masque.
+      const sendBulk = (leaseId: string) =>
+        call(managerA, 'post', `${base}/lease-ending-documents/bulk`, {
+          docType: 'LEASE_END_NOTICE',
+          leaseIds: [leaseId]
+        });
+      const bulk = await sendBulk(lB);
+      const bulkMissing = await sendBulk(randomUUID());
+      expect([200, 404]).toContain(bulk.status);
+      expect(bulk.status).toBe(bulkMissing.status);
+      if (bulk.status === 200) {
+        expect(bulk.body.data.generated).toEqual([]);
+        expect(bulkMissing.body.data.generated).toEqual([]);
+        expect(bulk.body.data.failed).toHaveLength(1);
+        expect(bulkMissing.body.data.failed).toHaveLength(1);
+        expect(bulk.body.data.failed[0].message).toBe(bulkMissing.body.data.failed[0].message);
+      } else {
+        expect(shapeOf(bulk)).toEqual(shapeOf(bulkMissing));
+      }
+      expectNoTraceOfB(JSON.stringify(bulk.body).split(lB).join('<bail-fourni>'));
+
+      await unchanged();
+      expect(await rowCounts()).toEqual(before);
+    });
+
+    it('listes de A : aucun objet de B, mais ceux de A', async () => {
+      const base = R(tenantA.id);
+      const lists: Array<[string, string]> = [
+        [`${base}/notices?limit=100`, seedA.noticeId],
+        [`${base}/exits?status=OPEN,COMPLETED,CANCELED&limit=100`, seedA.exitId],
+        [`${base}/legal-cases?status=OPEN,CLOSED&limit=100`, seedA.legalCaseId],
+        [`${base}/legal-partners?active=all&limit=100`, seedA.partnerId],
+        [`${base}/leases/${seedA.fixture.leaseId}/notices`, seedA.noticeId],
+        [`${base}/leases/${seedA.fixture.leaseId}/payment-plans`, seedA.planId],
+        [`${base}/leases/${seedA.fixture.leaseId}/attachments?limit=100`, seedA.uploadedDocumentId]
+      ];
+      for (const [url, ownId] of lists) {
+        const res = await call(managerA, 'get', url);
+        expect({ url, status: res.status }).toEqual({ url, status: 200 });
+        const text = JSON.stringify(res.body);
+        expect({ url, hasOwn: text.includes(ownId) }).toEqual({ url, hasOwn: true });
+        expectNoTraceOfB(text);
+      }
+    });
+
+    it('temoin : B lit ses propres objets (200), la 404 de A n est donc pas une route absente', async () => {
+      const base = R(tenantB.id);
+      const reads: Array<[string, string]> = [
+        [`${base}/notices/${seedB.noticeId}`, seedB.noticeId],
+        [`${base}/legal-cases/${seedB.legalCaseId}`, seedB.legalCaseId],
+        [`${base}/legal-cases/${seedB.legalCaseId}/journal`, 'CASE_OPENED'],
+        [`${base}/leases/${seedB.fixture.leaseId}/exit`, seedB.exitId],
+        [`${base}/leases/${seedB.fixture.leaseId}/payment-plans`, seedB.planId],
+        [`${base}/leases/${seedB.fixture.leaseId}/attachments?limit=100`, seedB.caseDocumentId],
+        [`${base}/legal-partners?active=all&limit=100`, seedB.partnerId]
+      ];
+      for (const [url, expected] of reads) {
+        const res = await call(managerB, 'get', url);
+        expect({ url, status: res.status }).toEqual({ url, status: 200 });
+        expect({ url, found: JSON.stringify(res.body).includes(expected) }).toEqual({ url, found: true });
+      }
+    });
+
+    // -- 3. References croisees -------------------------------------------
+
+    it('references croisees : conge, sortie, dossier, echeancier, piece ou document de A designant un objet de B -> 404, rien de cree', async () => {
+      const own = await createRentalFixtureDirect(tenantA.id, managerA.id, 'A053-REF');
+      const base = R(tenantA.id);
+      const lease = `${base}/leases/${own.leaseId}`;
+      const unchangedB = await freeze(() => stateOf(seedB));
+      const before = await rowCounts();
+
+      await expectLikeMissing(managerA, 'post', `${lease}/notices`, {
+        kind: 'RENEWAL_RESPONSE',
+        reason: 'RENEWAL_ACCEPTED',
+        requestedEffectiveDate: '2027-06-30',
+        respondsToNoticeId: seedB.noticeId
+      });
+      await expectLikeMissing(managerA, 'post', `${lease}/exit`, { reason: 'TERMINATION', noticeId: seedB.noticeId });
+      for (const extra of [
+        { bailiffPartnerId: seedB.partnerId },
+        { lawyerPartnerId: seedB.partnerId },
+        { sourceInstallmentId: seedB.fixture.installmentId }
+      ]) {
+        await expectLikeMissing(managerA, 'post', `${lease}/legal-cases`, { reason: 'UNPAID_RENT', ...extra });
+      }
+      await expectLikeMissing(managerA, 'post', `${lease}/payment-plans`, {
+        legalCaseId: seedB.legalCaseId,
+        startDate: '2027-01-01',
+        lines: [{ dueDate: '2027-02-01', amount: '1000' }]
+      });
+      // Dossier de A : un intervenant, un justificatif ou une piece de B.
+      await expectLikeMissing(managerA, 'patch', `${base}/legal-cases/${seedA.legalCaseId}`, {
+        bailiffPartnerId: seedB.partnerId
+      });
+      // L'accord n'est enregistrable que s'il est attendu : sans cela le service refuse (409) avant de
+      // controler le document et la reference ne serait jamais exercee. Le dossier de A passe donc
+      // en attente d'accord (ecriture directe), puis revient a son etat initial.
+      await prisma.legalCase.update({
+        where: { id: seedA.legalCaseId },
+        data: { ownerConsentStatus: 'PENDING' }
+      });
+      try {
+        await expectLikeMissing(managerA, 'post', `${base}/legal-cases/${seedA.legalCaseId}/owner-consent`, {
+          status: 'GRANTED',
+          at: '2026-12-10',
+          documentId: seedB.caseDocumentId
+        });
+        const afterConsent = await prisma.legalCase.findUnique({ where: { id: seedA.legalCaseId } });
+        expect(afterConsent?.ownerConsentStatus).toBe('PENDING');
+        expect(afterConsent?.ownerConsentDocumentId).toBeNull();
+      } finally {
+        await prisma.legalCase.update({
+          where: { id: seedA.legalCaseId },
+          data: { ownerConsentStatus: 'NOT_REQUIRED' }
+        });
+      }
+      await expectLikeMissing(managerA, 'post', `${base}/legal-cases/${seedA.legalCaseId}/costs`, {
+        nature: 'BAILIFF_FEES',
+        label: 'Frais de A',
+        amount: '1000',
+        incurredOn: '2026-12-01',
+        advancedBy: 'AGENCY',
+        receiptDocumentId: seedB.uploadedDocumentId
+      });
+      // Depot : chaque rattachement de B.
+      const refs: Array<Record<string, unknown>> = [
+        { noticeId: seedB.noticeId },
+        { exitId: seedB.exitId },
+        { exitId: seedB.exitId, exitStepCode: 'EXIT_INSPECTION' },
+        { legalCaseId: seedB.legalCaseId },
+        { paymentPlanId: seedB.planId }
+      ];
+      for (const ref of refs) {
+        const payload = { category: 'OTHER', title: 'Depot rattache a B', ...ref };
+        const twin = JSON.parse(twinOf(JSON.stringify(payload)));
+        expectSameNotFound(
+          `POST attachments ${JSON.stringify(ref)}`,
+          await uploadOf(managerA, tenantA.id, own.leaseId, payload),
+          await uploadOf(managerA, tenantA.id, own.leaseId, twin)
+        );
+      }
+      // Generation : chaque source de B, et les pieces ou l'intervenant d'un bordereau.
+      const generations: Array<Record<string, unknown>> = [
+        { docType: 'TENANT_NOTICE_ACKNOWLEDGMENT', leaseId: own.leaseId, noticeId: seedB.noticeId },
+        { docType: 'EXIT_FINAL_STATEMENT', leaseId: own.leaseId, exitId: seedB.exitId },
+        { docType: 'LEGAL_CASE_FOLLOWUP_SHEET', leaseId: own.leaseId, legalCaseId: seedB.legalCaseId },
+        { docType: 'PAYMENT_PLAN_AGREEMENT', leaseId: own.leaseId, paymentPlanId: seedB.planId },
+        {
+          docType: 'LEGAL_TRANSMITTAL_SLIP',
+          leaseId: seedA.fixture.leaseId,
+          legalCaseId: seedA.legalCaseId,
+          extra: { recipientPartnerId: seedB.partnerId }
+        },
+        {
+          docType: 'LEGAL_TRANSMITTAL_SLIP',
+          leaseId: seedA.fixture.leaseId,
+          legalCaseId: seedA.legalCaseId,
+          extra: { recipientPartnerId: seedA.partnerId, attachmentIds: [seedB.caseDocumentId] }
+        }
+      ];
+      for (const generation of generations) {
+        await expectLikeMissing(managerA, 'post', `${base}/lease-ending-documents`, generation);
+      }
+
+      await unchangedB();
+      expect(await rowCounts()).toEqual(before);
+    });
+
+    it('temoin : A cree un conge, un intervenant et une piece sur SES propres objets (201)', async () => {
+      const own = await createRentalFixtureDirect(tenantA.id, managerA.id, 'A053-TEMOIN');
+      const base = R(tenantA.id);
+
+      const notice = await call(managerA, 'post', `${base}/leases/${own.leaseId}/notices`, {
+        kind: 'TENANT_NOTICE',
+        reason: 'TENANT_DEPARTURE',
+        requestedEffectiveDate: '2027-06-30'
+      });
+      expect(notice.status).toBe(201);
+      const partner = await call(managerA, 'post', `${base}/legal-partners`, {
+        kind: 'LAWYER',
+        name: `Cabinet de A ${randomUUID().slice(0, 6)}`
+      });
+      expect(partner.status).toBe(201);
+      const piece = await uploadOf(managerA, tenantA.id, own.leaseId, {
+        category: 'OTHER',
+        title: 'Piece de A',
+        noticeId: notice.body.data.id
+      });
+      expect(piece.status).toBe(201);
+    });
+
+    // -- 4. Droits et bail clos -------------------------------------------
+
+    it('droits : RENTAL_LEASES_ARCHIVE sans TENANT_SETTINGS_EDIT -> 403 sur la reouverture, bail toujours clos', async () => {
+      const closed = await createClosedLeaseDirect(tenantA.id, managerA.id, 'A053-DROITS');
+      const unchanged = await freeze(() => leaseState(closed.leaseId, closed.propertyId));
+
+      const res = await call(archiverA, 'post', `${R(tenantA.id)}/leases/${closed.leaseId}/reopen`, {
+        reason: 'Motif de test suffisamment long'
+      });
+      expect(res.status).toBe(403);
+      await unchanged();
+      const lease = await prisma.rentalLease.findUnique({ where: { id: closed.leaseId } });
+      expect(lease?.closed_at).not.toBeNull();
+    });
+
+    it('droits : l administrateur de A rouvre un bail clos de A (200), le motif est garde', async () => {
+      const closed = await createClosedLeaseDirect(tenantA.id, managerA.id, 'A053-ROUVRE');
+      const reason = 'Motif de test suffisamment long';
+
+      const res = await call(managerA, 'post', `${R(tenantA.id)}/leases/${closed.leaseId}/reopen`, { reason });
+      expect(res.status).toBe(200);
+      const lease = await prisma.rentalLease.findUnique({ where: { id: closed.leaseId } });
+      expect(lease?.closed_at).toBeNull();
+      expect(lease?.archived_at).toBeNull();
+      expect(lease?.reopen_reason).toBe(reason);
+      expect(lease?.reopened_at).not.toBeNull();
+      expect(lease?.reopened_by_user_id).toBe(managerA.id);
+    });
+
+    it('un bail clos de A refuse toute ecriture : 409 LEASE_CLOSED, rien de cree', async () => {
+      const closed = await createClosedLeaseDirect(tenantA.id, managerA.id, 'A053-CLOS-ECRIT');
+      const before = await rowCounts();
+      const base = `${R(tenantA.id)}/leases/${closed.leaseId}`;
+
+      const replies: Array<[string, Reply]> = [
+        [
+          'conge',
+          await call(managerA, 'post', `${base}/notices`, {
+            kind: 'TENANT_NOTICE',
+            reason: 'TENANT_DEPARTURE',
+            requestedEffectiveDate: '2027-06-30'
+          })
+        ],
+        [
+          'piece',
+          await uploadOf(managerA, tenantA.id, closed.leaseId, { category: 'OTHER', title: 'Piece sur bail clos' })
+        ],
+        ['sortie', await call(managerA, 'post', `${base}/exit`, { reason: 'TERMINATION' })],
+        ['dossier', await call(managerA, 'post', `${base}/legal-cases`, { reason: 'UNPAID_RENT' })]
+      ];
+      for (const [label, reply] of replies) {
+        expect({ label, status: reply.status, code: reply.body?.code }).toEqual({
+          label,
+          status: 409,
+          code: 'LEASE_CLOSED'
+        });
+      }
+      expect(await rowCounts()).toEqual(before);
+    });
+
+    // -- 5. Export du dossier ---------------------------------------------
+
+    const fetchExport = (user: TestUser, leaseId: string) =>
+      request(app)
+        .get(`${R(tenantA.id)}/leases/${leaseId}/dossier-export`)
+        .set(authed(user))
+        .buffer(true)
+        .parse((res, callback) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk: Buffer) => chunks.push(chunk));
+          res.on('end', () => callback(null, Buffer.concat(chunks)));
+        });
+
+    function zipEntries(buffer: Buffer): { names: string[]; texts: string } {
+      const zip = new PizZip(buffer);
+      const names = Object.keys(zip.files);
+      const texts = names
+        .filter(name => /\.(csv|txt|json|html|xml)$/i.test(name))
+        .map(name => zip.file(name)?.asText() ?? '')
+        .join('\n');
+      return { names, texts };
+    }
+
+    it('export : A exporte un bail de A (zip), sans aucune trace de B, avec 08-procedure/ et 09-pieces/', async () => {
+      const own = await uploadOf(managerA, tenantA.id, seedA.fixture.leaseId, {
+        category: 'OTHER',
+        title: 'Piece exportee'
+      });
+      expect(own.status).toBe(201);
+
+      const res = await fetchExport(managerA, seedA.fixture.leaseId);
+      expect(res.status).toBe(200);
+      expect(String(res.headers['content-type'])).toContain('application/zip');
+      expect(String(res.headers['content-disposition'])).toContain(`dossier-bail-${seedA.fixture.leaseNumber}`);
+      const buffer = res.body as Buffer;
+      expect(buffer.subarray(0, 2).toString('latin1')).toBe('PK');
+
+      const { names, texts } = zipEntries(buffer);
+      expect(names.some(name => name.startsWith('00-sommaire'))).toBe(true);
+      expect(names.some(name => name.startsWith('08-procedure/'))).toBe(true);
+      expect(names.some(name => name.startsWith('09-pieces/'))).toBe(true);
+      expectNoTraceOfB(names.join('\n'));
+      expectNoTraceOfB(texts);
+    });
+
+    it('export : sans RENTAL_LITIGATION_VIEW, l archive n a pas de dossier 08-procedure/ ; sans RENTAL_DOCUMENTS_VIEW -> 403', async () => {
+      const res = await fetchExport(readerA, seedA.fixture.leaseId);
+      expect(res.status).toBe(200);
+      const { names, texts } = zipEntries(res.body as Buffer);
+      expect(names.some(name => name.startsWith('08-procedure'))).toBe(false);
+      expect(texts).not.toContain(seedA.caseReference);
+      expectNoTraceOfB(names.join('\n'));
+      expectNoTraceOfB(texts);
+
+      const refused = await call(archiverA, 'get', `${R(tenantA.id)}/leases/${seedA.fixture.leaseId}/dossier-export`);
+      expect(refused.status).toBe(403);
     });
   });
 });
