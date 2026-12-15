@@ -32,12 +32,12 @@ jest.mock('../../src/lib/documents/document-branding', () => {
   };
 });
 
-import { renderEngineDocument } from '../../src/services/document-generator/engine';
+import { renderEngineDocument, resolveEngineTemplate } from '../../src/services/document-generator/engine';
 import { SUPPORTED_PREFILL_PATHS } from '../../src/services/document-generator/prefill';
 import { assertValidDefinitions } from '../../src/services/document-generator/registry';
 import { validateValues, isFieldVisible } from '../../src/services/document-generator/validation';
 import { ALL_DEFINITIONS } from '../../src/services/document-generator/definitions';
-import type { EngineDefinition, FieldDef } from '../../src/services/document-generator/types';
+import type { EngineCondition, EngineDefinition, FieldDef } from '../../src/services/document-generator/types';
 
 const EXPECTED_SYNDIC_KEYS = [
   'syndic-appel-de-fonds',
@@ -254,6 +254,7 @@ async function renderBoth(
       const text = docxText(result.buffer);
       expect(text.length).toBeGreaterThan(0);
       expect({ key: def.key, bad: BAD_OUTPUT.exec(text)?.[0] }).toEqual({ key: def.key, bad: undefined });
+      expect({ key: def.key, devise: text.includes('— FCFA') }).toEqual({ key: def.key, devise: false });
     }
   }
 }
@@ -408,5 +409,154 @@ describe('prefill du lot', () => {
       }
     }
     expect(count).toBeGreaterThan(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Gardes de qualité des gabarits
+// ---------------------------------------------------------------------------
+
+interface TemplateString {
+  text: string;
+  conds: EngineCondition[];
+}
+
+/** Toutes les chaînes d'un gabarit, avec les conditions `showIf` héritées (section, bloc, ligne, signature). */
+function templateStrings(def: EngineDefinition): TemplateString[] {
+  const { template } = def;
+  const out: TemplateString[] = [];
+  const add = (text: string | undefined, conds: (EngineCondition | undefined)[]) => {
+    if (text) out.push({ text, conds: conds.filter((cond): cond is EngineCondition => cond !== undefined) });
+  };
+  add(template.title, []);
+  add(template.subtitle, []);
+  add(template.closing, []);
+  for (const section of template.sections) {
+    add(section.heading, [section.showIf]);
+    for (const block of section.blocks) {
+      const base = [section.showIf, block.showIf];
+      if (block.type === 'paragraph') add(block.text, base);
+      else if (block.type === 'list') block.items.forEach(item => add(item, base));
+      else if (block.type === 'keyValue') {
+        for (const row of block.rows) {
+          add(row.label, [...base, row.showIf]);
+          add(row.value, [...base, row.showIf]);
+        }
+      } else {
+        block.columns.forEach(column => add(column, base));
+        block.rows.forEach(row => row.forEach(cell => add(cell, base)));
+      }
+    }
+  }
+  for (const signature of template.signatures ?? []) {
+    add(signature.role, [signature.showIf]);
+    add(signature.name, [signature.showIf]);
+  }
+  return out;
+}
+
+function conditionPaths(cond: EngineCondition, acc: { path: string; filled?: boolean }[] = []) {
+  if ('all' in cond) cond.all.forEach(inner => conditionPaths(inner, acc));
+  else if ('any' in cond) cond.any.forEach(inner => conditionPaths(inner, acc));
+  else if ('not' in cond) conditionPaths(cond.not, acc);
+  else acc.push({ path: cond.path, filled: 'filled' in cond ? cond.filled : undefined });
+  return acc;
+}
+
+const ENTITY_ROOTS = [
+  'property',
+  'lease',
+  'contact',
+  'owner',
+  'tenantClient',
+  'vendor',
+  'syndicate',
+  'coOwner',
+  'maintenanceTicket',
+  'user'
+];
+
+function resolvedDoc(def: EngineDefinition, onlyRequired: boolean) {
+  const values = validateValues(def, onlyRequired ? minimalValues(def) : fullValues(def));
+  const ctx = buildContext(def, onlyRequired);
+  return resolveEngineTemplate(def.template, { ...ctx, values, number: 'DOC-2026-0001', title: def.label });
+}
+
+describe('gardes de qualité des gabarits du lot', () => {
+  const engineDefs = LOT_DEFS.filter((def): def is EngineDefinition => def.source === 'engine');
+  const rows = engineDefs.map(def => [def.key, def] as const);
+
+  it.each(rows)('%s : tout « | money » est suivi de « FCFA » (sauf devise du bail)', (_key, def) => {
+    const hasLeaseStep = def.steps.some(step => step.kind === 'entity' && step.entity === 'lease');
+    const offenders: string[] = [];
+    for (const { text, conds } of templateStrings(def)) {
+      const fromLease =
+        hasLeaseStep &&
+        conds.some(cond => conditionPaths(cond).some(item => item.path === 'lease.id' && item.filled === true));
+      for (const match of text.matchAll(/\{\{[^}]*\|\s*money\s*\}\}/g)) {
+        const after = text.slice((match.index ?? 0) + match[0].length);
+        if (!fromLease && !after.startsWith(' FCFA')) offenders.push(text);
+      }
+    }
+    expect({ key: def.key, offenders }).toEqual({ key: def.key, offenders: [] });
+  });
+
+  it.each(rows)('%s : libellés de signature courts', (_key, def) => {
+    const tooLong = (def.template.signatures ?? []).filter(signature => signature.role.length > 30);
+    expect({ key: def.key, tooLong: tooLong.map(signature => signature.role) }).toEqual({
+      key: def.key,
+      tooLong: []
+    });
+    for (const onlyRequired of [false, true]) {
+      const doc = resolvedDoc(def, onlyRequired);
+      const limit = doc.signatures.length >= 3 ? 24 : 30;
+      const roles = doc.signatures.map(signature => signature.role).filter(role => role.length > limit);
+      expect({ key: def.key, onlyRequired, roles }).toEqual({ key: def.key, onlyRequired, roles: [] });
+    }
+  });
+
+  it.each(rows)('%s : racines d’entité déclarées par une étape entité', (_key, def) => {
+    const declared = new Set<string>(def.steps.flatMap(step => (step.kind === 'entity' ? [step.entity] : [])));
+    const used = new Set<string>();
+    for (const { text, conds } of templateStrings(def)) {
+      for (const match of text.matchAll(/\{\{\s*([^}|]+?)\s*(?:\|[^}]*)?\}\}/g)) used.add(match[1].split('.')[0]);
+      for (const cond of conds) for (const item of conditionPaths(cond)) used.add(item.path.split('.')[0]);
+    }
+    const missing = [...used].filter(root => ENTITY_ROOTS.includes(root) && !declared.has(root));
+    expect({ key: def.key, missing }).toEqual({ key: def.key, missing: [] });
+  });
+
+  it.each(rows)('%s : numérotation des sections continue', (_key, def) => {
+    const numbered = /^(?:(\d+)[.)]|Article (\d+))/;
+    const conditional = def.template.sections.filter(section => section.showIf && numbered.test(section.heading ?? ''));
+    expect({ key: def.key, conditional: conditional.map(section => section.heading) }).toEqual({
+      key: def.key,
+      conditional: []
+    });
+    for (const onlyRequired of [false, true]) {
+      const numbers = resolvedDoc(def, onlyRequired)
+        .sections.map(section => numbered.exec(section.heading ?? ''))
+        .filter((match): match is RegExpExecArray => match !== null)
+        .map(match => Number(match[1] ?? match[2]));
+      expect({ key: def.key, onlyRequired, numbers }).toEqual({
+        key: def.key,
+        onlyRequired,
+        numbers: numbers.map((_n, index) => index + 1)
+      });
+    }
+  });
+
+  it('mention légale présente sur les types concernés', () => {
+    const mention = 'Modèle indicatif — à faire valider par un professionnel du droit avant usage';
+    for (const key of [
+      'quote',
+      'work-order',
+      'purchase-order-vendor',
+      'syndic-avis-travaux',
+      'insurance-certificate-request'
+    ]) {
+      const def = engineDefs.find(candidate => candidate.key === key);
+      expect({ key, closing: def?.template.closing }).toEqual({ key, closing: expect.stringContaining(mention) });
+    }
   });
 });

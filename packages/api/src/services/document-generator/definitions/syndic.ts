@@ -473,7 +473,11 @@ const attestationNonRedevance = define({
         ),
         para(
           'À cette date, le copropriétaire reste redevable au syndicat des copropriétaires de la somme de {{values.soldeDu | money}} FCFA au titre des charges et cotisations.',
-          is('values.situation', SITUATION_SOLDE)
+          { all: [is('values.situation', SITUATION_SOLDE), filled('values.soldeDu')] }
+        ),
+        para(
+          'À cette date, un solde reste dû au syndicat des copropriétaires au titre des charges et cotisations ; son montant est à préciser.',
+          { all: [is('values.situation', SITUATION_SOLDE), blank('values.soldeDu')] }
         ),
         para(
           'À cette date, une contestation portant sur les charges est en cours : la présente attestation ne vaut pas constat d’apurement du compte.',
