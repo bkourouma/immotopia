@@ -1,7 +1,8 @@
 # Spec 053 — Fin de bail, congés, sortie du locataire et expulsion (« déguerpissement »)
 
 Date : 2026-12-14
-Statut : périmètre complet validé le 2026-12-14, réalisation en cours
+Statut : Réalisée, en attente de validation (périmètre complet validé le 2026-12-14 ; hypothèses
+H21 à H36 à valider)
 
 ## But
 
@@ -127,6 +128,57 @@ appliquée et reste à valider.
 | H18 | Préavis par défaut d'un bail de type « Autre »                                                    | 3 mois pour chaque partie, faute de texte.                                                                                                                                                                                                                                                                       | Validé le 2026-12-14                                       |
 | H19 | Un congé notifié arrive à sa date d'effet                                                         | S'il n'est ni tardif ni contesté, la tâche quotidienne l'applique seule (bail « Terminé », sortie ouverte). Un congé contesté attend une décision du gestionnaire.                                                                                                                                               | Validé le 2026-12-14                                       |
 | H20 | Alerte actuelle au propriétaire, 30 jours avant la fin                                            | Remplacée par les nouveaux paliers pour les agences qui ont la gestion locative, pour éviter un double envoi.                                                                                                                                                                                                    | Validé le 2026-12-14                                       |
+
+### Hypothèses appliquées pendant la réalisation (à valider)
+
+Règles prudentes prises par les lots quand le texte ne tranchait pas (option la plus prudente et
+la plus réversible). Elles ne sont ni validées ni refusées : chacune se corrige par une retouche
+du code indiqué. H1 à H20 ci-dessus restent inchangées.
+
+| Id  | Question                                                                      | Règle appliquée                                                                                                                                                                                                              | Où                                                                            |
+| --- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| H21 | Montant par défaut de l'indemnité d'occupation                                | Le loyer hors charges à la fin du bail ; le gestionnaire peut le modifier à l'activation.                                                                                                                                    | `lib/lease-endings/legal/occupancy-indemnity.ts`                              |
+| H22 | Facturation du premier et du dernier mois de l'indemnité                      | Un mois entamé est dû dès son premier jour ; le jour de la remise des clés n'est pas facturé.                                                                                                                                | `lib/lease-endings/legal/occupancy-indemnity.ts`                              |
+| H23 | Ventilation d'un règlement partiel dans la créance d'un dossier               | Le règlement s'impute d'abord sur le loyer, puis sur les charges, puis sur les pénalités.                                                                                                                                    | `lib/lease-endings/legal/claim.ts`                                            |
+| H24 | Accord du propriétaire pour les étapes d'exécution                            | L'accord est exigé aussi avant les étapes d'exécution (commandement, libération), pas seulement avant la phase judiciaire.                                                                                                   | `lib/lease-endings/procedure-reference.ts`, `services/legal-cases-service.ts` |
+| H25 | Procédure d'un bail de type « Autre »                                         | Il suit la procédure du bail d'habitation.                                                                                                                                                                                   | `lib/lease-endings/procedure-reference.ts`                                    |
+| H26 | Encaissement sur un bail clos                                                 | Un encaissement et son affectation restent possibles sur un bail clos ; les autres écritures sont refusées.                                                                                                                  | `lib/lease-endings/lease-guards.ts` (`assertLeaseWritable`)                   |
+| H27 | Étapes obligatoires pour terminer un dossier de sortie                        | Obligatoires : état des lieux, remise des clés, décompte, restitution du dépôt, attestation. Facultatives : annonce du départ, visite préalable, remise en location.                                                         | `lib/lease-endings/exit/exit-schemas.ts` (`MANDATORY_EXIT_STEPS`)             |
+| H28 | Génération de documents sur un bail clos                                      | Refusée pour tous les types, attestation de fin de bail comprise (elle est obligatoire avant la clôture et reste téléchargeable). La version initiale « seule l'attestation reste générable » a été abandonnée.              | `lib/lease-endings/documents/generate.ts`                                     |
+| H29 | Mise en demeure de payer d'un bail professionnel                              | Un délai de paiement de moins de 30 jours (un mois, art. 133 de l'Acte uniforme OHADA) est refusé ; une mise en demeure est aussi refusée si la créance est nulle.                                                           | `lib/lease-endings/documents/contexts/litigation.ts`                          |
+| H30 | Retenue sur le dépôt de garantie                                              | La retenue ne peut pas dépasser ce que le décompte arrêté met à la charge du locataire ; au-delà, le décompte est à arrêter de nouveau avec la retenue et son motif.                                                         | `lib/lease-endings/exit/deposit-refund.ts`                                    |
+| H31 | Réactivation d'une indemnité d'occupation désactivée                          | Elle reprend à partir du jour de la réactivation, sans rattrapage de la période désactivée ; un mois non facturé est signalé une fois.                                                                                       | `lib/lease-endings/legal/occupancy-indemnity.ts`                              |
+| H32 | Attestation de fin de bail : que veut dire « solde nul » ?                    | Le locataire ne doit plus rien : décompte arrêté, solde supérieur ou égal à zéro et, si un solde est à restituer, restitution du dépôt faite. Remplace « strictement nul » (qui l'aurait interdite à qui on rembourse).      | `lib/lease-endings/documents/contexts/exit.ts`                                |
+| H33 | Un congé qui a déjà produit son effet peut-il être contesté ?                 | Non, comme pour le retrait : un congé effectif ne se conteste plus.                                                                                                                                                          | `services/lease-notices-service.ts`                                           |
+| H34 | Congé en attente de décision et reconduction tacite                           | Tout congé résiliant en attente, tardif ou non, suspend la reconduction automatique jusqu'à décision du gestionnaire (les avis « reconduit tacitement » déjà partis ne se rattrapent pas). Retirer le congé lève le blocage. | `lib/lease-endings/terms/process-lease-terms.ts` (`hasBlockingNotice`)        |
+| H35 | Clôture d'un bail terminé avant cette version                                 | **Question métier ouverte.** Appliqué : contrat strict, un bail sans dossier de sortie ne peut pas être clos (blocage `EXIT_NOT_COMPLETED`). À trancher : permettre la clôture sans sortie pour ces baux.                    | `lib/lease-endings/archive/closure-check.ts`                                  |
+| H36 | Visibilité de la situation « contentieux en cours » sans droit de contentieux | La situation d'un bail, le compteur « En contentieux » et l'indicateur d'un dossier ouvert restent visibles avec `RENTAL_LEASES_VIEW` (contrats §1) ; le contenu d'un dossier exige `RENTAL_LITIGATION_VIEW`.                | `lib/lease-endings/situation.ts`, `services/lease-endings-service.ts`         |
+
+Autres règles prudentes signalées par les lots, sans numéro dans le suivi :
+
+- **Lot 1** : une fin posée à la main prend la date du jour, d'un commun accord ; un bail terminé
+  ne se renouvelle plus (correction 3) ; l'alerte hebdomadaire d'un bail échu va au seul
+  gestionnaire ; les avis envoyés à l'extérieur sont en français ; le solde dû compte les
+  échéances dues, partielles ou en retard.
+- **Lot 2** : un préavis du locataire trop court est marqué tardif et attend la décision du
+  gestionnaire ; une résiliation déjà enregistrée à une autre date fait refuser l'application du
+  congé (409).
+- **Lot 5** : un congé pour reprise cite « trois mois » d'après l'art. 440 ; une proposition de
+  renouvellement sans saisie reprend le loyer et la durée du bail.
+- **Lot 6** : la conservation d'un bail clos un 29 février court jusqu'au 1er mars ; les documents
+  annulés sont exclus de l'export (mention au sommaire) ; le bordereau de transmission et la
+  fiche de suivi sont traités comme du contentieux ; un bail est archivé à la clôture par défaut ;
+  les photos d'états des lieux ne sont pas dans l'export (leur nombre est indiqué).
+- **Lot 7** : le propriétaire ne voit que les frais récupérables et les dossiers ouverts, sur une
+  fenêtre de 12 mois ; l'instruction n'est possible qu'une fois par terme, avant le terme ; les
+  pièces déposées par l'agence ne sont jamais exposées aux portails.
+- **Lot 8** : les loyers « à risque » sont ceux des baux à terme sous 90 jours sans reconduction
+  acquise ; la devise est la plus fréquente, sans conversion ; la vacance prévue est bornée à
+  90 jours ; le taux de renouvellement porte sur 12 mois ; un congé n'est éligible à l'annonce
+  anticipée que s'il est notifié et non tardif.
+- **Raccords** : la créance des documents suit la règle du contentieux (échéances exigibles
+  jusqu'à la fin du jour) ; le créateur d'un échéancier n'est notifié que s'il est encore membre
+  actif ; l'alerte « bien non remis en disponibilité » ne survit pas au rechargement de l'onglet.
 
 ## Périmètre fonctionnel
 

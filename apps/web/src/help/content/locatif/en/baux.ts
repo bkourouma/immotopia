@@ -21,7 +21,8 @@ const entries: HelpEntry[] = [
       },
       {
         title: 'Filter',
-        detail: 'Narrow the list with the Status, Tenant and Property filters.'
+        detail:
+          'Narrow the list with the Status, Tenant, Property, End period and Archived filters (archived leases are hidden by default).'
       },
       {
         title: 'Open a lease',
@@ -128,6 +129,12 @@ const entries: HelpEntry[] = [
             'The start and end dates of the lease. A dash (—) in place of a date means no date is recorded, for example no end date.'
         },
         {
+          key: 'endDate',
+          label: 'Term',
+          description:
+            'The end date of the lease (or "Open-ended"), the days remaining and the renewal mode. This column can be sorted.'
+        },
+        {
           key: 'montant',
           label: 'Amount',
           description:
@@ -175,7 +182,7 @@ const entries: HelpEntry[] = [
       notes: [
         'On a phone or small screen, the table becomes a list of cards: the same information is shown, with the "⋮" menu on each card.',
         'The "Export" button offers Excel, CSV and PDF. The export contains every lease that matches your filters, not just the page on screen. In the file, the amount is a number you can add up.',
-        'The list cannot be sorted by column: use the search and filters to find a lease.'
+        'Only the "Term" column can be sorted: use the search and filters to find a lease.'
       ]
     },
     steps: [
@@ -490,7 +497,8 @@ const entries: HelpEntry[] = [
       notes: [
         'Locked after creation: the property, the main tenant, the owner, the start date, the due day and the currency. These fields are greyed out.',
         'Editable: the end date, the move-in date, the move-out date, the billing frequency, the rent, the service charges, the security deposit and the notes.',
-        'Clearing an end date or a move-out date removes it from the lease.'
+        'Clearing an end date or a move-out date removes it from the lease.',
+        'The "Duration and end of the lease" block sets the lease type, the duration, the renewal and the notice periods: see the sheet of the "Lease ending" tab.'
       ]
     },
     steps: [
@@ -574,7 +582,8 @@ const entries: HelpEntry[] = [
       { label: 'The tabs of the page', helpId: 'locatif.baux.fiche.onglets' },
       { label: 'Lease life', helpId: 'locatif.baux.fiche.vie' },
       { label: 'Edit a lease', helpId: 'locatif.baux.edition' },
-      { label: 'List of leases', helpId: 'locatif.baux.liste' }
+      { label: 'List of leases', helpId: 'locatif.baux.liste' },
+      { label: 'Lease endings', helpId: 'locatif.finsdebail.liste' }
     ],
     keywords: ['lease page', 'lease details', 'status', 'tabs', 'lease', 'tenant']
   },
@@ -752,7 +761,7 @@ const entries: HelpEntry[] = [
     kind: 'section',
     title: 'The tabs of the lease page',
     summary:
-      'Below the cards, nine tabs are used for the day-to-day follow-up of the lease. The tab shown stays the same if you reload the page.',
+      'Below the cards, up to fourteen tabs are used for the day-to-day follow-up of the lease. The tab shown stays the same if you reload the page.',
     howToRead: {
       notes: [
         'Instalments: the rents to pay, month by month, with their status.',
@@ -763,6 +772,11 @@ const entries: HelpEntry[] = [
         'Inspection reports: the entry and exit inspection of the home.',
         'Signatures: sending the lease for signature and following the signatures.',
         'Direct debits: bank direct debit of the rent (visible with the right to view direct debits).',
+        'Lease ending: duration, renewal, notice periods, term situation and owner instruction.',
+        'Notices: the notices, termination notices and renewal requests of the lease.',
+        'Move-out: the tenant exit file, from the announcement of departure to the end-of-lease certificate.',
+        'Dispute: the non-payment and eviction cases of the lease (visible with the right to view rental litigation).',
+        'Lease documents: the generated documents and the uploaded ones, with their origin and visibility.',
         'Documents: the documents of the lease, for example the signed amendment.'
       ]
     },
@@ -782,7 +796,12 @@ const entries: HelpEntry[] = [
       { label: 'Payments', helpId: 'locatif.paiements.liste' },
       { label: 'Bank direct debits', helpId: 'locatif.prelevements.mandats' },
       { label: 'Electronic signatures', helpId: 'locatif.signatures.liste' },
-      { label: 'Lease life', helpId: 'locatif.baux.fiche.vie' }
+      { label: 'Lease life', helpId: 'locatif.baux.fiche.vie' },
+      { label: '"Lease ending" tab', helpId: 'locatif.finsdebail.onglet' },
+      { label: '"Notices" tab', helpId: 'locatif.conges.onglet' },
+      { label: '"Move-out" tab', helpId: 'locatif.sorties.onglet' },
+      { label: '"Dispute" tab', helpId: 'locatif.contentieux.onglet' },
+      { label: '"Lease documents" tab', helpId: 'locatif.cloture.pieces' }
     ],
     keywords: [
       'tabs',

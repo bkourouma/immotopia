@@ -21,7 +21,8 @@ const entries: HelpEntry[] = [
       },
       {
         title: 'Filtrer',
-        detail: 'Réduisez la liste avec les filtres Statut, Locataire et Bien.'
+        detail:
+          'Réduisez la liste avec les filtres Statut, Locataire, Bien, Période de fin et Archivés (les baux archivés sont masqués par défaut).'
       },
       {
         title: 'Ouvrir un bail',
@@ -128,6 +129,12 @@ const entries: HelpEntry[] = [
             "Les dates de début et de fin du bail. Un tiret (—) à la place d'une date signifie qu'aucune date n'est enregistrée, par exemple pas de date de fin."
         },
         {
+          key: 'endDate',
+          label: 'Terme',
+          description:
+            'La date de fin du bail (ou « Durée indéterminée »), les jours restants et le mode de reconduction. Cette colonne se trie.'
+        },
+        {
           key: 'montant',
           label: 'Montant',
           description:
@@ -174,7 +181,7 @@ const entries: HelpEntry[] = [
       notes: [
         'Sur téléphone ou petit écran, le tableau devient une liste de cartes : les mêmes informations y sont présentées, avec le menu « ⋮ » sur chaque carte.',
         "Le bouton « Exporter » propose Excel, CSV et PDF. L'export contient tous les baux qui correspondent à vos filtres, pas seulement la page affichée. Dans le fichier, le montant est un nombre que vous pouvez additionner.",
-        "La liste n'est pas triable par colonne : utilisez la recherche et les filtres pour retrouver un bail."
+        'Seule la colonne « Terme » se trie : utilisez la recherche et les filtres pour retrouver un bail.'
       ]
     },
     steps: [
@@ -487,7 +494,8 @@ const entries: HelpEntry[] = [
       notes: [
         "Figés après la création : le bien, le locataire principal, le propriétaire, la date de début, le jour d'échéance et la devise. Ces champs sont grisés.",
         "Modifiables : la date de fin, la date d'emménagement, la date de déménagement, la fréquence de facturation, le loyer, les charges de service, le dépôt de garantie et les notes.",
-        "Vider une date de fin ou de déménagement l'efface du bail."
+        "Vider une date de fin ou de déménagement l'efface du bail.",
+        'Le bloc « Durée et fin du bail » règle le type de bail, la durée, la reconduction et les préavis : voir la fiche de l’onglet « Fin de bail ».'
       ]
     },
     steps: [
@@ -574,7 +582,8 @@ const entries: HelpEntry[] = [
       { label: 'Les onglets de la fiche', helpId: 'locatif.baux.fiche.onglets' },
       { label: 'Vie du bail', helpId: 'locatif.baux.fiche.vie' },
       { label: 'Modifier un bail', helpId: 'locatif.baux.edition' },
-      { label: 'Liste des baux', helpId: 'locatif.baux.liste' }
+      { label: 'Liste des baux', helpId: 'locatif.baux.liste' },
+      { label: 'Fins de bail', helpId: 'locatif.finsdebail.liste' }
     ],
     keywords: ['fiche du bail', 'détail du bail', 'statut', 'onglets', 'bail', 'locataire']
   },
@@ -744,7 +753,7 @@ const entries: HelpEntry[] = [
     kind: 'section',
     title: 'Les onglets de la fiche',
     summary:
-      "Sous les cartes, neuf onglets servent au suivi quotidien du bail. L'onglet affiché reste le même si vous rechargez la page.",
+      "Sous les cartes, jusqu'à quatorze onglets servent au suivi quotidien du bail. L'onglet affiché reste le même si vous rechargez la page.",
     howToRead: {
       notes: [
         'Échéances : les loyers à payer, mois par mois, avec leur statut.',
@@ -755,6 +764,11 @@ const entries: HelpEntry[] = [
         "États des lieux : l'état des lieux d'entrée et de sortie du logement.",
         "Signatures : l'envoi du bail à signer et le suivi des signatures.",
         'Prélèvements : le prélèvement bancaire du loyer (visible avec le droit de voir les prélèvements).',
+        'Fin de bail : durée, reconduction, préavis, situation du terme et instruction du propriétaire.',
+        'Congés et préavis : les congés, préavis et demandes de renouvellement du bail.',
+        "Sortie : le dossier de sortie du locataire, de l'annonce du départ à l'attestation de fin de bail.",
+        'Contentieux : les dossiers d’impayé et d’expulsion du bail (visible avec le droit de consulter les contentieux locatifs).',
+        'Pièces du bail : les documents générés et les pièces déposées, avec leur origine et leur visibilité.',
         "Documents : les pièces du bail, par exemple l'avenant signé."
       ]
     },
@@ -774,7 +788,12 @@ const entries: HelpEntry[] = [
       { label: 'Paiements', helpId: 'locatif.paiements.liste' },
       { label: 'Prélèvements bancaires', helpId: 'locatif.prelevements.mandats' },
       { label: 'Signatures électroniques', helpId: 'locatif.signatures.liste' },
-      { label: 'Vie du bail', helpId: 'locatif.baux.fiche.vie' }
+      { label: 'Vie du bail', helpId: 'locatif.baux.fiche.vie' },
+      { label: 'Onglet « Fin de bail »', helpId: 'locatif.finsdebail.onglet' },
+      { label: 'Onglet « Congés et préavis »', helpId: 'locatif.conges.onglet' },
+      { label: 'Onglet « Sortie »', helpId: 'locatif.sorties.onglet' },
+      { label: 'Onglet « Contentieux »', helpId: 'locatif.contentieux.onglet' },
+      { label: 'Onglet « Pièces du bail »', helpId: 'locatif.cloture.pieces' }
     ],
     keywords: [
       'onglets',

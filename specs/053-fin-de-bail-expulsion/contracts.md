@@ -957,6 +957,12 @@ bail = 400 ; hors agence = 404. `LEASE_END_CERTIFICATE` exige un décompte arrê
 document est rattaché au bail et à sa source, donc visible dans les documents du bail
 (critère 9).
 
+**Étape de procédure (précision constatée à la réalisation, lot de raccords R2)** : le corps
+accepte aussi `legalCaseStepId?: Uuid | null`. L'étape est vérifiée comme appartenant au
+dossier (`legalCaseId`) ET à l'agence ; une étape d'un autre dossier ou d'une autre agence
+répond la même 404 qu'une étape inexistante. Le document est alors rattaché à l'étape
+(colonne `legal_case_step_id` de `rental_documents`).
+
 **En lot** : `{ docType: 'LEASE_END_NOTICE' | 'OWNER_END_INSTRUCTION_REQUEST'; leaseIds: Uuid[] (1..200) }`.
 Traitement séquentiel, réponse
 `{ success, data: { generated: Array<{ leaseId: Uuid; documentId: Uuid }>; failed: Array<{ leaseId: Uuid; message: string }> } }`.
@@ -1032,6 +1038,18 @@ Fichier : `routes/lease-archive-routes.ts`.
   `10-journal.csv`. Chaque fichier listé au sommaire avec son empreinte SHA-256. Limite :
   500 Mo cumulés (413 au-delà, message clair). Journal d'audit `RENTAL_LEASE_DOSSIER_EXPORTED`.
   Erreurs : 404.
+- **Précisions constatées à la réalisation.**
+  - **413 `DOSSIER_TOO_LARGE`** : l'export répond `413` avec ce code quand le dossier compte plus
+    de 2 000 fichiers ou dépasse 500 Mo (somme des tailles enregistrées, vérifiée avant le
+    premier octet). Un dépassement de la taille réelle constaté pendant l'envoi lève la même
+    erreur ; les en-têtes étant alors partis, la connexion est interrompue.
+  - **Forme de la réponse de clôture, d'archivage, de désarchivage et de réouverture** :
+    `{ success, data: { leaseId: Uuid; closedAt: Instant | null; archivedAt: Instant | null; retentionUntil: Day | null } }`.
+    Après une clôture : les trois dates posées (`archivedAt` nul si `archive` vaut `false`) ;
+    après un archivage ou un désarchivage : `closedAt` et `retentionUntil` inchangés, `archivedAt`
+    posé ou nul ; après une réouverture : les trois valeurs sont `null`.
+  - Le journal est limité à 5 000 lignes dans l'export ; plafond par fichier et mention au
+    sommaire : prévus par le lot de raccords R2 (§E, point 8).
 - **Conservation** `GET R/leases/retention` : `status` (`expired` \| `upcoming` \| `all`,
   défaut `expired`), `page`, `limit` ; paginé de
   `{ lease: LeaseRef; closedAt: Instant; retentionUntil: Day; purgeable: boolean }` où
@@ -1068,6 +1086,9 @@ Fichier : `routes/lease-endings-insights-routes.ts`.
   aucun nom de locataire dans l'ICS (référence du bail et du bien seulement).
 - **Indicateurs** : `{ success, data: { rentAtRisk90d: Money; renewalRate12m: number | null; plannedVacancyDays90d: number; avgDepositRefundDays: number | null; casesByPhase: Record<LegalPhase, number>; claimInLitigation: Money; avgCaseDurationDays: number | null; avgCaseCost: Money | null; currency: Currency } }`.
   Les trois dernières valeurs sont `null` (et `casesByPhase` vide) sans `RENTAL_LITIGATION_VIEW`.
+  **Précision constatée à la réalisation** : `renewalRate12m` est un **pourcentage de 0 à 100**
+  (une décimale, 72.5 pour 72,5 %), non une fraction de 0 à 1 : renouvelés ÷ (renouvelés +
+  partis) × 100 sur les 12 derniers mois, `null` si le dénominateur est nul.
 
 Assistant (J4, lot 8) : deux outils de lecture ajoutés au registre (`lease_endings`,
 `legal_case_status`), feature `RENTAL`, permissions `RENTAL_LEASES_VIEW` et
@@ -1148,6 +1169,19 @@ Crée un `LeaseNotice` `TENANT_NOTICE`, `origin = TENANT_PORTAL`, `deliveryMetho
 (`TENANT_NOTICE_ACKNOWLEDGMENT`) ; notifie le gestionnaire. Réponse `201` : l'objet `notices[i]`.
 Erreurs : 400, 403 (portail en lecture seule, garde centrale existante), 409 (préavis déjà en
 cours). Limiteur de débit dédié (5 dépôts par heure et par compte).
+
+**Précisions constatées à la réalisation (lot de raccords R2, section D)** :
+
+- **Congés retirés.** Un préavis retiré par le gestionnaire reste listé au locataire dans
+  `notices` avec son état. Seules les tentatives de dépôt non abouties, retirées par le
+  système lui-même (échec technique du dépôt), ne sont pas listées.
+- **`readOnly`.** La réponse du `GET /lease-ending` porte `readOnly: boolean`, vrai quand le
+  portail du locataire est en lecture seule ; `canSubmitNotice` vaut alors `false`.
+- **`attachmentSaved`.** La réponse du `POST /lease-ending/notice` porte
+  `attachmentSaved: boolean` : `false` quand un fichier a été joint mais que son
+  enregistrement a échoué. Le préavis, lui, est déposé, et l'écran le dit au locataire.
+- **Aperçu et date limite.** `latestNoticeDateForEnd` et l'aperçu côté écran appliquent le
+  minimum légal comme le contrôle du serveur (`notice-checks.ts`).
 
 ### 10.2 Portail propriétaire — `routes/owner-portal-lease-ending-routes.ts`
 

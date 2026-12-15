@@ -7,6 +7,11 @@ import mandats from './fr/mandats';
 import remises from './fr/remises';
 import signatures from './fr/signatures';
 import dossier from './fr/dossier';
+import finsdebail from './fr/finsdebail';
+import conges from './fr/conges';
+import sorties from './fr/sorties';
+import contentieux from './fr/contentieux';
+import cloture from './fr/cloture';
 
 /**
  * Fiches d'aide du module « locatif » (fr) : simple concatenation des zones
@@ -20,7 +25,12 @@ const entries: HelpEntry[] = [
   ...mandats,
   ...remises,
   ...signatures,
-  ...dossier
+  ...dossier,
+  ...finsdebail,
+  ...conges,
+  ...sorties,
+  ...contentieux,
+  ...cloture
 ];
 
 export default entries;

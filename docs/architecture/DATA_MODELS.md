@@ -9,18 +9,18 @@ la liste des champs. Pour les colonnes exactes, ouvrir
 [docs/README.md](../README.md)). Ne pas s'y fier pour un travail en cours :
 `schema.prisma` est la seule référence à jour.
 
-## Compte exact (2026-11-09)
+## Compte exact (2026-12-15)
 
 Compté avec :
 
 ```bash
-grep -c "^model " packages/api/prisma/schema.prisma   # 269
-grep -c "^enum "  packages/api/prisma/schema.prisma   # 255
-wc -l packages/api/prisma/schema.prisma               # 11476 lignes
+grep -c "^model " packages/api/prisma/schema.prisma   # 301
+grep -c "^enum "  packages/api/prisma/schema.prisma   # 284
+wc -l packages/api/prisma/schema.prisma               # 12712 lignes
 ```
 
-- **269 modèles**
-- **255 enums**
+- **301 modèles**
+- **284 enums**
 
 Les comptages de la section « Scoping par tenant » (110 et 23 modèles) datent encore du
 2026-09-27 et n'ont pas été recomptés.
@@ -895,6 +895,335 @@ l'historique ; `(tenantId, propertyId, performedAt)`, `(tenantId, nextDueDate)` 
   inexistant. `PropertyDocument.tenantId` étant nullable, l'appartenance d'un document passe par
   son bien.
 - **Suppression** : une police portant des sinistres (409) ; un sinistre hors statut DECLARED (409).
+
+## Fin de bail, congés, sortie, contentieux, archivage (spec 053)
+
+La gestion locative suit la fin d'un bail de bout en bout : type et reconduction, congés et préavis,
+dossier de sortie, contentieux d'expulsion, échéancier amiable, clôture et archivage. Spec :
+[specs/053-fin-de-bail-expulsion](../../specs/053-fin-de-bail-expulsion/spec.md), modèle détaillé :
+[data-model.md](../../specs/053-fin-de-bail-expulsion/data-model.md), choix du référentiel de procédure :
+[ADR-010](adr/ADR-010-referentiel-procedure-versionne.md). Une seule migration, additive :
+`20261214090000_fin_de_bail_expulsion` (aucune colonne supprimée, aucun type changé). **Le schéma
+(`schema.prisma`) et ce fichier SQL font foi**, pas `data-model.md`.
+
+### Règle d'isolation d'agence
+
+Les **12 modèles nouveaux** portent un `tenantId` propre (colonne `tenant_id`, relation obligatoire vers
+`Tenant`, `onDelete: Cascade`), y compris les enfants (étapes, audiences, frais, journal, lignes
+d'échéancier) : il n'y a **aucun modèle enfant sans agence**, donc aucune entrée `CHILD_MODELS`. Ils sont
+cloisonnés par l'extension Prisma (`prisma-tenant-guard-extension.ts`, `TENANT_GUARD_MODE`) et classés
+par `schema-tenant-coverage.test.ts`, qui verrouille en plus les douze noms dans un `it` dédié. Côté
+services, chaque `where` porte `tenantId` ; tout identifiant reçu est vérifié pour l'agence avant
+écriture (`assertBelongsToTenant` ou `findFirst({ id, tenantId, … })`), et une référence d'une autre
+agence lève la même `NotFoundError` qu'un objet inexistant. Les identifiants d'utilisateur
+(`*_by_user_id`, `user_id`) sont de simples colonnes **sans relation Prisma** : aucune relation
+inverse sur `User`, donc aucun risque de `include: { user: true }`.
+
+### Énumérations créées
+
+| Énumération                   | Valeurs                                                                                                                                                                                                                                                              |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RentalLeaseType`             | `HABITATION`, `PROFESSIONAL`, `OTHER`                                                                                                                                                                                                                                |
+| `LeaseRenewalMode`            | `TACIT`, `EXPRESS_AGREEMENT`, `NON_RENEWABLE`                                                                                                                                                                                                                        |
+| `LeaseOwnerInstruction`       | `RENEW`, `REPOSSESS`, `AGENCY_DECIDES`                                                                                                                                                                                                                               |
+| `LeaseNoticeKind`             | `LANDLORD_NOTICE`, `TENANT_NOTICE`, `RENEWAL_REQUEST`, `RENEWAL_RESPONSE`, `TERMINATION_REQUEST`                                                                                                                                                                     |
+| `LeaseNoticeReason`           | `REPOSSESSION_FOR_OCCUPATION`, `TENANT_BREACH`, `SERIOUS_LEGITIMATE_REASON`, `SALE`, `REFUSAL_WITH_EVICTION_INDEMNITY`, `DEMOLITION_RECONSTRUCTION`, `TENANT_DEPARTURE`, `RENEWAL_ACCEPTED`, `RENEWAL_ACCEPTED_NEW_TERMS`, `RENEWAL_REFUSED`, `UNPAID_RENT`, `OTHER` |
+| `LeaseNoticeDelivery`         | `BAILIFF`, `HAND_DELIVERY_RECEIPT`, `REGISTERED_LETTER`, `ACCEPTED_EMAIL`, `PORTAL`                                                                                                                                                                                  |
+| `LeaseNoticeStatus`           | `DRAFT`, `NOTIFIED`, `CONTESTED`, `WITHDRAWN`, `EFFECTIVE`                                                                                                                                                                                                           |
+| `LeaseNoticeOrigin`           | `AGENCY`, `TENANT_PORTAL`, `OWNER_PORTAL`                                                                                                                                                                                                                            |
+| `LeaseExitReason`             | `LANDLORD_NOTICE`, `TENANT_NOTICE`, `TERMINATION`, `TERM_REACHED`, `EVICTION`, `ABANDONMENT`, `MUTUAL_AGREEMENT`                                                                                                                                                     |
+| `LeaseExitStatus`             | `OPEN`, `COMPLETED`, `CANCELED`                                                                                                                                                                                                                                      |
+| `LeaseExitStepCode`           | `ANNOUNCEMENT`, `PRE_VISIT`, `RELETTING`, `EXIT_INSPECTION`, `KEYS_HANDOVER`, `FINAL_STATEMENT`, `DEPOSIT_REFUND`, `END_CERTIFICATE`, `CLOSING` (les neuf étapes, dans l'ordre)                                                                                      |
+| `LeaseCaseStepStatus`         | `TODO`, `IN_PROGRESS`, `DONE`, `NOT_APPLICABLE` (étapes de sortie **et** de contentieux)                                                                                                                                                                             |
+| `LegalCaseReason`             | `UNPAID_RENT`, `HOLDING_OVER`, `OTHER_BREACH`, `ABANDONMENT`                                                                                                                                                                                                         |
+| `LegalCaseTrack`              | `HABITATION`, `PROFESSIONAL`, `ABANDONMENT` (trame de procédure suivie)                                                                                                                                                                                              |
+| `LegalCaseStatus`             | `OPEN`, `CLOSED`                                                                                                                                                                                                                                                     |
+| `LegalCasePhase`              | `AMICABLE`, `PRELIMINARY`, `JUDICIAL`, `ENFORCEMENT`, `CLOSING`                                                                                                                                                                                                      |
+| `LegalCaseOutcome`            | `SETTLED`, `PLAN_HONORED`, `VOLUNTARY_DEPARTURE`, `EVICTION_EXECUTED`, `CLAIM_REJECTED`, `ABANDONED`, `IRRECOVERABLE`                                                                                                                                                |
+| `LegalOwnerConsentStatus`     | `NOT_REQUIRED`, `PENDING`, `GRANTED`, `REFUSED`                                                                                                                                                                                                                      |
+| `LegalConsentChannel`         | `AGENCY`, `OWNER_PORTAL`                                                                                                                                                                                                                                             |
+| `LegalHearingResult`          | `PENDING`, `POSTPONED`, `DECIDED`, `STRUCK_OFF`                                                                                                                                                                                                                      |
+| `LegalCaseCostNature`         | `BAILIFF_FEES`, `LAWYER_FEES`, `COURT_FEES`, `STORAGE_FEES`, `OTHER`                                                                                                                                                                                                 |
+| `LegalCaseCostPayer`          | `AGENCY`, `OWNER`                                                                                                                                                                                                                                                    |
+| `LegalPartnerKind`            | `BAILIFF`, `LAWYER`, `OTHER`                                                                                                                                                                                                                                         |
+| `RentalPaymentPlanStatus`     | `ACTIVE`, `COMPLETED`, `BROKEN`, `CANCELED`                                                                                                                                                                                                                          |
+| `RentalPaymentPlanLineStatus` | `PENDING`, `PAID`, `PARTIAL`, `LATE`                                                                                                                                                                                                                                 |
+| `RentalDocumentOrigin`        | `GENERATED`, `UPLOADED`                                                                                                                                                                                                                                              |
+| `RentalAttachmentCategory`    | `SERVED_ACT`, `COURT_DECISION`, `ACKNOWLEDGMENT_OF_RECEIPT`, `PROOF_OF_DELIVERY`, `INCOMING_LETTER`, `PHOTO`, `OWNER_CONSENT`, `COST_RECEIPT`, `SIGNED_COPY`, `OTHER`                                                                                                |
+| `RentalInstallmentKind`       | `RENT`, `OCCUPANCY_INDEMNITY`                                                                                                                                                                                                                                        |
+
+### Valeurs ajoutées à des énumérations existantes
+
+- `DocumentType` : **20 valeurs** (`ALTER TYPE … ADD VALUE`) : `LEASE_END_NOTICE`,
+  `OWNER_END_INSTRUCTION_REQUEST`, `RENEWAL_PROPOSAL`, `RENEWAL_ADDENDUM`, `LANDLORD_REPOSSESSION_NOTICE`,
+  `NON_RENEWAL_NOTICE`, `TENANT_NOTICE_ACKNOWLEDGMENT`, `RENEWAL_REQUEST_RESPONSE`,
+  `EXIT_INSPECTION_CONVOCATION`, `KEYS_HANDOVER_REPORT`, `EXIT_FINAL_STATEMENT`, `DEPOSIT_REFUND_LETTER`,
+  `LEASE_END_CERTIFICATE`, `PAYMENT_FORMAL_NOTICE`, `TERMINATION_REQUEST_LETTER`, `PAYMENT_PLAN_AGREEMENT`,
+  `VACATE_COMMITMENT`, `LEGAL_TRANSMITTAL_SLIP`, `LEGAL_CASE_FOLLOWUP_SHEET`, `LEASE_AMENDMENT`.
+- `SignatureDocumentKind` : `RENTAL_DOCUMENT` (avenant de renouvellement, documents de sortie, protocole :
+  ils passent par le noyau de signature de la spec 044).
+- **Inchangées** : `RentalLeaseStatus` (la « situation » d'un bail est calculée par
+  `lib/lease-endings/situation.ts`, jamais stockée), `RentalDocumentType` (avenants en `LEASE_ADDENDUM`, le
+  reste en `OTHER` ; le détail est dans `generated_doc_type` ou `category`), `RentalChargeType`,
+  `LeaseEventType`.
+
+### Colonnes ajoutées à `RentalLease` (table `rental_leases`)
+
+Colonnes en snake_case sans `@map` (convention du modèle). Toutes nullables ou avec défaut : aucune ligne
+existante n'est réécrite, hors la reprise décrite plus bas.
+
+| Colonne                                                                                             | Type et défaut                                                    | Signification                                                                                                                                                                                                         |
+| --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lease_type`                                                                                        | `RentalLeaseType`, défaut `HABITATION`                            | Choisit les délais par défaut, les textes cités et la trame de procédure ; déduit du bien à la migration                                                                                                              |
+| `duration_months`                                                                                   | `Int?`                                                            | Durée en mois ; nul = durée indéterminée (pas de `end_date`)                                                                                                                                                          |
+| `renewal_mode`                                                                                      | `LeaseRenewalMode?`                                               | Reconduction ; **nul = « À préciser »**, jamais deviné à la migration                                                                                                                                                 |
+| `renewal_term_months`                                                                               | `Int?`                                                            | Durée de chaque reconduction ; nul = la durée initiale                                                                                                                                                                |
+| `landlord_notice_months`, `tenant_notice_months`                                                    | `Int?`                                                            | Préavis en mois ; nul = défaut des réglages d'agence pour ce type de bail                                                                                                                                             |
+| `termination_clause`                                                                                | `Boolean`, défaut `false`                                         | Professionnel : clause résolutoire de plein droit (oriente la voie de procédure)                                                                                                                                      |
+| `operation_start_date`                                                                              | `Date?`                                                           | Professionnel : début d'exploitation (droit au renouvellement après 2 ans)                                                                                                                                            |
+| `owner_instruction`, `owner_instruction_end_date`, `owner_instruction_at`, `owner_instruction_note` | `LeaseOwnerInstruction?`, `Date?`, `Timestamp?`, `VarChar(1000)?` | Instruction du propriétaire pour le terme `owner_instruction_end_date` (portail ou agence)                                                                                                                            |
+| `auto_renewal_blocked_reason`, `auto_renewal_blocked_at`                                            | `VarChar(40)?`, `Timestamp?`                                      | Reconduction tacite non appliquée par la tâche quotidienne : `OVERLAP` (autre bail du bien), `AUTO_RENEWAL_DISABLED` (réglage d'agence), `PENDING_NOTICE` (congé ou préavis en cours) ; remis à nul à la reconduction |
+| `keys_returned_at`                                                                                  | `Timestamp?`                                                      | Remise des clés constatée ; le bien ne redevient « Disponible » qu'à cette date. Un bail `ENDED` sans cette date est « en maintien dans les lieux »                                                                   |
+| `relisting_available_from`                                                                          | `Date?`                                                           | Remise en location : date de disponibilité annoncée (préavis ou étape 3 de la sortie) ; le bien passe alors `SOON_AVAILABLE`. Source unique : `Property` ne reçoit rien                                               |
+| `occupancy_indemnity_enabled_at`, `occupancy_indemnity_enabled_by`                                  | `Timestamp?`, `String?`                                           | Indemnité d'occupation activée par le gestionnaire sur un bail terminé                                                                                                                                                |
+| `occupancy_indemnity_amount`                                                                        | `Decimal(12,2)?`                                                  | Montant de l'indemnité d'occupation                                                                                                                                                                                   |
+| `occupancy_indemnity_stopped_at`                                                                    | `Date?`                                                           | Date d'arrêt de l'indemnité                                                                                                                                                                                           |
+| `closed_at`, `closed_by_user_id`, `close_note`                                                      | `Timestamp?`, `String?`, `VarChar(1000)?`                         | Clôture ; un bail clos est en lecture seule (`assertLeaseWritable`, 409 `LEASE_CLOSED`) sauf réouverture                                                                                                              |
+| `archived_at`, `archived_by_user_id`                                                                | `Timestamp?`, `String?`                                           | Archivage                                                                                                                                                                                                             |
+| `retention_until`                                                                                   | `Date?`                                                           | Fin de conservation : clôture + `retention_years` des réglages, **figée à la clôture** (signalement seulement, aucune suppression automatique)                                                                        |
+| `reopened_at`, `reopened_by_user_id`, `reopen_reason`                                               | `Timestamp?`, `String?`, `VarChar(1000)?`                         | Dernière réouverture et son motif                                                                                                                                                                                     |
+
+Relations inverses ajoutées : `notices`, `exits`, `legalCases`, `paymentPlans`. Nouveaux index :
+`(tenant_id, status, end_date)`, `(tenant_id, archived_at)`, `(tenant_id, renewal_mode)`.
+
+**Reprise des données dans la migration** : `lease_type = 'PROFESSIONAL'` pour les baux dont le bien est de
+type `BUREAU`, `BOUTIQUE_COMMERCIAL` ou `ENTREPOT_INDUSTRIEL` (les autres gardent `HABITATION`) ;
+`duration_months` calculé depuis `start_date` et `end_date` ; `keys_returned_at` posé sur les baux
+`ENDED` ou `CANCELED` (`COALESCE(move_out_date, end_date, updated_at)`), faute de quoi tous les baux
+terminés avant la spec apparaîtraient « en maintien dans les lieux ». `renewal_mode` reste nul.
+
+### Colonnes ajoutées à `RentalDocument` et `RentalInstallment`
+
+`RentalDocument` (table `rental_documents`) accueille à la fois les documents générés et les pièces déposées
+(pas de modèle à part).
+
+| Colonne                                                                                          | Type et défaut                             | Signification                                                                                              |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `origin`                                                                                         | `RentalDocumentOrigin`, défaut `GENERATED` | `GENERATED` pour tout l'existant et tout ce que l'application produit ; `UPLOADED` pour une pièce déposée  |
+| `generated_doc_type`                                                                             | `DocumentType?`                            | Modèle de la partie G qui a produit le document (nul : document antérieur ou pièce déposée)                |
+| `category`                                                                                       | `RentalAttachmentCategory?`                | Catégorie, pour une pièce déposée seulement                                                                |
+| `document_date`                                                                                  | `Date?`                                    | Date portée par la pièce (acte, décision), distincte du dépôt                                              |
+| `original_filename`, `size_bytes`                                                                | `VarChar(255)?`, `Int?`                    | Nom d'origine et taille de la pièce déposée                                                                |
+| `visible_to_tenant`, `visible_to_owner`                                                          | `Boolean`, défaut `true`                   | Visibilité dans les portails (le défaut conserve le comportement antérieur) ; les portails filtrent dessus |
+| `notice_id`, `exit_id`, `exit_step_id`, `legal_case_id`, `legal_case_step_id`, `payment_plan_id` | `UUID?`, FK `SetNull`                      | Rattachements facultatifs, tous dans la même agence que le document                                        |
+
+Index ajoutés : `(lease_id, origin)`, `notice_id`, `exit_id`, `legal_case_id`,
+`(tenant_id, generated_doc_type)` (aucun sur `exit_step_id`, `legal_case_step_id`, `payment_plan_id`).
+Un document généré depuis un dossier contentieux porte `legal_case_id` ; l'accès côté agence suit
+`RENTAL_LITIGATION_VIEW`, l'accès côté portail ne suit que les deux booléens. **Isolation** : le document garde
+son `tenant_id` ; chaque rattachement est résolu par `{ id, tenantId, leaseId }` (`lib/lease-endings/attachments.ts`).
+
+`RentalInstallment` (table `rental_installments`) reçoit `kind` (`RentalInstallmentKind`, défaut `RENT`) et
+l'index `(lease_id, kind)`. `OCCUPANCY_INDEMNITY` désigne l'indemnité d'occupation après la fin du bail :
+paiements, affectations, relances et pénalités fonctionnent sans changement.
+
+### Modèles
+
+Convention : champs en camelCase avec `@map` snake_case (comme `LeaseEvent`). Montants en `Decimal(12,2)`,
+créance d'un dossier en `Decimal(14,2)`, dates métier sans heure en `Date`. Toutes les clés primaires sont
+des `UUID`.
+
+#### `RentalLeaseEndingSettings` (table `rental_lease_ending_settings`)
+
+Réglages de fin de bail de l'agence. **Isolation** : `tenantId` propre et **unique** (une ligne par agence) ;
+sans ligne, `settings.ts` renvoie les défauts sans rien écrire. Aucune référence reçue de l'extérieur.
+
+| Colonne                                                                                                                                                                                                          | Défaut                         | Rôle                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | --------------------------------------------------------------------------------- |
+| `auto_tacit_renewal`                                                                                                                                                                                             | `true`                         | Reconduction tacite appliquée par la tâche quotidienne                            |
+| `alert_days_before`                                                                                                                                                                                              | `{120,90,60,30,7,0}` (`Int[]`) | Paliers d'alerte, en jours avant le terme (0 = le jour même)                      |
+| `weekly_overdue_alert`                                                                                                                                                                                           | `true`                         | Alerte hebdomadaire tant que le bail est échu                                     |
+| `notice_deadline_alert_days`                                                                                                                                                                                     | 15                             | Alerte avant la date limite de congé                                              |
+| `alert_tenant`, `alert_owner`                                                                                                                                                                                    | `true`                         | Alertes aux destinataires externes                                                |
+| `weekly_digest_enabled`, `weekly_digest_weekday`                                                                                                                                                                 | `true`, 1                      | Récapitulatif hebdomadaire aux gestionnaires (1 = lundi, ISO 8601)                |
+| `retention_years`                                                                                                                                                                                                | 10                             | Durée de conservation après clôture                                               |
+| `formal_notice_days`                                                                                                                                                                                             | 8                              | Délai de la mise en demeure de payer (habitation)                                 |
+| `deposit_refund_alert_days`                                                                                                                                                                                      | 7                              | Alerte avant la date limite de restitution du dépôt                               |
+| `habitation_landlord_notice_months`, `habitation_tenant_notice_months`, `professional_landlord_notice_months`, `professional_tenant_notice_months`, `other_landlord_notice_months`, `other_tenant_notice_months` | 3, 3, 6, 6, 3, 3               | Préavis par défaut par type de bail ; en dessous du minimum légal : avertissement |
+
+Plus `updated_by_user_id`, `created_at`, `updated_at`. Relation inverse sur `Tenant` : `rentalLeaseEndingSettings` (un à un).
+
+#### `LeaseNotice` (table `lease_notices`)
+
+Congé, préavis, demande ou réponse de renouvellement, lettre de demande de résiliation. Devenu `EFFECTIVE`, il a
+déclenché la résiliation existante (`termination_event_id`) et ouvert la sortie (`exit_id`).
+**Isolation** : `tenantId` propre. Le bail est lu avec `tenant_id` ; ouvrir une sortie depuis un congé contrôle
+`noticeId` par `assertBelongsToTenant`, puis `{ id, tenantId, leaseId }`.
+
+| Colonne (SQL)                                                                                     | Type                                             | Rôle                                                                                      |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| `kind`, `reason`, `reason_details`                                                                | `LeaseNoticeKind`, `LeaseNoticeReason?`, `Text?` | Nature et motif ; les motifs permis dépendent du type de bail (`lease-term-reference.ts`) |
+| `beneficiary_name`, `beneficiary_relationship`                                                    | `VarChar(200)?`, `VarChar(120)?`                 | Reprise pour occupation : bénéficiaire et lien avec le bailleur                           |
+| `delivery_method`, `sent_at`, `received_at`                                                       | `LeaseNoticeDelivery?`, `Date?`, `Date?`         | Remise du congé                                                                           |
+| `requested_effective_date`                                                                        | `Date` (obligatoire)                             | Date d'effet demandée                                                                     |
+| `effective_date`                                                                                  | `Date?`                                          | Calculée à la notification ; nulle si le congé est tardif et que le bail sera reconduit   |
+| `is_late`                                                                                         | `Boolean`, défaut `false`                        | Congé hors délai : accepté, signalé                                                       |
+| `contestation_deadline`, `occupy_by_date`                                                         | `Date?`                                          | Fin du délai de contestation ; reprise : occupation à prouver avant cette date            |
+| `proposed_rent`, `proposed_term_months`                                                           | `Decimal(12,2)?`, `Int?`                         | Réponse de renouvellement avec conditions nouvelles                                       |
+| `responds_to_notice_id`                                                                           | `UUID?`, FK `SetNull` (auto-référence)           | Une réponse pointe la demande à laquelle elle répond                                      |
+| `status`                                                                                          | `LeaseNoticeStatus`, défaut `DRAFT`              | Cycle du congé                                                                            |
+| `notified_at`, `contested_at`, `contest_note`, `withdrawn_at`, `withdrawn_reason`, `effective_at` | horodatages, `Text?`, `VarChar(1000)?`           | Jalons du cycle                                                                           |
+| `termination_event_id`                                                                            | `UUID?`, **sans FK**                             | `LeaseEvent` de résiliation déclenché                                                     |
+| `exit_id`                                                                                         | `UUID?`, FK `SetNull`                            | Sortie ouverte par ce congé                                                               |
+| `warnings`                                                                                        | `Json`, défaut `[]`                              | Avertissements calculés `[{ code, legalRef, params }]`                                    |
+| `reference_version`                                                                               | `VarChar(40)` (obligatoire)                      | Version du référentiel de délais utilisée (`LEASE_TERM_REFERENCE_VERSIONS`)               |
+| `origin`                                                                                          | `LeaseNoticeOrigin`, défaut `AGENCY`             | Saisi par l'agence, le locataire ou le propriétaire (portails)                            |
+
+Plus `created_by_user_id`, `updated_by_user_id`, `created_at`, `updated_at`. Relations : `lease` (`Cascade`),
+`respondsTo` / `responses`, `exit`, `documents`. Index : `(tenant_id, status)`, `(tenant_id, kind, created_at)`,
+`(lease_id, status)`.
+
+#### `LeaseExit` (table `lease_exits`)
+
+Dossier de sortie d'un bail. **Isolation** : `tenantId` propre ; le bail est lu avec `tenant_id`, sous verrou de
+ligne (`FOR UPDATE`) à l'ouverture (`lib/lease-endings/exit-open.ts`) ; `noticeId` contrôlé comme ci-dessus.
+
+| Colonne (SQL)                                                                                            | Type                                                 | Rôle                                                           |
+| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------- |
+| `reason`, `status`                                                                                       | `LeaseExitReason`, `LeaseExitStatus` (défaut `OPEN`) | Cause de la sortie, état                                       |
+| `legal_case_id`                                                                                          | `UUID?`, FK `SetNull`                                | Dossier contentieux d'origine (expulsion)                      |
+| `planned_departure_date`                                                                                 | `Date?`                                              | Départ prévu                                                   |
+| `keys_returned_at`, `keys_count`, `keys_received_by_user_id`                                             | `Timestamp?`, `Int?`, `String?`                      | Étape 5 : remise des clés                                      |
+| `meters`                                                                                                 | `Json?`                                              | Relevés `{ electricity?, water?, gas? }` en texte              |
+| `tenant_new_address`                                                                                     | `VarChar(1000)?`                                     | Nouvelle adresse du locataire                                  |
+| `deposit_refund_deadline`                                                                                | `Date?`                                              | Remise des clés + 1 mois : date limite de restitution du dépôt |
+| `final_statement`, `final_balance`, `final_statement_locked_at`, `final_statement_locked_by`             | `Json?`, `Decimal(12,2)?`, `Timestamp?`, `String?`   | Étape 6 : décompte arrêté, copie figée du solde de tout compte |
+| `opened_at`, `opened_by_user_id`, `completed_at`, `completed_by_user_id`, `canceled_at`, `cancel_reason` | horodatages, `String?`, `VarChar(1000)?`             | Jalons (`opened_at` vaut maintenant par défaut)                |
+
+La date de disponibilité de remise en location vit sur `rental_leases.relisting_available_from`, pas ici.
+Index : `(tenant_id, status)`, `lease_id`, `(tenant_id, deposit_refund_deadline)`.
+
+**Index unique partiel écrit à la main** : `lease_exits_one_open_per_lease` sur `(lease_id)` `WHERE status = 'OPEN'`,
+donc une seule sortie ouverte par bail. Prisma ne sait pas l'exprimer : il vit dans la migration et n'apparaît pas dans
+`schema.prisma` (seul un commentaire du modèle le signale). **Ne pas le supprimer lors d'un futur `migrate diff` ou
+`migrate dev`** : relire le SQL généré et retirer tout `DROP INDEX` qui le vise. Le service vérifie aussi la sortie
+déjà ouverte (409 `EXIT_ALREADY_OPEN`).
+
+#### `LeaseExitStep` (table `lease_exit_steps`)
+
+Une des neuf étapes d'une sortie. **Isolation** : `tenantId` **propre** (copie de celui de la sortie, posée à la
+création), lecture par `{ tenantId, exitId }`. Colonnes : `exit_id` (`Cascade`), `code` (`LeaseExitStepCode`),
+`position`, `status` (`LeaseCaseStepStatus`, défaut `TODO`), `done_at`, `done_by_user_id`, `note`, `data` (`Json?`,
+propre à l'étape, par exemple `PRE_VISIT : { repairs: [{ label, done }] }`). Unique `(exit_id, code)`, index
+`tenant_id`.
+
+#### `LegalCase` (table `legal_cases`)
+
+Dossier contentieux. **Isolation** : `tenantId` propre ; le bail est lu avec `tenant_id` ; chaque référence reçue est
+vérifiée avant écriture : `sourceInstallmentId` par `assertBelongsToTenant` puis même bail, intervenants par
+`assertPartner` (`{ id, tenantId, kind, isActive: true }`), pièces par `assertCaseDocument`
+(`{ id, tenant_id, legal_case_id }`).
+
+| Colonne (SQL)                                                                                                      | Type                                                                                                                    | Rôle                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reference`                                                                                                        | `VarChar(30)`                                                                                                           | `CTX-AAAA-NNNN`, **unique par agence** ; allouée sous verrou consultatif PostgreSQL propre à l'agence                                                         |
+| `reason`, `track`                                                                                                  | `LegalCaseReason`, `LegalCaseTrack`                                                                                     | Motif et trame de procédure suivie                                                                                                                            |
+| `procedure_version`                                                                                                | `VarChar(40)` (obligatoire)                                                                                             | **Version du référentiel de procédure**, posée à l'ouverture et jamais changée ([ADR-010](adr/ADR-010-referentiel-procedure-versionne.md))                    |
+| `status`, `phase`                                                                                                  | `LegalCaseStatus` (`OPEN`), `LegalCasePhase` (`AMICABLE`)                                                               | État et phase courante                                                                                                                                        |
+| `current_step_code`                                                                                                | `VarChar(60)?`                                                                                                          | Code texte de l'étape courante (appartient à `procedure_version`)                                                                                             |
+| `next_deadline`                                                                                                    | `Date?`                                                                                                                 | Prochaine date utile (échéance d'étape, audience) : tri de la liste, rappels                                                                                  |
+| `outcome`                                                                                                          | `LegalCaseOutcome?`                                                                                                     | Issue, à la clôture                                                                                                                                           |
+| `source_installment_id`                                                                                            | `UUID?`, **sans FK**                                                                                                    | Échéance impayée d'origine                                                                                                                                    |
+| `claim_at_opening`, `claim_breakdown_at_opening`                                                                   | `Decimal(14,2)` défaut 0, `Json`                                                                                        | Créance arrêtée à l'ouverture et sa ventilation `{ rent, charges, penalties, occupancyIndemnities, costs }` ; la créance courante est recalculée à la lecture |
+| `bailiff_partner_id`, `lawyer_partner_id`                                                                          | `UUID?`, FK `SetNull` vers `LegalPartner`                                                                               | Commissaire de justice et avocat                                                                                                                              |
+| `owner_consent_status`, `owner_consent_at`, `owner_consent_via`, `owner_consent_document_id`, `owner_consent_note` | `LegalOwnerConsentStatus` (`NOT_REQUIRED`), `Timestamp?`, `LegalConsentChannel?`, `UUID?` **sans FK**, `VarChar(1000)?` | Accord du propriétaire avant la phase judiciaire : `PENDING` à l'ouverture si le bail a un `owner_client_id`                                                  |
+| `provision_requested_amount`, `provision_requested_at`, `provision_received_amount`, `provision_received_at`       | `Decimal(12,2)?`, `Date?`                                                                                               | Provision pour frais demandée et reçue                                                                                                                        |
+| `court`, `docket_number`                                                                                           | `VarChar(200)?`, `VarChar(80)?`                                                                                         | Juridiction, numéro de rôle                                                                                                                                   |
+| `opened_at`, `opened_by_user_id`, `closed_at`, `closed_by_user_id`, `closing_note`                                 | horodatages, `String?`, `Text?`                                                                                         | Ouverture et clôture                                                                                                                                          |
+
+Contraintes : unique `(tenant_id, reference)` ; index `(tenant_id, status, phase)`, `(tenant_id, next_deadline)`,
+`(lease_id, status)`. Un seul dossier `OPEN` par bail et par motif : règle **applicative** (409 `LEGAL_CASE_OPEN`),
+sans contrainte SQL. Relations : `steps`, `hearings`, `costs`, `journal`, `plans`, `exits`, `documents`.
+
+#### `LegalCaseStep` (table `legal_case_steps`)
+
+Étape d'un dossier ; les lignes sont créées à l'ouverture, une par étape de la trame
+(`PROCEDURE_REFERENCE_VERSIONS[version].tracks[track].steps`). **Isolation** : `tenantId` propre, posé à la création,
+lecture par `{ tenantId, legalCaseId }`. Colonnes : `legal_case_id` (`Cascade`), `code` (`VarChar(60)`, **texte, pas
+un enum** : une réforme ne demande aucune migration), `phase`, `position`, `status` (`LeaseCaseStepStatus`, défaut
+`TODO`), `due_date` (`Date?`, délai calculé par le référentiel), `done_at`, `done_by_user_id`, `note`, `data`
+(`Json?`, validé par le schéma zod de l'étape). Unique `(legal_case_id, code)`, index `tenant_id`.
+
+#### `LegalCaseHearing` (table `legal_case_hearings`)
+
+Audience, avec renvois : un renvoi crée l'audience suivante et pointe celle d'avant. **Isolation** : `tenantId`
+propre, posé à la création, lecture par `{ tenantId, legalCaseId }`. Colonnes : `legal_case_id` (`Cascade`),
+`scheduled_at` (`Timestamp`), `court`, `chamber`, `purpose`, `result` (`LegalHearingResult`, défaut `PENDING`),
+`result_note`, `postponed_from_id` (`UUID?`, auto-référence `SetNull`), `reminder_sent_at`, `created_by_user_id`.
+Index `(tenant_id, scheduled_at)`, `legal_case_id`.
+
+#### `LegalCaseCost` (table `legal_case_costs`)
+
+Frais de procédure, **sans écriture comptable automatique**. **Isolation** : `tenantId` propre ;
+`receipt_document_id` (`UUID?`, **sans FK**) désigne un `RentalDocument` déposé du même dossier, vérifié par
+`assertCaseDocument`. Colonnes : `legal_case_id` (`Cascade`), `nature` (`LegalCaseCostNature`), `label`
+(`VarChar(200)`), `amount` (`Decimal(12,2)`), `currency` (`VarChar(10)`, défaut `FCFA`), `incurred_on` (`Date`),
+`advanced_by` (`LegalCaseCostPayer`), `recoverable_from_tenant` (défaut `true`), `recovered_amount` (défaut 0),
+`created_by_user_id`. Index `tenant_id`, `legal_case_id`.
+
+#### `LegalCaseJournalEntry` (table `legal_case_journal_entries`)
+
+Journal daté d'un dossier, **jamais modifié** (pas de `updated_at`). **Isolation** : `tenantId` propre, posé à la
+création. Colonnes : `legal_case_id` (`Cascade`), `occurred_at` (défaut maintenant), `kind` (`VarChar(60)`, code
+stable comme `CASE_OPENED`, `STEP_DONE`, `HEARING_ADDED`), `data` (`Json?` : codes et identifiants, jamais de texte
+traduit), `user_id`. Index `(legal_case_id, occurred_at)`, `tenant_id`.
+
+#### `LegalPartner` (table `legal_partners`)
+
+Annuaire des intervenants juridiques de l'agence. **Isolation** : `tenantId` propre ; un `LegalCase` ne référence
+qu'un intervenant actif de la même agence et du bon `kind`. Colonnes : `kind` (`LegalPartnerKind`), `name`
+(`VarChar(200)`, étude ou cabinet), `contact_name`, `jurisdiction` (ressort), `phone` (`VarChar(40)`), `email`
+(`VarChar(254)`), `address` (`VarChar(500)`), `notes`, `is_active` (défaut `true`). Index
+`(tenant_id, kind, is_active)`. Relations inverses `bailiffOfCases`, `lawyerOfCases`.
+
+#### `RentalPaymentPlan` (table `rental_payment_plans`)
+
+Protocole d'accord et échéancier de règlement (étape amiable). Le suivi compare les paiements du bail reçus depuis
+`start_date` au cumul dû. **Isolation** : `tenantId` propre ; le bail est lu avec `tenant_id` et, s'il est donné,
+`legal_case_id` par `{ id, tenantId, leaseId }`. Colonnes : `lease_id` (`Cascade`), `legal_case_id` (`UUID?`,
+`SetNull`), `status` (`RentalPaymentPlanStatus`, défaut `ACTIVE`), `total_amount` (`Decimal(14,2)`), `currency`
+(défaut `FCFA`), `start_date` (`Date`), `grace_days` (défaut 5 : tolérance avant de déclarer une ligne en retard),
+`signed_at` (`Date?`), `broken_at`, `notes`, `created_by_user_id`. Index `(tenant_id, status)`, `lease_id`.
+
+#### `RentalPaymentPlanLine` (table `rental_payment_plan_lines`)
+
+Ligne d'échéancier. **Isolation** : `tenantId` propre, posé à la création. Colonnes : `plan_id` (`Cascade`),
+`sequence`, `due_date` (`Date`), `amount` (`Decimal(12,2)`), `paid_amount` (défaut 0 : part imputée par le suivi,
+dans l'ordre des lignes), `status` (`RentalPaymentPlanLineStatus`, défaut `PENDING`). Unique `(plan_id, sequence)`,
+index `tenant_id`.
+
+### Droits ajoutés par la migration
+
+Trois clés dans `permissions`, attribuées par `ON CONFLICT DO NOTHING` : `RENTAL_LITIGATION_VIEW` (consulter les
+dossiers, intervenants et pièces ; `TENANT_ADMIN`, `TENANT_MANAGER` et, en lecture seule, `TENANT_ACCOUNTANT`),
+`RENTAL_LITIGATION_MANAGE` (conduire les dossiers) et `RENTAL_LEASES_ARCHIVE` (clore, archiver, rouvrir un bail,
+régler la fin de bail de l'agence), ces deux dernières pour `TENANT_ADMIN` et `TENANT_MANAGER`. Les profils
+personnalisés (spec 052) ne reçoivent rien d'office.
+
+### Règles qui structurent les données
+
+- **Tout est additif.** Aucune colonne ni valeur supprimée ; les valeurs d'énumération ajoutées par `ADD VALUE` ne
+  servent pas dans la migration (limite PostgreSQL).
+- **Référentiel en code, étapes en texte.** `LegalCase.procedure_version` et `LeaseNotice.reference_version`
+  désignent une version de référentiel TypeScript ; les étapes de contentieux sont stockées par code texte
+  (ADR-010).
+- **Calculs jamais stockés.** La situation d'un bail (`CLOSED`, `IN_LITIGATION`, `EXIT_IN_PROGRESS`,
+  `HOLDING_OVER`, `ENDED`, `NOTICE_IN_PROGRESS`, `OVERDUE`, `TACIT_RENEWAL_PLANNED`, `UPCOMING`, `OPEN_ENDED`) est
+  une fonction pure ; la créance courante d'un dossier est recalculée à la lecture, seule la créance **à
+  l'ouverture** est figée.
+- **Pas d'écriture comptable pour les frais** de procédure, ni de suppression automatique à la fin de la
+  conservation (signalement seulement).
+- **Index partiel manuel** `lease_exits_one_open_per_lease` : hors schéma Prisma, à préserver.
 
 ## Relations clés (cœur du système)
 
