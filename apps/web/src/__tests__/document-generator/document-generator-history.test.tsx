@@ -45,6 +45,7 @@ function row(overrides: Partial<GeneratedDocumentRow> = {}): GeneratedDocumentRo
     status: 'FINAL',
     propertyId: 'p1',
     propertyLabel: 'Villa Cocody',
+    canVoid: true,
     createdAt: '2026-12-10T09:30:00.000Z',
     createdByName: 'Awa Koné',
     ...overrides
@@ -135,6 +136,22 @@ describe('HistoryTab', () => {
     expect(await screen.findByText('DOC-2026-0001')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Annuler le document/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Télécharger le document DOC-2026-0001/ })).toBeInTheDocument();
+  });
+
+  it('masque « Annuler » quand le serveur ne confirme pas le droit (canVoid faux)', async () => {
+    listHistory.mockResolvedValue(page([row({ canVoid: false })]));
+    mount();
+
+    expect(await screen.findByText('DOC-2026-0001')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Annuler le document/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Télécharger le document DOC-2026-0001/ })).toBeInTheDocument();
+  });
+
+  it('affiche « Annuler » quand canVoid est vrai et le document final', async () => {
+    listHistory.mockResolvedValue(page([row({ canVoid: true })]));
+    mount();
+
+    expect(await screen.findByRole('button', { name: /Annuler le document DOC-2026-0001/ })).toBeInTheDocument();
   });
 
   it('affiche un état vide explicite', async () => {

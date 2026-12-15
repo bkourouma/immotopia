@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -436,6 +436,140 @@ describe('Assistant du générateur de documents', () => {
     expect(await screen.findByText('Cette sélection est obligatoire')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Bien' })).toBeInTheDocument();
     expect(mocked.generateDocument).not.toHaveBeenCalled();
+  });
+
+  describe('pré-remplissage : réinitialisation, séquence et garde de génération', () => {
+    type Outcome = Awaited<ReturnType<typeof service.prefill>>;
+
+    function differe() {
+      let resolve!: (outcome: Outcome) => void;
+      const promise = new Promise<Outcome>(done => {
+        resolve = done;
+      });
+      return { promise, resolve };
+    }
+
+    const loyerChiffres = () => (screen.getByLabelText(/Loyer mensuel/) as HTMLInputElement).value.replace(/\D/g, '');
+
+    it('remet au défaut une valeur absente du nouveau bail (bail A puis bail B)', async () => {
+      const user = userEvent.setup();
+      mocked.prefill.mockImplementation(async (_tenant, _type, entities) => {
+        if (entities.lease === 'l1') return { values: { rent: 90000, reason: 'Reconduction' }, summary: [] };
+        if (entities.lease === 'l2') return { values: { rent: 95000 }, summary: [] };
+        return { values: {}, summary: [] };
+      });
+      monter();
+      await jusquAuxConditions(user);
+      await waitFor(() => expect(screen.getByLabelText(/Motif/)).toHaveValue('Reconduction'), OPTIONS);
+
+      await clic(user, 'Précédent');
+      await clic(user, 'Bail B');
+      await waitFor(
+        () =>
+          expect(mocked.prefill).toHaveBeenLastCalledWith('t1', 'lease-habitation', { property: 'p1', lease: 'l2' }),
+        OPTIONS
+      );
+      await suivant(user);
+      await screen.findByRole('heading', { level: 2, name: 'Conditions' });
+
+      await waitFor(() => expect(loyerChiffres()).toBe('95000'), OPTIONS);
+      expect(screen.getByLabelText(/Motif/)).toHaveValue('');
+    });
+
+    it('conserve une valeur modifiée à la main quand le nouveau bail ne la fournit pas', async () => {
+      const user = userEvent.setup();
+      mocked.prefill.mockImplementation(async (_tenant, _type, entities) =>
+        entities.lease === 'l1'
+          ? { values: { rent: 90000, reason: 'Reconduction' }, summary: [] }
+          : { values: { rent: 95000 }, summary: [] }
+      );
+      monter();
+      await jusquAuxConditions(user);
+      const motif = await screen.findByLabelText(/Motif/);
+      await waitFor(() => expect(motif).toHaveValue('Reconduction'), OPTIONS);
+      await user.clear(motif);
+      await user.type(motif, 'Motif manuel');
+
+      await clic(user, 'Précédent');
+      await clic(user, 'Bail B');
+      await waitFor(() => expect(mocked.prefill).toHaveBeenCalledTimes(3), OPTIONS);
+      await suivant(user);
+      await screen.findByRole('heading', { level: 2, name: 'Conditions' });
+      await waitFor(() => expect(loyerChiffres()).toBe('95000'), OPTIONS);
+      expect(screen.getByLabelText(/Motif/)).toHaveValue('Motif manuel');
+    });
+
+    it('remet les valeurs pré-remplies au défaut quand la sélection est vidée', async () => {
+      const user = userEvent.setup();
+      modeBureau();
+      monter();
+      await jusquAuxConditions(user);
+      await waitFor(() => expect(screen.getByLabelText(/Motif/)).toHaveValue('Reconduction'), OPTIONS);
+
+      await clic(user, 'Précédent');
+      await clic(user, 'Précédent');
+      await clic(user, 'Effacer Bien');
+      await clic(user, /Revenir à l'étape 3/);
+      await screen.findByRole('heading', { level: 2, name: 'Conditions' });
+
+      expect(screen.getByLabelText(/Motif/)).toHaveValue('');
+      expect(loyerChiffres()).toBe('');
+      expect(screen.getByLabelText(/Usage/)).toBeInTheDocument();
+    });
+
+    it('ignore une réponse de pré-remplissage tardive', async () => {
+      const user = userEvent.setup();
+      const premier = differe();
+      const second = differe();
+      mocked.prefill.mockReset();
+      mocked.prefill.mockReturnValueOnce(premier.promise).mockReturnValueOnce(second.promise);
+      monter();
+
+      await clic(user, 'Bien Alpha');
+      await clic(user, 'Bien Beta');
+      await waitFor(() => expect(mocked.prefill).toHaveBeenCalledTimes(2), OPTIONS);
+
+      await act(async () => {
+        second.resolve({ values: { rent: 222000 }, summary: [] });
+      });
+      await act(async () => {
+        premier.resolve({ values: { rent: 111000, reason: 'Ancien' }, summary: [] });
+      });
+
+      await suivant(user);
+      await suivant(user);
+      await screen.findByRole('heading', { level: 2, name: 'Conditions' });
+      await waitFor(() => expect(loyerChiffres()).toBe('222000'), OPTIONS);
+      expect(screen.getByLabelText(/Motif/)).toHaveValue('');
+    });
+
+    it('bloque « Générer le document » tant que le pré-remplissage est en cours', async () => {
+      const user = userEvent.setup();
+      modeBureau();
+      monter();
+      await jusquAuxConditions(user);
+      await waitFor(() => expect(screen.getByLabelText(/Motif/)).toHaveValue('Reconduction'), OPTIONS);
+      await suivant(user);
+      await screen.findByRole('heading', { level: 2, name: 'Récapitulatif' });
+
+      const attente = differe();
+      mocked.prefill.mockReturnValueOnce(attente.promise);
+      await clic(user, /Revenir à l'étape 2/);
+      await clic(user, 'Bail B');
+      await clic(user, /Revenir à l'étape 4/);
+
+      const generer = await bouton('Générer le document');
+      expect(generer).toBeDisabled();
+      await user.click(generer);
+      expect(mocked.generateDocument).not.toHaveBeenCalled();
+
+      await act(async () => {
+        attente.resolve({ values: { rent: 95000, reason: 'Reconduction' }, summary: [] });
+      });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Générer le document' })).toBeEnabled(), OPTIONS);
+      await clic(user, 'Générer le document');
+      await waitFor(() => expect(mocked.generateDocument).toHaveBeenCalledTimes(1), OPTIONS);
+    });
   });
 
   it('affiche « type introuvable » pour une clé inconnue', async () => {

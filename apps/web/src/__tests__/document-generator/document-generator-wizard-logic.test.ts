@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  attachServerErrors,
   buildInitialValues,
   dependentStepKeys,
   entityFilterParams,
@@ -8,8 +9,9 @@ import {
   formStepsOf,
   isEntityStepReady,
   isFieldVisible,
-  mergePrefill,
   pruneHiddenValues,
+  reconcilePrefill,
+  validateAll,
   validateFields,
   visibleFields
 } from '../../components/document-generator/wizard-logic';
@@ -114,28 +116,6 @@ describe('buildInitialValues', () => {
     const values = buildInitialValues(t2);
     expect(values.m).toEqual(['a']);
     expect(values.m).not.toBe(def.default);
-  });
-});
-
-describe('mergePrefill', () => {
-  it('écrase sauf les clés touchées', () => {
-    const merged = mergePrefill({ a: 'x', b: 'y' }, { a: 'P', b: 'Q', c: 'R' }, new Set(['b']));
-    expect(merged).toEqual({ a: 'P', b: 'y', c: 'R' });
-  });
-
-  it('une valeur vide n’écrase pas, mais 0 et false oui', () => {
-    const merged = mergePrefill(
-      { a: 'x', b: 'y', c: 'z', d: 'w', e: 1 },
-      { a: null, b: undefined, c: '', d: false, e: 0 },
-      new Set()
-    );
-    expect(merged).toEqual({ a: 'x', b: 'y', c: 'z', d: false, e: 0 });
-  });
-
-  it('ne modifie pas l’objet courant', () => {
-    const current = { a: 'x' };
-    mergePrefill(current, { a: 'y' }, new Set());
-    expect(current).toEqual({ a: 'x' });
   });
 });
 
@@ -326,5 +306,117 @@ describe('formatFieldValue', () => {
     expect(formatFieldValue(f('text'), undefined)).toBe('—');
     expect(formatFieldValue(f('multiselect'), [])).toBe('—');
     expect(formatFieldValue(f('text'), 'abc')).toBe('abc');
+  });
+});
+
+describe('reconcilePrefill', () => {
+  const defaults = { usage: 'habitation', options: ['a'] };
+  const none = new Set<string>();
+
+  it('remet à leur défaut les clés remplies par l’ancienne entité et absentes de la nouvelle', () => {
+    const first = reconcilePrefill(
+      { usage: 'habitation' },
+      { rent: 90000, usage: 'commerce', note: 'N' },
+      none,
+      none,
+      defaults
+    );
+    expect([...first.prefilledKeys].sort()).toEqual(['note', 'rent', 'usage']);
+    const second = reconcilePrefill(first.values, { rent: 95000 }, none, first.prefilledKeys, defaults);
+    expect(second.values).toEqual({ rent: 95000, usage: 'habitation' });
+    expect([...second.prefilledKeys]).toEqual(['rent']);
+  });
+
+  it('une réponse vide (sélection vidée) réinitialise tout ce que le serveur avait rempli', () => {
+    const first = reconcilePrefill({}, { rent: 1, options: ['b'] }, none, none, defaults);
+    const cleared = reconcilePrefill(first.values, {}, none, first.prefilledKeys, defaults);
+    expect(cleared.values).toEqual({ options: ['a'] });
+    expect(cleared.values.options).not.toBe(defaults.options);
+    expect(cleared.prefilledKeys.size).toBe(0);
+  });
+
+  it('préserve une valeur modifiée à la main', () => {
+    const first = reconcilePrefill({}, { rent: 1, reason: 'R' }, none, none, defaults);
+    const touched = new Set(['reason']);
+    const values = { ...first.values, reason: 'Manuel' };
+    const next = reconcilePrefill(values, { rent: 2 }, touched, first.prefilledKeys, defaults);
+    expect(next.values).toEqual({ rent: 2, reason: 'Manuel' });
+    expect(next.values.reason).toBe('Manuel');
+    expect(next.prefilledKeys.has('reason')).toBe(false);
+  });
+
+  it('ne touche pas une valeur que le serveur n’avait pas remplie', () => {
+    const next = reconcilePrefill({ typed: 'x' }, {}, none, none, defaults);
+    expect(next.values).toEqual({ typed: 'x' });
+  });
+});
+
+describe('validateAll', () => {
+  const steps: StepDef[] = [
+    bien,
+    bail,
+    {
+      kind: 'form',
+      key: 'f',
+      label: 'Saisie',
+      fields: [
+        { key: 'date', label: 'Date', type: 'date', required: true },
+        { key: 'nom', label: 'Nom', type: 'text', required: true }
+      ]
+    }
+  ];
+
+  it('signale l’entité requise manquante en premier', () => {
+    const result = validateAll(steps, {}, { date: '2026-12-15', nom: 'x' });
+    expect(result.entityErrors.bien).toBeTruthy();
+    expect(result.firstInvalid).toBe(0);
+    expect(result.firstField).toBe('entity:bien');
+  });
+
+  it('collecte les erreurs de champs et cible le premier champ invalide', () => {
+    const result = validateAll(steps, { bien: 'p1' }, { date: '', nom: '' });
+    expect(result.entityErrors).toEqual({});
+    expect(Object.keys(result.errors)).toEqual(['date', 'nom']);
+    expect(result.firstInvalid).toBe(2);
+    expect(result.firstField).toBe('date');
+  });
+
+  it('refuse une date non ISO, comme le serveur', () => {
+    for (const date of ['15/12/2026', '2026-12-15T10:00:00', 'December 15, 2026', '2026-2-3', '2026-02-31']) {
+      expect(validateAll(steps, { bien: 'p1' }, { date, nom: 'x' }).errors.date).toBeTruthy();
+    }
+    const ok = validateAll(steps, { bien: 'p1' }, { date: '2026-12-15', nom: 'x' });
+    expect(ok.firstInvalid).toBe(-1);
+    expect(ok.errors).toEqual({});
+  });
+});
+
+describe('attachServerErrors', () => {
+  const steps: StepDef[] = [
+    bien,
+    { kind: 'form', key: 'a', label: 'A', fields: [{ key: 'x', label: 'X', type: 'text' }] },
+    {
+      kind: 'form',
+      key: 'b',
+      label: 'B',
+      fields: [
+        { key: 'y', label: 'Y', type: 'text' },
+        { key: 'z', label: 'Z', type: 'text' }
+      ]
+    }
+  ];
+
+  it('rattache les erreurs aux champs connus et trouve l’étape et le champ', () => {
+    const attached = attachServerErrors(steps, [
+      { field: 'z', message: 'Z KO' },
+      { field: 'y', message: 'Y KO' },
+      { field: 'inconnu', message: 'ignoré' }
+    ]);
+    expect(attached).toEqual({ byField: { z: 'Z KO', y: 'Y KO' }, stepIndex: 2, firstKey: 'y' });
+  });
+
+  it('renvoie null sans erreur exploitable', () => {
+    expect(attachServerErrors(steps, undefined)).toBeNull();
+    expect(attachServerErrors(steps, [{ field: 'inconnu', message: 'm' }, null, { field: 'x' }])).toBeNull();
   });
 });

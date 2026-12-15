@@ -26,10 +26,13 @@ import {
   buildInitialValues,
   dependentStepKeys,
   entityFilterParams,
+  attachServerErrors,
+  entityStepError,
   entityStepsOf,
   isEntityStepReady,
-  mergePrefill,
   pruneHiddenValues,
+  reconcilePrefill,
+  validateAll,
   validateFields,
   visibleFields
 } from './wizard-logic';
@@ -129,7 +132,11 @@ export const GeneratorWizard: React.FC<GeneratorWizardProps> = ({ tenantId, type
   const selectionRef = useRef<EntitySelection>({});
   const labelsRef = useRef<Record<string, string>>({});
   const touchedRef = useRef<Set<string>>(new Set());
+  const prefilledKeysRef = useRef<Set<string>>(new Set());
+  const valuesRef = useRef<FormValues>(values);
+  const defaults = useMemo(() => buildInitialValues(type), [type]);
   const prefillSeqRef = useRef(0);
+  const prefillLoadingRef = useRef(false);
   const mountedRef = useRef(true);
   const submittingRef = useRef(false);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
@@ -171,31 +178,60 @@ export const GeneratorWizard: React.FC<GeneratorWizardProps> = ({ tenantId, type
 
   // ------------------------------------------------------------ pré-remplissage
 
+  const updateValues = useCallback((change: (current: FormValues) => FormValues) => {
+    valuesRef.current = change(valuesRef.current);
+    setValues(valuesRef.current);
+  }, []);
+
+  const setPrefillLoadingFlag = useCallback((loading: boolean) => {
+    prefillLoadingRef.current = loading;
+    setPrefillLoading(loading);
+  }, []);
+
+  /** Applique la réponse (ou son absence) : les valeurs de l'ancienne entité reviennent à leur défaut. */
+  const applyPrefill = useCallback(
+    (prefilled: FormValues) => {
+      const outcome = reconcilePrefill(
+        valuesRef.current,
+        prefilled,
+        touchedRef.current,
+        prefilledKeysRef.current,
+        defaults
+      );
+      prefilledKeysRef.current = outcome.prefilledKeys;
+      updateValues(() => outcome.values);
+    },
+    [defaults, updateValues]
+  );
+
   const runPrefill = useCallback(
     async (nextSelection: EntitySelection) => {
       const seq = ++prefillSeqRef.current;
       if (Object.keys(nextSelection).length === 0) {
+        applyPrefill({});
         setSummary([]);
         setPrefillFailed(false);
-        setPrefillLoading(false);
+        setPrefillLoadingFlag(false);
         return;
       }
-      setPrefillLoading(true);
+      setPrefillLoadingFlag(true);
       try {
         const outcome = await prefill(tenantId, type.key, nextSelection);
         // Réponse obsolète : la sélection a changé depuis l'appel.
         if (!mountedRef.current || seq !== prefillSeqRef.current) return;
-        setValues(current => mergePrefill(current, outcome.values, touchedRef.current));
+        applyPrefill(outcome.values);
         setSummary(outcome.summary);
         setPrefillFailed(false);
       } catch {
         if (!mountedRef.current || seq !== prefillSeqRef.current) return;
+        applyPrefill({});
+        setSummary([]);
         setPrefillFailed(true);
       } finally {
-        if (mountedRef.current && seq === prefillSeqRef.current) setPrefillLoading(false);
+        if (mountedRef.current && seq === prefillSeqRef.current) setPrefillLoadingFlag(false);
       }
     },
-    [tenantId, type.key]
+    [tenantId, type.key, applyPrefill, setPrefillLoadingFlag]
   );
 
   const handleEntityChange = (step: EntityStepDef, id: string | undefined, option?: EntityOption) => {
@@ -231,7 +267,8 @@ export const GeneratorWizard: React.FC<GeneratorWizardProps> = ({ tenantId, type
 
   const handleFieldChange = (key: string, value: FormValues[string]) => {
     touchedRef.current.add(key);
-    setValues(previous => ({ ...previous, [key]: value }));
+    prefilledKeysRef.current.delete(key);
+    updateValues(previous => ({ ...previous, [key]: value }));
     setErrors(previous => {
       if (!(key in previous)) return previous;
       const rest = { ...previous };
@@ -241,16 +278,6 @@ export const GeneratorWizard: React.FC<GeneratorWizardProps> = ({ tenantId, type
   };
 
   // ------------------------------------------------------------ validation
-
-  /** Erreur d'une étape d'entité, ou `undefined`. */
-  const entityError = (step: EntityStepDef, sel: EntitySelection): string | undefined => {
-    if (!step.required || sel[step.key]) return undefined;
-    if (!isEntityStepReady(step, sel)) {
-      const parent = steps.find(candidate => candidate.key === step.dependsOn);
-      return t("Choisissez d'abord : {{label}}", { label: parent?.label ?? '' });
-    }
-    return t('Cette sélection est obligatoire');
-  };
 
   const invalidIndexes = useMemo(() => {
     const invalid: number[] = [];
@@ -268,7 +295,7 @@ export const GeneratorWizard: React.FC<GeneratorWizardProps> = ({ tenantId, type
     const step = steps[index];
     if (!step) return true;
     if (step.kind === 'entity') {
-      const message = entityError(step, selectionRef.current);
+      const message = entityStepError(step, steps, selectionRef.current);
       setEntityErrors(previous => {
         const rest = { ...previous };
         if (message) rest[step.key] = message;
@@ -319,40 +346,27 @@ export const GeneratorWizard: React.FC<GeneratorWizardProps> = ({ tenantId, type
   const title = titleOverride ?? defaultTitle;
   const format = formatChoice ?? defaultFormat(type);
 
-  const generate = async () => {
-    if (submittingRef.current) return;
-    const sel = selectionRef.current;
+  /** Erreur 400 avec des erreurs par champ : on les rattache et on ramène à l'étape concernée. */
+  const handleGenerateFailure = (err: unknown) => {
+    setSubmitError(describeGenerateError(err));
+    const response = (err as ApiErrorShape | null)?.response;
+    if (response?.status !== 400) return;
+    const attached = attachServerErrors(steps, response.data?.errors);
+    if (!attached) return;
+    setErrors(previousErrors => ({ ...previousErrors, ...attached.byField }));
+    goToStep(attached.stepIndex, attached.firstKey);
+  };
 
-    // Revalidation complète : entités requises, puis champs de chaque étape.
-    const nextEntityErrors: Record<string, string> = {};
-    const nextErrors: Record<string, string> = {};
-    let firstInvalid = -1;
-    let firstField: string | undefined;
-    steps.forEach((step, index) => {
-      if (step.kind === 'entity') {
-        const message = entityError(step, sel);
-        if (message) {
-          nextEntityErrors[step.key] = message;
-          if (firstInvalid < 0) {
-            firstInvalid = index;
-            firstField = `entity:${step.key}`;
-          }
-        }
-        return;
-      }
-      const found = validateFields(step.fields, values);
-      Object.assign(nextErrors, found);
-      const first = visibleFields(step.fields, values).find(field => found[field.key]);
-      if (first && firstInvalid < 0) {
-        firstInvalid = index;
-        firstField = first.key;
-      }
-    });
-    setEntityErrors(nextEntityErrors);
-    setErrors(nextErrors);
-    if (firstInvalid >= 0) {
+  const generate = async () => {
+    // Pas de génération pendant un pré-remplissage : les valeurs vont encore changer.
+    if (submittingRef.current || prefillLoadingRef.current) return;
+    const sel = selectionRef.current;
+    const validation = validateAll(steps, sel, valuesRef.current);
+    setEntityErrors(validation.entityErrors);
+    setErrors(validation.errors);
+    if (validation.firstInvalid >= 0) {
       setSubmitError(null);
-      goToStep(firstInvalid, firstField);
+      goToStep(validation.firstInvalid, validation.firstField);
       return;
     }
 
@@ -363,33 +377,13 @@ export const GeneratorWizard: React.FC<GeneratorWizardProps> = ({ tenantId, type
       const generated = await generateDocument(tenantId, {
         typeKey: type.key,
         entities: sel,
-        values: pruneHiddenValues(type, values),
+        values: pruneHiddenValues(type, valuesRef.current),
         format,
         title: title.trim() || type.label
       });
-      if (!mountedRef.current) return;
-      setResult(generated);
+      if (mountedRef.current) setResult(generated);
     } catch (err) {
-      if (!mountedRef.current) return;
-      const described = describeGenerateError(err);
-      setSubmitError(described);
-
-      // 400 avec des erreurs par champ : on les rattache et on ramène à l'étape concernée.
-      const raw = (err as ApiErrorShape | null)?.response?.data?.errors;
-      if ((err as ApiErrorShape | null)?.response?.status === 400 && Array.isArray(raw)) {
-        const known = new Set(steps.flatMap(fieldKeysOf));
-        const byField: Record<string, string> = {};
-        for (const item of raw) {
-          if (item?.field && item.message && known.has(item.field)) byField[item.field] = item.message;
-        }
-        const keys = Object.keys(byField);
-        if (keys.length > 0) {
-          setErrors(previousErrors => ({ ...previousErrors, ...byField }));
-          const stepWithError = steps.findIndex(step => fieldKeysOf(step).some(key => byField[key]));
-          const firstKey = fieldKeysOf(steps[stepWithError]).find(key => byField[key]);
-          goToStep(stepWithError, firstKey);
-        }
-      }
+      if (mountedRef.current) handleGenerateFailure(err);
     } finally {
       submittingRef.current = false;
       if (mountedRef.current) setSubmitting(false);
@@ -545,7 +539,7 @@ export const GeneratorWizard: React.FC<GeneratorWizardProps> = ({ tenantId, type
             title={submitError.message}
             action={
               submitError.retryable ? (
-                <Button size="small" onClick={() => void generate()}>
+                <Button size="small" disabled={prefillLoading} onClick={() => void generate()}>
                   {t('Réessayer')}
                 </Button>
               ) : undefined
@@ -577,7 +571,13 @@ export const GeneratorWizard: React.FC<GeneratorWizardProps> = ({ tenantId, type
               </Button>
             )}
             {isRecap ? (
-              <Button type="primary" loading={submitting} onClick={() => void generate()} style={buttonStyle}>
+              <Button
+                type="primary"
+                loading={submitting}
+                disabled={prefillLoading}
+                onClick={() => void generate()}
+                style={buttonStyle}
+              >
                 {t('Générer le document')}
               </Button>
             ) : (

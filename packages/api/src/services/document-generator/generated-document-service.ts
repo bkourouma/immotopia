@@ -11,9 +11,10 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { Prisma } from '@prisma/client';
 import { t } from '../../i18n';
-import { BadRequestError, ForbiddenError, NotFoundError } from '../../middleware/error-middleware';
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../middleware/error-middleware';
 import { prisma } from '../../utils/database';
 import { logger } from '../../utils/logger';
+import { propertyTenantWhere } from '../../utils/property-tenant-guard';
 import {
   getGeneratedDocumentDir,
   getGeneratedDocumentsDir,
@@ -67,19 +68,56 @@ export function formatGeneratedNumber(year: number, sequence: number): string {
 /**
  * Prochain numéro de l'année pour l'agence : plus grand suffixe existant + 1, annulés (VOID)
  * compris, de sorte qu'un numéro n'est jamais réutilisé. À appeler DANS la section critique.
+ *
+ * Le tri lexicographique de `number` est faux au-delà de 9999 (`DG-2026-10000` < `DG-2026-9999`) :
+ * un `findFirst … orderBy number desc` renverrait le mauvais maximum. Le maximum est donc calculé
+ * numériquement en SQL (une seule ligne lue, aucune ligne chargée en mémoire). La requête est
+ * paramétrée et filtrée par `tenant_id`, appuyée par l'unique (tenant_id, number). Le remplissage
+ * minimal à 4 chiffres est conservé par `formatGeneratedNumber`.
  */
 async function nextGeneratedNumber(tenantId: string, year: number): Promise<string> {
   const prefix = `${NUMBER_PREFIX}-${year}-`;
-  const rows = await prisma.generatedDocument.findMany({
-    where: { tenantId, number: { startsWith: prefix } },
-    select: { number: true }
-  });
-  let max = 0;
-  for (const row of rows) {
-    const suffix = Number(row.number.slice(prefix.length));
-    if (Number.isInteger(suffix) && suffix > max) max = suffix;
+  const rows = await prisma.$queryRaw<Array<{ max: bigint | number | string | null }>>(Prisma.sql`
+    SELECT MAX(
+      CASE WHEN substring("number" FROM ${prefix.length + 1}) ~ '^[0-9]{1,15}$'
+        THEN substring("number" FROM ${prefix.length + 1})::bigint END
+    ) AS max
+    FROM "generated_documents"
+    WHERE "tenant_id" = ${tenantId} AND "number" LIKE ${`${prefix}%`}
+  `);
+  const raw = rows[0]?.max;
+  const max = raw === null || raw === undefined ? 0 : Number(raw);
+  return formatGeneratedNumber(year, (Number.isFinite(max) ? max : 0) + 1);
+}
+
+/** Violation d'unicité Prisma (P2002) sur (tenantId, number) : numéro pris entre le calcul et l'écriture. */
+function isNumberCollision(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { code, meta } = error as { code?: unknown; meta?: { target?: unknown } };
+  if (code !== 'P2002') return false;
+  const target = meta?.target;
+  if (target === undefined || target === null) return true;
+  const fields = Array.isArray(target) ? target.map(String) : [String(target)];
+  return fields.some(field => field.includes('number'));
+}
+
+/**
+ * Supprime la ligne RentalDocument créée par `prepareBuiltinDocument` quand la ligne d'historique
+ * n'a pas pu être écrite. Seule la ligne (filtrée par agence) est supprimée : son fichier physique
+ * est référencé par chemin et reste régi par le garde commun du service documentaire, qui ne doit
+ * pas être contourné. L'échec du nettoyage est journalisé sans masquer l'erreur d'origine.
+ */
+async function removeOrphanRentalDocument(tenantId: string, file: PreparedFile): Promise<void> {
+  if (!file.rentalDocumentId) return;
+  try {
+    await prisma.rentalDocument.deleteMany({ where: { id: file.rentalDocumentId, tenant_id: tenantId } });
+  } catch (cleanupError) {
+    logger.error('Générateur de documents : RentalDocument orphelin non supprimé', {
+      tenantId,
+      rentalDocumentId: file.rentalDocumentId,
+      error: cleanupError instanceof Error ? cleanupError.message : cleanupError
+    });
   }
-  return formatGeneratedNumber(year, max + 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -206,44 +244,55 @@ export async function generateDocumentForType(
   const now = new Date();
   const year = now.getFullYear();
   const row = await withDocumentNumberLock(`generated-document:${tenantId}:${year}`, async () => {
-    const number = await nextGeneratedNumber(tenantId, year);
-    const file = await produce(number, now);
-    try {
-      return await prisma.generatedDocument.create({
-        data: {
-          tenantId,
-          typeKey: def.key,
-          categoryKey: def.categoryKey,
-          number,
-          title: file.title,
-          format,
-          mimeType: file.mimeType,
-          filePath: file.filePath,
-          fileHash: file.fileHash,
-          fileSize: file.fileSize,
-          propertyId: links.propertyId,
-          leaseId: links.leaseId,
-          contactId: links.contactId,
-          ownerId: links.ownerId,
-          rentalDocumentId: file.rentalDocumentId,
-          entities: entityIds as Prisma.InputJsonValue,
-          values: values as Prisma.InputJsonValue,
-          createdByUserId: userId
-        },
-        select: { id: true, number: true, title: true, format: true }
-      });
-    } catch (error) {
-      // Seul un fichier écrit par CETTE génération est supprimé ; celui d'un RentalDocument reste.
-      if (file.ownsFile) {
-        await fs.unlink(file.filePath).catch(unlinkError => {
-          logger.error('Générateur de documents : fichier orphelin non supprimé', {
+    // Deux tentatives au plus : une collision (tenantId, number) relance le calcul du numéro.
+    for (let attempt = 1; ; attempt++) {
+      const number = await nextGeneratedNumber(tenantId, year);
+      const file = await produce(number, now);
+      try {
+        return await prisma.generatedDocument.create({
+          data: {
             tenantId,
+            typeKey: def.key,
+            categoryKey: def.categoryKey,
             number,
-            error: unlinkError instanceof Error ? unlinkError.message : unlinkError
-          });
+            title: file.title,
+            format,
+            mimeType: file.mimeType,
+            filePath: file.filePath,
+            fileHash: file.fileHash,
+            fileSize: file.fileSize,
+            propertyId: links.propertyId,
+            leaseId: links.leaseId,
+            contactId: links.contactId,
+            ownerId: links.ownerId,
+            rentalDocumentId: file.rentalDocumentId,
+            entities: entityIds as Prisma.InputJsonValue,
+            values: values as Prisma.InputJsonValue,
+            createdByUserId: userId
+          },
+          select: { id: true, number: true, title: true, format: true }
         });
+      } catch (error) {
+        // Seul un fichier écrit par CETTE génération est supprimé ; celui d'un RentalDocument reste.
+        if (file.ownsFile) {
+          await fs.unlink(file.filePath).catch(unlinkError => {
+            logger.error('Générateur de documents : fichier orphelin non supprimé', {
+              tenantId,
+              number,
+              error: unlinkError instanceof Error ? unlinkError.message : unlinkError
+            });
+          });
+        }
+        const collision = isNumberCollision(error);
+        if (collision && attempt < 2) continue;
+        // Chemin builtin : le `produce` renvoie toujours le même document préparé, donc le
+        // RentalDocument n'est nettoyé qu'à l'échec définitif (jamais entre deux tentatives).
+        await removeOrphanRentalDocument(tenantId, file);
+        if (collision) {
+          throw new ConflictError(t('Le numéro du document est déjà utilisé. Veuillez réessayer.'));
+        }
+        throw error;
       }
-      throw error;
     }
   });
 
@@ -272,6 +321,8 @@ export async function generateDocumentForType(
 export interface HistoryQuery {
   /** Types que l'utilisateur a le droit de voir : tout autre type est invisible. */
   typeKeys: string[];
+  /** Types que l'utilisateur peut annuler (sert à `canVoid` de chaque ligne). */
+  voidableTypeKeys: string[];
   typeKey?: string;
   propertyId?: string;
   page: number;
@@ -288,9 +339,13 @@ export interface HistoryItem {
   status: string;
   voidedAt: Date | null;
   propertyId: string | null;
+  /** Intitulé du bien rattaché (relu dans l'agence), sinon null. */
+  propertyLabel: string | null;
   leaseId: string | null;
   contactId: string | null;
   ownerId: string | null;
+  /** Vrai si l'utilisateur peut annuler ce document (type annulable). */
+  canVoid: boolean;
   createdAt: Date;
   createdBy: { id: string; fullName: string | null } | null;
   downloadUrl: string;
@@ -343,8 +398,24 @@ export async function listGeneratedDocuments(tenantId: string, query: HistoryQue
     })
   ]);
 
+  // Intitulés des biens de la page : UNE requête filtrée par agence (jamais d'id seul).
+  const propertyIds = [...new Set(rows.map(row => row.propertyId).filter((id): id is string => !!id))];
+  const properties =
+    propertyIds.length > 0
+      ? await prisma.property.findMany({
+          where: { ...propertyTenantWhere(tenantId), id: { in: propertyIds } },
+          select: { id: true, title: true }
+        })
+      : [];
+  const titleById = new Map(properties.map(property => [property.id, property.title]));
+
   return {
-    items: rows.map(row => ({ ...row, downloadUrl: buildDownloadUrl(tenantId, row.id) })),
+    items: rows.map(row => ({
+      ...row,
+      propertyLabel: row.propertyId ? (titleById.get(row.propertyId) ?? null) : null,
+      canVoid: (query.voidableTypeKeys ?? []).includes(row.typeKey),
+      downloadUrl: buildDownloadUrl(tenantId, row.id)
+    })),
     page,
     pageSize,
     total,

@@ -104,6 +104,7 @@ interface RawHistoryItem {
   status?: string | null;
   propertyId?: string | null;
   propertyLabel?: string | null;
+  canVoid?: boolean | null;
   property?: { title?: string | null; name?: string | null } | null;
   createdAt: string;
   createdByName?: string | null;
@@ -128,7 +129,12 @@ export function normalizeHistoryItem(raw: RawHistoryItem): GeneratedDocumentRow 
     format: (raw.format === 'docx' ? 'docx' : 'pdf') as DocumentFormat,
     status: (raw.status === 'VOID' ? 'VOID' : 'FINAL') as GeneratedDocumentStatus,
     propertyId: raw.propertyId ?? null,
-    propertyLabel: raw.propertyLabel ?? raw.property?.title ?? raw.property?.name ?? null,
+    propertyLabel:
+      [raw.propertyLabel, raw.property?.title, raw.property?.name].find(
+        (label): label is string => typeof label === 'string' && label.trim() !== ''
+      ) ?? null,
+    // Prudence : « Annuler » n'est proposé que sur confirmation explicite du serveur.
+    canVoid: raw.canVoid === true,
     createdAt: raw.createdAt,
     createdByName:
       raw.createdByName ?? (raw.createdBy?.fullName?.trim() || authorFromParts || raw.createdBy?.name || null)

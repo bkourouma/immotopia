@@ -97,6 +97,22 @@ describe('document-generator-service', () => {
     });
   });
 
+  it('listHistory : canVoid vrai seulement si strictement true, propertyLabel vide -> null', async () => {
+    const base = { typeKey: 'k', createdAt: '2026-12-01T10:00:00Z' };
+    api.get.mockResolvedValue({
+      data: [
+        { ...base, id: 'a', canVoid: true, propertyLabel: 'Villa Cocody' },
+        { ...base, id: 'b', canVoid: false, propertyLabel: '' },
+        { ...base, id: 'c', propertyLabel: '   ' },
+        { ...base, id: 'd', canVoid: 'true', propertyLabel: null },
+        { ...base, id: 'e', canVoid: 1 }
+      ]
+    });
+    const { items } = await listHistory('t1');
+    expect(items.map(i => i.canVoid)).toEqual([true, false, false, false, false]);
+    expect(items.map(i => i.propertyLabel)).toEqual(['Villa Cocody', null, null, null, null]);
+  });
+
   it('downloadGeneratedDocument lit le fichier en blob et son nom', async () => {
     const blob = new Blob(['x']);
     api.get.mockResolvedValue({ data: blob, headers: { 'content-disposition': 'attachment; filename="bail.pdf"' } });

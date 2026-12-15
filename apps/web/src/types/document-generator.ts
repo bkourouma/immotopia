@@ -172,6 +172,8 @@ export interface GeneratedDocumentRow {
   status: GeneratedDocumentStatus;
   propertyId: string | null;
   propertyLabel: string | null;
+  /** Le serveur confirme que l'utilisateur peut annuler ce type de document (faux si absent). */
+  canVoid: boolean;
   createdAt: string;
   createdByName: string | null;
 }

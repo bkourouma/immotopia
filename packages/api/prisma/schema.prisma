@@ -3321,7 +3321,7 @@ model GeneratedDocument {
   tenantId         String                  @map("tenant_id")
   typeKey          String                  @map("type_key")
   categoryKey      String                  @map("category_key")
-  /// Numero sequentiel par agence et par annee : `DG-AAAA-NNNN` (voir generated-document-numbering.ts).
+  /// Numero sequentiel par agence et par annee : `DG-AAAA-NNNN` (voir generated-document-service.ts, fonction nextGeneratedNumber).
   number           String
   title            String
   /// 'pdf' | 'docx'
