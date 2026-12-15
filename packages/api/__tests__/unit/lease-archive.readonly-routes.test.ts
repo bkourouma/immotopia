@@ -6,25 +6,27 @@
  * répond 409 `LEASE_CLOSED` quand le bail est clos, sans aucune écriture Prisma ni fichier
  * laissé sur disque ; un bail d'une autre agence reste un 404 (jamais 409).
  *
- * Deux parties :
+ * Trois parties :
  *  1. INVENTAIRE STATIQUE : `WRITE_ROUTES` ci-dessous liste TOUTE route d'écriture des routeurs
- *     du périmètre (`SCOPE`). Le test lit la pile réelle de chaque routeur Express et ÉCHOUE si
- *     une route d'écriture n'est pas dans le tableau (ou si une entrée ne correspond plus à rien),
- *     et si un nouveau fichier `src/routes/lease-*-routes.ts` n'est pas dans `SCOPE`.
+ *     du périmètre (`SCOPE` : fins de bail, cycle de vie, documents, portails locataire et
+ *     propriétaire, honoraires de gestion…). Le test lit la pile réelle de chaque routeur Express
+ *     et ÉCHOUE si une route d'écriture n'est pas dans le tableau (ou si une entrée ne correspond
+ *     plus à rien), et si un nouveau fichier `src/routes/lease-*-routes.ts` n'est pas dans `SCOPE`.
  *  2. VÉRIFICATION DYNAMIQUE : par entrée `guarded`, une requête supertest sur un mini Express qui
- *     monte le routeur RÉEL (auth, agence et droits en passe-plats), contrôleurs et services réels,
- *     Prisma simulé (`lease-archive.readonly-helpers.ts`) où le bail est clos.
+ *     monte le routeur RÉEL (auth, agence, droits et accès aux portails en passe-plats), contrôleurs
+ *     et services réels, Prisma simulé (`lease-archive.readonly-helpers.ts`) où le bail est clos.
+ *  3. LECTURE SERVIE : les portails répondent 200 sur un bail clos (lecture seule, aucune écriture).
  *
- * COMMENT AJOUTER UNE ROUTE (ex. les routes du lot 1 : fins de bail, services du bail, cycle de vie) :
+ * COMMENT AJOUTER UNE ROUTE :
  *  - nouveau routeur : l'ajouter à `SCOPE` (clé = nom du fichier sans `-routes.ts`, préfixe de montage) ;
  *  - une entrée dans `WRITE_ROUTES` : `router`, `method`, `path` (tel que déclaré dans le routeur) puis
  *      · `status: 'guarded'` + `call` (méthode, URL, corps, éventuel `multipart`) : la route DOIT répondre
- *        409 LEASE_CLOSED sur le bail clos ; preuve (a) supertest. Variantes : `bulk` (réponse 200 dont
- *        `failed[]` porte le message du bail clos), `noCode` (écart connu : 409 sans `code`) ;
+ *        409 LEASE_CLOSED sur le bail clos ; preuve (a) supertest. Variante : `bulk` (réponse 200 dont
+ *        `failed[]` porte le message du bail clos) ;
  *      · `status: 'exempt'` + `reason` (phrase complète : pourquoi la clôture ne doit pas la bloquer) ;
- *      · `status: 'pending'` + `owner` + `reason` : route qui ne refuse PAS encore (garde manquante ou
- *        squelette 501). Son test est `test.failing` : il passe tant que la garde manque et devient
- *        ROUGE dès qu'elle est posée, ce qui oblige à passer l'entrée en `guarded` (retirer `pending`).
+ *      · `status: 'pending'` + `owner` + `reason` + `call` : route dont la garde manque encore. Son test
+ *        est `test.failing` : il passe tant que la garde manque et devient ROUGE dès qu'elle est posée,
+ *        ce qui oblige à passer l'entrée en `guarded` (retirer `pending`). Aucune entrée à ce jour.
  *  - lancer ce fichier : un oubli fait échouer « inventaire ».
  * Pénalité calculée à la main : couverte aussi par `lease-archive.penalty-closed.test.ts` (service).
  */
@@ -44,6 +46,8 @@ import {
   HEARING,
   INSPECTION,
   INSTALLMENT,
+  PROPERTY as PROPERTY_ID,
+  leaseRow,
   LEASE,
   LINK,
   NOTICE,
@@ -72,6 +76,29 @@ jest.mock('../../src/middleware/tenant-middleware', () => ({
     next();
   }
 }));
+/* eslint-disable @typescript-eslint/no-var-requires */
+jest.mock('../../src/middleware/tenant-portal-access', () => ({
+  requireTenantPortalAccess: (req: any, _res: any, next: any) => {
+    req.tenantPortal = {
+      tenantId: require('./lease-archive.readonly-helpers').TENANT,
+      tenantClientId: require('./lease-archive.readonly-helpers').CLIENT,
+      leaseId: require('./lease-archive.readonly-helpers').LEASE,
+      readOnly: false
+    };
+    next();
+  }
+}));
+jest.mock('../../src/middleware/owner-portal-access', () => ({
+  requireOwnerPortalAccess: (req: any, _res: any, next: any) => {
+    req.ownerPortal = {
+      tenantId: require('./lease-archive.readonly-helpers').TENANT,
+      tenantClientId: require('./lease-archive.readonly-helpers').CLIENT,
+      propertyIds: [require('./lease-archive.readonly-helpers').PROPERTY]
+    };
+    next();
+  }
+}));
+/* eslint-enable @typescript-eslint/no-var-requires */
 jest.mock('../../src/middleware/rbac-middleware', () => ({
   requirePermission: () => (_req: any, _res: any, next: any) => next(),
   requireAllPermissions: () => (_req: any, _res: any, next: any) => next(),
@@ -114,13 +141,14 @@ const SCOPE: Record<string, { router: Router; mount: string }> = {
   'legal-cases': { router: require('../../src/routes/legal-cases-routes').default, mount: '/api' },
   rental: { router: require('../../src/routes/rental-routes').default, mount: '/api/tenants' },
   document: { router: require('../../src/routes/document-routes').default, mount: '/api/tenants' },
+  'management-fee': { router: require('../../src/routes/management-fee-routes').default, mount: '/api' },
   'tenant-portal-lease-ending': {
     router: require('../../src/routes/tenant-portal-lease-ending-routes').default,
-    mount: '/api/portal'
+    mount: '/api/portal/tenant'
   },
   'owner-portal-lease-ending': {
     router: require('../../src/routes/owner-portal-lease-ending-routes').default,
-    mount: '/api/owner-portal'
+    mount: '/api/portal/owner'
   }
 };
 /* eslint-enable @typescript-eslint/no-var-requires */
@@ -137,8 +165,8 @@ interface Call {
   setup?: () => void;
   /** Réponse 200 `{ failed: [{ leaseId, message }] }` (génération en lot) au lieu d'un 409. */
   bulk?: boolean;
-  /** Écart connu : le 409 existe mais la réponse ne porte pas `code`. */
-  noCode?: boolean;
+  /** Réponse 200 `{ updated: 0, skipped: [{ leaseId, reason: 'LEASE_CLOSED' }] }` (qualification en masse). */
+  bulkSkipped?: boolean;
 }
 
 type WriteRoute = {
@@ -148,10 +176,32 @@ type WriteRoute = {
 } & (
   | { status: 'guarded'; call: Call }
   | { status: 'exempt'; reason: string }
-  | { status: 'pending'; owner: string; reason: string; call?: Call; skeleton?: string }
+  | { status: 'pending'; owner: string; reason: string; call: Call }
 );
 
 const T = `/api/tenants/${TENANT}/rental`;
+
+/** Bail clos tel que le lit le chargeur des fins de bail (relations incluses) pour le portail propriétaire. */
+const ownerLeaseRow = () =>
+  leaseRow({
+    property: { id: PROPERTY_ID, title: 'Villa', internalReference: 'B-1', address: 'Rue 1' },
+    primaryRenter: { id: CLIENT, user: { fullName: 'Locataire Test' } },
+    ownerClient: { id: CLIENT, user: { fullName: 'Propriétaire Test' } },
+    managementTerms: null,
+    renewal_mode: null,
+    duration_months: null,
+    renewal_term_months: null,
+    landlord_notice_months: null,
+    tenant_notice_months: null,
+    termination_clause: null,
+    operation_start_date: null,
+    keys_returned_at: null,
+    owner_instruction: null,
+    owner_instruction_end_date: null,
+    owner_instruction_at: null,
+    owner_instruction_note: null,
+    auto_renewal_blocked_reason: null
+  });
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n');
 const PNG = Buffer.from(
   '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c6300010000050001',
@@ -230,29 +280,27 @@ const WRITE_ROUTES: WriteRoute[] = [
     }
   },
 
-  // ---- Fins de bail (lot 1 : squelettes 501 à ce jour) ------------------------------------------
+  // ---- Fins de bail (lot 1) ---------------------------------------------------------------------------------------------
   {
     router: 'lease-endings',
     method: 'post',
     path: '/tenants/:tenantId/rental/leases/ending-terms/bulk',
-    status: 'pending',
-    owner: 'lot 1',
-    reason: 'Squelette 501 ; contracts.md §1 : un bail clos est ignoré (`skipped` LEASE_CLOSED) ou refusé.',
-    skeleton: 'controllers/lease-endings-controller.ts',
+    status: 'guarded',
     call: {
       method: 'post',
       url: `${T}/leases/ending-terms/bulk`,
-      body: { leaseIds: [LEASE], renewalMode: 'TACIT' }
+      body: { leaseIds: [LEASE], renewalMode: 'TACIT' },
+      bulkSkipped: true,
+      setup: () => {
+        state.lists.rentalLease = [leaseRow()];
+      }
     }
   },
   {
     router: 'lease-endings',
     method: 'patch',
     path: '/tenants/:tenantId/rental/leases/:leaseId/ending-terms',
-    status: 'pending',
-    owner: 'lot 1',
-    reason: 'Squelette 501 ; contracts.md §1 : 409 LEASE_CLOSED attendu.',
-    skeleton: 'controllers/lease-endings-controller.ts',
+    status: 'guarded',
     call: { method: 'patch', url: `${T}/leases/${LEASE}/ending-terms`, body: { renewalMode: 'TACIT' } }
   },
   {
@@ -263,17 +311,17 @@ const WRITE_ROUTES: WriteRoute[] = [
     reason: "Réglages d'agence (paliers, délais) : aucun bail précis n'est touché."
   },
 
-  // ---- Remise en location anticipée (lot 8 : squelettes 501 ; relisting.ts porte déjà la garde) --
+  // ---- Remise en location anticipée (lot 8) ----------------------------------------
   ...(['post', 'delete'] as const).map((method): WriteRoute => ({
     router: 'lease-endings-insights',
     method,
     path: '/tenants/:tenantId/rental/leases/:leaseId/early-relisting',
-    status: 'pending',
-    owner: 'lot 8',
-    reason:
-      'Squelette 501 (le helper lib/lease-endings/relisting.ts appelle déjà assertLeaseWritable, mais le contrôleur ne le branche pas encore).',
-    skeleton: 'controllers/lease-endings-insights-controller.ts',
-    call: { method, url: `${T}/leases/${LEASE}/early-relisting`, body: {} }
+    status: 'guarded',
+    call: {
+      method,
+      url: `${T}/leases/${LEASE}/early-relisting`,
+      body: method === 'post' ? { availableFrom: '2027-01-01' } : {}
+    }
   })),
 
   // ---- Dossier de sortie ------------------------------------------------------------------------
@@ -394,14 +442,12 @@ const WRITE_ROUTES: WriteRoute[] = [
     call: { method: 'delete', url: `${T}/leases/${LEASE}/inspections/${INSPECTION}/photos/${PHOTO}` }
   },
 
-  // ---- Vie du bail (lot 1 : services du bail, pas encore gardés) --------------------------------
+  // ---- Vie du bail (cycle de vie : renouvellement, avenant, révision, résiliation) -------------------------------
   ...(['revision', 'renewal', 'amendment', 'termination'] as const).map((event): WriteRoute => ({
     router: 'lease-lifecycle',
     method: 'post',
     path: `/tenants/:tenantId/rental/leases/:leaseId/events/${event}`,
-    status: 'pending',
-    owner: 'lot 1',
-    reason: `lib/lease-lifecycle/service.ts n'appelle pas assertLeaseWritable (garde annoncée au lot 1, plan.md §lot 6).`,
+    status: 'guarded',
     call: { method: 'post', url: `${T}/leases/${LEASE}/events/${event}`, body: LIFECYCLE_BODIES[event] }
   })),
 
@@ -614,18 +660,14 @@ const WRITE_ROUTES: WriteRoute[] = [
     router: 'rental',
     method: 'patch',
     path: '/:tenantId/rental/leases/:leaseId',
-    status: 'pending',
-    owner: 'lot 1',
-    reason: 'rental-lease-service.ts updateLease : aucune référence à closed_at ni à assertLeaseWritable.',
+    status: 'guarded',
     call: { method: 'patch', url: `${T}/leases/${LEASE}`, body: { endDate: '2027-12-31' } }
   },
   {
     router: 'rental',
     method: 'delete',
     path: '/:tenantId/rental/leases/:leaseId',
-    status: 'pending',
-    owner: 'lot 1',
-    reason: 'rental-lease-service.ts deleteLease : aucune garde « bail clos ».',
+    status: 'guarded',
     call: {
       method: 'delete',
       url: `${T}/leases/${LEASE}`,
@@ -638,18 +680,14 @@ const WRITE_ROUTES: WriteRoute[] = [
     router: 'rental',
     method: 'patch',
     path: '/:tenantId/rental/leases/:leaseId/status',
-    status: 'pending',
-    owner: 'lot 1',
-    reason: 'rental-lease-service.ts updateLeaseStatus : aucune garde « bail clos ».',
+    status: 'guarded',
     call: { method: 'patch', url: `${T}/leases/${LEASE}/status`, body: { status: 'SUSPENDED' } }
   },
   {
     router: 'rental',
     method: 'post',
     path: '/:tenantId/rental/leases/:leaseId/co-renters',
-    status: 'pending',
-    owner: 'lot 1',
-    reason: 'rental-lease-service.ts addCoRenter : aucune garde « bail clos ».',
+    status: 'guarded',
     call: {
       method: 'post',
       url: `${T}/leases/${LEASE}/co-renters`,
@@ -663,9 +701,7 @@ const WRITE_ROUTES: WriteRoute[] = [
     router: 'rental',
     method: 'delete',
     path: '/:tenantId/rental/leases/:leaseId/co-renters/:renterClientId',
-    status: 'pending',
-    owner: 'lot 1',
-    reason: 'rental-lease-service.ts removeCoRenter : aucune garde « bail clos ».',
+    status: 'guarded',
     call: { method: 'delete', url: `${T}/leases/${LEASE}/co-renters/${CLIENT}` }
   },
 
@@ -806,20 +842,14 @@ const WRITE_ROUTES: WriteRoute[] = [
     router: 'rental',
     method: 'post',
     path: '/:tenantId/rental/documents',
-    status: 'pending',
-    owner: 'à attribuer (hors lot 1 ?)',
-    reason:
-      'rental-document-service.ts generateDocument (type LEASE_CONTRACT / LEASE_ADDENDUM) crée un brouillon de contrat sur un bail clos sans garde ; seul document-generation-service.ts est gardé. Les reçus et relevés restent permis (contracts §11).',
+    status: 'guarded',
     call: { method: 'post', url: `${T}/documents`, body: { type: 'LEASE_CONTRACT', leaseId: LEASE } }
   },
   {
     router: 'rental',
     method: 'patch',
     path: '/:tenantId/rental/documents/:documentId',
-    status: 'pending',
-    owner: 'à attribuer (hors lot 1 ?)',
-    reason:
-      "rental-document-service.ts updateDocumentStatus : change le statut (FINAL, VOID) d'un contrat de bail clos et annule sa demande de signature, sans garde.",
+    status: 'guarded',
     call: {
       method: 'patch',
       url: `${T}/documents/${DOC}`,
@@ -839,8 +869,7 @@ const WRITE_ROUTES: WriteRoute[] = [
     call: {
       method: 'post',
       url: `/api/tenants/${TENANT}/documents/generate`,
-      body: { docType: 'LEASE_HABITATION', sourceKey: LEASE },
-      noCode: true
+      body: { docType: 'LEASE_HABITATION', sourceKey: LEASE }
     }
   },
   {
@@ -872,36 +901,75 @@ const WRITE_ROUTES: WriteRoute[] = [
     reason: "Modèles de documents de l'agence : aucun bail précis n'est touché."
   })),
 
-  // ---- Portails (lot 7 : squelettes 501) --------------------------------------------------------
+  // ---- Portails locataire et propriétaire (lot 7) : écritures refusées, lectures servies -------
   {
     router: 'tenant-portal-lease-ending',
     method: 'post',
     path: '/lease-ending/notice',
-    status: 'pending',
-    owner: 'lot 7',
-    reason:
-      'Squelette 501 : le portail locataire dépose un congé ; la garde (bail clos refusé) est à poser avec le contrôleur.',
-    skeleton: 'controllers/portal-lease-ending-controller.ts'
+    status: 'guarded',
+    call: {
+      method: 'post',
+      url: '/api/portal/tenant/lease-ending/notice',
+      multipart: {
+        fields: {
+          payload: JSON.stringify({ requestedEffectiveDate: '2027-06-30', confirm: true })
+        },
+        file: { field: 'file', buffer: PDF, name: 'preavis.pdf', type: 'application/pdf' }
+      }
+    }
   },
   {
     router: 'owner-portal-lease-ending',
     method: 'post',
     path: '/leases/:leaseId/instruction',
-    status: 'pending',
-    owner: 'lot 7',
-    reason: 'Squelette 501 : instruction du propriétaire sur un bail ; garde à poser avec le contrôleur.',
-    skeleton: 'controllers/portal-lease-ending-controller.ts'
+    status: 'guarded',
+    call: {
+      method: 'post',
+      url: `/api/portal/owner/leases/${LEASE}/instruction`,
+      body: { value: 'RENEW' },
+      setup: () => {
+        state.lists.rentalLease = [ownerLeaseRow()];
+      }
+    }
   },
   {
     router: 'owner-portal-lease-ending',
     method: 'post',
     path: '/legal-cases/:caseId/consent',
-    status: 'pending',
-    owner: 'lot 7',
+    status: 'guarded',
+    call: {
+      method: 'post',
+      url: `/api/portal/owner/legal-cases/${CASE}/consent`,
+      body: { decision: 'GRANTED', confirm: true }
+    }
+  },
+
+  // ---- Honoraires de gestion ----------------------------------------------------------------------
+  {
+    router: 'management-fee',
+    method: 'put',
+    path: '/tenants/:tenantId/rental/leases/:leaseId/management-terms',
+    status: 'guarded',
+    call: {
+      method: 'put',
+      url: `${T}/leases/${LEASE}/management-terms`,
+      body: { override: null, agentUserId: null }
+    }
+  },
+  ...(
+    [
+      ['put', '/tenants/:tenantId/settings/finance/owners/:ownerClientId'],
+      ['delete', '/tenants/:tenantId/settings/finance/owners/:ownerClientId'],
+      ['put', '/tenants/:tenantId/settings/finance/agents/:userId']
+    ] as Array<[Method, string]>
+  ).map(([method, p]): WriteRoute => ({
+    router: 'management-fee',
+    method,
+    path: p,
+    status: 'exempt',
     reason:
-      "Squelette 501 : accord du propriétaire sur un dossier ; la garde de legal-cases-service s'appliquera via le service.",
-    skeleton: 'controllers/portal-lease-ending-controller.ts'
-  }
+      "Conditions d'honoraires d'un propriétaire ou part d'un collaborateur : réglages d'agence, aucun bail précis n'est touché."
+  }))
 ];
 
 /* ------------------------------------------------------------------------------------------------
@@ -947,12 +1015,7 @@ async function send(entry: { router: string }, call: Call, urlOverride?: string)
 }
 
 const guarded = WRITE_ROUTES.filter((r): r is Extract<WriteRoute, { status: 'guarded' }> => r.status === 'guarded');
-const pendingDyn = WRITE_ROUTES.filter(
-  (r): r is Extract<WriteRoute, { status: 'pending' }> => r.status === 'pending' && !!r.call && !r.skeleton
-);
-const pendingSkeleton = WRITE_ROUTES.filter(
-  (r): r is Extract<WriteRoute, { status: 'pending' }> => r.status === 'pending' && !!r.skeleton
-);
+const pendingDyn = WRITE_ROUTES.filter((r): r is Extract<WriteRoute, { status: 'pending' }> => r.status === 'pending');
 
 let fsWrites: jest.SpyInstance[] = [];
 let writeFileSpy: jest.SpyInstance;
@@ -1028,7 +1091,12 @@ describe('bail clos : 409 LEASE_CLOSED sans aucune écriture (preuve a : superte
     call.setup?.();
     const res = await send(entry, call);
 
-    if (call.bulk) {
+    if (call.bulkSkipped) {
+      // Qualification en masse : 200, le bail clos est ignoré ligne par ligne, rien d'écrit.
+      expect(res.status).toBe(200);
+      expect(res.body.data.updated).toBe(0);
+      expect(res.body.data.skipped).toEqual([{ leaseId: LEASE, reason: 'LEASE_CLOSED' }]);
+    } else if (call.bulk) {
       // Génération en lot : 200 avec le bail en échec et le message de garde, rien de généré.
       expect(res.status).toBe(200);
       expect(res.body.data.generated).toEqual([]);
@@ -1041,12 +1109,7 @@ describe('bail clos : 409 LEASE_CLOSED sans aucune écriture (preuve a : superte
         message: 'Ce bail est clos : il est en lecture seule.'
       });
       expect(res.body.message).toBe('Ce bail est clos : il est en lecture seule.');
-      if (call.noCode) {
-        // Écart connu (voir rapport) : le contrôleur répond 409 sans `code`.
-        expect(res.body.code).toBeUndefined();
-      } else {
-        expect(res.body.code).toBe('LEASE_CLOSED');
-      }
+      expect(res.body.code).toBe('LEASE_CLOSED');
     }
     expect(state.writes).toEqual([]);
     // Un fichier éventuellement écrit avant la garde (pièces déposées) est retiré aussitôt.
@@ -1095,27 +1158,41 @@ describe("bail d'une AUTRE agence : 404, jamais 409 (n'en révèle pas l'existen
 
 /* ------------------------------------------------------------------------------------------------
  * Routes qui ne refusent PAS encore un bail clos : test.failing = rouge dès que la garde arrive.
+ * Aucune à ce jour : toutes les routes d'écriture sont `guarded` ou `exempt`.
  * ---------------------------------------------------------------------------------------------- */
-describe("routes en attente de garde (test.failing : rouge quand la garde est posée, passer l'entrée en `guarded`)", () => {
-  test.failing.each(pendingDyn.map(r => [`${keyOf(r.router, r.method, r.path)} (${r.owner})`, r] as const))(
-    '%s',
-    async (_key, entry) => {
-      entry.call!.setup?.();
-      const res = await send(entry, entry.call!);
-      expect(res.status).toBe(409);
-      expect(res.body.code).toBe('LEASE_CLOSED');
-      expect(state.writes).toEqual([]);
-    }
-  );
+if (pendingDyn.length > 0) {
+  describe("routes en attente de garde (test.failing : rouge quand la garde est posée, passer l'entrée en `guarded`)", () => {
+    test.failing.each(pendingDyn.map(r => [`${keyOf(r.router, r.method, r.path)} (${r.owner})`, r] as const))(
+      '%s',
+      async (_key, entry) => {
+        entry.call.setup?.();
+        const res = await send(entry, entry.call);
+        expect(res.status).toBe(409);
+        expect(res.body.code).toBe('LEASE_CLOSED');
+        expect(state.writes).toEqual([]);
+      }
+    );
+  });
+}
 
-  it.each(pendingSkeleton.map(r => [`${keyOf(r.router, r.method, r.path)} (${r.owner})`, r] as const))(
-    'squelette 501 toujours en place : %s',
-    (_key, entry) => {
-      const source = fs.readFileSync(path.join(SRC, entry.skeleton!), 'utf8');
-      // Dès que le contrôleur est rempli, ce test échoue : passer l'entrée en `guarded` (avec `call`) ou `exempt`.
-      expect({ squelette: /NOT_IMPLEMENTED/.test(source) }).toEqual({ squelette: true });
-    }
-  );
+/* ------------------------------------------------------------------------------------------------
+ * Portails : un bail clos refuse l'écriture mais reste LISIBLE (lecture servie, 200).
+ * ---------------------------------------------------------------------------------------------- */
+describe('portails : lecture servie sur un bail clos', () => {
+  const entry = (router: string) => ({ router });
+
+  it('GET /api/portal/tenant/lease-ending : 200, bail en lecture seule', async () => {
+    const res = await request(buildApp(entry('tenant-portal-lease-ending'))).get('/api/portal/tenant/lease-ending');
+    expect(res.status).toBe(200);
+    expect(res.body.data.readOnly).toBe(true);
+    expect(state.writes).toEqual([]);
+  });
+
+  it('GET /api/portal/owner/lease-endings : 200, aucune écriture', async () => {
+    const res = await request(buildApp(entry('owner-portal-lease-ending'))).get('/api/portal/owner/lease-endings');
+    expect(res.status).toBe(200);
+    expect(state.writes).toEqual([]);
+  });
 });
 
 /* ------------------------------------------------------------------------------------------------

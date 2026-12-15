@@ -14,6 +14,8 @@ import { Prisma, type LeaseNoticeKind, type LeaseNoticeStatus, type RentalLeaseT
 import { AppError, BadRequestError, NotFoundError } from '../middleware/error-middleware';
 import { prisma, type PrismaTransactionClient } from '../utils/database';
 import { parsePagination } from '../utils/pagination-helper';
+import { AuditActionKey } from '../types/audit-types';
+import { recordAuditEvent } from './audit-service';
 import { DOCUMENT_REF_SELECT, toDocumentRef, type DocumentRef } from '../lib/lease-endings/attachments';
 import { assertLeaseWritable } from '../lib/lease-endings/lease-guards';
 import {
@@ -135,6 +137,29 @@ function moneyOut(value: { toFixed(digits: number): string } | null | undefined)
 export function assertPathId(value: string | undefined, message: string): string {
   if (!value || !pathIdSchema.safeParse(value).success) throw new NotFoundError(message);
   return value;
+}
+
+/**
+ * Événement d'audit d'un congé, écrit avec le client de la transaction de l'écriture.
+ * Charge utile : identifiants, énumérations, dates AAAA-MM-JJ ; jamais de texte libre
+ * (motif, détails, bénéficiaire, note de contestation, raison de retrait).
+ */
+function auditNotice(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  actorUserId: string | undefined,
+  actionKey: AuditActionKey,
+  noticeId: string,
+  payload: Record<string, unknown>
+): Promise<void> {
+  return recordAuditEvent(tx, {
+    ...(actorUserId ? { actorUserId } : {}),
+    tenantId,
+    actionKey,
+    entityType: 'LEASE_NOTICE',
+    entityId: noticeId,
+    payload: { noticeId, ...payload }
+  });
 }
 
 function noticeState(message: string): AppError {
@@ -648,19 +673,31 @@ export async function createLeaseNotice(
   await assertNoPendingSameKind(prisma, tenantId, id, input.kind, ['NOTIFIED']);
 
   const result = await runCheck(tenantId, lease, input);
-  const row = await prisma.leaseNotice.create({
-    data: {
-      tenantId,
+  const row = await prisma.$transaction(async client => {
+    const tx = client as PrismaTransactionClient;
+    const created = await tx.leaseNotice.create({
+      data: {
+        tenantId,
+        leaseId: id,
+        kind: input.kind,
+        ...fieldsData(input),
+        ...checkData(result),
+        requestedEffectiveDate: toDay(input.requestedEffectiveDate) as Date,
+        status: 'DRAFT',
+        origin: 'AGENCY',
+        createdByUserId: actorUserId ?? null,
+        updatedByUserId: actorUserId ?? null
+      }
+    });
+    await auditNotice(tx, tenantId, actorUserId, AuditActionKey.LEASE_NOTICE_CREATED, created.id, {
       leaseId: id,
-      kind: input.kind,
-      ...fieldsData(input),
-      ...checkData(result),
-      requestedEffectiveDate: toDay(input.requestedEffectiveDate) as Date,
-      status: 'DRAFT',
-      origin: 'AGENCY',
-      createdByUserId: actorUserId ?? null,
-      updatedByUserId: actorUserId ?? null
-    }
+      kind: created.kind,
+      reason: created.reason ?? null,
+      status: created.status,
+      requestedEffectiveDate: dayOut(created.requestedEffectiveDate),
+      isLate: created.isLate
+    });
+    return created;
   });
   return (await toNotices(tenantId, [row]))[0]!;
 }
@@ -685,6 +722,13 @@ export async function updateNotice(
       data: { ...fieldsData(patch), ...checkData(result), updatedByUserId: actorUserId ?? null }
     });
     if (count !== 1) throw noticeState(NOTICE_STATE_MESSAGE);
+    await auditNotice(tx, tenantId, actorUserId, AuditActionKey.LEASE_NOTICE_UPDATED, row.id, {
+      leaseId: row.leaseId,
+      kind: row.kind,
+      fields: Object.keys(stripUndefined(patch)),
+      isLate: result.isLate,
+      effectiveDate: dayOut(result.effectiveDate)
+    });
   });
 }
 
@@ -725,6 +769,16 @@ export async function notifyNotice(
       }
     });
     if (count !== 1) throw noticeState(NOTICE_STATE_MESSAGE);
+    await auditNotice(tx, tenantId, actorUserId, AuditActionKey.LEASE_NOTICE_NOTIFIED, row.id, {
+      leaseId: row.leaseId,
+      kind: row.kind,
+      status: 'NOTIFIED',
+      deliveryMethod: merged.deliveryMethod ?? null,
+      sentAt: merged.sentAt ?? null,
+      receivedAt: merged.receivedAt ?? null,
+      isLate: result.isLate,
+      effectiveDate: dayOut(result.effectiveDate)
+    });
   });
 }
 
@@ -749,6 +803,12 @@ export async function contestNotice(
       }
     });
     if (count !== 1) throw noticeState(NOTICE_STATE_MESSAGE);
+    await auditNotice(tx, tenantId, actorUserId, AuditActionKey.LEASE_NOTICE_CONTESTED, row.id, {
+      leaseId: row.leaseId,
+      kind: row.kind,
+      status: 'CONTESTED',
+      contestedAt: input.contestedAt
+    });
   });
 }
 
@@ -780,9 +840,10 @@ export async function withdrawNotice(
       throw noticeState('Ce congé ne peut plus être retiré.');
     }
     await assertNoEffectProduced(tx, tenantId, row);
+    const previousStatus = row.status;
 
     const { count } = await tx.leaseNotice.updateMany({
-      where: { id: row.id, tenantId, status: row.status, terminationEventId: null },
+      where: { id: row.id, tenantId, status: previousStatus, terminationEventId: null },
       data: {
         status: 'WITHDRAWN',
         withdrawnAt: new Date(),
@@ -791,6 +852,12 @@ export async function withdrawNotice(
       }
     });
     if (count !== 1) throw noticeState(NOTICE_STATE_MESSAGE);
+    await auditNotice(tx, tenantId, actorUserId, AuditActionKey.LEASE_NOTICE_WITHDRAWN, row.id, {
+      leaseId: row.leaseId,
+      kind: row.kind,
+      previousStatus,
+      status: 'WITHDRAWN'
+    });
   });
 }
 

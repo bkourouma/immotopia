@@ -23,18 +23,10 @@ import { findDiskPathLeaks } from '../helpers/disk-path-leaks';
 
 const mockPrisma = createFakePrisma();
 
-// Modèles de la spec 053 que la base en mémoire (helper figé) ne connaît pas encore.
+// Modèles hors migration 20261214090000 (absents de FAKE_MODEL_NAMES) : déclarés ici pour ce test.
 const leaseEndingModels = {
-  leaseNotice: createModel('leaseNotice'),
-  leaseExit: createModel('leaseExit'),
   leaseInspection: createModel('leaseInspection'),
-  leaseEvent: createModel('leaseEvent'),
-  legalCase: createModel('legalCase'),
-  legalCaseStep: createModel('legalCaseStep'),
-  legalCaseHearing: createModel('legalCaseHearing'),
-  legalCaseCost: createModel('legalCaseCost'),
-  legalCaseJournalEntry: createModel('legalCaseJournalEntry'),
-  rentalLeaseEndingSettings: createModel('rentalLeaseEndingSettings')
+  leaseEvent: createModel('leaseEvent')
 };
 Object.assign(mockPrisma, leaseEndingModels);
 
@@ -54,6 +46,7 @@ jest.mock('../../src/middleware/auth-middleware', () => ({
 
 jest.mock('../../src/services/audit-service', () => ({
   logAuditEvent: jest.fn(),
+  recordAuditEvent: jest.fn(),
   flushAuditQueue: jest.fn()
 }));
 
@@ -568,6 +561,8 @@ function leaseRow(over: Record<string, any>) {
     keys_returned_at: null,
     closed_at: null,
     primary_renter_client_id: 'tc-awa',
+    // Relation lue par le chargeur de faits (lot 1) ; l'e-mail ne doit jamais sortir.
+    primaryRenter: { id: 'tc-awa', user: { fullName: 'Awa Traoré', email: 'awa@example.com' } },
     owner_client_id: null,
     currency: 'FCFA',
     monthly_rent: 250000,
@@ -693,6 +688,7 @@ function seedLeaseEnding() {
     lease_type: 'HABITATION',
     renewal_mode: 'TACIT',
     tenant_notice_months: 3,
+    primaryRenter: { id: 'tc-awa', user: { fullName: 'Awa Traoré', email: 'awa@example.com' } },
     end_date: day(150),
     closed_at: null,
     // Une vraie ligne Prisma porte tous ces champs (null, jamais `undefined`).
@@ -734,7 +730,7 @@ function seedLeaseEnding() {
     leaseRow({ id: LEASE_CLOSED, lease_number: 'BAIL-CLOS', status: 'ENDED', end_date: day(-10), closed_at: day(-5) })
   );
 
-  leaseEndingModels.legalCase.rows.push(
+  mockPrisma.legalCase.rows.push(
     legalCaseRow({ id: CASE_OWNED }, { lease_number: 'BAIL-OWN', property: { title: 'Villa Cocody' } }),
     legalCaseRow(
       { id: CASE_OTHER_PROPERTY, leaseId: LEASE_OTHER_PROPERTY, reference: 'CTX-2026-0002' },
@@ -750,14 +746,14 @@ function seedLeaseEnding() {
     )
   );
 
-  leaseEndingModels.legalCaseStep.rows.push(
+  mockPrisma.legalCaseStep.rows.push(
     legalStep({ id: id(501), position: 2, status: 'IN_PROGRESS', code: 'FORMAL_NOTICE', doneAt: null }),
     legalStep({ id: id(502), position: 1 }),
     legalStep({ id: id(503), position: 3, status: 'NOT_APPLICABLE', code: 'PAYMENT_PLAN' }),
     legalStep({ id: id(504), legalCaseId: CASE_OTHER_PROPERTY, position: 1 }),
     legalStep({ id: id(505), tenantId: TENANT_B, position: 1 })
   );
-  leaseEndingModels.legalCaseHearing.rows.push(
+  mockPrisma.legalCaseHearing.rows.push(
     {
       id: id(510),
       tenantId: TENANT_A,
@@ -779,7 +775,7 @@ function seedLeaseEnding() {
       resultNote: 'autre dossier'
     }
   );
-  leaseEndingModels.legalCaseCost.rows.push(
+  mockPrisma.legalCaseCost.rows.push(
     legalCost({ id: id(521), amount: 120000 }),
     legalCost({ id: id(522), amount: 30000 }),
     legalCost({ id: id(523), amount: 999999, label: 'Frais non récupérable', recoverableFromTenant: false }),
@@ -848,14 +844,14 @@ describe('portails fin de bail (spec 053) — aucune fuite de chemin ni de champ
         file_url: LEASE_ATTACHMENT,
         ...over
       });
-      leaseEndingModels.leaseNotice.rows.push(
+      mockPrisma.leaseNotice.rows.push(
         notice({ id: NOTICE }),
         notice({ id: id(102), status: 'DRAFT', createdAt: new Date('2026-12-11') }),
         notice({ id: id(103), leaseId: LEASE_OTHER_PROPERTY }),
         notice({ id: id(104), tenantId: TENANT_B }),
         notice({ id: id(105), kind: 'LANDLORD_NOTICE' })
       );
-      leaseEndingModels.leaseExit.rows.push(
+      mockPrisma.leaseExit.rows.push(
         {
           id: EXIT,
           tenantId: TENANT_A,
@@ -947,6 +943,7 @@ describe('portails fin de bail (spec 053) — aucune fuite de chemin ni de champ
           'exit',
           'latestNoticeDateForEnd',
           'notices',
+          'readOnly',
           'renewalMode',
           'tenantNoticeMonths'
         ].sort()
@@ -956,7 +953,8 @@ describe('portails fin de bail (spec 053) — aucune fuite de chemin ni de champ
         renewalMode: 'TACIT',
         tenantNoticeMonths: 3,
         latestNoticeDateForEnd: '2027-03-30',
-        canSubmitNotice: false
+        canSubmitNotice: false,
+        readOnly: false
       });
 
       // Un seul préavis : ni le brouillon, ni celui d'un autre bail, d'une autre agence ou du bailleur.
@@ -1005,10 +1003,10 @@ describe('portails fin de bail (spec 053) — aucune fuite de chemin ni de champ
     });
 
     it('sans préavis ni sortie : formes stables, dépôt possible', async () => {
-      leaseEndingModels.leaseNotice.rows = [];
-      leaseEndingModels.leaseExit.rows = [];
-      leaseEndingModels.leaseNotice.rows = [];
-      leaseEndingModels.leaseExit.rows = [];
+      mockPrisma.leaseNotice.rows = [];
+      mockPrisma.leaseExit.rows = [];
+      mockPrisma.leaseNotice.rows = [];
+      mockPrisma.leaseExit.rows = [];
       const data = await expectClean(USER_AWA, '/api/portal/tenant/lease-ending');
       expect(data.notices).toEqual([]);
       expect(data.exit).toBeNull();
@@ -1077,6 +1075,7 @@ describe('portails fin de bail (spec 053) — aucune fuite de chemin ni de champ
 
   describe('portail propriétaire : dossiers contentieux', () => {
     const SUMMARY_KEYS = [
+      'closed',
       'costsTotal',
       'currency',
       'currentClaim',
@@ -1133,7 +1132,8 @@ describe('portails fin de bail (spec 053) — aucune fuite de chemin ni de champ
         costsTotal: '150000.00',
         currentClaim: '150000.00',
         currency: 'FCFA',
-        ownerConsentStatus: 'PENDING'
+        ownerConsentStatus: 'PENDING',
+        closed: false
       });
       expect(typeof data[0].currentStepLabel).toBe('string');
       expect(data[0].currentStepLabel).not.toBe('REMINDERS');
@@ -1333,9 +1333,7 @@ describe('portails fin de bail (spec 053) — aucune fuite de chemin ni de champ
           .send(payload);
         expect(`${JSON.stringify(payload)} ${res.status}`).toBe(`${JSON.stringify(payload)} 400`);
       }
-      expect(leaseEndingModels.legalCase.rows.find((r: any) => r.id === CASE_OWNED)!.ownerConsentStatus).toBe(
-        'PENDING'
-      );
+      expect(mockPrisma.legalCase.rows.find((r: any) => r.id === CASE_OWNED)!.ownerConsentStatus).toBe('PENDING');
     });
 
     it('accord sur un dossier hors périmètre, d’une autre agence, inexistant ou mal formé : 404', async () => {
@@ -1351,7 +1349,7 @@ describe('portails fin de bail (spec 053) — aucune fuite de chemin ni de champ
       expect(bodies[0].message).toBe('Dossier contentieux introuvable.');
       for (const body of bodies) expect(body).toEqual(bodies[0]);
       for (const caseId of [CASE_OTHER_PROPERTY, CASE_OTHER_AGENCY]) {
-        expect(leaseEndingModels.legalCase.rows.find((r: any) => r.id === caseId)!.ownerConsentStatus).toBe('PENDING');
+        expect(mockPrisma.legalCase.rows.find((r: any) => r.id === caseId)!.ownerConsentStatus).toBe('PENDING');
       }
     });
 

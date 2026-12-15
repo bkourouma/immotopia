@@ -18,6 +18,7 @@ import type { StatusTone } from '../../components/primitives';
 import { activeLocale } from '../../i18n/format';
 import { localizedRecord } from '../../i18n/localized';
 import { t } from '../../i18n/t';
+import { saveBlob } from '../../utils/save-blob';
 import { LEASE_TAB_PARAM } from './lease-detail-tabs';
 
 /**
@@ -161,17 +162,6 @@ function groupByDay(events: LeaseEndingCalendarEvent[]): Array<[string, LeaseEnd
   return [...groups.entries()];
 }
 
-function triggerDownload(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = fileName;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
-}
-
 // --------------------------------------------------------------------- page
 
 export default function LeaseEndingsCalendarPage() {
@@ -226,7 +216,7 @@ export default function LeaseEndingsCalendarPage() {
     setExporting(true);
     try {
       const blob = await downloadLeaseEndingsIcs(tenantId, { from, to, types: exportableTypes });
-      triggerDownload(blob, 'fins-de-bail.ics');
+      saveBlob(blob, 'fins-de-bail.ics');
     } catch (error) {
       // Une erreur du serveur (ex. trop d'événements) arrive en Blob : on lit son message.
       message.error(await describeDownloadError(error));

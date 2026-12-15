@@ -10,15 +10,18 @@
  */
 import { z } from 'zod';
 import { t } from '../../../i18n';
-import { ConflictError, NotFoundError } from '../../../middleware/error-middleware';
+import { AppError, ConflictError, NotFoundError } from '../../../middleware/error-middleware';
+import { recordAuditEvent } from '../../../services/audit-service';
+import { AuditActionKey } from '../../../types/audit-types';
 import { prisma } from '../../../utils/database';
 import type { PrismaTransactionClient } from '../../../utils/database';
 import { logger } from '../../../utils/logger';
 import { assertLeaseWritable } from '../lease-guards';
+import { notifyLeaseManagers } from '../manager-notify';
 import { pathIdSchema } from '../notices/notice-schemas';
 import { getStepDefinition } from '../procedure-reference';
 import { centsToMoney, computeLegalClaim, toCents } from '../legal/claim';
-import { notifyManagersFromPortal, ownerDocumentLink } from './portal-shared';
+import { ownerDocumentLink } from './portal-shared';
 import type { OwnerPortalCtx, PortalDocumentLink } from './portal-shared';
 
 const CASE_NOT_FOUND = 'Dossier contentieux introuvable.';
@@ -38,6 +41,8 @@ export interface OwnerLegalCase {
   currentClaim: string;
   currency: string;
   ownerConsentStatus: OwnerConsentStatus;
+  /** Dossier clos : en lecture seule, aucun accord ne peut plus être donné ni refusé. */
+  closed: boolean;
   followupSheet: PortalDocumentLink | null;
 }
 
@@ -71,6 +76,7 @@ const OWNER_CASE_SELECT = {
   currentStepCode: true,
   nextDeadline: true,
   ownerConsentStatus: true,
+  status: true,
   lease: { select: { lease_number: true, currency: true, property: { select: { title: true } } } }
 } as const;
 
@@ -84,6 +90,7 @@ type OwnerCaseRow = {
   currentStepCode: string | null;
   nextDeadline: Date | null;
   ownerConsentStatus: OwnerConsentStatus;
+  status: 'OPEN' | 'CLOSED';
   lease: { lease_number: string; currency: string; property: { title: string } };
 };
 
@@ -144,6 +151,7 @@ async function summaries(tenantId: string, rows: OwnerCaseRow[]): Promise<OwnerL
       currentClaim: claims[i].total,
       currency: row.lease.currency,
       ownerConsentStatus: row.ownerConsentStatus,
+      closed: row.status !== 'OPEN',
       followupSheet: sheetId ? ownerDocumentLink(sheetId) : null
     };
   });
@@ -220,7 +228,7 @@ async function notifyConsent(
   decision: OwnerConsentBody['decision']
 ): Promise<void> {
   try {
-    await notifyManagersFromPortal(prisma, {
+    await notifyLeaseManagers({
       tenantId: ctx.tenantId,
       leaseId: found.leaseId,
       key: 'OWNER_INSTRUCTION_RECEIVED',
@@ -233,8 +241,7 @@ async function notifyConsent(
           : t('Le propriétaire a refusé la suite de la procédure du dossier {{reference}}.', {
               reference: found.reference
             }),
-      relatedEntityType: 'LegalCase',
-      relatedEntityId: found.id
+      relatedEntity: { type: 'LegalCase', id: found.id }
     });
   } catch (error) {
     logger.error('Notification des gestionnaires (accord du propriétaire) en échec', { error, caseId: found.id });
@@ -258,7 +265,9 @@ export async function submitOwnerConsent(
     });
     if (!current) throw new NotFoundError(CASE_NOT_FOUND);
     await assertLeaseWritable(tx, ctx.tenantId, current.leaseId);
-    if (current.status !== 'OPEN') throw new ConflictError('Ce dossier est clos : il est en lecture seule.');
+    if (current.status !== 'OPEN') {
+      throw new AppError('Ce dossier est clos : il est en lecture seule.', 409, 'LEGAL_CASE_CLOSED');
+    }
     if (current.ownerConsentStatus !== 'PENDING') {
       throw new ConflictError('Aucun accord n’est attendu pour ce dossier.');
     }
@@ -281,6 +290,24 @@ export async function submitOwnerConsent(
         kind: body.decision === 'GRANTED' ? 'CONSENT_GRANTED' : 'CONSENT_REFUSED',
         userId: ctx.userId,
         data: { via: 'OWNER_PORTAL' }
+      }
+    });
+    // Audit dans la même transaction (même format que `recordOwnerConsent`) : identifiants et
+    // décision en énumération, jamais la note libre.
+    await recordAuditEvent(tx, {
+      actorUserId: ctx.userId,
+      tenantId: ctx.tenantId,
+      actionKey: AuditActionKey.LEGAL_CASE_OWNER_CONSENT_RECORDED,
+      entityType: 'LEGAL_CASE',
+      entityId: caseId,
+      actorType: 'PORTAL',
+      payload: {
+        caseId,
+        leaseId: current.leaseId,
+        decision: body.decision,
+        previousStatus: current.ownerConsentStatus,
+        via: 'OWNER_PORTAL',
+        documentId: null
       }
     });
     return { id: current.id, leaseId: current.leaseId, reference: current.reference };

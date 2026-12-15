@@ -132,6 +132,26 @@ export function renewalTermWarnings(
   ];
 }
 
+/**
+ * Préavis exigé d'une partie, en mois : max(minimum légal du type de bail, préavis du bail,
+ * sinon celui des réglages d'agence). Source unique du serveur (`checkNotice`) ET des
+ * aperçus (portail locataire : date limite de dépôt), pour qu'ils ne divergent jamais.
+ */
+export function requiredNoticeMonths(
+  party: 'landlord' | 'tenant',
+  lease: NoticeCheckLease,
+  reference: LeaseTermReference,
+  options: NoticeCheckOptions = {}
+): number {
+  const terms = reference.types[lease.lease_type];
+  const own = party === 'landlord' ? lease.landlord_notice_months : lease.tenant_notice_months;
+  const fromSettings = options.settings ? noticeMonthsFor(options.settings, lease.lease_type, party) : 0;
+  const minRule = party === 'landlord' ? terms.minLandlordNoticeMonths : terms.minTenantNoticeMonths;
+  const legalFloor =
+    party === 'landlord' && lease.end_date && !terms.landlordMinimumAppliesToFixedTerm ? 0 : minRule.value;
+  return Math.max(legalFloor, own ?? fromSettings);
+}
+
 function maxDate(a: Date, b: Date): Date {
   return a.getTime() >= b.getTime() ? a : b;
 }
@@ -150,13 +170,8 @@ export function checkNotice(
   const requested = startOfUtcDay(input.requestedEffectiveDate);
   const end = lease.end_date ? startOfUtcDay(lease.end_date) : null;
 
-  const requiredMonths = (party: 'landlord' | 'tenant'): number => {
-    const own = party === 'landlord' ? lease.landlord_notice_months : lease.tenant_notice_months;
-    const fromSettings = options.settings ? noticeMonthsFor(options.settings, lease.lease_type, party) : 0;
-    const minRule = party === 'landlord' ? terms.minLandlordNoticeMonths : terms.minTenantNoticeMonths;
-    const legalFloor = party === 'landlord' && end && !terms.landlordMinimumAppliesToFixedTerm ? 0 : minRule.value;
-    return Math.max(legalFloor, own ?? fromSettings);
-  };
+  const requiredMonths = (party: 'landlord' | 'tenant'): number =>
+    requiredNoticeMonths(party, lease, reference, options);
 
   let isLate = false;
   let effectiveDate: Date | null = null;

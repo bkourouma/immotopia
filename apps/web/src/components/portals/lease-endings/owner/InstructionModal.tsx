@@ -7,7 +7,7 @@ import {
 } from '../../../../services/portal-lease-ending-service';
 import { t } from '../../../../i18n/t';
 import { instructionLabel } from './labels';
-import { apiMessage, apiStatus } from './saveBlob';
+import { apiMessage, apiStatus } from './api-error';
 
 const CHOICES: Array<OwnerInstructionInput['value']> = ['RENEW', 'REPOSSESS', 'AGENCY_DECIDES'];
 const NOTE_MAX = 1000;

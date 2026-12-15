@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { asyncHandler, BadRequestError } from '../middleware/error-middleware';
+import { asyncHandler, ForbiddenError } from '../middleware/error-middleware';
 import {
   getFinalSettlement,
   getLeaseEvents,
@@ -10,8 +10,9 @@ import {
 } from '../lib/lease-lifecycle/service';
 
 function requireTenantId(req: Request): string {
-  const tenantId = req.tenantContext?.tenantId || req.params.tenantId;
-  if (!tenantId) throw new BadRequestError('Contexte agence requis.');
+  // Jamais `req.params.tenantId` : seul le contexte posé par `requireTenantAccess` fait foi.
+  const tenantId = req.tenantContext?.tenantId;
+  if (!tenantId) throw new ForbiddenError();
   return tenantId;
 }
 

@@ -3,6 +3,7 @@ import type { Day, Currency, Instant, LeaseSituation, Money, RenewalMode, Uuid }
 import type { StepStatus } from './lease-exit-service';
 import type { NoticeStatus } from './lease-notices-service';
 import type { LegalPhase } from './legal-cases-service';
+import { filenameFromDisposition } from '../utils/save-blob';
 
 /**
  * Portails locataire et propriétaire, fin de bail — service (spec 053, contracts.md §10).
@@ -45,7 +46,22 @@ export type TenantLeaseEnding = {
   exit: TenantLeaseEndingExit | null;
   /** false en lecture seule ou si un préavis est en cours. */
   canSubmitNotice: boolean;
+  /** Portail en lecture seule ou bail clos : aucun dépôt de préavis. */
+  readOnly: boolean;
 };
+
+/** Pièce téléchargée : `filename` vient de `Content-Disposition`, nul si l'en-tête est absent. */
+export type DownloadedDocument = { blob: Blob; filename: string | null };
+
+/** Réponse du dépôt de préavis : `attachmentSaved` absent = aucune pièce envoyée ; `false` = pièce non enregistrée. */
+export type SubmitTenantNoticeResult = TenantLeaseEndingNotice & { attachmentSaved?: boolean };
+
+async function downloadDocument(url: string): Promise<DownloadedDocument> {
+  const response = await apiClient.get(url, { responseType: 'blob', timeout: FILE_DOWNLOAD_TIMEOUT_MS });
+  const disposition = response.headers?.['content-disposition'];
+  const filename = disposition ? filenameFromDisposition(disposition, '') : '';
+  return { blob: response.data, filename: filename || null };
+}
 
 export type SubmitTenantNoticePayload = {
   requestedEffectiveDate: Day;
@@ -63,7 +79,7 @@ export async function getTenantLeaseEnding(): Promise<TenantLeaseEnding> {
 export async function submitTenantNotice(
   file: File | null,
   payload: SubmitTenantNoticePayload
-): Promise<TenantLeaseEndingNotice> {
+): Promise<SubmitTenantNoticeResult> {
   const form = new FormData();
   if (file) form.append('file', file);
   form.append('payload', JSON.stringify(payload));
@@ -71,12 +87,8 @@ export async function submitTenantNotice(
   return response.data.data;
 }
 
-export async function downloadTenantLeaseEndingDocument(documentId: string): Promise<Blob> {
-  const response = await apiClient.get(`${TENANT_BASE}/documents/${documentId}/download`, {
-    responseType: 'blob',
-    timeout: FILE_DOWNLOAD_TIMEOUT_MS
-  });
-  return response.data;
+export async function downloadTenantLeaseEndingDocument(documentId: string): Promise<DownloadedDocument> {
+  return downloadDocument(`${TENANT_BASE}/documents/${documentId}/download`);
 }
 
 // ==================== Portail propriétaire (§10.2) ====================
@@ -114,6 +126,8 @@ export type OwnerLegalCase = {
   currentClaim: Money;
   currency: Currency;
   ownerConsentStatus: OwnerConsentStatus;
+  /** Dossier clos : lecture seule, plus d'accord à donner ni à refuser. */
+  closed: boolean;
   followupSheet: { documentId: Uuid; downloadPath: string } | null;
 };
 
@@ -165,10 +179,6 @@ export async function grantOwnerConsent(caseId: string, input: OwnerConsentInput
   return response.data.data;
 }
 
-export async function downloadOwnerLeaseEndingDocument(documentId: string): Promise<Blob> {
-  const response = await apiClient.get(`${OWNER_BASE}/lease-ending/documents/${documentId}/download`, {
-    responseType: 'blob',
-    timeout: FILE_DOWNLOAD_TIMEOUT_MS
-  });
-  return response.data;
+export async function downloadOwnerLeaseEndingDocument(documentId: string): Promise<DownloadedDocument> {
+  return downloadDocument(`${OWNER_BASE}/lease-ending/documents/${documentId}/download`);
 }

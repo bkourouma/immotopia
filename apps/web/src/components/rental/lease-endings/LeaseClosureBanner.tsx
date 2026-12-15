@@ -5,6 +5,7 @@ import { useMyMenuAccess } from '../../../hooks/useMenuAccess';
 import { RentalLeaseStatus, type RentalLease } from '../../../services/rental-service';
 import { archiveLease, downloadLeaseDossierExport, unarchiveLease } from '../../../services/lease-archive-service';
 import { writeErrorMessage } from '../../../utils/error-handler';
+import { saveBlob } from '../../../utils/save-blob';
 import { dateFormat } from '../../../i18n/format';
 import { t } from '../../../i18n/t';
 import { CloseLeaseModal } from './CloseLeaseModal';
@@ -18,18 +19,10 @@ function formatDay(value: string | null | undefined): string {
   return d.isValid() ? d.format(dateFormat('short')) : '—';
 }
 
-/** Télécharge le ZIP du dossier : lien temporaire, révoqué juste après le clic. */
+/** Télécharge le ZIP du dossier ; le lien temporaire est révoqué avec délai (voir `saveBlob`). */
 export async function downloadDossierZip(tenantId: string, leaseId: string, leaseNumber: string): Promise<void> {
   const blob = await downloadLeaseDossierExport(tenantId, leaseId);
-  const url = URL.createObjectURL(blob);
-  try {
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `dossier-bail-${leaseNumber}-${dayjs().format('YYYYMMDD')}.zip`;
-    link.click();
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  saveBlob(blob, `dossier-bail-${leaseNumber}-${dayjs().format('YYYYMMDD')}.zip`);
 }
 
 export interface LeaseClosureBannerProps {

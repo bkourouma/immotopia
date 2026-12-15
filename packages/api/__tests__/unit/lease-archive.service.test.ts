@@ -104,10 +104,10 @@ describe('closeLease', () => {
     expect(auditEntry()).toMatchObject({
       actorUserId: ACTOR,
       tenantId: TENANT,
-      actionKey: 'RENTAL_LEASE_UPDATED',
+      actionKey: 'RENTAL_LEASE_CLOSED',
       entityType: 'RENTAL_LEASE',
       entityId: LEASE,
-      payload: { kind: 'LEASE_CLOSED', archived: true }
+      payload: { archived: true }
     });
   });
 
@@ -198,7 +198,7 @@ describe('archiveLease / unarchiveLease', () => {
     expect(updateData().archived_by_user_id).toBe(ACTOR);
     expect(result.retentionUntil).toBe('2036-12-01');
     expect(result.closedAt).toBe(closedAt.toISOString());
-    expect(auditEntry().payload.kind).toBe('LEASE_ARCHIVED');
+    expect(auditEntry().actionKey).toBe('RENTAL_LEASE_ARCHIVED');
   });
 
   it('refuse d’archiver un bail non clos', async () => {
@@ -226,7 +226,7 @@ describe('archiveLease / unarchiveLease', () => {
     const result = await unarchiveLease(TENANT, ACTOR, LEASE);
     expect(updateData()).toEqual({ archived_at: null, archived_by_user_id: null });
     expect(result.archivedAt).toBeNull();
-    expect(auditEntry().payload.kind).toBe('LEASE_UNARCHIVED');
+    expect(auditEntry().actionKey).toBe('RENTAL_LEASE_UNARCHIVED');
   });
 
   it('refuse de désarchiver un bail non archivé', async () => {
@@ -271,7 +271,8 @@ describe('reopenLease', () => {
     });
     expect(data.reopened_at).toBeInstanceOf(Date);
     expect(result).toEqual({ leaseId: LEASE, closedAt: null, archivedAt: null, retentionUntil: null });
-    expect(auditEntry().payload).toMatchObject({ kind: 'LEASE_REOPENED', reason });
+    expect(auditEntry().actionKey).toBe('RENTAL_LEASE_REOPENED');
+    expect(auditEntry().payload).toMatchObject({ reason });
   });
 
   it.each(['court', '         x         ', 'x'.repeat(1001)])('motif invalide refusé (%#)', async bad => {

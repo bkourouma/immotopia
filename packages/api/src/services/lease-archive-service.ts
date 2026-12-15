@@ -5,8 +5,9 @@
  * Toute écriture : transaction, ligne du bail verrouillée (`FOR UPDATE`), relecture
  * sous verrou. Bail ou agence inconnus = même `NotFoundError`. Aucune suppression
  * nulle part (H10 : conservation 10 ans, sans purge). Audit : clé générique
- * `RENTAL_LEASE_UPDATED`, entité `RENTAL_LEASE`, `payload.kind` explicite
- * (pas encore de clés dédiées) ; `recordAuditEvent` dans la transaction.
+ * dédiée par action (`RENTAL_LEASE_CLOSED`, `_REOPENED`, `_ARCHIVED`, `_UNARCHIVED`),
+ * entité `RENTAL_LEASE` ; `recordAuditEvent` dans la transaction (clôture et réouverture
+ * sont critiques : sans leur trace, rien n'est validé).
  *
  * `reopenLease` n'appelle PAS `assertLeaseWritable` : c'est l'exception voulue.
  */
@@ -58,16 +59,16 @@ function audit(
   tenantId: string,
   actorUserId: string,
   leaseId: string,
-  kind: string,
+  actionKey: AuditActionKey,
   payload: Record<string, unknown> = {}
 ) {
   return recordAuditEvent(tx, {
     actorUserId,
     tenantId,
-    actionKey: AuditActionKey.RENTAL_LEASE_UPDATED,
+    actionKey,
     entityType: 'RENTAL_LEASE',
     entityId: leaseId,
-    payload: { kind, ...payload }
+    payload
   });
 }
 
@@ -148,7 +149,7 @@ export async function closeLease(
         archived_by_user_id: archive ? actorUserId : null
       }
     });
-    await audit(tx, tenantId, actorUserId, leaseId, 'LEASE_CLOSED', {
+    await audit(tx, tenantId, actorUserId, leaseId, AuditActionKey.RENTAL_LEASE_CLOSED, {
       archived: archive,
       retentionUntil: toDay(retentionUntil),
       note,
@@ -174,7 +175,7 @@ export async function archiveLease(
       where: { id: leaseId, tenant_id: tenantId },
       data: { archived_at: archivedAt, archived_by_user_id: actorUserId }
     });
-    await audit(tx, tenantId, actorUserId, leaseId, 'LEASE_ARCHIVED');
+    await audit(tx, tenantId, actorUserId, leaseId, AuditActionKey.RENTAL_LEASE_ARCHIVED);
     return toState(leaseId, lease.closed_at, archivedAt, lease.retention_until);
   });
 }
@@ -192,7 +193,7 @@ export async function unarchiveLease(
       where: { id: leaseId, tenant_id: tenantId },
       data: { archived_at: null, archived_by_user_id: null }
     });
-    await audit(tx, tenantId, actorUserId, leaseId, 'LEASE_UNARCHIVED');
+    await audit(tx, tenantId, actorUserId, leaseId, AuditActionKey.RENTAL_LEASE_UNARCHIVED);
     return toState(leaseId, lease.closed_at, null, lease.retention_until);
   });
 }
@@ -231,7 +232,7 @@ export async function reopenLease(
         reopen_reason: reason
       }
     });
-    await audit(tx, tenantId, actorUserId, leaseId, 'LEASE_REOPENED', {
+    await audit(tx, tenantId, actorUserId, leaseId, AuditActionKey.RENTAL_LEASE_REOPENED, {
       reason,
       previousClosedAt: lease.closed_at.toISOString(),
       previousRetentionUntil: toDay(lease.retention_until)

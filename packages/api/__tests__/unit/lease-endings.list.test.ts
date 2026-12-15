@@ -15,15 +15,21 @@ const mockPrisma: any = {
   $transaction: jest.fn()
 };
 jest.mock('../../src/utils/database', () => ({ prisma: mockPrisma }));
-jest.mock('../../src/services/audit-service', () => ({ logAuditEvent: jest.fn() }));
+const mockRecordAudit = jest.fn();
+jest.mock('../../src/services/audit-service', () => ({
+  logAuditEvent: jest.fn(),
+  recordAuditEvent: (...args: unknown[]) => mockRecordAudit(...args)
+}));
 
 import {
   bulkUpdateEndingTerms,
   getLeaseEndingCounters,
   listLeaseEndings,
   resolvePeriod,
+  updateLeaseEndingSettings,
   updateLeaseEndingTerms
 } from '../../src/services/lease-endings-service';
+import { cloneDefaultSettings } from '../../src/lib/lease-endings/settings';
 import { listLeaseEndingsQuerySchema } from '../../src/lib/lease-endings/lease-endings-schemas';
 import { AppError, BadRequestError } from '../../src/middleware/error-middleware';
 
@@ -315,6 +321,39 @@ describe('PATCH ending-terms', () => {
     expect(r.referenceVersion).toBe('2026-12-14');
   });
 
+  it('journalise sous la clé dédiée, dans la transaction, sans texte libre', async () => {
+    setupPatch(null);
+    await updateLeaseEndingTerms(
+      TENANT,
+      UUID(1),
+      {
+        renewalMode: 'TACIT',
+        renewalTermMonths: 12,
+        ownerInstruction: { value: 'REPOSSESS', note: 'vente à Mme Dupont' }
+      },
+      'u1',
+      { today: TODAY }
+    );
+    expect(mockRecordAudit).toHaveBeenCalledTimes(1);
+    const [client, entry] = mockRecordAudit.mock.calls[0];
+    expect(client).toBe(mockPrisma);
+    expect(entry).toMatchObject({
+      actorUserId: 'u1',
+      tenantId: TENANT,
+      actionKey: 'RENTAL_LEASE_ENDING_TERMS_UPDATED',
+      entityType: 'RENTAL_LEASE',
+      entityId: UUID(1),
+      payload: {
+        fields: ['renewalMode', 'renewalTermMonths', 'ownerInstruction'],
+        renewalMode: 'TACIT',
+        renewalTermMonths: 12,
+        ownerInstruction: 'REPOSSESS'
+      }
+    });
+    expect(JSON.stringify(entry)).not.toContain('Dupont');
+    expect(entry.changes).not.toHaveProperty('owner_instruction_note');
+  });
+
   it("l'instruction du propriétaire est rattachée au terme du bail ; durationMonths ne touche pas end_date", async () => {
     setupPatch(null);
     await updateLeaseEndingTerms(
@@ -342,6 +381,7 @@ describe('PATCH ending-terms', () => {
     expect(err.statusCode).toBe(409);
     expect(err.code).toBe('LEASE_CLOSED');
     expect(mockPrisma.rentalLease.update).not.toHaveBeenCalled();
+    expect(mockRecordAudit).not.toHaveBeenCalled();
   });
 
   it("GET d'un bail d'une autre agence ou inconnu : NotFoundError", async () => {
@@ -353,6 +393,10 @@ describe('PATCH ending-terms', () => {
 });
 
 describe('POST ending-terms/bulk', () => {
+  beforeEach(() => {
+    mockPrisma.$transaction.mockImplementation(async (fn: any) => fn(mockPrisma));
+  });
+
   it('range en skipped les inconnus, clos et non actifs ; une seule mise à jour filtrée par agence', async () => {
     mockPrisma.rentalLease.findMany.mockResolvedValue([
       { id: UUID(1), status: 'ACTIVE', closed_at: null },
@@ -380,6 +424,31 @@ describe('POST ending-terms/bulk', () => {
       where: { tenant_id: TENANT, id: { in: [UUID(1), UUID(4)] }, closed_at: null },
       data: { renewal_mode: 'TACIT', renewal_term_months: 12 }
     });
+    expect(mockRecordAudit).toHaveBeenCalledTimes(1);
+    expect(mockRecordAudit.mock.calls[0][1]).toMatchObject({
+      actionKey: 'RENTAL_LEASE_ENDING_TERMS_UPDATED',
+      tenantId: TENANT,
+      payload: { bulk: true, leaseIds: [UUID(1), UUID(4)], renewalMode: 'TACIT', renewalTermMonths: 12 }
+    });
+  });
+
+  it('bail clos de la sélection : refusé ligne par ligne (LEASE_CLOSED), les autres sont écrits', async () => {
+    mockPrisma.rentalLease.findMany.mockResolvedValue([
+      { id: UUID(1), status: 'ACTIVE', closed_at: new Date() },
+      { id: UUID(2), status: 'ACTIVE', closed_at: null }
+    ]);
+    mockPrisma.rentalLease.updateMany.mockResolvedValue({ count: 1 });
+    const r = await bulkUpdateEndingTerms(TENANT, { leaseIds: [UUID(1), UUID(2)], renewalMode: 'TACIT' }, 'u1');
+    expect(r).toEqual({ updated: 1, skipped: [{ leaseId: UUID(1), reason: 'LEASE_CLOSED' }] });
+    expect(mockPrisma.rentalLease.updateMany.mock.calls[0][0].where.id).toEqual({ in: [UUID(2)] });
+  });
+
+  it('sélection entièrement close : rien n’est écrit ni journalisé, sans erreur', async () => {
+    mockPrisma.rentalLease.findMany.mockResolvedValue([{ id: UUID(1), status: 'ACTIVE', closed_at: new Date() }]);
+    const r = await bulkUpdateEndingTerms(TENANT, { leaseIds: [UUID(1)], renewalMode: 'TACIT' }, 'u1');
+    expect(r).toEqual({ updated: 0, skipped: [{ leaseId: UUID(1), reason: 'LEASE_CLOSED' }] });
+    expect(mockPrisma.rentalLease.updateMany).not.toHaveBeenCalled();
+    expect(mockRecordAudit).not.toHaveBeenCalled();
   });
 
   it('rien d’éligible : aucune mise à jour', async () => {
@@ -387,5 +456,63 @@ describe('POST ending-terms/bulk', () => {
     const r = await bulkUpdateEndingTerms(TENANT, { leaseIds: [UUID(9)], renewalMode: 'NON_RENEWABLE' }, 'u1');
     expect(r).toEqual({ updated: 0, skipped: [{ leaseId: UUID(9), reason: 'NOT_FOUND' }] });
     expect(mockPrisma.rentalLease.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("réglages d'agence : journal", () => {
+  it("journalise sous la clé dédiée dans la transaction de l'écriture", async () => {
+    mockPrisma.$transaction.mockImplementation(async (fn: any) => fn(mockPrisma));
+    const settings = cloneDefaultSettings();
+    mockPrisma.rentalLeaseEndingSettings.upsert.mockImplementation(async (args: any) => ({
+      id: 'set-1',
+      updatedAt: TODAY,
+      ...args.create
+    }));
+    await updateLeaseEndingSettings(TENANT, settings, 'u1');
+    expect(mockPrisma.rentalLeaseEndingSettings.upsert.mock.calls[0][0].where).toEqual({ tenantId: TENANT });
+    const [client, entry] = mockRecordAudit.mock.calls[0];
+    expect(client).toBe(mockPrisma);
+    expect(entry).toMatchObject({
+      actorUserId: 'u1',
+      tenantId: TENANT,
+      actionKey: 'RENTAL_LEASE_ENDING_SETTINGS_UPDATED',
+      entityType: 'RENTAL_LEASE_ENDING_SETTINGS',
+      entityId: 'set-1',
+      payload: { settings: { retentionYears: settings.retentionYears } }
+    });
+  });
+});
+
+describe('E.3 : openLegalCaseId selon RENTAL_LITIGATION_VIEW', () => {
+  const CASE_ID = '99999999-9999-4999-8999-999999999999';
+  const withCase = () =>
+    setup([lease(1, { end_date: day('2027-01-28') })], {
+      cases: [{ leaseId: UUID(1), id: CASE_ID }]
+    });
+
+  it("avec le droit : l'identifiant est servi", async () => {
+    withCase();
+    const r = await listLeaseEndings(TENANT, parse({ period: '60d' }), PAGE, { today: TODAY, canViewLitigation: true });
+    expect(r.data[0].openLegalCaseId).toBe(CASE_ID);
+    expect(r.counters.inLitigation).toBe(1);
+  });
+
+  it('sans le droit : identifiant à null, situation et compteur conservés', async () => {
+    withCase();
+    const r = await listLeaseEndings(TENANT, parse({ period: '60d' }), PAGE, {
+      today: TODAY,
+      canViewLitigation: false
+    });
+    expect(r.data[0].openLegalCaseId).toBeNull();
+    expect(r.data[0].situation).toBe('IN_LITIGATION');
+    expect(r.counters.inLitigation).toBe(1);
+    expect(JSON.stringify(r)).not.toContain(CASE_ID);
+  });
+
+  it('compteurs seuls : aucun identifiant de dossier dans la sortie', async () => {
+    withCase();
+    const r = await getLeaseEndingCounters(TENANT, { period: '60d' } as any, { today: TODAY });
+    expect(JSON.stringify(r)).not.toContain(CASE_ID);
+    expect(r.counters.inLitigation).toBe(1);
   });
 });

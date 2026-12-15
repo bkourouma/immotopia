@@ -8,6 +8,8 @@ import {
 import type { LeaseExitReason } from '@prisma/client';
 import { AppError, BadRequestError, ConflictError, NotFoundError } from '../../../middleware/error-middleware';
 import { prisma, type PrismaTransactionClient } from '../../../utils/database';
+import { AuditActionKey } from '../../../types/audit-types';
+import { recordAuditEvent } from '../../../services/audit-service';
 import { withTransactionalAdvisoryLock } from '../../ai/advisory-lock';
 import { renewLease, terminateLease } from '../../lease-lifecycle/service';
 import { openLeaseExitTx } from '../exit-open';
@@ -50,12 +52,7 @@ export interface ApplyNoticeEffectInput {
   effectiveDate?: Date | null;
   /** Défaut true : ouvre le dossier de sortie. */
   openExit?: boolean;
-  /**
-   * Accepté et validé mais NON appliqué.
-   * TODO lot 1/4 : le lot 1 pose le champ de remise des clés de `terminateLease`, le
-   * lot 4 gère la remise des clés ; tant que ce n'est pas branché, la valeur n'est
-   * pas transmise à `terminateLease`.
-   */
+  /** Remise des clés : transmise à `terminateLease` (H4, le bien n'est libéré que par elle). */
   keysReturnedAt?: Date | null;
   /**
    * 'MANUAL' (défaut, route make-effective) : un gestionnaire peut rendre effectif un congé
@@ -240,7 +237,8 @@ async function resolveTermination(
         noticeDate: toIsoDay(noticeDay),
         effectiveDate: toIsoDay(effectiveDay),
         initiatedBy: notice.kind === LeaseNoticeKind.TENANT_NOTICE ? 'TENANT' : 'LANDLORD',
-        summary: `Résiliation du bail suite au ${NOTICE_LABEL[notice.kind]} ${noticeEventMarker(notice.id)}`
+        summary: `Résiliation du bail suite au ${NOTICE_LABEL[notice.kind]} ${noticeEventMarker(notice.id)}`,
+        ...(input.keysReturnedAt ? { keysReturnedAt: input.keysReturnedAt.toISOString() } : {})
       },
       actorUserId ?? undefined
     );
@@ -367,6 +365,27 @@ async function applyUnderLock(
   if (updated.count !== 1) {
     throw stateError('Ce congé a déjà été traité.');
   }
+
+  // Un événement par congé dont l'effet est réellement appliqué, dans la transaction qui tient le verrou.
+  // Tâche quotidienne (AUTOMATIC) : événement système, sans utilisateur ; sinon l'acteur de la requête.
+  const automatic = input.mode === 'AUTOMATIC';
+  await recordAuditEvent(tx, {
+    ...(automatic ? { actorUserId: null, actorType: 'SYSTEM' as const } : actorUserId ? { actorUserId } : {}),
+    tenantId,
+    actionKey: AuditActionKey.LEASE_NOTICE_EFFECT_APPLIED,
+    entityType: 'LEASE_NOTICE',
+    entityId: notice.id,
+    payload: {
+      noticeId: notice.id,
+      leaseId: notice.leaseId,
+      kind: notice.kind,
+      mode: automatic ? 'AUTOMATIC' : 'MANUAL',
+      effectiveDate: retainedDate ? toIsoDay(retainedDate) : null,
+      terminationEventId,
+      renewalEventId,
+      exitId
+    }
+  });
 
   return { terminationEventId, renewalEventId, exitId };
 }

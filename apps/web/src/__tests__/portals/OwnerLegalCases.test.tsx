@@ -37,6 +37,7 @@ const pendingCase: OwnerLegalCase = {
   currentClaim: '600000',
   currency: 'XOF',
   ownerConsentStatus: 'PENDING',
+  closed: false,
   followupSheet: { documentId: 'doc1', downloadPath: '/portal/owner/lease-ending/documents/doc1/download' }
 };
 
@@ -133,7 +134,7 @@ describe('Portail propriétaire : procédures', () => {
   });
 
   it('télécharge la fiche de suivi par le service', async () => {
-    downloadDoc.mockResolvedValue(new Blob(['pdf']));
+    downloadDoc.mockResolvedValue({ blob: new Blob(['pdf']), filename: null });
     const create = vi.fn(() => 'blob:x');
     (URL as unknown as { createObjectURL: unknown }).createObjectURL = create;
     (URL as unknown as { revokeObjectURL: unknown }).revokeObjectURL = vi.fn();
@@ -201,6 +202,36 @@ describe('Portail propriétaire : détail d’une procédure', () => {
     await userEvent.click(await screen.findByLabelText('Je confirme ma décision', undefined, T));
     await userEvent.click(screen.getByRole('button', { name: 'Confirmer mon accord' }));
     expect(await screen.findByText(/Une décision a déjà été enregistrée/, undefined, T)).toBeInTheDocument();
+  });
+
+  it('409 « dossier clos » : message du serveur, pas « décision déjà enregistrée »', async () => {
+    grantOwnerConsent.mockRejectedValue({
+      response: {
+        status: 409,
+        data: { message: 'Ce dossier est clos : il est en lecture seule.', code: 'LEGAL_CASE_CLOSED' }
+      }
+    });
+    renderDetail();
+    await userEvent.click(await screen.findByRole('button', { name: 'Donner mon accord' }, T));
+    await userEvent.click(await screen.findByLabelText('Je confirme ma décision', undefined, T));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmer mon accord' }));
+    expect(await screen.findByText('Ce dossier est clos : il est en lecture seule.', undefined, T)).toBeInTheDocument();
+    expect(screen.queryByText(/Une décision a déjà été enregistrée/)).toBeNull();
+  });
+
+  it('masque la carte et les boutons d’accord quand le dossier est clos', async () => {
+    getOwnerLegalCase.mockResolvedValue({ ...detail, closed: true });
+    renderDetail();
+    expect(await screen.findByRole('heading', { name: 'PROC-2026-001' }, T)).toBeInTheDocument();
+    expect(screen.queryByTestId('consent-card')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Donner mon accord' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Refuser' })).toBeNull();
+  });
+
+  it('garde la décision déjà prise affichée sur un dossier clos', async () => {
+    getOwnerLegalCase.mockResolvedValue({ ...detail, closed: true, ownerConsentStatus: 'GRANTED' });
+    renderDetail();
+    expect(await screen.findByText('Accord accordé', undefined, T)).toBeInTheDocument();
   });
 
   it('affiche l’état de la décision quand l’accord est déjà donné', async () => {

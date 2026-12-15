@@ -100,6 +100,9 @@ export default function LegalCaseDetail() {
   }
 
   const status = detail.ownerConsentStatus;
+  // Dossier clos : plus d'accord à donner ni à refuser, la carte (et ses boutons) disparaît tant
+  // qu'aucune décision n'a été prise ; une décision déjà prise reste affichée.
+  const showConsentCard = status !== 'NOT_REQUIRED' && !(detail.closed && status === 'PENDING');
 
   return (
     <>
@@ -114,7 +117,7 @@ export default function LegalCaseDetail() {
       />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
-        {status !== 'NOT_REQUIRED' && (
+        {showConsentCard && (
           <Card title={t('Accord du propriétaire')} data-testid="consent-card">
             {status === 'PENDING' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>

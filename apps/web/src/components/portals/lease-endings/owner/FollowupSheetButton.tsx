@@ -4,7 +4,7 @@ import { DownloadOutlined } from '@ant-design/icons';
 import { downloadOwnerLeaseEndingDocument } from '../../../../services/portal-lease-ending-service';
 import { describeDownloadError } from '../../../../utils/download-error';
 import { t } from '../../../../i18n/t';
-import { saveBlob } from './saveBlob';
+import { saveBlob } from '../../../../utils/save-blob';
 
 export interface FollowupSheetButtonProps {
   documentId: string;
@@ -19,8 +19,8 @@ export const FollowupSheetButton: React.FC<FollowupSheetButtonProps> = ({ docume
   const handle = async () => {
     setLoading(true);
     try {
-      const blob = await downloadOwnerLeaseEndingDocument(documentId);
-      saveBlob(blob, `fiche-suivi-${reference}.pdf`);
+      const { blob, filename } = await downloadOwnerLeaseEndingDocument(documentId);
+      saveBlob(blob, filename ?? `fiche-suivi-${reference}.pdf`);
     } catch (error) {
       message.error(await describeDownloadError(error));
     } finally {

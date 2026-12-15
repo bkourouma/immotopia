@@ -331,12 +331,49 @@ async function releasePropertyAfterHandover(
     });
     if (otherActiveLeases > 0) return 'SKIPPED_OTHER_ACTIVE_LEASE';
 
-    const property = await getPropertyForTenant(propertyId, tenantId);
-    if (property.status === PropertyStatus.ARCHIVED || property.status === PropertyStatus.SOLD) {
+    // Accès au bien (agence ou mandat actif) vérifié avant de prendre les verrous.
+    const accessible = await getPropertyForTenant(propertyId, tenantId);
+    if (accessible.status === PropertyStatus.ARCHIVED || accessible.status === PropertyStatus.SOLD) {
       return 'SKIPPED_PROPERTY_STATUS';
     }
-    if (property.status === PropertyStatus.AVAILABLE) {
-      if (property.availability === PropertyAvailability.AVAILABLE) return 'ALREADY_AVAILABLE';
+
+    // Course : N appels simultanés (ou rejeux) ne doivent écrire qu'UNE transition.
+    // Verrou de la ligne du bail (même ordre que la remise des clés), puis de la
+    // ligne du bien ; statut relu SOUS le verrou, transition écrite seulement s'il
+    // n'est pas déjà « Disponible ». L'historique et l'audit suivent dans la même
+    // transaction (`updatePropertyStatus` reçoit le client de transaction).
+    const outcome = await prisma.$transaction(async (tx): Promise<PropertyRelistingOutcome | 'SET_AVAILABILITY'> => {
+      const lockedLease = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM rental_leases WHERE id = ${leaseId}::uuid AND tenant_id = ${tenantId} FOR UPDATE`;
+      if (lockedLease.length === 0) throw new NotFoundError('Bail introuvable.');
+      const lockedProperty = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM properties WHERE id = ${propertyId} FOR UPDATE`;
+      if (lockedProperty.length === 0) throw new NotFoundError('Bien introuvable.');
+
+      const property = await tx.property.findUnique({
+        where: { id: propertyId },
+        select: { status: true, availability: true }
+      });
+      if (!property) throw new NotFoundError('Bien introuvable.');
+      if (property.status === PropertyStatus.ARCHIVED || property.status === PropertyStatus.SOLD) {
+        return 'SKIPPED_PROPERTY_STATUS';
+      }
+      if (property.status === PropertyStatus.AVAILABLE) {
+        return property.availability === PropertyAvailability.AVAILABLE ? 'ALREADY_AVAILABLE' : 'SET_AVAILABILITY';
+      }
+      await updatePropertyStatus(
+        propertyId,
+        PropertyStatus.AVAILABLE,
+        tenantId,
+        undefined,
+        actorUserId,
+        RELEASE_NOTE,
+        tx
+      );
+      return 'AVAILABLE_SET';
+    }, EXIT_TX_OPTIONS);
+
+    if (outcome === 'SET_AVAILABILITY') {
       await updateProperty(
         propertyId,
         { availability: PropertyAvailability.AVAILABLE },
@@ -346,8 +383,7 @@ async function releasePropertyAfterHandover(
       );
       return 'AVAILABLE_SET';
     }
-    await updatePropertyStatus(propertyId, PropertyStatus.AVAILABLE, tenantId, undefined, actorUserId, RELEASE_NOTE);
-    return 'AVAILABLE_SET';
+    return outcome;
   } catch (err) {
     logger.warn('Could not release property after keys handover', {
       tenantId,

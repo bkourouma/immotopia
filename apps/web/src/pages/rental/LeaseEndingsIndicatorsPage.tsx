@@ -14,6 +14,7 @@ import { getLeaseEndingIndicators, type LeaseEndingIndicators } from '../../serv
 import type { LegalPhase } from '../../services/legal-cases-service';
 import { formatNumber, formatPercent } from '../../i18n/format';
 import { t } from '../../i18n/t';
+import { counterLabel } from '../../components/rental/lease-endings/lease-ending-labels';
 
 /**
  * Indicateurs de fin de bail (spec 053, contracts.md §8) : quatre chiffres de
@@ -39,23 +40,6 @@ const GRID_STYLE: React.CSSProperties = {
   gap: 'var(--space-3)',
   gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))'
 };
-
-function counterLabel(key: LeaseEndingCounterKey): string {
-  switch (key) {
-    case 'overdue':
-      return t('Échus à régulariser');
-    case 'actionRequired':
-      return t('Action requise avant le terme');
-    case 'tacitRenewalPlanned':
-      return t('Reconduction tacite prévue');
-    case 'noticesInProgress':
-      return t('Congés et préavis en cours');
-    case 'exitsInProgress':
-      return t('Sorties en cours');
-    default:
-      return t('En contentieux');
-  }
-}
 
 function phaseLabel(phase: LegalPhase): string {
   switch (phase) {

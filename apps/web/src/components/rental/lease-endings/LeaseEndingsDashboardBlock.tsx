@@ -7,6 +7,7 @@ import {
   type LeaseEndingCounters
 } from '../../../services/lease-endings-service';
 import { t } from '../../../i18n/t';
+import { counterLabel } from './lease-ending-labels';
 
 const { Text } = Typography;
 
@@ -18,23 +19,6 @@ const COUNTER_KEYS: LeaseEndingCounterKey[] = [
   'exitsInProgress',
   'inLitigation'
 ];
-
-function counterLabel(key: LeaseEndingCounterKey): string {
-  switch (key) {
-    case 'overdue':
-      return t('Échus à régulariser');
-    case 'actionRequired':
-      return t('Action requise avant le terme');
-    case 'tacitRenewalPlanned':
-      return t('Reconduction tacite prévue');
-    case 'noticesInProgress':
-      return t('Congés et préavis en cours');
-    case 'exitsInProgress':
-      return t('Sorties en cours');
-    default:
-      return t('En contentieux');
-  }
-}
 
 /**
  * Bloc « Fins de bail » du tableau de bord (spec 053, partie B) : les six

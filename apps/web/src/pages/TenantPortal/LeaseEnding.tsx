@@ -9,6 +9,7 @@ import {
   downloadTenantLeaseEndingDocument,
   getTenantLeaseEnding,
   type TenantLeaseEnding,
+  type SubmitTenantNoticeResult,
   type TenantLeaseEndingNotice
 } from '../../services/portal-lease-ending-service';
 import { saveBlob } from '../../utils/save-blob';
@@ -52,6 +53,7 @@ export default function TenantLeaseEnding(): React.ReactElement {
   const [data, setData] = useState<TenantLeaseEnding | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitted, setSubmitted] = useState(false);
+  const [attachmentLost, setAttachmentLost] = useState(false);
   const [downloading, setDownloading] = useState<string | null>(null);
   const alive = useRef(true);
 
@@ -78,8 +80,8 @@ export default function TenantLeaseEnding(): React.ReactElement {
   const download = async (documentId: string, prefix: string) => {
     setDownloading(documentId);
     try {
-      const blob = await downloadTenantLeaseEndingDocument(documentId);
-      saveBlob(blob, documentFileName(prefix, blob));
+      const { blob, filename } = await downloadTenantLeaseEndingDocument(documentId);
+      saveBlob(blob, filename ?? documentFileName(prefix, blob));
     } catch {
       message.error(t('Erreur lors du téléchargement du document'));
     } finally {
@@ -87,8 +89,9 @@ export default function TenantLeaseEnding(): React.ReactElement {
     }
   };
 
-  const onSubmitted = () => {
+  const onSubmitted = (result: SubmitTenantNoticeResult) => {
     setSubmitted(true);
+    setAttachmentLost(result?.attachmentSaved === false);
     message.success(t('Votre préavis a bien été envoyé.'));
     void load(true);
   };
@@ -119,7 +122,7 @@ export default function TenantLeaseEnding(): React.ReactElement {
   const notices = data.notices ?? [];
   const endCertificate = data.exit?.endCertificate ?? null;
   const noticeInProgress = notices.some(notice => IN_PROGRESS.has(notice.status));
-  const readOnly = !data.canSubmitNotice && !noticeInProgress;
+  const readOnly = data.readOnly || (!data.canSubmitNotice && !noticeInProgress);
 
   const renderNotice = (notice: TenantLeaseEndingNotice) => {
     const status = NOTICE_STATUS[notice.status];
@@ -195,6 +198,20 @@ export default function TenantLeaseEnding(): React.ReactElement {
         />
       )}
 
+      {attachmentLost && (
+        <Alert
+          type="warning"
+          showIcon
+          role="alert"
+          data-testid="lease-ending-attachment-lost"
+          message={t(
+            'Votre préavis est enregistré, mais la pièce jointe n’a pas pu l’être : renvoyez-la plus tard ou contactez l’agence.'
+          )}
+          closable
+          onClose={() => setAttachmentLost(false)}
+        />
+      )}
+
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={data.exit ? 12 : 24}>
           <Card title={t('Mon bail')} style={{ height: '100%' }}>
@@ -247,14 +264,16 @@ export default function TenantLeaseEnding(): React.ReactElement {
       <Card title={t('Mes préavis')}>
         {notices.length === 0 ? (
           <Paragraph type="secondary" style={{ marginBottom: 0 }}>
-            {t("Vous n'avez déposé aucun préavis.")}
+            {t('Vous n’avez déposé aucun préavis.')}
           </Paragraph>
         ) : (
           <List itemLayout="vertical" dataSource={notices} renderItem={renderNotice} />
         )}
       </Card>
 
-      {data.canSubmitNotice && <NoticeForm tenantNoticeMonths={data.tenantNoticeMonths} onSubmitted={onSubmitted} />}
+      {data.canSubmitNotice && !data.readOnly && (
+        <NoticeForm tenantNoticeMonths={data.tenantNoticeMonths} onSubmitted={onSubmitted} />
+      )}
     </Space>
   );
 }

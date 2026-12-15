@@ -27,6 +27,8 @@ export interface GenerateLeaseDocumentButtonProps {
     paymentPlanId?: string;
     leaseEventId?: string;
   };
+  /** Étape de procédure que le document accompagne (une étape du dossier de contentieux du bail). */
+  legalCaseStepId?: string;
   label?: string;
   disabled?: boolean;
   onGenerated?: (result: GenerateLeaseEndingDocumentResult) => void;
@@ -215,6 +217,7 @@ export const GenerateLeaseDocumentButton: React.FC<GenerateLeaseDocumentButtonPr
   leaseId,
   docType,
   source,
+  legalCaseStepId,
   label,
   disabled,
   onGenerated
@@ -239,7 +242,8 @@ export const GenerateLeaseDocumentButton: React.FC<GenerateLeaseDocumentButtonPr
         ...(source?.exitId ? { exitId: source.exitId } : {}),
         ...(source?.legalCaseId ? { legalCaseId: source.legalCaseId } : {}),
         ...(source?.paymentPlanId ? { paymentPlanId: source.paymentPlanId } : {}),
-        ...(source?.leaseEventId ? { leaseEventId: source.leaseEventId } : {})
+        ...(source?.leaseEventId ? { leaseEventId: source.leaseEventId } : {}),
+        ...(legalCaseStepId ? { legalCaseStepId } : {})
       };
       const extra = buildExtra(docType, values);
       if (extra) body.extra = extra;

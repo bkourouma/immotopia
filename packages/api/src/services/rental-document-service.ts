@@ -6,6 +6,18 @@ import { RentalDocumentType, RentalDocumentStatus } from '@prisma/client';
 import { t } from '../i18n';
 import { NotFoundError } from '../middleware/error-middleware';
 import { applyDocumentListExtras } from '../lib/rental/document-list-filters';
+import { assertLeaseWritable } from '../lib/lease-endings/lease-guards';
+
+/**
+ * Reçus et relevés : restent permis sur un bail clos (solde final, indemnité d'occupation,
+ * contracts.md §11). Tout autre type rattaché à un bail est refusé en 409 `LEASE_CLOSED`.
+ */
+const CLOSED_LEASE_ALLOWED_TYPES: ReadonlySet<RentalDocumentType> = new Set([
+  RentalDocumentType.RENT_RECEIPT,
+  RentalDocumentType.RENT_QUITTANCE,
+  RentalDocumentType.DEPOSIT_RECEIPT,
+  RentalDocumentType.STATEMENT
+]);
 
 /** Champs de stockage internes d'un document : jamais renvoyes a un client. */
 const STORAGE_FIELDS = ['file_url', 'file_key', 'file_path', 'file_hash', 'content_hash', 'template_hash'] as const;
@@ -94,6 +106,9 @@ export async function generateDocument(
     }
   }
 
+  let installmentLeaseId: string | undefined;
+  let paymentLeaseId: string | undefined;
+
   if (installmentId) {
     const installment = await prisma.rentalInstallment.findFirst({
       where: {
@@ -105,6 +120,7 @@ export async function generateDocument(
     if (!installment || (leaseId && installment.lease_id !== leaseId)) {
       throw new NotFoundError(t('Échéance introuvable'));
     }
+    installmentLeaseId = installment.lease_id ?? undefined;
   }
 
   if (paymentId) {
@@ -116,6 +132,15 @@ export async function generateDocument(
     });
     if (!payment || (leaseId && payment.lease_id && payment.lease_id !== leaseId)) {
       throw new NotFoundError(t('Paiement introuvable'));
+    }
+    paymentLeaseId = payment.lease_id ?? undefined;
+  }
+
+  // Bail clos : lecture seule (spec 053), sauf reçus et relevés. Le bail peut venir de l'échéance ou du paiement.
+  if (!CLOSED_LEASE_ALLOWED_TYPES.has(type)) {
+    const targetLeaseId = leaseId ?? installmentLeaseId ?? paymentLeaseId;
+    if (targetLeaseId) {
+      await assertLeaseWritable(prisma, tenantId, targetLeaseId);
     }
   }
 
@@ -214,6 +239,11 @@ export async function updateDocumentStatus(
 
   if (!document) {
     throw new NotFoundError(t('Document introuvable'));
+  }
+
+  // Bail clos : lecture seule (spec 053), sauf reçus et relevés ; avant toute écriture.
+  if (document.lease_id && !CLOSED_LEASE_ALLOWED_TYPES.has(document.type)) {
+    await assertLeaseWritable(prisma, tenantId, document.lease_id);
   }
 
   const updatedDocument = await prisma.rentalDocument.update({

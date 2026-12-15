@@ -46,8 +46,10 @@ vi.mock('../../components/rental/lease-endings/LeaseAttachmentsPanel', () => ({
   }
 }));
 vi.mock('../../components/rental/lease-endings/GenerateLeaseDocumentButton', () => ({
-  GenerateLeaseDocumentButton: (p: { label?: string; docType: string; disabled?: boolean }) => (
-    <button disabled={p.disabled}>{p.label ?? p.docType}</button>
+  GenerateLeaseDocumentButton: (p: { label?: string; docType: string; disabled?: boolean; source?: object }) => (
+    <button disabled={p.disabled} data-testid={`generate-${p.docType}`} data-source={JSON.stringify(p.source ?? {})}>
+      {p.label ?? p.docType}
+    </button>
   )
 }));
 
@@ -214,6 +216,15 @@ describe('LeaseNoticesTab', () => {
     expect(panelProps).toHaveBeenCalledWith(expect.objectContaining({ context: { noticeId: 'n9' }, leaseId: 'l1' }));
     expect(screen.getByRole('button', { name: 'Congé pour reprise' })).toBeInTheDocument();
     expect(screen.getByTestId('timeline')).toBeInTheDocument();
+  });
+
+  it('les documents d’un congé envoient le congé (noticeId) comme source', async () => {
+    listLeaseNotices.mockResolvedValue([notice({ id: 'n9', kind: 'TERMINATION_REQUEST', reason: null })]);
+    mount();
+    const card = await screen.findByTestId('notice-n9', undefined, OPTS);
+    await user().click(within(card).getByRole('button', { name: 'Afficher le détail' }));
+    const button = await screen.findByTestId('generate-TERMINATION_REQUEST_LETTER');
+    expect(JSON.parse(button.getAttribute('data-source') as string)).toEqual({ noticeId: 'n9' });
   });
 
   it('rend effectif une réponse de renouvellement tardive sans date', async () => {

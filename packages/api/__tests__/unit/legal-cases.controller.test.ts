@@ -321,4 +321,18 @@ describe('contentieux : contrôleur', () => {
     const res = await request(buildApp()).get(`${base}/legal-cases/${CASE_ID}`);
     expect(res.status).toBe(404);
   });
+
+  it("sans contexte d'agence : 403 même si params.tenantId est présent, service non appelé", async () => {
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      (req as any).user = { userId: USER };
+      next();
+    });
+    app.get(`${R}/legal-cases`, ctrl.listLegalCasesHandler);
+    app.use(errorHandler);
+    const res = await request(app).get(`${base}/legal-cases`);
+    expect(res.status).toBe(403);
+    expect(svc.listLegalCases).not.toHaveBeenCalled();
+  });
 });

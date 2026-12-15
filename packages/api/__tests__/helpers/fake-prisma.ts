@@ -421,7 +421,20 @@ export const FAKE_MODEL_NAMES = [
   // Spec 047 : numéros de réception mobile money (sous-comptes 5521x).
   'syndicReceivingNumber',
   // Spec 048, lot Q : comptes de réception (alias, QR) de l'agence et des copropriétés.
-  'receivingAccount'
+  'receivingAccount',
+  // Spec 053 : fin de bail et expulsion (migration 20261214090000_fin_de_bail_expulsion).
+  'rentalLeaseEndingSettings',
+  'leaseNotice',
+  'leaseExit',
+  'leaseExitStep',
+  'legalCase',
+  'legalCaseStep',
+  'legalCaseHearing',
+  'legalCaseCost',
+  'legalCaseJournalEntry',
+  'legalPartner',
+  'rentalPaymentPlan',
+  'rentalPaymentPlanLine'
 ] as const;
 
 export type FakePrisma = Record<(typeof FAKE_MODEL_NAMES)[number], FakeModel> & {

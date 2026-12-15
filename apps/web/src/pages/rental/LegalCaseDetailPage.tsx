@@ -49,6 +49,7 @@ import {
   type LegalPartner
 } from '../../services/legal-cases-service';
 import { listLeaseAttachments, type DocumentRef } from '../../services/lease-attachments-service';
+import { LEASE_TAB_PARAM } from './lease-detail-tabs';
 
 const { Text } = Typography;
 const { TextArea } = Input;
@@ -716,7 +717,7 @@ const LegalCaseDetailPage: React.FC = () => {
           }
         />
       )}
-      {exitId && <Link to={`${leaseLink}?tab=exit`}>{t('Voir le dossier de sortie')}</Link>}
+      {exitId && <Link to={`${leaseLink}?${LEASE_TAB_PARAM}=exit`}>{t('Voir le dossier de sortie')}</Link>}
 
       <ClaimCard legalCase={legalCase} />
       <ConsentCard legalCase={legalCase} readOnly={readOnly} onRecord={() => setConsentOpen(true)} />

@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../../utils/database';
 import { badRequest, notFound } from '../errors';
+import { assertLeaseWritable } from '../lease-endings/lease-guards';
 import { agencyFeeTerms, getAgencyFinanceSettings } from '../settings/finance-settings';
 import { freezeManagementFees } from './materialize';
 import { FeeTerms, feeTermsFromRow, feeTermsSchema, ResolvedFeeTerms, resolveFeeTerms } from './fee-terms';
@@ -191,11 +192,8 @@ export async function setLeaseManagementTerms(
   userId: string | undefined
 ): Promise<LeaseManagementTermsDto> {
   const input = leaseTermsSchema.parse(body);
-  const lease = await prisma.rentalLease.findFirst({
-    where: { id: leaseId, tenant_id: tenantId },
-    select: { id: true }
-  });
-  if (!lease) throw notFound('Bail introuvable');
+  // Bail introuvable (ou d'une autre agence) : 404 ; bail clos : 409 LEASE_CLOSED, avant toute écriture.
+  await assertLeaseWritable(prisma, tenantId, leaseId);
 
   if (input.agentUserId) {
     const member = await prisma.membership.findFirst({

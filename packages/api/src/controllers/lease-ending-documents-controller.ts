@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
-import { asyncHandler, BadRequestError, UnauthorizedError } from '../middleware/error-middleware';
+import { asyncHandler, ForbiddenError, UnauthorizedError } from '../middleware/error-middleware';
 import { toDocumentRef } from '../lib/lease-endings/attachments';
 import { generateLeaseEndingDocumentsBulk } from '../lib/lease-endings/documents/bulk';
 import { BULK_DOC_TYPES, listLeaseEndingDocTypes } from '../lib/lease-endings/documents/doc-type-registry';
@@ -50,6 +50,7 @@ export const generateLeaseEndingDocumentSchema = z
     legalCaseId: uuid.nullish(),
     paymentPlanId: uuid.nullish(),
     leaseEventId: uuid.nullish(),
+    legalCaseStepId: uuid.nullish(),
     templateId: uuid.nullish(),
     extra: extraSchema.optional(),
     sendForSignature: z.boolean().optional()
@@ -64,8 +65,9 @@ export const bulkLeaseEndingDocumentsSchema = z
   .strict();
 
 function tenantIdOf(req: Request): string {
-  const tenantId = req.tenantContext?.tenantId || req.params.tenantId;
-  if (!tenantId) throw new BadRequestError('Contexte agence requis.');
+  // Jamais `req.params.tenantId` : seul le contexte posé par `requireTenantAccess` fait foi.
+  const tenantId = req.tenantContext?.tenantId;
+  if (!tenantId) throw new ForbiddenError();
   return tenantId;
 }
 

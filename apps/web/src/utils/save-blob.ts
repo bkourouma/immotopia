@@ -2,7 +2,12 @@
  * Fait enregistrer par le navigateur un fichier reçu de l'API (`responseType:
  * 'blob'`). Pour les documents privés, servis par une route authentifiée et
  * jamais par un lien direct vers `/uploads/...`.
+ *
+ * L'URL temporaire n'est révoquée qu'après un délai : la révoquer tout de suite
+ * peut annuler le téléchargement sous Firefox et Safari.
  */
+export const REVOKE_DELAY_MS = 60_000;
+
 export function saveBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -11,7 +16,7 @@ export function saveBlob(blob: Blob, filename: string): void {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS);
 }
 
 /** Nom de fichier de `Content-Disposition` (`filename*=UTF-8''…` d'abord), sinon `fallback`. */

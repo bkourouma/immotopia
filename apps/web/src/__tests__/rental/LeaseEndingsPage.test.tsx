@@ -6,18 +6,24 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { App as AntApp } from 'antd';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BulkRenewalModeModal } from '../../components/rental/lease-endings/BulkRenewalModeModal';
+import { BULK_DOCUMENTS_MAX_LEASES } from '../../components/rental/lease-endings/lease-ending-labels';
 import LeaseEndingsPage from '../../pages/rental/LeaseEndingsPage';
 
 /** Écran « Fins de bail » (spec 053, lot 1) : service simulé, français imposé par setupTests. */
 
 const getLeaseEndings = vi.hoisted(() => vi.fn());
 const bulkUpdate = vi.hoisted(() => vi.fn());
+const bulkGenerate = vi.hoisted(() => vi.fn());
 const permissionsRef = vi.hoisted(() => ({ value: null as Set<string> | null }));
 const exportResult = vi.hoisted(() => ({ value: null as unknown }));
 
 vi.mock('../../services/lease-endings-service', () => ({
   getLeaseEndings: (...a: unknown[]) => getLeaseEndings(...a),
   bulkUpdateLeaseEndingTerms: (...a: unknown[]) => bulkUpdate(...a)
+}));
+
+vi.mock('../../services/lease-ending-documents-service', () => ({
+  bulkGenerateLeaseEndingDocuments: (...a: unknown[]) => bulkGenerate(...a)
 }));
 
 const listContacts = vi.hoisted(() => vi.fn());
@@ -140,6 +146,7 @@ const T = { timeout: 8000 };
 beforeEach(() => {
   getLeaseEndings.mockReset();
   bulkUpdate.mockReset();
+  bulkGenerate.mockReset();
   permissionsRef.value = null;
   exportResult.value = null;
   getLeaseEndings.mockResolvedValue(response([row(), OVERDUE_ROW]));
@@ -285,6 +292,71 @@ describe('Fins de bail', () => {
     );
     expect(await within(dialog).findByText('1 bail mis à jour.')).toBeInTheDocument();
     expect(within(dialog).getByText('BX-2026-002 — non actif')).toBeInTheDocument();
+  });
+
+  it('affiche les situations avec les libellés partagés', async () => {
+    getLeaseEndings.mockResolvedValue(
+      response([
+        row(),
+        row({ lease: { ...row().lease, id: 'bail-9', leaseNumber: 'BX-2026-009' }, situation: 'NOTICE_IN_PROGRESS' })
+      ])
+    );
+    renderPage();
+    const ligne = (await screen.findByText('BX-2026-001', undefined, T)).closest('tr') as HTMLElement;
+    expect(within(ligne).getByText('Échéance à venir')).toBeInTheDocument();
+    const autre = (await screen.findByText('BX-2026-009')).closest('tr') as HTMLElement;
+    expect(within(autre).getByText('Congé ou préavis en cours')).toBeInTheDocument();
+    expect(screen.queryByText('Congé en cours')).toBeNull();
+  });
+
+  it('génère les avis d’échéance de la sélection et affiche les échecs avec leur raison', async () => {
+    const user = userEvent.setup();
+    bulkGenerate.mockResolvedValue({
+      generated: [{ leaseId: 'bail-1', documentId: 'd1' }],
+      failed: [{ leaseId: 'bail-2', message: 'Ce bail est clos.' }]
+    });
+    renderPage();
+    await screen.findByText('BX-2026-001', undefined, T);
+    await user.click(screen.getByLabelText('Sélectionner le bail BX-2026-001'));
+    await user.click(screen.getByLabelText('Sélectionner le bail BX-2026-002'));
+    await user.click(screen.getByRole('button', { name: 'Générer les avis d’échéance de la sélection' }));
+
+    await waitFor(() =>
+      expect(bulkGenerate).toHaveBeenCalledWith('agence-1', {
+        docType: 'LEASE_END_NOTICE',
+        leaseIds: ['bail-1', 'bail-2']
+      })
+    );
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('1 avis d’échéance généré.')).toBeInTheDocument();
+    expect(within(dialog).getByText('BX-2026-002')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Ce bail est clos\./)).toBeInTheDocument();
+  });
+
+  it('refuse de générer les avis au-delà de 200 baux sélectionnés', async () => {
+    const user = userEvent.setup();
+    const rows = Array.from({ length: BULK_DOCUMENTS_MAX_LEASES + 1 }, (_, i) =>
+      row({ lease: { ...row().lease, id: `g${i}`, leaseNumber: `G-${i}` } })
+    );
+    getLeaseEndings.mockResolvedValue(response(rows));
+    renderPage();
+    await screen.findByText('G-0', undefined, T);
+    await user.click(screen.getAllByLabelText('Sélectionner tous les baux de la page')[0]);
+    expect(
+      await screen.findByText("Sélectionnez au plus 200 baux pour générer les avis d'échéance.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Générer les avis d’échéance de la sélection' })).toBeDisabled();
+    expect(bulkGenerate).not.toHaveBeenCalled();
+  }, 60000);
+
+  it('propose la génération des avis seulement avec le droit de génération', async () => {
+    const user = userEvent.setup();
+    permissionsRef.value = new Set(['RENTAL_LEASES_EDIT']);
+    renderPage();
+    await screen.findByText('BX-2026-001', undefined, T);
+    await user.click(screen.getByLabelText('Sélectionner le bail BX-2026-001'));
+    expect(screen.getByRole('button', { name: 'Qualifier la reconduction' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Générer les avis d’échéance de la sélection' })).toBeNull();
   });
 
   it('cache la qualification en masse sans le droit de modification', async () => {

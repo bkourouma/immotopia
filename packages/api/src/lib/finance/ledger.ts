@@ -408,7 +408,8 @@ export const rebuildThirdPartyAccount: RebuildThirdPartyAccount = async (tenantI
           period_month: true,
           amount_rent: true,
           amount_service: true,
-          amount_other_fees: true
+          amount_other_fees: true,
+          kind: true
         }
       }),
       tx.rentalPaymentAllocation.findMany({
@@ -444,6 +445,8 @@ export const rebuildThirdPartyAccount: RebuildThirdPartyAccount = async (tenantI
     ]);
 
     const pending: PendingMovement[] = [];
+    // Importé à l'usage : le service importe ce module (libellé commun « Loyer » / « Indemnité d'occupation »).
+    const { libelleLigneEcheance } = await import('../../services/rental-installment-service');
 
     for (const installment of installments as any[]) {
       const billed = roundMoney(
@@ -459,7 +462,7 @@ export const rebuildThirdPartyAccount: RebuildThirdPartyAccount = async (tenantI
           tenantId,
           type: 'INSTALLMENT' as any,
           billed,
-          label: periode ? `Loyer de ${periode}` : 'Loyer',
+          label: libelleLigneEcheance(installment.kind, periode ? `de ${periode}` : null),
           sourceType: 'RENTAL_INSTALLMENT',
           sourceId: installment.id,
           leaseId: installment.lease_id,

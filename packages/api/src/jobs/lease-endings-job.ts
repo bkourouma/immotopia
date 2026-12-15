@@ -32,7 +32,13 @@ import { runWithTenantContext } from '../utils/tenant-context';
  * 5. `alertDepositRefundDeadlines` (lot 4) ;
  * 6. `sendLeaseEndingAlerts` (lot 1) ;
  * 7. `flagRetentionExpired` (lot 6) ;
- * 8. le lundi seulement : `sendWeeklyDigest` (lot 1).
+ * 8. `sendWeeklyDigest` (lot 1), appelée chaque jour : elle ne travaille que le jour de la
+ *    semaine réglé par l'agence (`weeklyDigestWeekday`, lundi par défaut), qui peut donc être
+ *    n'importe lequel.
+ *
+ * Compte rendu : `applyEffectiveNotices` ajoute ses congés rendus effectifs (baux résiliés,
+ * donc terminés à la date atteinte) à `ended` et ses congés bloqués à `blocked` ; `processLeaseTerms`
+ * apporte `renewed`, `ended` et `blocked`.
  *
  * Chaque passe est isolée : celle qui échoue est journalisée et comptée dans
  * `errors`, sans arrêter les suivantes ni les agences suivantes. Les passes
@@ -49,7 +55,6 @@ let job: cron.ScheduledTask | null = null;
 
 const JOB_LOCK_NAME = 'lease-endings';
 const JOB_LOCK_TTL_MS = 60 * 60 * 1000;
-const MONDAY_UTC = 1;
 
 export interface LeaseEndingsJobReport {
   tenants: number;
@@ -77,7 +82,6 @@ async function hasRentalAccess(tenantId: string): Promise<boolean> {
 export async function runLeaseEndingsJob(options: { now?: Date } = {}): Promise<LeaseEndingsJobReport> {
   const now = options.now ?? new Date();
   const today = startOfUtcDay(now);
-  const isDigestDay = today.getUTCDay() === MONDAY_UTC;
 
   const tenants = await prisma.tenant.findMany({
     where: { status: 'ACTIVE', isActive: true },
@@ -127,7 +131,14 @@ export async function runLeaseEndingsJob(options: { now?: Date } = {}): Promise<
       };
       const input = { tenantId, today };
 
-      await run('applyEffectiveNotices', () => applyEffectiveNotices(input));
+      await run(
+        'applyEffectiveNotices',
+        () => applyEffectiveNotices(input),
+        result => {
+          report.ended += result.count;
+          report.blocked += result.blocked;
+        }
+      );
       await run(
         'processLeaseTerms',
         () => processLeaseTerms(input),
@@ -167,7 +178,7 @@ export async function runLeaseEndingsJob(options: { now?: Date } = {}): Promise<
         }
       );
       await run('flagRetentionExpired', () => flagRetentionExpired(input));
-      if (isDigestDay) await run('sendWeeklyDigest', () => sendWeeklyDigest(input));
+      await run('sendWeeklyDigest', () => sendWeeklyDigest(input));
     });
   }
 

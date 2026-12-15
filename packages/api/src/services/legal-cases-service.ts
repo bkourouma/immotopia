@@ -23,6 +23,8 @@ import { prisma } from '../utils/database';
 import type { PrismaTransactionClient } from '../utils/database';
 import { AppError, BadRequestError, ConflictError, NotFoundError } from '../middleware/error-middleware';
 import { assertBelongsToTenant } from '../utils/tenant-ownership';
+import { AuditActionKey } from '../types/audit-types';
+import { recordAuditEvent } from './audit-service';
 import { t } from '../i18n';
 import { assertLeaseWritable } from '../lib/lease-endings/lease-guards';
 import { openLeaseExitTx } from '../lib/lease-endings/exit-open';
@@ -482,6 +484,7 @@ interface WritableCase {
   procedureVersion: string;
   status: 'OPEN' | 'CLOSED';
   ownerConsentStatus: ConsentStatus;
+  phase?: LegalCasePhase;
   court: string | null;
   bailiffPartnerId: string | null;
   lawyerPartnerId: string | null;
@@ -499,6 +502,7 @@ async function loadWritableCase(tx: PrismaTransactionClient, tenantId: string, c
       procedureVersion: true,
       status: true,
       ownerConsentStatus: true,
+      phase: true,
       court: true,
       bailiffPartnerId: true,
       lawyerPartnerId: true
@@ -531,8 +535,30 @@ async function writeJournal(
   });
 }
 
-/** Recalcule `phase`, `currentStepCode` et `nextDeadline` d'un dossier OPEN. */
-async function refreshProgress(tx: PrismaTransactionClient, tenantId: string, caseId: string): Promise<void> {
+/**
+ * Événement d'audit d'un dossier, dans la transaction de l'écriture. Charge utile : identifiants,
+ * énumérations, dates AAAA-MM-JJ, nombres ; jamais de texte libre (note, motif, clôture, juridiction).
+ */
+function auditCase(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  actor: LegalActor,
+  actionKey: AuditActionKey,
+  caseId: string,
+  payload: Record<string, unknown>
+): Promise<void> {
+  return recordAuditEvent(tx, {
+    actorUserId: actor.userId,
+    tenantId,
+    actionKey,
+    entityType: 'LEGAL_CASE',
+    entityId: caseId,
+    payload: { caseId, ...payload }
+  });
+}
+
+/** Recalcule `phase`, `currentStepCode` et `nextDeadline` d'un dossier OPEN ; renvoie la phase retenue. */
+async function refreshProgress(tx: PrismaTransactionClient, tenantId: string, caseId: string): Promise<LegalCasePhase> {
   const [steps, hearings] = await Promise.all([
     tx.legalCaseStep.findMany({ where: { tenantId, legalCaseId: caseId } }),
     tx.legalCaseHearing.findMany({ where: { tenantId, legalCaseId: caseId } })
@@ -544,14 +570,16 @@ async function refreshProgress(tx: PrismaTransactionClient, tenantId: string, ca
     steps: steps.map(s => ({ status: s.status, dueDate: s.dueDate })),
     hearings: hearings.map(h => ({ scheduledAt: h.scheduledAt, result: h.result }))
   });
+  const phase: LegalCasePhase = current ? current.phase : 'CLOSING';
   await tx.legalCase.update({
     where: { id: caseId, tenantId },
     data: {
-      phase: current ? current.phase : 'CLOSING',
+      phase,
       currentStepCode: current ? current.code : null,
       nextDeadline
     }
   });
+  return phase;
 }
 
 /** Intervenant de l'agence, actif, du bon type : sinon 404 (comme un intervenant inexistant). */
@@ -808,7 +836,17 @@ export async function openLegalCase(
       claimAtOpening: claim.total,
       note: input.note ?? null
     });
-    await refreshProgress(tx, tenantId, created.id);
+    const phase = await refreshProgress(tx, tenantId, created.id);
+    await auditCase(tx, tenantId, actor, AuditActionKey.LEGAL_CASE_OPENED, created.id, {
+      leaseId,
+      reason: input.reason,
+      track,
+      procedureVersion: CURRENT_PROCEDURE_VERSION,
+      phase,
+      claimAtOpening: claim.total,
+      sourceInstallmentId: input.sourceInstallmentId ?? null,
+      ownerConsentStatus: lease.owner_client_id ? 'PENDING' : 'NOT_REQUIRED'
+    });
     return created.id;
   });
 
@@ -870,6 +908,7 @@ export async function updateLegalCaseStep(
 
   await prisma.$transaction(async tx => {
     const legalCase = await loadWritableCase(tx, tenantId, caseId);
+    const phaseBefore = legalCase.phase;
 
     const steps = await tx.legalCaseStep.findMany({ where: { tenantId, legalCaseId: caseId } });
     const step = steps.find(s => s.code === stepCode);
@@ -924,7 +963,16 @@ export async function updateLegalCaseStep(
       status: input.status,
       previousStatus: step.status
     });
-    await refreshProgress(tx, tenantId, caseId);
+    const newPhase = await refreshProgress(tx, tenantId, caseId);
+    if (phaseBefore !== undefined && phaseBefore !== newPhase) {
+      await auditCase(tx, tenantId, actor, AuditActionKey.LEGAL_CASE_PHASE_CHANGED, caseId, {
+        leaseId: legalCase.leaseId,
+        fromPhase: phaseBefore,
+        toPhase: newPhase,
+        stepCode,
+        stepStatus: input.status
+      });
+    }
   });
   return loadDetail(prisma, tenantId, caseId);
 }
@@ -945,6 +993,7 @@ export async function recordOwnerConsent(
       throw new ConflictError("Aucun accord du propriétaire n'est requis pour ce dossier.");
     }
     await assertCaseDocument(tx, tenantId, caseId, input.documentId, 'OWNER_CONSENT');
+    const previousStatus = legalCase.ownerConsentStatus;
 
     await tx.legalCase.update({
       where: { id: caseId, tenantId },
@@ -964,6 +1013,14 @@ export async function recordOwnerConsent(
       actor.userId,
       { via: 'AGENCY', documentId: input.documentId ?? null }
     );
+    await auditCase(tx, tenantId, actor, AuditActionKey.LEGAL_CASE_OWNER_CONSENT_RECORDED, caseId, {
+      leaseId: legalCase.leaseId,
+      decision: input.status,
+      previousStatus,
+      via: 'AGENCY',
+      at: input.at ?? null,
+      documentId: input.documentId ?? null
+    });
   });
   return loadDetail(prisma, tenantId, caseId);
 }
@@ -1220,6 +1277,12 @@ export async function closeLegalCase(
       }
     });
     await writeJournal(tx, tenantId, caseId, 'CASE_CLOSED', actor.userId, {
+      outcome: input.outcome,
+      exitAction: input.exitAction,
+      exitId: openedExitId
+    });
+    await auditCase(tx, tenantId, actor, AuditActionKey.LEGAL_CASE_CLOSED, caseId, {
+      leaseId: legalCase.leaseId,
       outcome: input.outcome,
       exitAction: input.exitAction,
       exitId: openedExitId

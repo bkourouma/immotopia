@@ -433,6 +433,60 @@ describe('sources absentes, d’un autre bail ou hors agence', () => {
   });
 });
 
+describe('étape de procédure (legalCaseStepId)', () => {
+  const STEP_OTHER_CASE = 'step-other-case';
+  const STEP_FOREIGN = 'step-foreign';
+  beforeAll(() => {
+    mockDb.legalCaseStep.rows.push(
+      { id: STEP_OTHER_CASE, tenantId: AGENCY, legalCaseId: IDS.legalCaseOtherLease, code: 'REMINDER', position: 0 },
+      { id: STEP_FOREIGN, tenantId: OTHER_AGENCY, legalCaseId: IDS.legalCaseForeign, code: 'REMINDER', position: 0 }
+    );
+  });
+
+  it('étape du dossier du bail : la colonne legal_case_step_id est posée', async () => {
+    const { document } = await generate('LEGAL_CASE_FOLLOWUP_SHEET', {
+      legalCaseId: IDS.legalCase,
+      legalCaseStepId: 'step-1'
+    });
+    expect(document.legal_case_step_id).toBe('step-1');
+    expect(document.legal_case_id).toBe(IDS.legalCase);
+  });
+
+  it('sans legalCaseStepId : la colonne reste nulle', async () => {
+    const { document } = await generate('LEGAL_CASE_FOLLOWUP_SHEET', { legalCaseId: IDS.legalCase });
+    expect(document.legal_case_step_id).toBeNull();
+  });
+
+  it.each([
+    ['étape d’une autre agence', STEP_FOREIGN],
+    ['étape du dossier d’un autre bail', STEP_OTHER_CASE],
+    ['étape inexistante', 'step-inconnue']
+  ])('%s : 404 et aucune écriture', async (_label, stepId) => {
+    const before = rowsCount();
+    await expect(
+      generate('LEGAL_CASE_FOLLOWUP_SHEET', { legalCaseId: IDS.legalCase, legalCaseStepId: stepId })
+    ).rejects.toMatchObject({ statusCode: 404 });
+    expect(rowsCount()).toBe(before);
+  });
+
+  it('étape d’un autre dossier que celui désigné : 404 et aucune écriture', async () => {
+    const before = rowsCount();
+    await expect(
+      generate('LEGAL_CASE_FOLLOWUP_SHEET', { legalCaseId: IDS.legalCaseOtherLease, legalCaseStepId: 'step-1' })
+    ).rejects.toMatchObject({ statusCode: 404 });
+    expect(rowsCount()).toBe(before);
+  });
+
+  it('une étape exige la gestion du contentieux (403 avant toute lecture)', async () => {
+    mockPermissions.delete('RENTAL_LITIGATION_MANAGE');
+    const before = rowsCount();
+    await expect(generate('LEASE_END_NOTICE', { legalCaseStepId: 'step-1' })).rejects.toMatchObject({
+      statusCode: 403
+    });
+    expect(rowsCount()).toBe(before);
+  });
+});
+
 describe('attestation de fin de bail et décompte', () => {
   it('LEASE_END_CERTIFICATE : solde nul = accordée', async () => {
     await expect(generate('LEASE_END_CERTIFICATE', { exitId: IDS.exit })).resolves.toBeDefined();

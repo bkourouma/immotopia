@@ -42,8 +42,13 @@ vi.mock('../../hooks/useMenuAccess', () => ({
 }));
 
 vi.mock('../../components/rental/lease-endings/GenerateLeaseDocumentButton', () => ({
-  GenerateLeaseDocumentButton: (props: { docType: string; label?: string; disabled?: boolean }) => (
-    <button type="button" disabled={props.disabled} data-testid={`generate-${props.docType}`}>
+  GenerateLeaseDocumentButton: (props: { docType: string; label?: string; disabled?: boolean; source?: object }) => (
+    <button
+      type="button"
+      disabled={props.disabled}
+      data-testid={`generate-${props.docType}`}
+      data-source={JSON.stringify(props.source ?? {})}
+    >
       {props.label ?? props.docType}
     </button>
   )
@@ -501,6 +506,19 @@ describe('ExitStepCard (étapes dépôt et attestation)', () => {
     await stepCard('END_CERTIFICATE', exit);
     expect(await screen.findByTestId('generate-LEASE_END_CERTIFICATE', {}, OPTS)).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Mettre en place un échéancier' })).not.toBeInTheDocument();
+  });
+
+  it('les documents de sortie envoient le dossier de sortie (exitId) comme source', async () => {
+    await stepCard('FINAL_STATEMENT', locked());
+    const statementButton = await screen.findByTestId('generate-EXIT_FINAL_STATEMENT', {}, OPTS);
+    expect(JSON.parse(statementButton.getAttribute('data-source') as string)).toEqual({ exitId: locked().id });
+  });
+
+  it('la lettre de restitution du dépôt envoie aussi l’exitId', async () => {
+    const exit = locked();
+    await stepCard('DEPOSIT_REFUND', exit);
+    const refund = await screen.findByTestId('generate-DEPOSIT_REFUND_LETTER', {}, OPTS);
+    expect(JSON.parse(refund.getAttribute('data-source') as string)).toEqual({ exitId: exit.id });
   });
 
   it('attestation avec solde à restituer et restitution non faite : désactivée et expliquée', async () => {

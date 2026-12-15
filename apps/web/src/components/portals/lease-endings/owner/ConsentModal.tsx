@@ -6,7 +6,7 @@ import {
   type OwnerLegalCaseDetail
 } from '../../../../services/portal-lease-ending-service';
 import { t } from '../../../../i18n/t';
-import { apiMessage, apiStatus } from './saveBlob';
+import { apiMessage, apiStatus } from './api-error';
 
 const NOTE_MAX = 1000;
 
@@ -34,8 +34,12 @@ export const ConsentModal: React.FC<ConsentModalProps> = ({ caseId, decision, on
       const updated = await grantOwnerConsent(caseId, { decision, note: trimmed ? trimmed : null, confirm: true });
       onDone(updated);
     } catch (e) {
+      // Un dossier ou un bail clos porte son propre code : le message du serveur le dit mieux que
+      // « une décision a déjà été enregistrée ».
+      const code = (e as { response?: { data?: { code?: unknown } } })?.response?.data?.code;
+      const closed = code === 'LEGAL_CASE_CLOSED' || code === 'LEASE_CLOSED';
       setError(
-        apiStatus(e) === 409
+        apiStatus(e) === 409 && !closed
           ? t('Une décision a déjà été enregistrée pour cette procédure. Actualisez la page pour la consulter.')
           : apiMessage(e, t('Envoi impossible. Veuillez réessayer.'))
       );

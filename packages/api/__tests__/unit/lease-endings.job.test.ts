@@ -1,6 +1,6 @@
 /**
  * `jobs/lease-endings-job.ts` (spec 053, contracts.md §9) : ordre des passes,
- * synthèse du lundi, isolation des erreurs par passe et par agence, filtre
+ * synthèse hebdomadaire appelée chaque jour (c'est elle qui filtre sur le jour réglé), isolation des erreurs par passe et par agence, filtre
  * d'abonnement RENTAL, verrou, `today` en début de journée UTC.
  */
 
@@ -56,7 +56,7 @@ function passMock(name: string) {
   };
 }
 jest.mock('../../src/lib/lease-endings/notices/apply-effective-notices', () => ({
-  applyEffectiveNotices: (i: PassInput) => passMock('applyEffectiveNotices')(i)
+  applyEffectiveNotices: (i: PassInput) => passMock('applyEffectiveNotices')(i).then(r => ({ blocked: 0, ...r }))
 }));
 jest.mock('../../src/lib/lease-endings/terms/process-lease-terms', () => ({
   processLeaseTerms: (i: PassInput) =>
@@ -96,7 +96,8 @@ const DAILY_ORDER = [
   'remindLegalDeadlines',
   'alertDepositRefundDeadlines',
   'sendLeaseEndingAlerts',
-  'flagRetentionExpired'
+  'flagRetentionExpired',
+  'sendWeeklyDigest'
 ];
 
 beforeEach(() => {
@@ -114,7 +115,7 @@ beforeEach(() => {
 });
 
 describe('runLeaseEndingsJob', () => {
-  it('enchaîne les passes dans l’ordre du contrat, sans synthèse hors lundi', async () => {
+  it('enchaîne les passes dans l’ordre du contrat, synthèse hebdomadaire comprise', async () => {
     const report = await runLeaseEndingsJob({ now: TUESDAY });
     expect(calls).toEqual(DAILY_ORDER.map(p => `A:${p}`));
     expect(contexts).toEqual(['A']);
@@ -130,9 +131,13 @@ describe('runLeaseEndingsJob', () => {
     });
   });
 
-  it('lance la synthèse hebdomadaire le lundi, en dernier', async () => {
-    await runLeaseEndingsJob({ now: MONDAY });
-    expect(calls).toEqual([...DAILY_ORDER, 'sendWeeklyDigest'].map(p => `A:${p}`));
+  it('appelle la synthèse hebdomadaire en dernier, quel que soit le jour (elle filtre sur le jour réglé par l’agence)', async () => {
+    for (const now of [MONDAY, TUESDAY]) {
+      calls.length = 0;
+      await runLeaseEndingsJob({ now });
+      expect(calls).toEqual(DAILY_ORDER.map(p => `A:${p}`));
+      expect(calls[calls.length - 1]).toBe('A:sendWeeklyDigest');
+    }
   });
 
   it('passe today en début de journée UTC', async () => {
@@ -188,12 +193,14 @@ describe('runLeaseEndingsJob', () => {
     expect(contexts).toEqual(['A']);
   });
 
-  it('agrège renewed, ended, blocked, alertes, indemnités et rappels sur les agences', async () => {
+  it('agrège renewed, ended (baux terminés par un congé compris), blocked (congés bloqués compris), alertes, indemnités et rappels sur les agences', async () => {
     tenantFindMany.mockResolvedValue([{ id: 'A' }, { id: 'B' }]);
     passImpl.processLeaseTerms = async ({ tenantId }) =>
       tenantId === 'A'
         ? { count: 5, renewed: 2, ended: 1, blocked: 1 }
         : { count: 3, renewed: 1, ended: 0, blocked: 2 };
+    passImpl.applyEffectiveNotices = async ({ tenantId }) =>
+      tenantId === 'A' ? { count: 2, blocked: 1 } : { count: 0, blocked: 3 };
     passImpl.generateDueOccupancyIndemnities = async () => ({ count: 4 });
     passImpl.remindLegalDeadlines = async () => ({ count: 3 });
     passImpl.alertDepositRefundDeadlines = async () => ({ count: 1 });
@@ -202,8 +209,8 @@ describe('runLeaseEndingsJob', () => {
     expect(report).toEqual({
       tenants: 2,
       renewed: 3,
-      ended: 1,
-      blocked: 3,
+      ended: 3,
+      blocked: 7,
       alerts: 6,
       indemnities: 8,
       reminders: 6,

@@ -740,6 +740,7 @@ describe('manager-notify', () => {
 
   beforeEach(() => {
     prismaMock.leaseManagementTerms = { findFirst: jest.fn() };
+    prismaMock.rentalLease = { findFirst: jest.fn().mockResolvedValue({ created_by_user_id: null }) };
     prismaMock.user = { findFirst: jest.fn(), findMany: jest.fn() };
     prismaMock.role = { findUnique: jest.fn().mockResolvedValue({ id: 'role-admin' }) };
     prismaMock.userRole = { findMany: jest.fn() };

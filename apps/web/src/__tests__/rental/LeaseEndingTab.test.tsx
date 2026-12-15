@@ -8,6 +8,22 @@ import type { LeaseEndingTerms } from '../../services/lease-endings-service';
 const getTerms = vi.hoisted(() => vi.fn());
 const updateTerms = vi.hoisted(() => vi.fn());
 
+const listTypes = vi.hoisted(() => vi.fn());
+let permissionsDetenues: Set<string> | null = null;
+
+vi.mock('../../services/lease-ending-documents-service', () => ({
+  listLeaseEndingDocumentTypes: (...a: unknown[]) => listTypes(...a)
+}));
+vi.mock('../../hooks/useMenuAccess', () => ({
+  useMyMenuAccess: () => ({ disabled: new Set<string>(), permissions: permissionsDetenues, ready: true })
+}));
+vi.mock('../../components/rental/lease-endings/GenerateLeaseDocumentButton', () => ({
+  GenerateLeaseDocumentButton: (p: { docType: string; leaseId: string; label?: string; disabled?: boolean }) => (
+    <button type="button" disabled={p.disabled} data-lease={p.leaseId}>
+      {p.label ?? p.docType}
+    </button>
+  )
+}));
 vi.mock('../../services/lease-endings-service', () => ({
   getLeaseEndingTerms: (...a: unknown[]) => getTerms(...a),
   updateLeaseEndingTerms: (...a: unknown[]) => updateTerms(...a)
@@ -59,9 +75,18 @@ function monter(readOnly = false) {
   );
 }
 
+const TYPES = [
+  { docType: 'LEASE_END_NOTICE', label: "Avis d'échéance", source: 'LEASE' },
+  { docType: 'OWNER_END_INSTRUCTION_REQUEST', label: "Demande d'instruction au propriétaire", source: 'LEASE' },
+  { docType: 'RENEWAL_PROPOSAL', label: 'Proposition de renouvellement', source: 'LEASE' },
+  { docType: 'EXIT_INSPECTION_CONVOCATION', label: 'Convocation à la sortie', source: 'EXIT' }
+];
+
 beforeEach(() => {
   vi.clearAllMocks();
+  permissionsDetenues = null;
   getTerms.mockResolvedValue(terms());
+  listTypes.mockResolvedValue(TYPES);
 });
 
 describe('LeaseEndingTab', () => {
@@ -112,5 +137,30 @@ describe('LeaseEndingTab', () => {
     monter();
     expect(await screen.findByText('Panne')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Réessayer/ })).toBeInTheDocument();
+  });
+
+  describe('courriers du bail', () => {
+    it('propose les trois courriers de la source « bail » avec le droit de générer', async () => {
+      monter();
+      expect(await screen.findByRole('button', { name: "Avis d'échéance" })).toHaveAttribute('data-lease', 'l1');
+      expect(screen.getByRole('button', { name: "Demande d'instruction au propriétaire" })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Proposition de renouvellement' })).toBeEnabled();
+      expect(screen.queryByRole('button', { name: 'Convocation à la sortie' })).not.toBeInTheDocument();
+      expect(listTypes).toHaveBeenCalledWith('t1');
+    });
+
+    it('ne les montre pas sans le droit de générer', async () => {
+      permissionsDetenues = new Set(['RENTAL_DOCUMENTS_VIEW']);
+      monter();
+      await screen.findByText('Dans 45 jours');
+      expect(screen.queryByRole('button', { name: "Avis d'échéance" })).not.toBeInTheDocument();
+      expect(listTypes).not.toHaveBeenCalled();
+    });
+
+    it('les désactive sur un bail en lecture seule (bail clos)', async () => {
+      monter(true);
+      expect(await screen.findByRole('button', { name: "Avis d'échéance" })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Proposition de renouvellement' })).toBeDisabled();
+    });
   });
 });

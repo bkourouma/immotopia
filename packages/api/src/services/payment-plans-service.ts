@@ -11,6 +11,8 @@ import { AppError, NotFoundError } from '../middleware/error-middleware';
 import { assertLeaseWritable } from '../lib/lease-endings/lease-guards';
 import type { CreatePaymentPlanInput, UpdatePaymentPlanInput } from '../lib/lease-endings/legal/legal-schemas';
 import { prisma, type PrismaTransactionClient } from '../utils/database';
+import { AuditActionKey } from '../types/audit-types';
+import { recordAuditEvent } from './audit-service';
 
 export interface PaymentPlanLineView {
   sequence: number;
@@ -153,6 +155,24 @@ export async function createPaymentPlan(
         }
       });
     }
+    await recordAuditEvent(client, {
+      actorUserId: actor.userId,
+      tenantId,
+      actionKey: AuditActionKey.PAYMENT_PLAN_CREATED,
+      entityType: 'RENTAL_PAYMENT_PLAN',
+      entityId: created.id,
+      payload: {
+        planId: created.id,
+        leaseId,
+        legalCaseId,
+        status: created.status,
+        totalAmount: fromCents(totalCents),
+        currency: created.currency,
+        linesCount: input.lines.length,
+        startDate: day(created.startDate),
+        graceDays: created.graceDays
+      }
+    });
     return toView(created);
   });
 }

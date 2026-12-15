@@ -151,7 +151,7 @@ const MENU_REQUIREMENTS: Record<string, string[]> = {
 
   // Gestion locative.
   // Le groupe Baux s'ouvre dès qu'UNE de ses feuilles s'ouvre (union).
-  baux: ['RENTAL_LEASES_VIEW', 'RENTAL_LITIGATION_VIEW'],
+  baux: ['RENTAL_LEASES_VIEW', 'RENTAL_LITIGATION_VIEW', 'RENTAL_LEASES_ARCHIVE'],
   'rental-leases-list': ['RENTAL_LEASES_VIEW'],
   'rental-lease-endings': ['RENTAL_LEASES_VIEW'],
   'rental-notices': ['RENTAL_LEASES_VIEW'],
@@ -160,6 +160,7 @@ const MENU_REQUIREMENTS: Record<string, string[]> = {
   'rental-legal-partners': ['RENTAL_LITIGATION_VIEW'],
   'rental-lease-calendar': ['RENTAL_LEASES_VIEW'],
   'rental-lease-indicators': ['RENTAL_LEASES_VIEW'],
+  'rental-lease-retention': ['RENTAL_LEASES_ARCHIVE'],
   encaisser: ['RENTAL_INSTALLMENTS_VIEW', 'RENTAL_PAYMENTS_VIEW'],
   'rental-installments': ['RENTAL_INSTALLMENTS_VIEW'],
   'rental-payments': ['RENTAL_PAYMENTS_VIEW'],

@@ -1,6 +1,9 @@
-const mockPrisma = {
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const mockPrisma: Record<string, any> = {
   legalPartner: { count: jest.fn(), findMany: jest.fn(), findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
-  legalCase: { findMany: jest.fn() }
+  legalCase: { findMany: jest.fn() },
+  auditLog: { create: jest.fn() },
+  $transaction: jest.fn(async (fn: (tx: unknown) => unknown) => fn(mockPrisma))
 };
 jest.mock('../../src/utils/database', () => ({ prisma: mockPrisma }));
 
@@ -79,17 +82,30 @@ describe('listLegalPartners', () => {
 
 describe('createLegalPartner', () => {
   it('rattache l’intervenant à l’agence, actif par défaut, textes vides en null', async () => {
-    mockPrisma.legalPartner.create.mockImplementation(async ({ data }) => row(P1, data));
+    mockPrisma.legalPartner.create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) =>
+      row(P1, data)
+    );
     const view = await createLegalPartner(TENANT, { kind: 'BAILIFF', name: ' Étude Koné ', phone: '  ' });
     const data = mockPrisma.legalPartner.create.mock.calls[0][0].data;
     expect(data).toMatchObject({ tenantId: TENANT, name: 'Étude Koné', phone: null, isActive: true });
     expect(view.openCasesCount).toBe(0);
+    // Audit dans la transaction : identifiant, type, état ; ni nom, ni téléphone, ni notes.
+    expect(mockPrisma.auditLog.create).toHaveBeenCalledTimes(1);
+    const audit = mockPrisma.auditLog.create.mock.calls[0][0].data;
+    expect(audit).toMatchObject({
+      actionKey: 'LEGAL_PARTNER_CREATED',
+      tenantId: TENANT,
+      entityType: 'LEGAL_PARTNER',
+      entityId: P1
+    });
+    expect(audit.payload).toEqual({ partnerId: P1, kind: 'BAILIFF', isActive: true });
+    expect(JSON.stringify(audit)).not.toMatch(/Koné|0102030405|note interne/);
   });
 });
 
 describe('updateLegalPartner', () => {
   it('désactive sans toucher aux autres champs', async () => {
-    mockPrisma.legalPartner.findFirst.mockResolvedValue({ id: P1 });
+    mockPrisma.legalPartner.findFirst.mockResolvedValue({ id: P1, isActive: true });
     mockPrisma.legalPartner.update.mockResolvedValue(row(P1, { isActive: false }));
     mockPrisma.legalCase.findMany.mockResolvedValue([{ id: 'c1', bailiffPartnerId: P1, lawyerPartnerId: null }]);
     const view = await updateLegalPartner(TENANT, P1, { isActive: false } as never);
@@ -98,6 +114,32 @@ describe('updateLegalPartner', () => {
     expect(args.where).toEqual({ id: P1, tenantId: TENANT });
     expect(view.isActive).toBe(false);
     expect(view.openCasesCount).toBe(1);
+    // Passage en inactif : la clé DEACTIVATED seule.
+    expect(mockPrisma.auditLog.create).toHaveBeenCalledTimes(1);
+    const audit = mockPrisma.auditLog.create.mock.calls[0][0].data;
+    expect(audit).toMatchObject({ actionKey: 'LEGAL_PARTNER_DEACTIVATED', tenantId: TENANT, entityId: P1 });
+    expect(audit.payload).toEqual({ partnerId: P1, kind: 'BAILIFF', isActive: false });
+    expect(JSON.stringify(audit)).not.toMatch(/0102030405|note interne|Étude/);
+  });
+
+  it('modification sans désactivation : LEGAL_PARTNER_UPDATED avec les noms des champs seulement', async () => {
+    mockPrisma.legalPartner.findFirst.mockResolvedValue({ id: P1, isActive: true });
+    mockPrisma.legalPartner.update.mockResolvedValue(row(P1, { name: 'Nouveau nom' }));
+    mockPrisma.legalCase.findMany.mockResolvedValue([]);
+    await updateLegalPartner(TENANT, P1, { name: 'Nouveau nom', phone: '0700000000' } as never);
+    expect(mockPrisma.auditLog.create).toHaveBeenCalledTimes(1);
+    const audit = mockPrisma.auditLog.create.mock.calls[0][0].data;
+    expect(audit.actionKey).toBe('LEGAL_PARTNER_UPDATED');
+    expect(audit.payload).toEqual({ partnerId: P1, kind: 'BAILIFF', isActive: true, fields: ['name', 'phone'] });
+    expect(JSON.stringify(audit)).not.toMatch(/Nouveau nom|0700000000/);
+  });
+
+  it('un intervenant déjà inactif qui reste inactif : UPDATED, pas DEACTIVATED', async () => {
+    mockPrisma.legalPartner.findFirst.mockResolvedValue({ id: P1, isActive: false });
+    mockPrisma.legalPartner.update.mockResolvedValue(row(P1, { isActive: false }));
+    mockPrisma.legalCase.findMany.mockResolvedValue([]);
+    await updateLegalPartner(TENANT, P1, { isActive: false } as never);
+    expect(mockPrisma.auditLog.create.mock.calls[0][0].data.actionKey).toBe('LEGAL_PARTNER_UPDATED');
   });
 
   it('un intervenant d’une autre agence ou inexistant = NotFoundError, sans écriture', async () => {

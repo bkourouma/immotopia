@@ -39,7 +39,8 @@ const base: LeaseEndingData = {
   latestNoticeDateForEnd: '2027-03-30',
   notices: [],
   exit: null,
-  canSubmitNotice: true
+  canSubmitNotice: true,
+  readOnly: false
 };
 
 function mount() {
@@ -145,13 +146,16 @@ describe('Mon départ (portail locataire)', () => {
 
     expect(await screen.findByText('Durée indéterminée', undefined, T)).toBeInTheDocument();
     expect(screen.getByText('À préciser')).toBeInTheDocument();
-    expect(screen.getByText("Vous n'avez déposé aucun préavis.")).toBeInTheDocument();
+    expect(screen.getByText('Vous n’avez déposé aucun préavis.')).toBeInTheDocument();
     expect(screen.getByTestId('lease-ending-notice-form')).toBeInTheDocument();
   });
 
   it('bail terminé : bandeau de lecture seule, pas de formulaire, attestation téléchargeable', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    downloadTenantLeaseEndingDocument.mockResolvedValue(new Blob(['pdf'], { type: 'application/pdf' }));
+    downloadTenantLeaseEndingDocument.mockResolvedValue({
+      blob: new Blob(['pdf'], { type: 'application/pdf' }),
+      filename: null
+    });
     getTenantLeaseEnding.mockResolvedValue({
       ...base,
       canSubmitNotice: false,
@@ -172,6 +176,81 @@ describe('Mon départ (portail locataire)', () => {
     await user.click(screen.getByRole('button', { name: /Télécharger l’attestation de fin de bail/ }));
     await waitFor(() => expect(downloadTenantLeaseEndingDocument).toHaveBeenCalledWith('d2'));
     await waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(1));
+    expect(saveBlob.mock.calls[0][1]).toBe('attestation-de-fin-de-bail.pdf');
+  });
+
+  it('télécharge sous le nom de l’en-tête Content-Disposition quand il existe', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    downloadTenantLeaseEndingDocument.mockResolvedValue({
+      blob: new Blob(['pdf'], { type: 'application/pdf' }),
+      filename: 'attestation-BAIL-2026-042.pdf'
+    });
+    getTenantLeaseEnding.mockResolvedValue({
+      ...base,
+      canSubmitNotice: false,
+      readOnly: true,
+      exit: {
+        status: 'COMPLETED',
+        exitInspectionAt: null,
+        keysReturnedAt: null,
+        depositRefundDeadline: null,
+        endCertificate: { documentId: 'd2', downloadPath: '/y' }
+      }
+    });
+    mount();
+    await user.click(await screen.findByRole('button', { name: /Télécharger l’attestation de fin de bail/ }, T));
+    await waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(1));
+    expect(saveBlob.mock.calls[0][1]).toBe('attestation-BAIL-2026-042.pdf');
+  });
+
+  it('readOnly : bandeau de lecture seule et aucun dépôt de préavis, même si canSubmitNotice est vrai', async () => {
+    getTenantLeaseEnding.mockResolvedValue({ ...base, canSubmitNotice: true, readOnly: true });
+    mount();
+    expect(await screen.findByTestId('tenant-portal-read-only-banner', undefined, T)).toBeInTheDocument();
+    expect(screen.queryByTestId('lease-ending-notice-form')).not.toBeInTheDocument();
+  });
+
+  it('texte vide des préavis avec l’apostrophe typographique', async () => {
+    getTenantLeaseEnding.mockResolvedValue(base);
+    mount();
+    expect(await screen.findByText('Vous n’avez déposé aucun préavis.', undefined, T)).toBeInTheDocument();
+  });
+
+  it('pièce jointe non enregistrée : avertissement clair, le préavis reste présenté comme envoyé', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    getTenantLeaseEnding.mockResolvedValue(base);
+    submitTenantNotice.mockResolvedValue({ id: 'n1', attachmentSaved: false });
+    mount();
+    await screen.findByTestId('lease-ending-notice-form', undefined, T);
+    setDate('2027-05-20');
+    await user.click(screen.getByRole('button', { name: /Envoyer mon préavis/ }));
+    await user.click(
+      await screen.findByRole('checkbox', { name: 'Je confirme vouloir quitter le logement à cette date' }, T)
+    );
+    await user.click(screen.getByRole('button', { name: 'Confirmer et envoyer' }));
+
+    const warning = await screen.findByTestId('lease-ending-attachment-lost', undefined, T);
+    expect(warning).toHaveTextContent(
+      'Votre préavis est enregistré, mais la pièce jointe n’a pas pu l’être : renvoyez-la plus tard ou contactez l’agence.'
+    );
+    expect(screen.getAllByText('Votre préavis a bien été envoyé.').length).toBeGreaterThan(0);
+  });
+
+  it('pièce jointe enregistrée ou absente : pas d’avertissement', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    getTenantLeaseEnding.mockResolvedValue(base);
+    submitTenantNotice.mockResolvedValue({ id: 'n1', attachmentSaved: true });
+    mount();
+    await screen.findByTestId('lease-ending-notice-form', undefined, T);
+    setDate('2027-05-20');
+    await user.click(screen.getByRole('button', { name: /Envoyer mon préavis/ }));
+    await user.click(
+      await screen.findByRole('checkbox', { name: 'Je confirme vouloir quitter le logement à cette date' }, T)
+    );
+    await user.click(screen.getByRole('button', { name: 'Confirmer et envoyer' }));
+    await waitFor(() => expect(submitTenantNotice).toHaveBeenCalledTimes(1));
+    expect((await screen.findAllByText('Votre préavis a bien été envoyé.', undefined, T)).length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('lease-ending-attachment-lost')).not.toBeInTheDocument();
   });
 
   it('aperçu de la date d’effet : antérieure au préavis légal, puis postérieure', async () => {

@@ -105,28 +105,6 @@ function expectNoShadowing(entries: Entry[]) {
   });
 }
 
-async function callHandler(handler: any) {
-  const next = jest.fn();
-  const res: any = { status: jest.fn().mockReturnThis(), json: jest.fn(), send: jest.fn() };
-  await handler({ params: {}, query: {}, body: {} }, res, next);
-  return { next, res };
-}
-
-async function expectNotImplemented(entries: Entry[]) {
-  for (const entry of entries) {
-    const handler = entry.handles[entry.handles.length - 1];
-    const { next, res } = await callHandler(handler);
-    expect(res.json).not.toHaveBeenCalled();
-    expect(next).toHaveBeenCalledTimes(1);
-    const err = next.mock.calls[0][0];
-    expect({ route: `${entry.method} ${entry.path}`, status: err.statusCode, code: err.code }).toEqual({
-      route: `${entry.method} ${entry.path}`,
-      status: 501,
-      code: 'NOT_IMPLEMENTED'
-    });
-  }
-}
-
 describe.each([
   ['legal-cases-routes', legalCasesRouter, LEGAL],
   ['lease-ending-documents-routes', documentsRouter, DOCS],
@@ -190,9 +168,8 @@ describe('spec 053 lot 0 : portail locataire', () => {
     expect(typeof post.handles[1]).toBe('function');
   });
 
-  it('ne masque aucune route et répond 501', async () => {
+  it('ne masque aucune route statique par une route paramétrée déclarée avant', () => {
     expectNoShadowing(entries);
-    await expectNotImplemented(entries);
   });
 });
 
@@ -209,8 +186,7 @@ describe('spec 053 lot 0 : portail propriétaire', () => {
     expect(entries.map(e => `${e.method} ${e.path}`)).toEqual(OWNER_PORTAL.map(([m, p]) => `${m} ${p}`));
   });
 
-  it('ne masque aucune route et répond 501', async () => {
+  it('ne masque aucune route statique par une route paramétrée déclarée avant', () => {
     expectNoShadowing(entries);
-    await expectNotImplemented(entries);
   });
 });

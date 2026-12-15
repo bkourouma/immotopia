@@ -34,6 +34,8 @@ export type GenerateLeaseEndingDocumentBody = {
   paymentPlanId?: Uuid | null;
   /** RENEWAL_ADDENDUM, LEASE_AMENDMENT. */
   leaseEventId?: Uuid | null;
+  /** Étape de procédure que le document accompagne : une étape du dossier de contentieux du bail (404 sinon). */
+  legalCaseStepId?: Uuid | null;
   /** Modèle de l'agence, sinon modèle par défaut. */
   templateId?: Uuid | null;
   extra?: GenerateLeaseEndingDocumentExtra;

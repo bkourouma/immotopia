@@ -6,10 +6,11 @@
  * contentieux) ; `getLeaseAttachmentFile` est simulé et compte ses lectures.
  */
 import { createHash } from 'crypto';
-import { readFileSync } from 'fs';
+import { promises as fsPromises, readFileSync } from 'fs';
 import * as path from 'path';
 import { Writable } from 'stream';
 import PizZip from 'pizzip';
+import { getGeneratedDocumentsDir } from '../../src/utils/assets-paths';
 import { PDFDocument } from 'pdf-lib';
 
 type Row = Record<string, any>;
@@ -52,6 +53,12 @@ function delegate(model: string) {
   const find = async (args: any = {}) => {
     calls.push({ model, where: args.where });
     let rows = (db[model] ?? []).filter(row => matches(row, args.where));
+    // Tri simulé (une clé ou une liste de clés), appliqué avant `take` comme le ferait la base.
+    const orders = ([] as Row[]).concat(args.orderBy ?? []);
+    for (const order of [...orders].reverse()) {
+      const [key, dir] = Object.entries(order)[0] as [string, 'asc' | 'desc'];
+      rows = [...rows].sort((a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0) * (dir === 'desc' ? -1 : 1));
+    }
     if (args.take) rows = rows.slice(0, args.take);
     return rows;
   };
@@ -75,6 +82,7 @@ const fileExt = new Map<string, string>();
 jest.mock('../../src/lib/lease-endings/attachments', () => {
   const { NotFoundError } = jest.requireActual('../../src/middleware/error-middleware');
   return {
+    ATTACHMENTS_FOLDER: ['rental', 'lease-attachments'],
     getLeaseAttachmentFile: async (_tenant: string, _lease: string, documentId: string) => {
       fileReads.push(documentId);
       const buffer = disk.get(documentId);
@@ -88,6 +96,8 @@ import { AppError, NotFoundError } from '../../src/middleware/error-middleware';
 import {
   classifyDossierDocument,
   DOSSIER_MAX_FILES,
+  DOSSIER_MAX_FILE_BYTES,
+  DOSSIER_MAX_JOURNAL_ROWS,
   DOSSIER_MAX_TOTAL_BYTES,
   isLitigationDocument,
   pickExtension,
@@ -341,7 +351,10 @@ describe('prepareLeaseDossierExport : agence et nom', () => {
   });
 
   it('413 si la somme des tailles dépasse 500 Mo, avant tout octet', async () => {
-    addDoc({ size_bytes: DOSSIER_MAX_TOTAL_BYTES }, null);
+    // Chaque fichier reste sous le plafond par fichier ; seule la somme dépasse 500 Mo.
+    for (let i = 0; i < DOSSIER_MAX_TOTAL_BYTES / DOSSIER_MAX_FILE_BYTES; i += 1) {
+      addDoc({ size_bytes: DOSSIER_MAX_FILE_BYTES }, null);
+    }
     addDoc({ size_bytes: 1 }, null);
     const error: any = await prepareLeaseDossierExport({ tenantId: T_A, leaseId: LEASE, actorUserId: USER }).catch(
       e => e
@@ -360,6 +373,120 @@ describe('prepareLeaseDossierExport : agence et nom', () => {
     );
     expect(error.statusCode).toBe(413);
     expect(error.code).toBe('DOSSIER_TOO_LARGE');
+  });
+});
+
+describe('journal au-delà du plafond et fichiers trop gros', () => {
+  const journalRow = (i: number): Row => ({
+    id: uid(),
+    tenantId: T_A,
+    visibility: 'TENANT',
+    entityId: LEASE,
+    entityType: 'RENTAL_LEASE',
+    actionKey: `ACTION_${String(i).padStart(5, '0')}`,
+    outcome: 'SUCCESS',
+    actorLabel: 'Moi',
+    actorType: 'USER',
+    createdAt: new Date(Date.UTC(2026, 0, 1) + i * 60_000)
+  });
+
+  it('au-delà de 5 000 lignes : les plus récentes sont gardées, en ordre chronologique, et le sommaire le dit', async () => {
+    const total = DOSSIER_MAX_JOURNAL_ROWS + 3;
+    // Insérées dans le désordre : seul le tri par date compte.
+    const rows = Array.from({ length: total }, (_v, i) => journalRow(i));
+    db.auditLog.push(...rows.reverse());
+    const { read } = await run();
+    const lines = read('10-journal.csv').toString('utf8').split('\r\n').filter(Boolean).slice(1);
+    expect(lines).toHaveLength(DOSSIER_MAX_JOURNAL_ROWS);
+    expect(lines[0]).toContain('ACTION_00003');
+    expect(lines[lines.length - 1]).toContain(`ACTION_${String(total - 1).padStart(5, '0')}`);
+    expect(read('10-journal.csv').toString('utf8')).not.toContain('ACTION_00002');
+    const summary = read('00-sommaire.csv').toString('utf8');
+    expect(summary).toContain('plus de 5000 lignes');
+    expect(summary).toContain('plus récentes');
+  });
+
+  it('sous le plafond : aucune mention au sommaire', async () => {
+    db.auditLog.push(journalRow(1), journalRow(2));
+    const { read } = await run();
+    expect(read('00-sommaire.csv').toString('utf8')).not.toContain('plus de 5000 lignes');
+  });
+
+  it('size_bytes au-dessus du plafond par fichier : jamais lu, listé « non inclus » avec la raison', async () => {
+    addDoc({ origin: 'UPLOADED', size_bytes: DOSSIER_MAX_FILE_BYTES + 1, title: 'Gros scan' });
+    const small = addDoc({ origin: 'UPLOADED', size_bytes: 10, title: 'Petit scan' });
+    const { names, read } = await run();
+    expect(fileReads).toEqual([small.id]);
+    expect(names.filter(n => n.startsWith('09-pieces/'))).toHaveLength(1);
+    const line = read('00-sommaire.csv')
+      .toString('utf8')
+      .split('\r\n')
+      .find(l => l.includes('Gros scan'))!;
+    expect(line).toContain('non inclus : fichier trop volumineux');
+    expect(line).not.toMatch(/[0-9a-f]{64}/);
+  });
+
+  it('un fichier exclu ne compte pas dans le plafond de 500 Mo de l’archive', async () => {
+    for (let i = 0; i < 6; i += 1) addDoc({ origin: 'UPLOADED', size_bytes: DOSSIER_MAX_FILE_BYTES + 1 }, null);
+    await expect(run()).resolves.toBeDefined();
+    expect(fileReads).toHaveLength(0);
+  });
+
+  it('taille réelle (stat) au-dessus du plafond alors que size_bytes est faux : jamais lu', async () => {
+    const lying = addDoc(
+      {
+        origin: 'GENERATED',
+        generated_doc_type: 'LEASE_HABITATION',
+        document_number: 'BAIL-001',
+        size_bytes: 10,
+        file_path: path.join(getGeneratedDocumentsDir(), T_A, 'faux.docx')
+      },
+      Buffer.from('ne doit pas être lu')
+    );
+    const spy = jest.spyOn(fsPromises, 'stat').mockResolvedValue({ size: DOSSIER_MAX_FILE_BYTES + 5 } as any);
+    try {
+      const { names, read } = await run();
+      expect(fileReads).not.toContain(lying.id);
+      expect(names.some(n => n.startsWith('01-contrat/'))).toBe(false);
+      const line = read('00-sommaire.csv')
+        .toString('utf8')
+        .split('\r\n')
+        .find(l => l.includes('BAIL-001'))!;
+      expect(line).toContain('non inclus : fichier trop volumineux');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('stat sous le plafond ou fichier absent du disque : lecture normale', async () => {
+    const ok = addDoc({
+      origin: 'GENERATED',
+      generated_doc_type: 'LEASE_HABITATION',
+      document_number: 'BAIL-002',
+      file_path: path.join(getGeneratedDocumentsDir(), T_A, 'ok.docx')
+    });
+    const spy = jest.spyOn(fsPromises, 'stat').mockResolvedValue({ size: 12 } as any);
+    try {
+      await run();
+      expect(fileReads).toContain(ok.id);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('un chemin hors des dossiers privés de l’agence n’est jamais mesuré', async () => {
+    addDoc({
+      origin: 'GENERATED',
+      generated_doc_type: 'LEASE_HABITATION',
+      file_path: path.join(path.sep, 'ailleurs', 'x.docx')
+    });
+    const spy = jest.spyOn(fsPromises, 'stat');
+    try {
+      await run();
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
@@ -500,19 +627,19 @@ describe('contenu de l’archive', () => {
     expect(names.filter(n => n.startsWith('09-pieces/'))).toHaveLength(1);
   });
 
-  it('journalise l’export (clé existante + payload.kind), sans chemin, après succès', async () => {
+  it('journalise l’export (clé dédiée, sans kind), sans chemin, après succès', async () => {
     addDoc({}, Buffer.from('abc'));
     await run();
     expect(logAuditEvent).toHaveBeenCalledTimes(1);
     const entry = logAuditEvent.mock.calls[0][0];
     expect(entry).toMatchObject({
-      actionKey: 'RENTAL_LEASE_UPDATED',
+      actionKey: 'RENTAL_LEASE_DOSSIER_EXPORTED',
       entityType: 'RENTAL_LEASE',
       entityId: LEASE,
       tenantId: T_A,
       actorUserId: USER
     });
-    expect(entry.payload).toEqual({ kind: 'DOSSIER_EXPORTED', fileCount: 1, totalBytes: 3, litigationIncluded: false });
+    expect(entry.payload).toEqual({ fileCount: 1, totalBytes: 3, litigationIncluded: false });
   });
 
   it('erreur en cours de flux : destroy du flux, rejet, pas d’audit', async () => {
@@ -673,8 +800,11 @@ describe('aucune écriture disque', () => {
       const source = readFileSync(path.join(__dirname, '../../src/lib/lease-endings/archive', file), 'utf8');
       const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
       expect(code).not.toMatch(
-        /writeFile|createWriteStream|mkdtemp|tmpdir|appendFile|mkdir|from 'fs'|require\('fs'\)|fs\/promises/
+        /writeFile|createWriteStream|mkdtemp|tmpdir|appendFile|mkdir|require\('fs'\)|fs\/promises/
       );
+      // Lecture de la taille (stat) seule admise : jamais d'autre appel au module fs.
+      expect(code).not.toMatch(/fsp\.(?!stat\()/);
+      expect(code.match(/from 'fs'/g) ?? []).toHaveLength(file === 'dossier-export.ts' ? 1 : 0);
     }
   });
 });

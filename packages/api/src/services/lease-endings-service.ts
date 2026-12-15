@@ -25,7 +25,7 @@ import { Prisma } from '@prisma/client';
 import type { LeaseOwnerInstruction, LeaseRenewalMode, RentalLeaseType } from '@prisma/client';
 import { AuditActionKey } from '../types/audit-types';
 import { BadRequestError, NotFoundError } from '../middleware/error-middleware';
-import { logAuditEvent } from './audit-service';
+import { recordAuditEvent } from './audit-service';
 import { prisma } from '../utils/database';
 import { applyLeaseSearch } from '../lib/rental/lease-list-filters';
 import {
@@ -176,7 +176,11 @@ export function computeCounters(candidates: LeaseEndingCandidate[]): LeaseEnding
 
 const dayOrNull = (d: Date | null): Day | null => (d ? toIsoDay(d) : null);
 
-export function toLeaseEndingRow(c: LeaseEndingCandidate): LeaseEndingRow {
+/**
+ * `canViewLitigation` : sans `RENTAL_LITIGATION_VIEW`, l'identifiant du dossier de contentieux
+ * disparaît (`null`) ; la situation « contentieux » et le compteur restent affichés.
+ */
+export function toLeaseEndingRow(c: LeaseEndingCandidate, canViewLitigation = true): LeaseEndingRow {
   return {
     lease: {
       id: c.leaseId,
@@ -203,7 +207,7 @@ export function toLeaseEndingRow(c: LeaseEndingCandidate): LeaseEndingRow {
     autoRenewalBlockedReason: c.autoRenewalBlockedReason,
     openNoticeId: c.openNotice?.id ?? null,
     openExitId: c.openExitId,
-    openLegalCaseId: c.openLegalCaseId,
+    openLegalCaseId: canViewLitigation ? c.openLegalCaseId : null,
     ownerInstruction: c.ownerInstruction?.value ?? null
   };
 }
@@ -324,7 +328,7 @@ export async function listLeaseEndings(
   tenantId: string,
   query: ListLeaseEndingsQuery,
   pagination: { page: number; limit: number },
-  options: { today?: Date } = {}
+  options: { today?: Date; canViewLitigation?: boolean } = {}
 ) {
   const { period, inPeriod } = await loadPerimeter(tenantId, query, options.today);
   const counters = computeCounters(inPeriod);
@@ -341,7 +345,7 @@ export async function listLeaseEndings(
 
   const { page, limit } = pagination;
   const total = sorted.length;
-  const data = sorted.slice((page - 1) * limit, page * limit).map(toLeaseEndingRow);
+  const data = sorted.slice((page - 1) * limit, page * limit).map(c => toLeaseEndingRow(c, options.canViewLitigation));
   return {
     data,
     pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
@@ -470,6 +474,16 @@ export async function getLeaseEndingTerms(tenantId: string, leaseId: string, opt
   return toEndingTerms(await loadOne(tenantId, leaseId, options));
 }
 
+/** Charge utile d'audit des conditions de fin de bail : aucune donnée personnelle, aucun texte libre. */
+function endingTermsAuditPayload(body: UpdateEndingTermsBody): Record<string, unknown> {
+  const { ownerInstruction, terminationClause, ...rest } = body;
+  const payload: Record<string, unknown> = { fields: Object.keys(body), ...rest };
+  if (terminationClause !== undefined) payload.terminationClause = terminationClause;
+  if (ownerInstruction !== undefined)
+    payload.ownerInstruction = ownerInstruction === null ? null : ownerInstruction.value;
+  return payload;
+}
+
 const dayDate = (d: string) => new Date(`${d}T00:00:00.000Z`);
 
 export async function updateLeaseEndingTerms(
@@ -491,7 +505,7 @@ export async function updateLeaseEndingTerms(
     data.operation_start_date = body.operationStartDate === null ? null : dayDate(body.operationStartDate);
   }
 
-  const changes = await prisma.$transaction(async tx => {
+  await prisma.$transaction(async tx => {
     // Écriture liée à un bail : bail introuvable / d'une autre agence = 404, clos = 409.
     await assertLeaseWritable(tx, tenantId, leaseId);
     const before = await tx.rentalLease.findFirst({
@@ -532,19 +546,21 @@ export async function updateLeaseEndingTerms(
 
     const diff: Record<string, { before: unknown; after: unknown }> = {};
     for (const [key, after] of Object.entries(data)) {
+      // La note de l'instruction est un texte libre : jamais dans le journal.
+      if (key === 'owner_instruction_note') continue;
       diff[key] = { before: (before as Record<string, unknown>)[key] ?? null, after: after ?? null };
     }
-    return diff;
-  });
 
-  logAuditEvent({
-    actorUserId,
-    tenantId,
-    actionKey: AuditActionKey.RENTAL_LEASE_UPDATED,
-    entityType: 'RENTAL_LEASE',
-    entityId: leaseId,
-    payload: { kind: 'ENDING_TERMS', fields: Object.keys(body) },
-    changes
+    // Dans la transaction de l'écriture : valeurs d'énumération, nombres et dates seulement.
+    await recordAuditEvent(tx, {
+      actorUserId,
+      tenantId,
+      actionKey: AuditActionKey.RENTAL_LEASE_ENDING_TERMS_UPDATED,
+      entityType: 'RENTAL_LEASE',
+      entityId: leaseId,
+      payload: endingTermsAuditPayload(body),
+      changes: diff
+    });
   });
 
   return getLeaseEndingTerms(tenantId, leaseId, options);
@@ -575,26 +591,28 @@ export async function bulkUpdateEndingTerms(tenantId: string, body: BulkEndingTe
 
   let updated = 0;
   if (eligible.length > 0) {
-    const result = await prisma.rentalLease.updateMany({
-      where: { tenant_id: tenantId, id: { in: eligible }, closed_at: null, status: { in: ['ACTIVE', 'SUSPENDED'] } },
-      data: {
-        renewal_mode: body.renewalMode,
-        ...(body.renewalTermMonths !== undefined ? { renewal_term_months: body.renewalTermMonths } : {})
-      }
-    });
-    updated = result.count;
-    logAuditEvent({
-      actorUserId,
-      tenantId,
-      actionKey: AuditActionKey.RENTAL_LEASE_UPDATED,
-      entityType: 'RENTAL_LEASE_ENDING_TERMS_BULK',
-      entityId: tenantId,
-      payload: {
-        kind: 'ENDING_TERMS_BULK',
-        leaseIds: eligible,
-        renewalMode: body.renewalMode,
-        renewalTermMonths: body.renewalTermMonths ?? null
-      }
+    updated = await prisma.$transaction(async tx => {
+      const result = await tx.rentalLease.updateMany({
+        where: { tenant_id: tenantId, id: { in: eligible }, closed_at: null, status: { in: ['ACTIVE', 'SUSPENDED'] } },
+        data: {
+          renewal_mode: body.renewalMode,
+          ...(body.renewalTermMonths !== undefined ? { renewal_term_months: body.renewalTermMonths } : {})
+        }
+      });
+      await recordAuditEvent(tx, {
+        actorUserId,
+        tenantId,
+        actionKey: AuditActionKey.RENTAL_LEASE_ENDING_TERMS_UPDATED,
+        entityType: 'RENTAL_LEASE_ENDING_TERMS_BULK',
+        entityId: tenantId,
+        payload: {
+          bulk: true,
+          leaseIds: eligible,
+          renewalMode: body.renewalMode,
+          renewalTermMonths: body.renewalTermMonths ?? null
+        }
+      });
+      return result.count;
     });
   }
   return { updated, skipped };
@@ -643,19 +661,22 @@ export async function updateLeaseEndingSettings(
     otherTenantNoticeMonths: settings.noticeMonths.OTHER.tenant,
     updatedByUserId: actorUserId
   };
-  const row = await prisma.rentalLeaseEndingSettings.upsert({
-    where: { tenantId },
-    create: { tenantId, ...columns },
-    update: columns
-  });
-
-  logAuditEvent({
-    actorUserId,
-    tenantId,
-    actionKey: AuditActionKey.RENTAL_LEASE_UPDATED,
-    entityType: 'RENTAL_LEASE_ENDING_SETTINGS',
-    entityId: row.id,
-    payload: { kind: 'ENDING_SETTINGS', settings: settings as unknown as Record<string, unknown> }
+  const row = await prisma.$transaction(async tx => {
+    const saved = await tx.rentalLeaseEndingSettings.upsert({
+      where: { tenantId },
+      create: { tenantId, ...columns },
+      update: columns
+    });
+    // Réglages : nombres, booléens et listes de jours seulement, aucun texte libre.
+    await recordAuditEvent(tx, {
+      actorUserId,
+      tenantId,
+      actionKey: AuditActionKey.RENTAL_LEASE_ENDING_SETTINGS_UPDATED,
+      entityType: 'RENTAL_LEASE_ENDING_SETTINGS',
+      entityId: saved.id,
+      payload: { settings: settings as unknown as Record<string, unknown> }
+    });
+    return saved;
   });
 
   return settingsResponse(rowToSettings(row), false, row.updatedAt);

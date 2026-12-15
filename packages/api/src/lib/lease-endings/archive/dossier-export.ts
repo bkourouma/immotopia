@@ -17,14 +17,19 @@
  *     (`safeEntryName`), jamais d'un titre ou d'un nom de fichier saisi ;
  *   - SHA-256 calculé sur les octets réellement écrits ; le sommaire est écrit
  *     EN DERNIER ;
- *   - 500 Mo et 2000 fichiers au plus (413), plus un garde-fou sur les octets lus.
+ *   - 500 Mo et 2000 fichiers au plus (413), plus un garde-fou sur les octets lus ;
+ *   - un fichier de plus de `DOSSIER_MAX_FILE_BYTES` n'est jamais lu en mémoire : contrôlé sur
+ *     `size_bytes` (colonne), puis sur la taille réelle du fichier (stat) AVANT la lecture ; il est
+ *     listé « non inclus » au sommaire avec sa raison ;
+ *   - journal d'audit : au-delà de `DOSSIER_MAX_JOURNAL_ROWS` lignes, les plus RÉCENTES sont gardées
+ *     (remises en ordre chronologique) et le sommaire le dit.
  *
- * Photos des états des lieux : non incluses (dit au sommaire). Clé d'audit
- * dédiée souhaitée : `RENTAL_LEASE_DOSSIER_EXPORTED` ; en attendant,
- * `RENTAL_LEASE_UPDATED` avec `payload.kind = 'DOSSIER_EXPORTED'`.
+ * Photos des états des lieux : non incluses (dit au sommaire). Journal d'audit :
+ * clé dédiée `RENTAL_LEASE_DOSSIER_EXPORTED`, charge utile sans donnée personnelle.
  */
 import archiver from 'archiver';
 import { createHash } from 'crypto';
+import { promises as fsp } from 'fs';
 import * as path from 'path';
 import type { Writable } from 'stream';
 import { z } from 'zod';
@@ -36,7 +41,9 @@ import { CSV_BOM, csvLine } from '../../../services/tenant-data-export/csv';
 import { AuditActionKey } from '../../../types/audit-types';
 import { prisma } from '../../../utils/database';
 import { logger } from '../../../utils/logger';
-import { getLeaseAttachmentFile } from '../attachments';
+import { getGeneratedDocumentsDir, getLegacyGeneratedDocumentsDir, isInsideDir } from '../../../utils/assets-paths';
+import { privateUploadPath, privateUploadReadRoots } from '../../files/private-files';
+import { ATTACHMENTS_FOLDER, getLeaseAttachmentFile } from '../attachments';
 import { loadLeaseRefs } from '../exit/exit-dto';
 import { buildSummaryCsv, buildSummaryPdf, type DossierSummaryModel, type SummaryEntry } from './dossier-summary-pdf';
 
@@ -46,6 +53,8 @@ import { buildSummaryCsv, buildSummaryPdf, type DossierSummaryModel, type Summar
 
 export const DOSSIER_MAX_TOTAL_BYTES = 500 * 1024 * 1024;
 export const DOSSIER_MAX_FILES = 2000;
+/** Taille maximale d'un fichier de l'archive : au-delà il est listé « non inclus », jamais lu en mémoire. */
+export const DOSSIER_MAX_FILE_BYTES = 100 * 1024 * 1024;
 /** Lignes du journal d'audit exportées au plus. */
 export const DOSSIER_MAX_JOURNAL_ROWS = 5000;
 export const DOSSIER_TOO_LARGE_CODE = 'DOSSIER_TOO_LARGE';
@@ -56,6 +65,12 @@ const TOO_LARGE_MESSAGE =
 const TOO_MANY_MESSAGE = `Le dossier contient trop de fichiers (plus de ${DOSSIER_MAX_FILES}). Exportez les pièces par lots ou contactez le support.`;
 const MSG_LEASE = 'Bail introuvable.';
 const MISSING_REMARK = 'fichier introuvable';
+
+const megabytes = (bytes: number): string => (bytes / (1024 * 1024)).toFixed(1).replace('.', ',');
+
+/** Raison affichée au sommaire pour un fichier laissé hors de l'archive. */
+const tooBigRemark = (bytes: number): string =>
+  `non inclus : fichier trop volumineux (${megabytes(bytes)} Mo, maximum ${megabytes(DOSSIER_MAX_FILE_BYTES)} Mo par fichier)`;
 
 const ALLOWED_EXTENSIONS = new Set(['.pdf', '.docx', '.doc', '.png', '.jpg', '.jpeg', '.tiff', '.gif', '.webp']);
 const EXTENSION_BY_MIME: Record<string, string> = {
@@ -250,6 +265,9 @@ const DOCUMENT_SELECT = {
   legal_case_id: true,
   legal_case_step_id: true,
   payment_plan_id: true,
+  // Lus pour mesurer le fichier avant de le lire (jamais écrits dans l'archive ni au sommaire).
+  file_path: true,
+  file_url: true,
   paymentPlan: { select: { legalCaseId: true } }
 } satisfies Prisma.RentalDocumentSelect;
 
@@ -265,6 +283,10 @@ interface PlannedFile {
   type: string;
   date: string | null;
   sizeBytes: number | null;
+  /** Fichier jugé trop gros d'après `size_bytes` : jamais lu, listé « non inclus ». */
+  excludedRemark: string | null;
+  /** Emplacements possibles du fichier, tous vérifiés dans les dossiers privés autorisés. */
+  candidatePaths: string[];
 }
 
 interface PlannedCsv {
@@ -309,7 +331,37 @@ function documentStem(row: DocumentRow): string {
   return parts.filter(Boolean).join('-');
 }
 
-function planFiles(rows: DocumentRow[]): PlannedFile[] {
+/** Emplacements disque du fichier d'un document, limités aux dossiers privés de CE bail et de CETTE agence. */
+function candidatePathsOf(row: DocumentRow, tenantId: string, leaseId: string): string[] {
+  if (row.origin === 'UPLOADED') {
+    const relative = privateUploadPath(row.file_url, [...ATTACHMENTS_FOLDER, tenantId, leaseId]);
+    if (!relative) return [];
+    return privateUploadReadRoots()
+      .map(root => ({ root: path.resolve(root), absolute: path.resolve(root, relative) }))
+      .filter(({ root, absolute }) => absolute.startsWith(root + path.sep))
+      .map(({ absolute }) => absolute);
+  }
+  if (!row.file_path) return [];
+  const resolved = path.resolve(row.file_path);
+  const allowed = [getGeneratedDocumentsDir(), getLegacyGeneratedDocumentsDir()].some(base =>
+    isInsideDir(resolved, path.join(base, tenantId))
+  );
+  return allowed ? [resolved] : [];
+}
+
+/** Taille réelle du fichier (stat, sans le lire) ; `null` si aucun emplacement n'existe. */
+async function sizeOnDisk(file: PlannedFile): Promise<number | null> {
+  for (const candidate of file.candidatePaths) {
+    try {
+      return (await fsp.stat(candidate)).size;
+    } catch {
+      // Emplacement suivant.
+    }
+  }
+  return null;
+}
+
+function planFiles(rows: DocumentRow[], tenantId: string, leaseId: string): PlannedFile[] {
   const counters = new Map<DossierFolder, number>();
   const sorted = rows
     .map(row => ({ row, folder: classifyDossierDocument(row).folder }))
@@ -327,7 +379,10 @@ function planFiles(rows: DocumentRow[]): PlannedFile[] {
       title: row.title?.trim() || row.document_number || `Document ${index}`,
       type: typeLabel(row),
       date: day(date) || null,
-      sizeBytes: row.size_bytes ?? null
+      sizeBytes: row.size_bytes ?? null,
+      excludedRemark:
+        row.size_bytes != null && row.size_bytes > DOSSIER_MAX_FILE_BYTES ? tooBigRemark(row.size_bytes) : null,
+      candidatePaths: candidatePathsOf(row, tenantId, leaseId)
     };
   });
 }
@@ -356,6 +411,8 @@ interface DossierTables {
   exits: PlannedCsv;
   notices: PlannedCsv;
   journal: PlannedCsv;
+  /** Vrai si le journal compte plus de lignes que le plafond : seules les plus récentes sont exportées. */
+  journalTruncated: boolean;
   litigation: PlannedCsv[];
 }
 
@@ -556,7 +613,8 @@ async function loadTables(
         ])
       )
     },
-    journal: { path: '10-journal.csv', title: 'Journal d’audit du bail', content: journal },
+    journal: { path: '10-journal.csv', title: 'Journal d’audit du bail', content: journal.content },
+    journalTruncated: journal.truncated,
     litigation: litigation?.csvs ?? []
   };
 }
@@ -740,8 +798,12 @@ async function loadLitigation(tenantId: string, leaseId: string): Promise<{ csvs
 }
 
 /** Journal d'audit de l'agence limité aux objets du bail ; ni charge utile, ni IP, ni agent. */
-async function loadJournal(tenantId: string, entityIds: string[], canLitigation: boolean): Promise<string> {
-  const rows = await prisma.auditLog.findMany({
+async function loadJournal(
+  tenantId: string,
+  entityIds: string[],
+  canLitigation: boolean
+): Promise<{ content: string; truncated: boolean }> {
+  const found = await prisma.auditLog.findMany({
     where: {
       tenantId,
       visibility: 'TENANT',
@@ -764,10 +826,14 @@ async function loadJournal(tenantId: string, entityIds: string[], canLitigation:
       actorLabel: true,
       actorType: true
     },
-    orderBy: { createdAt: 'asc' },
-    take: DOSSIER_MAX_JOURNAL_ROWS
+    // Les plus RÉCENTES d'abord : au-delà du plafond, ce sont les plus anciennes qui sont laissées.
+    orderBy: { createdAt: 'desc' },
+    take: DOSSIER_MAX_JOURNAL_ROWS + 1
   });
-  return table(
+  const truncated = found.length > DOSSIER_MAX_JOURNAL_ROWS;
+  // Remise en ordre chronologique, comme le fichier l'a toujours été.
+  const rows = found.slice(0, DOSSIER_MAX_JOURNAL_ROWS).reverse();
+  const content = table(
     ['Date', 'Action', 'Type d’objet', 'Identifiant', 'Résultat', 'Acteur'],
     rows.map(r => [
       r.createdAt,
@@ -778,6 +844,7 @@ async function loadJournal(tenantId: string, entityIds: string[], canLitigation:
       r.actorType === 'SUPER_ADMIN' ? 'Plateforme' : r.actorLabel
     ])
   );
+  return { content, truncated };
 }
 
 // ---------------------------------------------------------------------------
@@ -810,10 +877,10 @@ export async function prepareLeaseDossierExport(input: LeaseDossierExportInput):
     take: DOSSIER_MAX_FILES + 1
   });
   if (documents.length > DOSSIER_MAX_FILES) throw new AppError(TOO_MANY_MESSAGE, 413, DOSSIER_TOO_LARGE_CODE);
-  const storedBytes = documents.reduce((sum, row) => sum + (row.size_bytes ?? 0), 0);
+  const files = planFiles(documents, tenantId, leaseId);
+  // Les fichiers trop gros ne seront pas lus : ils ne comptent pas dans la taille de l'archive.
+  const storedBytes = files.reduce((sum, file) => (file.excludedRemark ? sum : sum + (file.sizeBytes ?? 0)), 0);
   if (storedBytes > DOSSIER_MAX_TOTAL_BYTES) throw new AppError(TOO_LARGE_MESSAGE, 413, DOSSIER_TOO_LARGE_CODE);
-
-  const files = planFiles(documents);
   const tables = await loadTables(
     tenantId,
     leaseId,
@@ -837,7 +904,12 @@ export async function prepareLeaseDossierExport(input: LeaseDossierExportInput):
     },
     notes: [
       'Les photos des états des lieux ne sont pas incluses dans cette archive : seul le récapitulatif l’est.',
-      'Les documents annulés ne sont pas inclus.'
+      'Les documents annulés ne sont pas inclus.',
+      ...(tables.journalTruncated
+        ? [
+            `Le journal d’audit compte plus de ${DOSSIER_MAX_JOURNAL_ROWS} lignes : seules les ${DOSSIER_MAX_JOURNAL_ROWS} plus récentes sont exportées.`
+          ]
+        : [])
     ]
   };
 
@@ -923,6 +995,22 @@ async function streamArchive(job: StreamJob): Promise<void> {
       ...job.files.map(file => ({
         path: `${file.folder}/${String(file.index).padStart(3, '0')}`,
         run: async () => {
+          // Taille contrôlée AVANT la lecture : colonne `size_bytes`, puis taille réelle du fichier.
+          const onDisk = file.excludedRemark ? null : await sizeOnDisk(file);
+          const tooBig =
+            file.excludedRemark ?? (onDisk !== null && onDisk > DOSSIER_MAX_FILE_BYTES ? tooBigRemark(onDisk) : null);
+          if (tooBig) {
+            entries.push({
+              path: entryPath(file, file.hintExtension),
+              title: file.title,
+              type: file.type,
+              date: file.date,
+              sizeBytes: onDisk ?? file.sizeBytes,
+              sha256: null,
+              remark: tooBig
+            });
+            return;
+          }
           const found = await readDocument(job, file);
           if (!found) {
             entries.push({
@@ -978,10 +1066,10 @@ async function streamArchive(job: StreamJob): Promise<void> {
     logAuditEvent({
       actorUserId: job.actorUserId,
       tenantId: job.tenantId,
-      actionKey: AuditActionKey.RENTAL_LEASE_UPDATED,
+      actionKey: AuditActionKey.RENTAL_LEASE_DOSSIER_EXPORTED,
       entityType: 'RENTAL_LEASE',
       entityId: job.leaseId,
-      payload: { kind: 'DOSSIER_EXPORTED', fileCount, totalBytes, litigationIncluded: job.litigationIncluded }
+      payload: { fileCount, totalBytes, litigationIncluded: job.litigationIncluded }
     });
   } catch (error) {
     logger.warn('Journal d’audit de l’export du dossier non écrit', {
