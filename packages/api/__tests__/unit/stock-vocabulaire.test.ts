@@ -190,12 +190,25 @@ describe('vocabulaire du contrôle du stock (spec §4)', () => {
     expect(texts.flatMap(text => forbiddenIn(String(text)))).toEqual([]);
   });
 
+  // Textes du générateur de documents (sinistres d'assurance, avertissement
+  // anti-fraude d'un courrier de changement de coordonnées) : leur vocabulaire
+  // (« vol », « vandalisme »...) est légitime et hors du module stock.
+  // On teste la clé française, pas la valeur.
+  const DOCUMENT_GENERATOR_ALLOWED_KEYS = new Set([
+    'Ajouter un avertissement contre la fraude (confirmer par téléphone)',
+    'Informe un locataire ou un propriétaire d\u2019un changement de coordonnées, de compte de paiement ou de gestionnaire, avec la date d\u2019effet, une période de transition et un avertissement contre la fraude.',
+    'Vandalisme, effraction, vol',
+    'vol',
+    'Vol, effraction, vandalisme'
+  ]);
+
   for (const language of ['en', 'ar'] as const) {
     it(`aucun mot interdit dans le catalogue ${language} du serveur`, () => {
       const catalog = JSON.parse(
         fs.readFileSync(path.join(SRC, 'i18n', 'locales', `${language}.json`), 'utf8')
       ) as Record<string, string>;
       const offenders = Object.entries(catalog)
+        .filter(([key]) => !DOCUMENT_GENERATOR_ALLOWED_KEYS.has(key))
         .flatMap(([key, value]) => [key, value])
         .filter(text => forbiddenIn(text).length > 0);
       expect(offenders).toEqual([]);
