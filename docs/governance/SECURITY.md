@@ -373,7 +373,8 @@ autre type autorisé de la même famille (image ou vidéo : un PNG nommé `.jpg`
 Il est appelé notamment pour les médias et documents de bien, les pièces jointes
 de maintenance, le logo d'agence, les pièces de syndic, les images de diffusion
 WhatsApp, l'image de configuration WhatsApp et les justificatifs de facturation
-plateforme. Les modèles DOCX sont bornés avant d'être confiés à PizZip
+plateforme, ainsi que les pièces déposées d'un bail et le préavis du portail
+locataire (section 12 sexies). Les modèles DOCX sont bornés avant d'être confiés à PizZip
 (`utils/docx-limits.ts`, appelé par `services/document-template-service.ts`,
 `services/docx-renderer.ts` et `lib/pdf-convert/sanitize-docx.ts`) : 2000
 entrées au plus, 20 Mo décompressés au total, 20 Mo par entrée binaire et 5 Mo
@@ -1766,6 +1767,340 @@ refusé (401) **et** sa session est fermée (`REVOKED`) : sans cette fermeture, 
 (409) bloquerait le super-admin jusqu'à l'échéance de 30 minutes. Il lui suffit de rouvrir un
 accès. Éviter d'avoir un accès ouvert pendant un déploiement (DEPLOIEMENT.md).
 
+## 12 sexies. Fin de bail, contentieux et archivage (spec 053)
+
+Menace : un utilisateur d'agence ou un client de portail lit ou écrit hors de son périmètre (une
+autre agence, un dossier de contentieux sans le droit, le bail d'un autre locataire) ; un fichier
+déposé est servi tel quel ou exécuté ; un bail clos est modifié ; un export de dossier emporte plus
+que ce que le droit de l'appelant permet. Les mesures générales des sections 4 (isolation et
+IDOR) et 5 (fichiers privés) s'appliquent telles quelles. Cette section couvre ce que la spec
+[053](../../specs/053-fin-de-bail-expulsion/spec.md) ajoute : les pièces et documents de fin de
+bail (`lib/lease-endings/`), les droits de contentieux et d'archivage, les deux portails, la
+clôture et l'export du dossier. Les routes sont posées avec leur chemin et leurs gardes
+(`authenticate`, `requireTenantAccess`, `requirePermission` ou `requireAllPermissions`), jamais en
+`router.use` nu sur `/api` (`routes/lease-*-routes.ts`, `legal-cases-routes.ts`).
+
+### Droits
+
+| Droit                                                 | Ce qu'il ouvre                                                                                                                                                                                                                    | Détenu par défaut par                                                 |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `RENTAL_LITIGATION_VIEW`                              | Lire dossiers, intervenants, échéanciers, journal d'un dossier, et les pièces et documents rattachés à un dossier ; inclure le contentieux dans l'export du dossier                                                               | `TENANT_ADMIN`, `TENANT_MANAGER`, `TENANT_ACCOUNTANT` (lecture seule) |
+| `RENTAL_LITIGATION_MANAGE`                            | Ouvrir et conduire un dossier (frais, audiences, accord du propriétaire, échéanciers, intervenants) ; déposer ou modifier une pièce de dossier ; générer un document de contentieux ; envoyer en signature un document de dossier | `TENANT_ADMIN`, `TENANT_MANAGER`                                      |
+| `RENTAL_LEASES_ARCHIVE`                               | Clore, archiver, désarchiver, liste de conservation, réglages de fin de bail de l'agence (`PUT …/settings/lease-endings`)                                                                                                         | `TENANT_ADMIN`, `TENANT_MANAGER`                                      |
+| `RENTAL_LEASES_ARCHIVE` **et** `TENANT_SETTINGS_EDIT` | Rouvrir un bail clos (`requireAllPermissions`, `routes/lease-archive-routes.ts`) : le gestionnaire reçoit `TENANT_SETTINGS_VIEW` seulement (`prisma/seeds/rbac-seed.ts`), la réouverture reste donc à l'administrateur            | `TENANT_ADMIN`                                                        |
+| `RENTAL_LEASES_VIEW` **et** `RENTAL_DOCUMENTS_VIEW`   | Exporter le dossier d'un bail (ZIP)                                                                                                                                                                                               | selon les rôles de l'agence                                           |
+
+Les trois droits nouveaux sont créés et attribués aux rôles ci-dessus par la migration
+`20261214090000_fin_de_bail_expulsion` (section E) ; `ACCOUNTANT_RENTAL_READ_PERMISSION_KEYS`
+(`prisma/seeds/rental-permissions-seed.ts`) porte la lecture du contentieux pour le comptable. Un
+profil personnalisé ne les reçoit que si l'agence les lui attribue.
+
+Où le droit est vérifié : par la garde de la route (`requirePermission`), puis, pour tout objet de
+contentieux atteint par une route qui n'est pas celle du contentieux, par le service avec
+`hasPermission(userId, droit, tenantId)` : `lib/lease-endings/attachments.ts` (liste,
+téléchargement, dépôt, modification), `lib/lease-endings/documents/generate.ts`
+(`assertCanGenerate`, `RENTAL_LITIGATION_MANAGE`, 403), `lib/signature/sources/rental-document.ts`
+(`assertLitigationAccess`, 404 sans `RENTAL_LITIGATION_MANAGE`), `services/rental-document-service.ts`
+et `controllers/document-generation-controller.ts` (liste et lecture, filtre sur `legal_case_id`),
+`lib/lease-endings/archive/dossier-export.ts` (export). Sans le droit, un objet de contentieux
+atteint par une route générique répond la même 404 qu'un objet inexistant (aucun oracle
+d'existence) ; les routes propres au contentieux répondent 403 par la garde de route.
+
+### Pièces déposées et documents générés
+
+Une pièce reçue (acte signifié, décision, accusé de réception, photo) est un `RentalDocument`
+d'origine `UPLOADED` ; un document produit par l'application est d'origine `GENERATED`. Une seule
+liste, un seul téléchargement contrôlé (`lib/lease-endings/attachments.ts`,
+`controllers/lease-attachments-controller.ts`, `routes/lease-attachments-routes.ts`).
+
+- **Stockage privé.** `uploads/rental/lease-attachments/<agence>/<bail>/<uuid>.<ext>` : segment
+  d'agence validé (`[A-Za-z0-9_-]{1,64}`), nom généré (`randomUUID`), écriture exclusive (`wx`),
+  extension tirée du **type réel**, jamais du nom envoyé. La base garde l'identifiant de stockage
+  `/uploads/...` dans `file_url` ; ce dossier n'est jamais servi en statique (liste blanche de
+  `middleware/uploads-access-middleware.ts`, section 5) et le fichier ne sort que par la route de
+  téléchargement. La relecture passe par `lib/files/private-files.ts` : `privateUploadPath` n'admet
+  que le dossier exact de CE bail de CETTE agence (sans `..`, `/`, `\`), `readPrivateUpload`
+  vérifie que le chemin résolu reste sous la racine des téléversements. Un fichier généré est relu
+  par son `file_path` seulement s'il se trouve sous le dossier des documents générés **de
+  l'agence** (`readGeneratedFile`, `isInsideDir`) ; sinon 404.
+- **Type réel, taille, empreinte.** La route enchaîne le filtre multer de `uploadDocument`
+  (`middleware/upload-middleware.ts` : type déclaré PDF, DOC, DOCX, JPEG, PNG ou TIFF, **10 Mo**,
+  1 fichier, 8 champs, 100 Ko par champ ; dépassement de taille : 413 par `error-middleware`), puis
+  `assertUploadMatchesDeclaredType` (`utils/file-signature.ts`) avec `ATTACHMENT_ALLOWED_KINDS`
+  (`pdf`, `doc`, `docx`, `jpg`, `png`, `tiff`) : les octets d'en-tête décident, un contenu qui ne
+  correspond pas au type déclaré ou à la liste est refusé en 400 avant toute écriture sur le
+  disque. Le type MIME enregistré est celui du type réel (`MIME_BY_KIND`), pas celui du client ;
+  l'empreinte SHA-256 est calculée sur les octets reçus et enregistrée (`file_hash`) ; le nom
+  d'origine est nettoyé (`sanitizeOriginalFilename` : sans dossier, caractère de contrôle ni
+  réservé, 255 caractères) et ne sert que de libellé. Si l'écriture en base échoue (bail clos,
+  contrainte), le fichier est supprimé : aucun orphelin.
+- **Réponses.** Un `DocumentRef` construit champ par champ (`DOCUMENT_REF_SELECT`, `toDocumentRef`),
+  avec un `downloadPath` relatif à l'API ; jamais `file_url`, `file_path` ni chemin disque ;
+  l'auteur n'est lu que par `select` sur `User` (`id`, `fullName`).
+- **Téléchargement.** `RENTAL_DOCUMENTS_VIEW` à la route ; la ligne est lue avec `id`, `tenant_id` et
+  `lease_id` (un document d'un autre bail ou d'une autre agence : même 404) ; un document qui porte
+  un dossier de contentieux exige `RENTAL_LITIGATION_VIEW`, sinon 404 ; un identifiant mal formé
+  répond 404. En-têtes : `Content-Disposition: attachment; filename*=UTF-8''…` (nom assaini par
+  `downloadName`, extension du fichier stocké), `Content-Type` dérivé de l'extension du fichier
+  stocké (`application/octet-stream` pour un inconnu, jamais `text/html`),
+  `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff` (posé par le contrôleur).
+- **Dépôt et modification.** `RENTAL_DOCUMENTS_EDIT` à la route ; en plus : une pièce rattachée à
+  un congé ou à une sortie exige `RENTAL_LEASES_EDIT` (403), une pièce rattachée à un dossier de
+  contentieux exige `RENTAL_LITIGATION_MANAGE` (404 sinon), et une pièce rattachée à un échéancier
+  qui relève d'un dossier prend la même protection. Chaque identifiant du corps (congé, sortie,
+  étape, dossier, échéancier) est relu dans l'agence **et** dans le bail (`resolveLinks`) ; le
+  schéma du champ `payload` est strict. Un document généré ne se modifie pas. L'écriture passe par
+  `assertLeaseWritable` dans la transaction (bail clos : 409).
+- **Liste.** Les pièces de contentieux sont exclues **dans la requête** pour qui n'a pas
+  `RENTAL_LITIGATION_VIEW` : le total n'en tient pas compte non plus. Les documents annulés
+  (`VOID`) ou remplacés (`SUPERSEDED`) ne sont pas listés.
+- **Visibilité par portail.** Colonnes `RentalDocument.visible_to_tenant` et `visible_to_owner`. Une
+  pièce déposée vaut `false` par défaut. Les portails (routes de fin de bail et listes de
+  `services/tenant-portal-service.ts` et `services/owner-portal-service.ts`) ne servent que les
+  documents `origin = GENERATED`, `status = FINAL` et visibles pour ce portail : **aucune pièce
+  déposée par l'agence n'est exposée aux portails**, quelle que soit la valeur de l'indicateur. La
+  visibilité d'un document généré est posée à la génération, par type
+  (`lib/lease-endings/documents/doc-type-registry.ts`) : par exemple la demande d'instruction
+  seulement au propriétaire, la convocation à l'état des lieux seulement au locataire, le
+  bordereau de transmission à personne, la fiche de suivi du dossier seulement au propriétaire.
+- **Génération.** `RENTAL_DOCUMENTS_GENERATE` à la route ; un type de contentieux ou d'échéancier
+  (ou une génération qui désigne un dossier ou un échéancier) exige `RENTAL_LITIGATION_MANAGE`
+  (403), contrôlé **avant** toute lecture ou écriture. `RentalDocument.metadata` ne reçoit que les
+  métadonnées vérifiées du constructeur de contexte et sept champs saisis déclarés par le type
+  (`STORED_EXTRA_FIELDS` : lieu et date de rendez-vous, pièces à apporter, délai, loyer et durée
+  proposés, date de libération) ; un identifiant reçu n'est jamais stocké tel quel. Un document de
+  dossier ou d'échéancier ne se remplace qu'avec `RENTAL_LITIGATION_MANAGE`. Audit
+  `DOCUMENT_GENERATED` (type, numéro, modèle, bail).
+- **Signature et scellement.** Seuls les types de `SIGNABLE_DOC_TYPES` partent en signature
+  électronique (avenant de renouvellement, procès-verbal de remise des clés, protocole d'accord de
+  paiement) et le document doit être `FINAL` ; le protocole d'accord, rattaché à un échéancier de
+  dossier, exige `RENTAL_LITIGATION_MANAGE` pour être envoyé, lu ou signé (sinon 404). Une fois la
+  demande scellée, `onSealed` pose `metadata.signature` : le document n'est plus remplaçable ni
+  signable une seconde fois (409).
+- **Limite assumée.** Les fichiers déposés sont conservés et servis tels quels après le contrôle
+  du type réel : pas d'analyse antivirale, et l'empreinte enregistrée n'est pas revérifiée au
+  téléchargement (§13).
+
+### Portails
+
+Un portail ne reçoit jamais l'identifiant d'agence, de bail ou de bien d'une requête : tout vient
+du contexte posé par les middlewares d'accès (`req.tenantPortal`, `req.ownerPortal`), relu en
+base à chaque appel. Les services (`lib/lease-endings/portal/`, façade
+`services/portal-lease-ending-service.ts`) construisent **chaque réponse champ par champ** (types
+de sortie explicites, `select` Prisma explicites) : aucune ligne Prisma n'est étalée, aucune
+coordonnée d'intervenant, note interne, journal ni chemin de fichier n'en sort ; les liens de
+téléchargement sont des chemins relatifs à `/api` vers les routes authentifiées
+(`/portal/tenant/lease-ending/documents/:id/download`, `/portal/owner/...`). Un identifiant hors
+périmètre, d'une autre agence ou mal formé répond la même `NotFoundError` qu'un objet inexistant.
+
+- **Locataire** (`routes/tenant-portal-lease-ending-routes.ts`, `requireTenantPortalAccess`). Le
+  bail est celui du contexte et est relu dans le périmètre du locataire (principal ou
+  colocataire) par `loadTenantScopedLease`. La consultation reste servie sur un bail terminé ou
+  clos ; toute écriture sur un bail terminé ou suspendu répond 403 `PORTAL_READ_ONLY` (garde
+  centrale du middleware, puis garde du service). La réponse ne porte que les préavis du locataire
+  (hors brouillon), un résumé de sortie limité (état, état des lieux, remise des clés, limite de
+  restitution du dépôt) et les liens vers l'accusé de réception et l'attestation de fin de bail
+  visibles pour lui.
+- **Préavis en ligne** (`POST /api/portal/tenant/lease-ending/notice`). Limiteur
+  `tenantPortalNoticeLimiter` (`middleware/rate-limit-middleware.ts`) : **5 requêtes par heure et
+  par compte** (clé `tenant-portal-notice:<userId>`, repli sur l'adresse du client si aucun
+  utilisateur n'est posé), 429 `RATE_LIMITED` ; en mémoire et par processus, comme les autres
+  limiteurs (§13), et toute tentative compte, aboutie ou non. Dépôt multipart : champ `payload`
+  (JSON, schéma strict, `confirm: true` obligatoire) et un fichier facultatif `file`, multer en
+  mémoire limité à **5 Mo**, 1 fichier, 10 champs, 100 Ko par champ (dépassement de taille : 413).
+  Ordre : charge utile, périmètre et lecture seule, **type réel de la pièce** (même liste que le
+  dépôt d'agence, 400 avant toute écriture), puis création du congé par le service des congés
+  (garde bail clos, doublon, délai : un préavis tardif est enregistré avec avertissement, jamais
+  perdu). La pièce jointe est enregistrée en catégorie « autre », **non visible** des portails,
+  rattachée au congé sans droit d'agence ; un échec d'enregistrement de la pièce ou de l'accusé
+  n'annule pas le congé (il est seulement journalisé dans les logs, §13).
+- **Propriétaire** (`routes/owner-portal-lease-ending-routes.ts`, `requireOwnerPortalAccess`).
+  Toute requête porte `tenant_id` et `property_id in (biens du propriétaire)`. La liste des fins de
+  bail couvre une **fenêtre de 12 mois** (terme dans les 12 mois à venir ; un bail terminé n'y
+  reste que 12 mois) et exclut les baux clos ; elle n'expose ni identifiant de locataire, ni
+  loyer, ni e-mail, ni téléphone, seulement le nom du locataire. L'**instruction** (renouveler,
+  reprendre, s'en remettre à l'agence ; note de 1 000 caractères) se donne **une seule fois par
+  terme** : écriture conditionnelle (`updateMany` sur le terme lu et l'absence d'instruction pour
+  ce terme, anti-course), bail non clos, terme non passé, situation sans procédure en cours ; sinon 409. Elle prévient les gestionnaires du bail.
+- **Dossiers de contentieux du propriétaire.** Seulement les dossiers `OPEN` des baux de ses
+  biens ; la réponse porte la référence, le bail, le bien, la phase, le libellé de l'étape en
+  cours, la prochaine échéance, le **total des seuls frais récupérables sur le locataire**
+  (`recoverableFromTenant`), la créance courante, l'état de l'accord et le lien de la fiche de
+  suivi ; **jamais** note, donnée libre, juridiction, numéro de rôle, intervenant, journal,
+  provision, montant d'un frais, ni identité du locataire. Le détail ajoute les étapes (hors « sans
+  objet ») et les audiences.
+- **Accord du propriétaire** (`POST …/legal-cases/:caseId/consent`, `decision` `GRANTED` ou
+  `REFUSED`, `confirm: true`). Donné par le propriétaire du bien, **une seule fois** : le dossier
+  doit être `OPEN`, le bail non clos et l'état d'accord `PENDING`, la mise à jour est conditionnelle
+  à cet état (409 sinon). Effet : l'état, la date, la voie (`OWNER_PORTAL`) et la note sont
+  enregistrés sur le dossier, une entrée `CONSENT_GRANTED` ou `CONSENT_REFUSED` est écrite dans le
+  journal du dossier (voie seulement, sans la note), et les gestionnaires sont prévenus. Le
+  passage à la phase judiciaire qui en dépend est tenu par le service du contentieux, hors de cette
+  section.
+- **Documents.** `getTenantPortalDocumentFile` et `getOwnerPortalDocumentFile`
+  (`lib/lease-endings/portal/portal-documents.ts`) ne servent qu'un document `GENERATED`, `FINAL`,
+  visible pour ce portail, du bail du locataire ou d'un bien du propriétaire, dans l'agence ;
+  envoi en pièce jointe avec `nosniff`. Règle volontaire : pas de blocage dur des documents de
+  contentieux dans les portails, la règle est `visible_to_*` (une mise en demeure, visible des deux
+  portails, se télécharge par son identifiant et figure dans leurs listes de documents).
+
+Tests : `__tests__/unit/portal-lease-ending.{tenant,owner,owner-legal,documents}.test.ts`,
+`portal-documents-visibility.test.ts`, `__tests__/api/portal-no-disk-paths.test.ts`.
+
+### Bail clos : lecture seule
+
+`assertLeaseWritable(client, tenantId, leaseId)` (`lib/lease-endings/lease-guards.ts`) relit
+`closed_at` du bail **de l'agence** : bail inconnu ou d'une autre agence = `NotFoundError` (jamais 409) ; bail clos = `AppError` 409 de code `LEASE_CLOSED`. Elle s'appelle en tête de l'écriture,
+dans la transaction quand il y en a une. Écritures gardées : dépôt et modification de pièce,
+génération de document (`lib/lease-endings/documents/generate.ts`,
+`services/document-generation-service.ts`), congés (`services/lease-notices-service.ts`), sorties,
+remise des clés et restitution du dépôt (`lib/lease-endings/exit/`,
+`services/lease-exit-service.ts`), contentieux, échéanciers et indemnité d'occupation
+(`services/legal-cases-service.ts`, `services/payment-plans-service.ts`,
+`lib/lease-endings/legal/occupancy-indemnity.ts`), conditions de fin de bail (la modification en
+masse refuse un bail clos ligne par ligne, `LEASE_CLOSED` dans `skipped`), cycle de vie
+(renouvellement, avenant, résiliation, révision de loyer : `lib/lease-lifecycle/service.ts`),
+modification, statut, colocataires et suppression d'un bail (`services/rental-lease-service.ts`),
+états des lieux (`lib/lease-inspections/service.ts`), remise en location anticipée, instruction et
+accord du portail propriétaire, préavis du portail locataire (par le service des congés).
+
+Exceptions voulues : la **réouverture** n'appelle pas la garde (c'est l'acte qui la lève) ; un
+**encaissement** et son affectation restent possibles sur un bail clos (création du paiement, lien
+de paiement Mobile Money et sa révocation, affectation) : un paiement reçu doit toujours pouvoir
+s'enregistrer. Le test transversal `__tests__/unit/lease-archive.readonly-routes.test.ts` fait deux
+choses : un inventaire statique de la pile réelle des routeurs (il échoue si une route d'écriture
+n'est pas listée comme gardée, exemptée avec sa raison ou en attente), puis une requête par route
+gardée sur un bail clos (409 `LEASE_CLOSED`, aucune écriture ; un bail d'une autre agence reste
+404). L'état de ce test et les routes encore sans garde sont en §13.
+
+Clôture, archivage, réouverture (`services/lease-archive-service.ts`) : une transaction par acte,
+ligne du bail verrouillée (`SELECT … FOR UPDATE`), contrôle de clôture recalculé **sous le
+verrou** (409 `LEASE_NOT_CLOSABLE` avec les motifs de blocage) : la seconde de deux clôtures
+simultanées voit `closed_at` et échoue. La réouverture exige un motif de 10 à 1 000 caractères et
+conserve qui, quand et pourquoi (`reopened_*`). La conservation est de 10 ans par défaut, réglable
+par agence ; **aucune suppression** n'existe : `flagRetentionExpired` et `GET …/leases/retention`
+signalent seulement.
+
+### Export du dossier
+
+`GET …/leases/:leaseId/dossier-export` (`controllers/lease-archive-controller.ts`,
+`lib/lease-endings/archive/dossier-export.ts`) ; droits `RENTAL_LEASES_VIEW` et
+`RENTAL_DOCUMENTS_VIEW`.
+
+- **Flux.** `prepareLeaseDossierExport` fait toutes les validations et lit toutes les métadonnées
+  **avant le moindre octet** (bail de l'agence, plafonds, droit de contentieux) ; `pipeTo` écrit
+  ensuite l'archive en flux (`archiver`), **un fichier à la fois** en mémoire, sans fichier
+  temporaire ni chemin disque dans l'archive. En-têtes : `application/zip`,
+  `Content-Disposition: attachment` (nom dérivé du numéro de bail assaini),
+  `Cache-Control: private, no-store`, `nosniff`.
+- **Plafonds.** 2 000 fichiers et 500 Mo au plus, contrôlés sur les métadonnées avant le flux
+  (`size_bytes`) : 413 de code `DOSSIER_TOO_LARGE`. Un garde-fou recompte les octets réellement lus
+  pendant le flux ; son dépassement survient après l'envoi des en-têtes, la connexion est alors
+  coupée (pas de 413 propre). Journal d'audit : 5 000 lignes au plus (`DOSSIER_MAX_JOURNAL_ROWS`,
+  les plus anciennes, sans mention au sommaire). Pas de plafond par fichier propre à l'export (les
+  pièces déposées sont bornées à 10 Mo au dépôt).
+- **Contentieux.** Sans `RENTAL_LITIGATION_VIEW`, les pièces et documents du contentieux sont
+  **filtrés dans la requête** (`nonLitigationDocumentWhere` : ni dossier, ni étape, ni échéancier
+  de dossier, ni type propre au contentieux, donc ni le bordereau de transmission ni la fiche de
+  suivi) : jamais lus, jamais comptés, jamais nommés au sommaire. Le dossier `08-procedure/`, ses
+  tableaux et les lignes du journal d'audit dont le type d'objet ou l'action contient « LEGAL »
+  sont absents. Le sommaire n'en dit rien.
+- **Noms d'entrées.** Dossiers numérotés fixes (`01-contrat/` à `09-pieces/`) ; le nom d'un fichier
+  est dérivé du **type, du numéro et de la date** du document, jamais d'un titre ni d'un nom
+  saisi, puis passé par `safeEntryName` : seuls `[A-Za-z0-9._-]` survivent (`/` et `\` deviennent
+  `-`), pas de `..`, pas de point ou de tiret en tête ni en queue, jamais vide, longueur bornée,
+  préfixe numérique d'unicité, extension prise dans une liste blanche (sinon `.bin`). Aucun nom
+  d'entrée ne peut donc contenir un séparateur ni sortir de l'archive (« zip slip »).
+- **Contenu.** Les documents annulés (`VOID`) sont exclus (dit au sommaire) ; les photos des états
+  des lieux ne sont pas incluses, seul le récapitulatif l'est, avec leur nombre (dit au sommaire) ;
+  les fichiers ne sortent que de `getLeaseAttachmentFile` (mêmes contrôles que le téléchargement) ;
+  un fichier introuvable est listé « fichier introuvable » au lieu de faire échouer l'export ; le
+  sommaire (`00-sommaire.csv` et `.pdf`) est écrit **en dernier** avec l'empreinte SHA-256 de
+  chaque entrée, calculée sur les octets réellement écrits. Les tableaux CSV passent par `csvLine`,
+  qui neutralise les formules de tableur.
+- **Audit.** Une ligne à la fin d'un export abouti (nombre de fichiers, octets, contentieux inclus
+  ou non), sans contenu ; un export interrompu n'est pas tracé (§13).
+
+### Ce qui est journalisé
+
+Les actes de la spec écrivent dans le journal d'audit de l'agence (`services/audit-service.ts`) :
+dans la transaction de l'écriture quand il y en a une (`recordAuditEvent`), sinon par la file
+(`logAuditEvent`). La ligne est construite avec `redactAuditData` (clés sensibles masquées,
+`services/audit-entry-builder.ts`) ; les actes faits depuis un portail portent
+`actorType: 'PORTAL'`.
+
+| Acte                                                                                                             | Clé et forme dans le code de cette copie                                                                                                                                     |
+| ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sortie : ouverture, modification, étape, remise des clés, décompte arrêté, restitution du dépôt, fin, annulation | `LEASE_EXIT_OPENED`, `_UPDATED`, `_STEP_UPDATED`, `_KEYS_HANDOVER`, `_FINAL_STATEMENT_LOCKED` (critique), `_DEPOSIT_REFUND` (critique), `_COMPLETED` (critique), `_CANCELED` |
+| Indemnité d'occupation                                                                                           | `LEASE_OCCUPANCY_INDEMNITY_ENABLED`, `_STOPPED`, `_REACTIVATED`                                                                                                              |
+| Génération d'un document                                                                                         | `DOCUMENT_GENERATED` (type, numéro, modèle, bail)                                                                                                                            |
+| Clôture, archivage, désarchivage, réouverture, export du dossier                                                 | `RENTAL_LEASE_UPDATED`, entité `RENTAL_LEASE`, `payload.kind` : `LEASE_CLOSED`, `LEASE_ARCHIVED`, `LEASE_UNARCHIVED`, `LEASE_REOPENED`, `DOSSIER_EXPORTED`                   |
+| Préavis du portail, instruction du propriétaire                                                                  | `RENTAL_LEASE_UPDATED`, `payload.event` : `TENANT_NOTICE_SUBMITTED`, `OWNER_INSTRUCTION`                                                                                     |
+| Conditions de fin de bail (une et en masse), réglages de fin de bail, remise en location anticipée               | `RENTAL_LEASE_UPDATED`, `payload.kind` : `ENDING_TERMS`, `ENDING_TERMS_BULK`, `ENDING_SETTINGS`, `LEASE_EARLY_RELISTING_SET` ou `LEASE_EARLY_RELISTING_CLEARED`              |
+
+**Clés dédiées prévues par le lot de raccords R2 (section C de `r2-raccords.md`), ajoutées par ce
+lot et absentes de cette copie** : `RENTAL_LEASE_CLOSED` et `RENTAL_LEASE_REOPENED` (critiques),
+`RENTAL_LEASE_ARCHIVED`, `RENTAL_LEASE_UNARCHIVED`, `RENTAL_LEASE_DOSSIER_EXPORTED`,
+`LEASE_NOTICE_SUBMITTED`, `OWNER_INSTRUCTION_GIVEN`, l'emploi de
+`RENTAL_LEASE_ENDING_TERMS_UPDATED` et `RENTAL_LEASE_ENDING_SETTINGS_UPDATED` (déclarées et au
+catalogue, mais pas encore écrites : les services écrivent encore `RENTAL_LEASE_UPDATED`), et des
+clés pour ce qui n'est pas journalisé aujourd'hui. Tant que ce lot n'est pas fusionné, une
+recherche dans le journal par clé ne retrouve ni la clôture ni la réouverture : il faut filtrer
+sur `RENTAL_LEASE_UPDATED` et lire `payload.kind`.
+
+**Pas journalisé dans le journal d'audit à la date de rédaction** : les congés (création,
+notification, contestation, retrait, effet produit), les dossiers de contentieux (ouverture,
+changement de phase, clôture, accord ou refus du propriétaire), les échéanciers, les intervenants.
+Le contentieux a son propre journal (`LegalCaseJournalEntry`, lu par
+`GET …/legal-cases/:caseId/journal` avec `RENTAL_LITIGATION_VIEW`), où figurent les accords du
+propriétaire ; il n'est pas le journal d'audit de l'agence. **Aucune lecture n'est tracée** : ni la
+consultation ni le téléchargement d'une pièce ou d'un document (agence ou portail) ; seul l'export
+complet l'est.
+
+Charge utile : des identifiants, des dates, des montants et des codes, pas de coordonnées.
+Exceptions à connaître : la `note` facultative de clôture (1 000 caractères) et le `reason` de
+réouverture sont du texte libre saisi par l'utilisateur et sont écrits dans la charge utile ;
+`ENDING_SETTINGS` porte les réglages complets de l'agence ; `ENDING_TERMS_BULK` porte la liste des
+identifiants de baux ; `OWNER_INSTRUCTION` porte le numéro de bail et le choix, **pas** la note du
+propriétaire. L'export du dossier reprend le libellé de l'acteur de chaque ligne du journal
+d'audit exporté (« Plateforme » pour un super-administrateur), sans charge utile ni adresse IP.
+
+### Isolation, concurrence et tâche quotidienne
+
+- **Agence.** `tenantId` (ou `tenant_id`) figure dans chaque `where` des services et des
+  portails ; les contrôleurs de pièces, d'archivage et de sortie lisent l'agence dans
+  `req.tenantContext` (posé par `requireTenantAccess`), jamais dans `req.params`. Un identifiant du
+  corps ou du chemin (bail, congé, sortie, étape, dossier, échéancier, pièce) est relu dans
+  l'agence et, pour un enfant, dans le bail : une référence d'une autre agence lève la même
+  `NotFoundError` qu'un objet inexistant (`utils/tenant-ownership.ts`, par exemple
+  `assertBelongsToTenant` dans la source de signature `rental-document.ts`). Toute lecture d'un
+  utilisateur passe par un `select` explicite.
+- **Test de bout en bout.** `__tests__/integration/isolation.test.ts`, bloc « Spec 053 : fin de
+  bail et expulsion » (`npm run test:isolation`, base dédiée `DATABASE_URL_TEST`) : A contre B sur
+  les baux clos (fiche, contrôle, clôture, archivage, réouverture, export), la conservation, les
+  congés, sorties, dossiers, intervenants, échéanciers, pièces déposées et documents générés, les
+  références croisées, les droits (réouverture sans `TENANT_SETTINGS_EDIT` : 403 ; export sans
+  `RENTAL_LITIGATION_VIEW` : pas de `08-procedure/` ; sans `RENTAL_DOCUMENTS_VIEW` : 403) et le
+  bail clos qui refuse toute écriture, avec des témoins de A pour prouver que le 404 n'est pas une
+  route absente. Les cas des lots 1, 7 et 8 (tableau et calendrier, portails, remise en location)
+  sont prévus par R2 (section F) et absents de cette copie.
+- **Concurrence.** Les écritures sensibles prennent la ligne du bail en `FOR UPDATE` (clôture,
+  archivage, désarchivage, réouverture, ouverture de sortie, remise des clés, restitution du dépôt,
+  remise en location anticipée) ; les transitions de congés d'un même bail passent par un verrou
+  consultatif transactionnel (`withLeaseNoticeLock`, clé `lease-notice-effect:<agence>:<bail>`) ;
+  la référence d'un dossier de contentieux est allouée sous un verrou consultatif par agence
+  (`legal-case-ref:<agence>`) ; l'instruction et l'accord du propriétaire sont des écritures
+  conditionnelles. Les scénarios simultanés sur une vraie base PostgreSQL sont dans
+  `__tests__/integration/lease-endings-concurrency.db.test.ts` (lot R3, fusionné sur la branche
+  d'intégration, absent de cette copie) ; leur résultat n'est pas repris ici.
+- **Tâche quotidienne** (`jobs/lease-endings-job.ts`, 6 h UTC). Un verrou distribué
+  (`withJobLock('lease-endings', 1 h)`, table `job_locks`) évite l'exécution double entre
+  instances. Les agences actives dont l'abonnement ouvre la gestion locative (en mode `enforce`)
+  sont traitées **une à une**, chacune dans son contexte d'agence (`runWithTenantContext`) ; chaque
+  passe est isolée : une erreur est journalisée et comptée, sans arrêter les suivantes ni les
+  agences suivantes. Les passes qui écrivent sur un bail appellent la garde de bail clos
+  (`process-lease-terms.ts`, `apply-effective-notices.ts`, `occupancy-indemnity.ts`).
+
 ## 13. Points ouverts
 
 Ce qui suit n'a pas pu être vérifié comme couvert dans le code au moment
@@ -2011,6 +2346,74 @@ Rapport : [AUDIT_SECURITE_2026-11-30.md](AUDIT_SECURITE_2026-11-30.md).
   d'une cible d'accès support cliente d'une agence et membre d'une autre).
 - **Déjà différés par l'audit du 2026-11-09 et inchangés** : MFA, refonte de l'inscription
   (AUTH-09), CSP bloquante, HSTS à l'hôte, signature des IPN, `TENANT_GUARD_MODE=enforce`.
+
+### Fin de bail, contentieux et archivage (spec 053)
+
+Constaté dans le code de la copie de travail de la spec 053 (lots 0 à 8, avant le lot de raccords
+R2) ; détail des mesures en §12 sexies.
+
+- **Bail clos : gardes et test transversal incomplets.** Sans `assertLeaseWritable` :
+  `generateDocument` et `updateDocumentStatus` (`services/rental-document-service.ts:74` et `:204`,
+  routes `/rental/documents`) et `PUT …/leases/:leaseId/management-terms`
+  (`lib/rental-fees/terms-service.ts:187`, route absente du test transversal). Le test
+  `__tests__/unit/lease-archive.readonly-routes.test.ts` compte 14 entrées `pending`
+  (`test.failing`, dont plusieurs devenues périmées car la garde existe depuis, et donc rouges
+  attendues) : tant que R2 ne les passe pas en `guarded`, le filet est partiellement ouvert.
+- **Clés d'audit dédiées absentes, contentieux et congés non journalisés.** Voir la liste de R2
+  (section C) en §12 sexies : clôture, archivage, réouverture, export, préavis du portail et
+  instruction du propriétaire s'écrivent sous la clé générique `RENTAL_LEASE_UPDATED`
+  (`services/lease-archive-service.ts:67`, `lib/lease-endings/archive/dossier-export.ts:981`,
+  `lib/lease-endings/portal/tenant-lease-ending.ts:383`,
+  `lib/lease-endings/portal/owner-lease-endings.ts:159`) ; congés, dossiers de contentieux,
+  échéanciers et intervenants n'écrivent rien dans le journal d'audit de l'agence. L'accord du
+  propriétaire n'est tracé que dans le journal du dossier.
+- **Texte libre dans la charge utile d'audit.** La note de clôture et le motif de réouverture
+  (`services/lease-archive-service.ts:154` et `:235`) sont copiés dans le journal d'audit : ils
+  peuvent contenir des données personnelles saisies librement.
+- **Export du dossier.** (1) Le plafond de 500 Mo n'est contrôlé avant le flux que sur
+  `size_bytes` ; un dépassement constaté pendant le flux coupe la connexion après l'envoi des
+  en-têtes, sans 413 (`lib/lease-endings/archive/dossier-export.ts:940`). (2) Pas de plafond par
+  fichier avant lecture : tout fichier est lu entièrement en mémoire (`:994`).
+  (3) Au-delà de 5 000 lignes, le journal garde les plus **anciennes** (`:767`) et le sommaire
+  n'en dit rien. (4) Un export interrompu n'est pas tracé, et la trace d'un export abouti est
+  écrite après coup, hors transaction. (2) et (3) sont prévus par R2 (section E, point 8).
+- **Contrôles de fichiers déposés.** Pas d'analyse antivirale sur les pièces (PDF, DOC, DOCX, images,
+  TIFF) ; `file_hash` est enregistré mais n'est pas revérifié au téléchargement ni à l'export
+  (`lib/lease-endings/attachments.ts`, `getLeaseAttachmentFile`). L'indicateur `visible_to_tenant` /
+  `visible_to_owner` d'une pièce déposée est accepté et enregistré, mais aucun portail ne sert
+  encore de pièce déposée : il n'a aucun effet, ce qu'une interface pourrait laisser croire.
+- **Filtre « contentieux » des routes génériques plus étroit que celui de l'export.**
+  `services/rental-document-service.ts:32` et `controllers/document-generation-controller.ts` ne
+  filtrent que `legal_case_id` ; l'export exclut aussi l'étape, l'échéancier de dossier et les
+  deux types propres au contentieux (`nonLitigationDocumentWhere`). L'écart ne joue que pour un
+  document rattaché à un échéancier de dossier ou à une étape sans `legal_case_id` propre : il reste
+  alors lisible avec `RENTAL_DOCUMENTS_VIEW` seulement.
+- **Documents de contentieux visibles des portails.** Décision du chantier : la règle est
+  `visible_to_*`, sans blocage dur. Une mise en demeure est visible du locataire et du propriétaire
+  dès sa génération (`doc-type-registry.ts`) ; à relire avec l'utilisateur avant la mise en
+  service. Voisin : `services/tenant-portal-service.ts:588` liste les documents `status != VOID`
+  (remplacés compris), là où les autres listes de portail exigent `FINAL`.
+- **Préavis en ligne.** Le limiteur (5 par heure et par compte) est en mémoire, par processus
+  (voir « Authentification et sessions »). Un échec d'enregistrement de la pièce jointe ou de
+  l'accusé de réception est seulement journalisé : le locataire ne l'apprend pas
+  (`lib/lease-endings/portal/tenant-lease-ending.ts:323` et `:346`) ; R2 (section D) ajoute un
+  champ de réponse.
+- **Repli sur `req.params.tenantId`** dans cinq contrôleurs de la spec 053
+  (`lease-ending-documents-controller.ts:67`, `lease-notices-controller.ts:33`,
+  `legal-cases-controller.ts:57`, `lease-inspection-controller.ts:23`,
+  `lease-lifecycle-controller.ts:13`). `requireTenantAccess` pose le contexte avant eux, le repli
+  ne joue donc pas aujourd'hui ; R2 (section E, point 5) le retire.
+- **Verrous.** Ligne du bail et verrous consultatifs éprouvés avec Prisma simulé ; les scénarios
+  simultanés sur vraie base (`lease-endings-concurrency.db.test.ts`, lot R3) sont livrés sur la
+  branche d'intégration mais non rejoués ici. Pas de verrou consultatif par bail pour les écritures
+  de contentieux, de pièces et de documents : elles se protègent par `assertLeaseWritable` et par
+  des écritures conditionnelles seulement.
+- **Cadre légal à valider.** Délais, références d'articles et modèles de documents viennent de
+  copies non officielles des textes (spec 053, « Limites connues », `research.md` point 6) : une
+  relecture juridique est nécessaire avant de présenter un modèle comme un acte. La conservation de
+  10 ans d'un bail clos est une hypothèse (H10), réglable par agence, sans suppression automatique ;
+  aucune purge n'existe, donc la politique de conservation des données personnelles de la section
+  « Organisation » reste ouverte pour ces dossiers.
 
 ### Organisation
 

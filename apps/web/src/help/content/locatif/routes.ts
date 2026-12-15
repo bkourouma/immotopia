@@ -17,5 +17,15 @@ export const routes: HelpRoute[] = [
     pattern: '/tenant/:tenantId/rental/direct-debit/remittances/:remittanceId',
     helpId: 'locatif.prelevements.remise'
   },
-  { pattern: '/tenant/:tenantId/signatures', helpId: 'locatif.signatures.liste' }
+  { pattern: '/tenant/:tenantId/signatures', helpId: 'locatif.signatures.liste' },
+  { pattern: '/tenant/:tenantId/rental/lease-endings', helpId: 'locatif.finsdebail.liste' },
+  { pattern: '/tenant/:tenantId/rental/lease-endings/calendar', helpId: 'locatif.finsdebail.calendrier' },
+  { pattern: '/tenant/:tenantId/rental/lease-endings/indicators', helpId: 'locatif.finsdebail.indicateurs' },
+  { pattern: '/tenant/:tenantId/settings/fin-de-bail', helpId: 'locatif.finsdebail.reglages' },
+  { pattern: '/tenant/:tenantId/rental/notices', helpId: 'locatif.conges.registre' },
+  { pattern: '/tenant/:tenantId/rental/exits', helpId: 'locatif.sorties.liste' },
+  { pattern: '/tenant/:tenantId/rental/legal-cases', helpId: 'locatif.contentieux.liste' },
+  { pattern: '/tenant/:tenantId/rental/legal-cases/:caseId', helpId: 'locatif.contentieux.dossier' },
+  { pattern: '/tenant/:tenantId/rental/legal-partners', helpId: 'locatif.contentieux.intervenants' },
+  { pattern: '/tenant/:tenantId/rental/lease-retention', helpId: 'locatif.cloture.conservation' }
 ];

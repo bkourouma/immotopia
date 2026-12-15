@@ -28,9 +28,14 @@
 - [ADR-001 — contrôle des frontières de paquets](architecture/adr/ADR-001-controle-frontieres-paquets.md)
 - [ADR-002 — Repomix et Lefthook](architecture/adr/ADR-002-repomix-lefthook.md)
 - [ADR-003 — migration des fonds de copropriété hors dépôt](architecture/adr/ADR-003-migration-hors-git-fonds-copropriete.md)
+- [ADR-004 : assistant IA ImmoCopilot, lecture par outils et écriture confirmée](architecture/adr/ADR-004-assistant-ia-immocopilot.md)
 - [ADR-005 — staging sur `app`, production sur `clients`](architecture/adr/ADR-005-environnements-staging-production.md)
 - [ADR-005 — patrimoine multi-actifs](architecture/adr/ADR-005-patrimoine-multi-actifs.md)
+- [ADR-006 : journal d'audit à deux niveaux](architecture/adr/ADR-006-audit-deux-niveaux.md)
+- [ADR-007 : prélèvement bancaire par fichier de remise et règlement confirmé](architecture/adr/ADR-007-prelevement-bancaire-fichier-et-reglement-confirme.md)
+- [ADR-008 : déploiement continu du staging](architecture/adr/ADR-008-deploiement-continu.md)
 - [ADR-009 — contenu de l'aide interne hors des catalogues i18n](architecture/adr/ADR-009-contenu-aide-interne-hors-catalogues-i18n.md)
+- [ADR-010 : référentiel de procédure d'expulsion versionné, dans le code](architecture/adr/ADR-010-referentiel-procedure-versionne.md)
 - [Standards de code](governance/CODING_STANDARDS.md) et
   [sécurité — modèle de menace](governance/SECURITY.md)
 - [Contexte IA avec Repomix](../repomix.config.json) — génération locale via `npm run repomix`
