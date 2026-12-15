@@ -16,5 +16,7 @@ export const routes: HelpRoute[] = [
   { pattern: '/tenant/:tenantId/newsletter/lists', helpId: 'communication.newsletter.listes' },
   { pattern: '/tenant/:tenantId/newsletter/campaigns', helpId: 'communication.newsletter.campagnes' },
   { pattern: '/tenant/:tenantId/newsletter/templates', helpId: 'communication.newsletter.modeles' },
-  { pattern: '/tenant/:tenantId/documents/templates', helpId: 'communication.documents.modeles' }
+  { pattern: '/tenant/:tenantId/documents/templates', helpId: 'communication.documents.modeles' },
+  { pattern: '/tenant/:tenantId/document-generator', helpId: 'communication.documents.generateur' },
+  { pattern: '/tenant/:tenantId/document-generator/new/:typeKey', helpId: 'communication.documents.generateur' }
 ];
