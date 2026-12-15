@@ -1,7 +1,12 @@
 import { prisma } from '../utils/database';
 import type { PrismaTransactionClient } from '../utils/database';
 import { logger } from '../utils/logger';
-import { RentalInstallmentStatus, RentalLeaseStatus, ThirdPartyMovementType } from '@prisma/client';
+import {
+  RentalInstallmentKind,
+  RentalInstallmentStatus,
+  RentalLeaseStatus,
+  ThirdPartyMovementType
+} from '@prisma/client';
 import { buildInstallmentForPeriod } from '../lib/finance/installment-builder';
 import { appendThirdPartyMovementTx, getOrCreateTenantAccountTx } from '../lib/finance/ledger';
 import { roundMoney } from '../lib/finance/money';
@@ -70,6 +75,12 @@ export function libellePeriodeEcheance(periodYear?: number | null, periodMonth?:
   }
   const mois = MOIS_FR[(periodMonth - 1 + 12) % 12] ?? `mois ${periodMonth}`;
   return `${MOIS_AVEC_ELISION.has(mois) ? `d'${mois}` : `de ${mois}`} ${periodYear}`;
+}
+
+/** « Loyer de mars 2026 » ou, après la fin du bail, « Indemnité d'occupation de mars 2026 ». */
+export function libelleLigneEcheance(kind: RentalInstallmentKind | null | undefined, periode: string | null): string {
+  const nature = kind === RentalInstallmentKind.OCCUPANCY_INDEMNITY ? "Indemnité d'occupation" : 'Loyer';
+  return periode ? `${nature} ${periode}` : nature;
 }
 
 /**
@@ -304,6 +315,8 @@ export async function inscrireEcheanceFactureeTx(
     amount_rent: unknown;
     amount_service: unknown;
     amount_other_fees: unknown;
+    /** Nature de l'échéance ; absente = loyer. */
+    kind?: RentalInstallmentKind | null;
   }
 ) {
   if (installment.status === RentalInstallmentStatus.DRAFT || installment.status === RentalInstallmentStatus.CANCELED) {
@@ -322,7 +335,7 @@ export async function inscrireEcheanceFactureeTx(
     tenantId,
     type: ThirdPartyMovementType.INSTALLMENT,
     billed: montantFactureEcheance(installment),
-    label: periode ? `Loyer ${periode}` : 'Loyer',
+    label: libelleLigneEcheance(installment.kind, periode),
     sourceType: 'RENTAL_INSTALLMENT',
     sourceId: installment.id,
     leaseId: installment.lease_id,

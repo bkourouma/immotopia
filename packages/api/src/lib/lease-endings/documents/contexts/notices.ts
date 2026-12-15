@@ -1,7 +1,14 @@
 import { BadRequestError } from '../../../../middleware/error-middleware';
 import { prisma } from '../../../../utils/database';
-import { computeLeaseClaim } from '../claim';
-import { assertSourceOfLease, formatDay, formatMoney, orDash, requireSourceId } from '../context-helpers';
+import {
+  assertSourceOfLease,
+  formatDay,
+  formatMoney,
+  loadDocumentClaim,
+  orDash,
+  requireSourceId,
+  type ClaimBreakdownResult
+} from '../context-helpers';
 import type { FamilyContextArgs, FamilyContextBuilder, FamilyContextResult, LeaseEndingBase } from '../types';
 
 /**
@@ -395,7 +402,7 @@ interface TerminationParts {
   contestation: string;
   decharge: string;
   /** Dossier : détail de la dette ; congé : absent. */
-  claim?: Awaited<ReturnType<typeof computeLeaseClaim>>;
+  claim?: ClaimBreakdownResult;
 }
 
 const CONTESTATION =
@@ -419,7 +426,7 @@ async function terminationFromCase(base: LeaseEndingBase, caseId: string): Promi
     contestation: CONTESTATION,
     decharge:
       'La date de réception est celle de l’accusé de réception, de l’acte du commissaire de justice, de la décharge ou du courriel accepté.',
-    claim: isUnpaid ? await computeLeaseClaim(base.tenantId, base.leaseId, { legalCaseId: legalCase.id }) : undefined
+    claim: isUnpaid ? await loadDocumentClaim(base.tenantId, base.leaseId, { legalCaseId: legalCase.id }) : undefined
   };
 }
 

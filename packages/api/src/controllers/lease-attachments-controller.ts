@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { asyncHandler, BadRequestError, UnauthorizedError } from '../middleware/error-middleware';
+import { asyncHandler, ForbiddenError, UnauthorizedError } from '../middleware/error-middleware';
 import { sendPrivateFile } from '../lib/files/private-files';
 import {
   getLeaseAttachmentFile,
@@ -21,8 +21,9 @@ import {
  */
 
 function tenantIdOf(req: Request): string {
-  const tenantId = req.tenantContext?.tenantId || req.params.tenantId;
-  if (!tenantId) throw new BadRequestError('Contexte agence requis.');
+  // Jamais `req.params.tenantId` : seul le contexte posé par `requireTenantAccess` fait foi.
+  const tenantId = req.tenantContext?.tenantId;
+  if (!tenantId) throw new ForbiddenError();
   return tenantId;
 }
 

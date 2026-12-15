@@ -38,6 +38,25 @@ function formatDay(value: string | null | undefined): string {
 
 type FormValues = { amount?: string; from?: string };
 
+type IndemnityState = { result: OccupancyIndemnityResult; kind: 'enabled' | 'stopped' };
+
+/** État déduit des colonnes du bail ; null si l'indemnité n'a jamais été activée (ou colonnes absentes). */
+function indemnityFromLease(lease: RentalLease): IndemnityState | null {
+  const enabledAt = lease.occupancy_indemnity_enabled_at;
+  if (!enabledAt) return null;
+  const stoppedAt = lease.occupancy_indemnity_stopped_at ?? null;
+  const amount = lease.occupancy_indemnity_amount;
+  return {
+    kind: stoppedAt ? 'stopped' : 'enabled',
+    result: {
+      enabledAt,
+      amount: amount === null || amount === undefined || amount === '' ? null : String(amount),
+      stoppedAt,
+      generatedInstallmentIds: []
+    }
+  };
+}
+
 export const OccupancyIndemnityCard: React.FC<OccupancyIndemnityCardProps> = ({ tenantId, leaseId, readOnly }) => {
   const { message } = App.useApp();
   const { permissions } = useMyMenuAccess(tenantId);
@@ -47,25 +66,31 @@ export const OccupancyIndemnityCard: React.FC<OccupancyIndemnityCardProps> = ({ 
   const [lease, setLease] = useState<RentalLease | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
-  /** L'état d'activation n'est pas lisible depuis le bail : on garde le dernier résultat d'action. */
+  /** Dernier résultat d'action : l'emporte sur le bail relu jusqu'au prochain rechargement. */
   const [state, setState] = useState<{ result: OccupancyIndemnityResult; kind: 'enabled' | 'stopped' } | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form] = Form.useForm<FormValues>();
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setLoadFailed(false);
-    try {
-      const response = await getLease(tenantId, leaseId);
-      setLease(response.data);
-    } catch {
-      setLoadFailed(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [tenantId, leaseId]);
+  const load = useCallback(
+    async (silent = false) => {
+      if (!silent) setLoading(true);
+      setLoadFailed(false);
+      try {
+        const response = await getLease(tenantId, leaseId);
+        setLease(response.data);
+        // L'état du bail relu fait foi : le résultat d'action n'a servi que jusque-là.
+        if (!silent) setState(null);
+      } catch {
+        // Relecture silencieuse ratée : on garde l'écran et le résultat d'action.
+        if (!silent) setLoadFailed(true);
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [tenantId, leaseId]
+  );
 
   useEffect(() => {
     void load();
@@ -90,7 +115,9 @@ export const OccupancyIndemnityCard: React.FC<OccupancyIndemnityCardProps> = ({ 
   }
 
   const writable = !readOnly && canWrite;
-  const result = state?.result ?? null;
+  const leaseState = indemnityFromLease(lease);
+  const current = state ?? leaseState;
+  const result = current?.result ?? null;
 
   const openModal = () => {
     setError(null);
@@ -110,6 +137,7 @@ export const OccupancyIndemnityCard: React.FC<OccupancyIndemnityCardProps> = ({ 
         ...(from ? { from } : {})
       });
       setState({ result: res, kind: 'enabled' });
+      void load(true);
       setModalOpen(false);
       message.success(t("Indemnité d'occupation activée."));
     } catch (e) {
@@ -129,6 +157,7 @@ export const OccupancyIndemnityCard: React.FC<OccupancyIndemnityCardProps> = ({ 
     try {
       const res = await stopOccupancyIndemnity(tenantId, leaseId);
       setState({ result: res, kind: 'stopped' });
+      void load(true);
       message.success(t("Indemnité d'occupation arrêtée."));
     } catch (e) {
       message.error(
@@ -141,8 +170,8 @@ export const OccupancyIndemnityCard: React.FC<OccupancyIndemnityCardProps> = ({ 
     }
   };
 
-  const running = state?.kind === 'enabled';
-  const stopped = state?.kind === 'stopped';
+  const running = current?.kind === 'enabled';
+  const stopped = current?.kind === 'stopped';
 
   return (
     <Card title={t("Indemnité d'occupation")} style={{ marginTop: 16 }}>
@@ -159,10 +188,32 @@ export const OccupancyIndemnityCard: React.FC<OccupancyIndemnityCardProps> = ({ 
               {result.amount ? formatMoney(result.amount, { currency: lease.currency, fractionDigits: 2 }) : '—'}
             </Descriptions.Item>
             <Descriptions.Item label={t('Arrêtée le')}>{formatDay(result.stoppedAt)}</Descriptions.Item>
-            <Descriptions.Item label={t('Échéances générées')}>
-              {result.generatedInstallmentIds.length}
-            </Descriptions.Item>
+            {state && (
+              <Descriptions.Item label={t('Échéances générées')}>
+                {result.generatedInstallmentIds.length}
+              </Descriptions.Item>
+            )}
           </Descriptions>
+        )}
+        {state?.kind === 'enabled' && (result?.unbilledPeriods?.length ?? 0) > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            message={t("Des périodes n'ont pas été facturées automatiquement et sont à facturer à la main.")}
+            description={
+              <ul style={{ margin: 0, paddingInlineStart: 20 }}>
+                {result?.unbilledPeriods?.map(p => (
+                  <li key={`${p.periodFrom}-${p.periodTo}`}>
+                    {t('du {{from}} au {{to}} : {{amount}}', {
+                      from: formatDay(p.periodFrom),
+                      to: formatDay(p.periodTo),
+                      amount: formatMoney(p.amount, { currency: lease.currency, fractionDigits: 2 })
+                    })}
+                  </li>
+                ))}
+              </ul>
+            }
+          />
         )}
         {stopped && (
           <Alert

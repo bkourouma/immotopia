@@ -136,7 +136,7 @@ describe('alertDepositRefundDeadlines', () => {
     expect(mail.to).toBe('gest@agence.test');
     expect(mail.subject).toContain('BAIL-001');
     expect(mail.html).toContain('https://app.example.test/tenant/tenant-1/rental/leases/lease-e1?onglet=exit');
-    expect(mail.html).toContain('<strong>7</strong>');
+    expect(mail.html).toContain('il reste 7 jour(s).');
     expect(markNotifiedMock).toHaveBeenCalledWith(
       TENANT,
       'LEASE_DEPOSIT_REFUND_DUE_SENT',
@@ -201,12 +201,49 @@ describe('alertDepositRefundDeadlines', () => {
     expect(where.depositRefundDeadline.not).toBeNull();
   });
 
-  it('échéance dépassée : alertée une fois, message « dépassée », jours restants plafonnés à 0', async () => {
+  it('échéance dépassée : alertée une fois, message « dépassée », jamais « il reste 0 »', async () => {
     exitFindMany.mockResolvedValue([exitRow('eo', -5)]);
     expect(await alertDepositRefundDeadlines({ tenantId: TENANT, today: TODAY })).toEqual({ count: 1 });
     expect(notifyMock.mock.calls[0]![0].body).toContain('dépassée');
-    expect(sendEmail.mock.calls[0]![0].html).toContain('<strong>0</strong>');
+    const html = sendEmail.mock.calls[0]![0].html as string;
+    expect(html).toContain('est dépassée depuis 5 jour(s)');
+    expect(html).not.toContain('il reste');
     expect(markNotifiedMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe('phrase du gabarit e-mail (deadlineSentence)', () => {
+    async function htmlFor(offset: number): Promise<string> {
+      exitFindMany.mockResolvedValue([exitRow('es', offset)]);
+      await alertDepositRefundDeadlines({ tenantId: TENANT, today: TODAY });
+      return sendEmail.mock.calls[0]![0].html as string;
+    }
+
+    it('échéance future : « il reste N jour(s) »', async () => {
+      const html = await htmlFor(4);
+      expect(html).toContain('Sa date limite de restitution approche : il reste 4 jour(s).');
+      expect(html).not.toContain('{{');
+    });
+
+    it('jour même : « est aujourd’hui »', async () => {
+      const html = await htmlFor(0);
+      expect(html).toContain("Sa date limite de restitution est aujourd'hui.");
+      expect(html).not.toContain('il reste');
+    });
+
+    it('dépassée de 3 jours : « est dépassée depuis 3 jour(s) », jamais « il reste 0 »', async () => {
+      const html = await htmlFor(-3);
+      expect(html).toContain('La date limite de restitution est dépassée depuis 3 jour(s).');
+      expect(html).not.toMatch(/il reste\s*(<strong>)?0/);
+    });
+
+    it('la variable daysRemaining reste fournie aux gabarits personnalisés', async () => {
+      getEmailConfig.mockResolvedValue({
+        enabled: true,
+        subjectOverride: null,
+        bodyHtmlOverride: 'reste {{daysRemaining}} / {{deadlineSentence}}'
+      });
+      expect(await htmlFor(-3)).toBe('reste 0 / La date limite de restitution est dépassée depuis 3 jour(s).');
+    });
   });
 
   it("respecte le réglage depositRefundAlertDays de l'agence", async () => {

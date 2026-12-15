@@ -132,6 +132,12 @@ export type KeysHandoverInput = {
   tenantNewAddress?: string | null;
 };
 
+/** Issue de la remise en disponibilité du bien après la remise des clés (FAILED : à rejouer). */
+export type PropertyRelisting = { status: string; reason?: string };
+
+/** Dossier de sortie renvoyé par la remise des clés, avec l'issue de la remise en disponibilité. */
+export type KeysHandoverResponse = LeaseExitDossier & { propertyRelisting?: PropertyRelisting };
+
 export type LockFinalStatementInput = {
   /** Retenues manuelles, ajoutées à celles de l'état des lieux. */
   deductions?: Array<{ label: string; amount: Money }>;
@@ -199,7 +205,7 @@ export async function recordKeysHandover(
   tenantId: string,
   exitId: string,
   input: KeysHandoverInput
-): Promise<LeaseExitDossier> {
+): Promise<KeysHandoverResponse> {
   const response = await apiClient.post(`${rentalPath(tenantId)}/exits/${exitId}/keys-handover`, input);
   return response.data.data;
 }

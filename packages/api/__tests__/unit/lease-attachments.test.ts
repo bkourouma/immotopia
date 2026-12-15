@@ -224,6 +224,8 @@ import leaseAttachmentsRoutes from '../../src/routes/lease-attachments-routes';
 import { errorHandler } from '../../src/middleware/error-middleware';
 import { uploadsAccessGuard } from '../../src/middleware/uploads-access-middleware';
 import { sanitizeOriginalFilename } from '../../src/lib/lease-endings/attachments';
+import * as attachmentsModule from '../../src/lib/lease-endings/attachments';
+import { listLeaseAttachmentsHandler } from '../../src/controllers/lease-attachments-controller';
 
 // Module d'un autre lot (interface figée) : relu par son mock, sans import statique.
 const { assertLeaseWritable } = jest.requireMock('../../src/lib/lease-endings/lease-guards') as {
@@ -833,6 +835,47 @@ describe('GET …/attachments/:documentId/download', () => {
 // ---------------------------------------------------------------------------
 // Modification
 // ---------------------------------------------------------------------------
+
+describe('contrôleur : agence du contexte uniquement (jamais params.tenantId)', () => {
+  // Pile minimale : le handler réel, sans `requireTenantAccess` qui poserait le contexte.
+  function bareApp(context?: { tenantId: string }) {
+    const bare = express();
+    bare.use(express.json());
+    bare.use((req: any, _res: any, next: any) => {
+      req.user = { userId: 'user-mariam' };
+      if (context) req.tenantContext = context;
+      next();
+    });
+    bare.get('/bare/:tenantId/rental/leases/:leaseId/attachments', listLeaseAttachmentsHandler);
+    bare.use(errorHandler);
+    return bare;
+  }
+
+  it('sans tenantContext, params.tenantId ne suffit pas : 403 et le service n est jamais appelé', async () => {
+    const spy = jest.spyOn(attachmentsModule, 'listLeaseAttachments');
+    try {
+      const res = await request(bareApp()).get(`/bare/tenant-a/rental/leases/${LEASE_A}/attachments`);
+      expect(res.status).toBe(403);
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("avec tenantContext, l'agence transmise au service est celle du contexte, jamais celle de params", async () => {
+    const spy = jest.spyOn(attachmentsModule, 'listLeaseAttachments');
+    try {
+      const res = await request(bareApp({ tenantId: 'tenant-a' })).get(
+        `/bare/tenant-b/rental/leases/${LEASE_A}/attachments`
+      );
+      expect(res.status).toBe(200);
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy.mock.calls[0][0]).toBe('tenant-a');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
 
 describe('PATCH …/attachments/:documentId', () => {
   it('modifie une pièce déposée et rend un DocumentRef', async () => {

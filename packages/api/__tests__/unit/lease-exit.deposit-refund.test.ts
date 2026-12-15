@@ -346,10 +346,10 @@ describe('refundDepositForExit : mouvements', () => {
     expect(plan.completedAt).toBe(NOW.toISOString());
     expect(audit).toHaveBeenCalledTimes(1);
     expect(audit.mock.calls[0][1]).toMatchObject({
-      actionKey: 'RENTAL_LEASE_UPDATED',
+      actionKey: 'LEASE_EXIT_DEPOSIT_REFUND',
       entityType: 'LEASE_EXIT',
       entityId: EXIT,
-      payload: { kind: 'LEASE_EXIT_DEPOSIT_REFUND', refundMovementId: 'mvt-1', forfeitMovementId: 'mvt-2' }
+      payload: { refundMovementId: 'mvt-1', forfeitMovementId: 'mvt-2' }
     });
   });
 

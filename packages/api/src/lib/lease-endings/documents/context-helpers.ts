@@ -1,8 +1,10 @@
 import { BadRequestError, NotFoundError } from '../../../middleware/error-middleware';
+import { prisma } from '../../../utils/database';
+import { computeLegalClaimDetail } from '../legal/claim';
 
 /**
  * Aides de mise en forme et de contrôle des sources pour les contextes des documents de
- * fin de bail (spec 053, partie G). Aucun accès à la base ici.
+ * fin de bail (spec 053, partie G). Seul accès à la base : la créance (`loadDocumentClaim`).
  */
 
 /** Valeur affichée quand une donnée manque : jamais une chaîne vide (le moteur la remplacerait par `{{NOM}}`). */
@@ -131,4 +133,79 @@ export function assertSourceOfLease<T extends { leaseId?: string; lease_id?: str
   const rowLeaseId = row.leaseId ?? row.lease_id ?? null;
   if (rowLeaseId !== leaseId) throw new BadRequestError(messages.otherLease);
   return row;
+}
+
+// ---------------------------------------------------------------- créance
+
+export interface ClaimLine {
+  /** « Loyer et charges de septembre 2026 », « Indemnité d’occupation de janvier 2027 »… */
+  label: string;
+  /** Échéance, « JJ/MM/AAAA ». */
+  dueDate: string;
+  /** Restant dû sur l'échéance, « 150 000 FCFA ». */
+  remaining: string;
+}
+
+export interface ClaimBreakdownResult {
+  rent: number;
+  charges: number;
+  penalties: number;
+  occupancyIndemnities: number;
+  costs: number;
+  total: number;
+  currency: string;
+  /** Une ligne par échéance non soldée, de la plus ancienne à la plus récente. */
+  lines: ClaimLine[];
+  /** Frais de procédure à récupérer, non récupérés. */
+  costLines: Array<{ label: string; remaining: string }>;
+}
+
+const MONTHS = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre'
+];
+
+/**
+ * Créance du bail pour un document (mise en demeure, congé pour impayé…). Aucun calcul ici :
+ * c'est `computeLegalClaimDetail` (lot 3) qui fait foi, ce contexte n'en met en forme que le résultat
+ * (montants en nombres, libellés français, dates JJ/MM/AAAA).
+ */
+export async function loadDocumentClaim(
+  tenantId: string,
+  leaseId: string,
+  options: { legalCaseId?: string | null; asOf?: Date } = {}
+): Promise<ClaimBreakdownResult> {
+  const detail = await computeLegalClaimDetail(prisma, tenantId, leaseId, options);
+  const currency = currencyLabel(detail.currency);
+  return {
+    rent: detail.rentCents / 100,
+    charges: detail.chargesCents / 100,
+    penalties: detail.penaltiesCents / 100,
+    occupancyIndemnities: detail.occupancyIndemnitiesCents / 100,
+    costs: detail.costsCents / 100,
+    total: detail.totalCents / 100,
+    currency,
+    lines: detail.lines.map(line => {
+      const period = `${MONTHS[(line.periodMonth || 1) - 1]} ${line.periodYear}`;
+      return {
+        label: `${line.kind === 'OCCUPANCY_INDEMNITY' ? 'Indemnité d’occupation' : 'Loyer et charges'} de ${period}`,
+        dueDate: formatDay(line.dueDate),
+        remaining: formatMoney(line.remainingCents / 100, line.currency)
+      };
+    }),
+    costLines: detail.costLines.map(cost => ({
+      label: cost.label,
+      remaining: formatMoney(cost.remainingCents / 100, cost.currency)
+    }))
+  };
 }

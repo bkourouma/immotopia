@@ -8,7 +8,8 @@ const prismaMock = {
   legalCaseHearing: { updateMany: jest.fn() },
   user: { findMany: jest.fn() },
   role: { findUnique: jest.fn() },
-  userRole: { findMany: jest.fn() }
+  userRole: { findMany: jest.fn() },
+  tenant: { findUnique: jest.fn() }
 };
 const notify = jest.fn();
 const markNotified = jest.fn();
@@ -18,6 +19,15 @@ jest.mock('../../src/utils/database', () => ({ prisma: prismaMock }));
 const hasPermission = jest.fn();
 jest.mock('../../src/services/permission-service', () => ({
   hasPermission: (...a: unknown[]) => hasPermission(...a)
+}));
+jest.mock('../../src/config/env', () => ({ env: { FRONTEND_URL: 'https://app.example.test' } }));
+jest.mock('../../src/services/email-service', () => ({ emailService: { sendEmail: jest.fn() } }));
+jest.mock('../../src/services/email-notification-config-service', () => ({
+  getEmailNotificationConfig: jest.fn().mockResolvedValue({ enabled: false })
+}));
+jest.mock('../../src/lib/patrimoine/notification-channels', () => ({
+  escapeHtml: (v: string) => v,
+  applyTemplate: (tpl: string) => tpl
 }));
 jest.mock('../../src/utils/logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), debug: jest.fn(), error: jest.fn() }

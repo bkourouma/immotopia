@@ -241,7 +241,7 @@ export const EMAIL_NOTIFICATION_DEFAULT_TEMPLATES: Record<EmailNotificationKey, 
     subject: 'Restitution du dépôt de garantie à échéance - {{leaseNumber}}',
     bodyHtml: `<h1 style="margin:0 0 8px 0; font-size:22px; color:#b45309;">Restitution du dépôt de garantie à échéance</h1>
 <p style="margin:0 0 20px 0; color:#666; font-size:15px;">Bonjour {{managerName}},</p>
-<p style="margin:0 0 20px 0;">Le dépôt de garantie du bail <strong>{{leaseNumber}}</strong> n'est pas soldé et sa date limite de restitution approche : il reste <strong>{{daysRemaining}}</strong> jour(s).</p>
+<p style="margin:0 0 20px 0;">Le dépôt de garantie du bail <strong>{{leaseNumber}}</strong> n'est pas soldé. {{deadlineSentence}}</p>
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-bottom:20px;">
   <tr><td style="padding:8px 0;"><strong>Bien :</strong> {{propertyTitle}}</td></tr>
   <tr><td style="padding:8px 0;"><strong>Date limite de restitution :</strong> {{depositRefundDeadline}}</td></tr>
@@ -254,7 +254,7 @@ export const EMAIL_NOTIFICATION_DEFAULT_TEMPLATES: Record<EmailNotificationKey, 
     subject: 'Échéance du dossier contentieux - {{leaseNumber}}',
     bodyHtml: `<h1 style="margin:0 0 8px 0; font-size:22px; color:#b45309;">Échéance du dossier contentieux</h1>
 <p style="margin:0 0 20px 0; color:#666; font-size:15px;">Bonjour {{managerName}},</p>
-<p style="margin:0 0 20px 0;">Une échéance du dossier contentieux du bail <strong>{{leaseNumber}}</strong> approche : {{deadlineLabel}}, dans <strong>{{daysRemaining}}</strong> jour(s).</p>
+<p style="margin:0 0 20px 0;">Une échéance du dossier contentieux du bail <strong>{{leaseNumber}}</strong> est à suivre : {{deadlineLabel}}. {{deadlineSentence}}</p>
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-bottom:20px;">
   <tr><td style="padding:8px 0;"><strong>Bien :</strong> {{propertyTitle}}</td></tr>
   <tr><td style="padding:8px 0;"><strong>Échéance :</strong> {{deadlineLabel}}</td></tr>

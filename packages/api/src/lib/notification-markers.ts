@@ -29,7 +29,8 @@ export const MARKER_KIND = {
   leaseNoticeDeadline: 'LEASE_NOTICE_DEADLINE_ALERT_SENT',
   depositRefundDue: 'LEASE_DEPOSIT_REFUND_DUE_SENT',
   legalDeadline: 'LEGAL_CASE_DEADLINE_REMINDER_SENT',
-  leaseEndingDigest: 'LEASE_ENDING_WEEKLY_DIGEST_SENT'
+  leaseEndingDigest: 'LEASE_ENDING_WEEKLY_DIGEST_SENT',
+  leaseIndemnityEndMonthUnbilled: 'LEASE_INDEMNITY_END_MONTH_UNBILLED'
 } as const;
 export type MarkerKind = (typeof MARKER_KIND)[keyof typeof MARKER_KIND];
 

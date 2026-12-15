@@ -115,6 +115,8 @@ export interface LeaseEndingDocTypeListItem {
   docType: LeaseEndingDocType;
   label: string;
   source: LeaseEndingSourceKind;
+  /** Autre source admise (types à deux sources) ; clé absente pour les autres types. */
+  alternativeSources?: LeaseEndingSourceKind[];
   legalRef: string | null;
   reviewRequired: boolean;
   extraFields: string[];
@@ -128,6 +130,7 @@ export function listLeaseEndingDocTypes(): LeaseEndingDocTypeListItem[] {
       docType,
       label: meta.title,
       source: typeInfo.source,
+      ...(typeInfo.alsoFrom ? { alternativeSources: [typeInfo.alsoFrom] } : {}),
       // « Pratique de l'agence » n'est pas une base légale : pas de référence à afficher.
       legalRef: meta.article === PRACTICE_MENTION ? null : meta.article,
       reviewRequired: meta.reviewRequired,

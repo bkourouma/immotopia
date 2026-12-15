@@ -139,6 +139,7 @@ jest.mock('../../src/lib/finance/ledger', () => ({
 
 const markers = new Set<string>();
 jest.mock('../../src/lib/notification-markers', () => ({
+  MARKER_KIND: { leaseIndemnityEndMonthUnbilled: 'LEASE_INDEMNITY_END_MONTH_UNBILLED' },
   alreadyMarkedEntityIds: jest.fn(
     async (tenantId: string, kind: string, entityType: string, ids: string[]) =>
       new Set(ids.filter(id => markers.has(`${tenantId}|${kind}|${entityType}|${id}`)))
@@ -369,7 +370,7 @@ describe('enableOccupancyIndemnity — génération à l’activation', () => {
     ]);
     const reactivationAudit = mockRecordAudit.mock.calls
       .map(call => call[1] as Row)
-      .find(entry => entry.payload?.reason === 'OCCUPANCY_INDEMNITY_REACTIVATION');
+      .find(entry => entry.actionKey === 'LEASE_OCCUPANCY_INDEMNITY_REACTIVATED');
     expect(reactivationAudit).toMatchObject({
       tenantId: T,
       entityType: 'RENTAL_INSTALLMENT',
@@ -524,6 +525,8 @@ describe('enableOccupancyIndemnity — génération à l’activation', () => {
     await generateDueOccupancyIndemnities({ tenantId: T, today: new Date(Date.UTC(2026, 11, 15)) });
     await generateDueOccupancyIndemnities({ tenantId: T, today: new Date(Date.UTC(2026, 11, 16)) });
     expect(settledWarnings()).toHaveLength(1);
+    // La marque anti-doublon posée est bien celle déclarée dans MARKER_KIND.
+    expect([...markers].some(key => key.split('|')[1] === 'LEASE_INDEMNITY_END_MONTH_UNBILLED')).toBe(true);
   });
 
   it('deux passes quotidiennes successives sur un mois de fin réglé : un seul journal', async () => {
@@ -628,7 +631,10 @@ describe('stopOccupancyIndemnity', () => {
     expect(mockPrisma.rentalInstallmentItem.deleteMany).not.toHaveBeenCalled();
     expect(mockRecordAudit).toHaveBeenCalledWith(
       mockPrisma,
-      expect.objectContaining({ payload: { reason: 'OCCUPANCY_INDEMNITY_STOPPED', stoppedAt: '2026-12-14' } })
+      expect.objectContaining({
+        actionKey: 'LEASE_OCCUPANCY_INDEMNITY_STOPPED',
+        payload: { stoppedAt: '2026-12-14' }
+      })
     );
 
     // Idempotent : un second arrêt ne change rien.

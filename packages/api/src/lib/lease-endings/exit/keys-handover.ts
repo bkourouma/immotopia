@@ -258,11 +258,10 @@ async function writeHandoverTx(
   await recordAuditEvent(tx, {
     actorUserId,
     tenantId,
-    actionKey: AuditActionKey.RENTAL_LEASE_UPDATED,
+    actionKey: AuditActionKey.LEASE_EXIT_KEYS_HANDOVER,
     entityType: 'LEASE_EXIT',
     entityId: exit.id,
     payload: {
-      kind: 'LEASE_EXIT_KEYS_HANDOVER',
       leaseId: lease.id,
       keysReturnedAt: keysReturnedAt.toISOString(),
       keysCount,

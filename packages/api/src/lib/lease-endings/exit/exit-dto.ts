@@ -18,7 +18,7 @@ import {
 } from '@prisma/client';
 import { NotFoundError } from '../../../middleware/error-middleware';
 import { prisma, type PrismaTransactionClient } from '../../../utils/database';
-import { toDocumentRef, type DocumentRef } from '../attachments';
+import { DOCUMENT_REF_SELECT, toDocumentRef, type DocumentRef } from '../attachments';
 import { computeProvisionalStatement, type FinalStatement } from './final-statement';
 import { centsToMoney } from './money';
 
@@ -321,23 +321,8 @@ async function loadUserRefs(
 }
 
 const STEP_DOCUMENT_SELECT = {
-  id: true,
-  origin: true,
-  generated_doc_type: true,
-  category: true,
-  title: true,
-  document_number: true,
-  document_date: true,
-  issued_at: true,
-  mime_type: true,
-  size_bytes: true,
-  original_filename: true,
-  file_hash: true,
-  visible_to_tenant: true,
-  visible_to_owner: true,
-  created_at: true,
-  exit_step_id: true,
-  createdBy: { select: { id: true, fullName: true } }
+  ...DOCUMENT_REF_SELECT,
+  exit_step_id: true
 } satisfies Prisma.RentalDocumentSelect;
 
 async function loadStepDocuments(

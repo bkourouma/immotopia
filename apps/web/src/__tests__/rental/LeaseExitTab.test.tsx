@@ -20,6 +20,7 @@ import type {
 vi.mock('../../services/lease-exit-service', () => ({
   getLeaseExit: vi.fn(),
   openLeaseExit: vi.fn(),
+  recordKeysHandover: vi.fn(),
   completeExit: vi.fn(),
   cancelExit: vi.fn(),
   listExits: vi.fn()

@@ -262,7 +262,21 @@ describe('catalogue d’audit', () => {
       // Profils d'utilisateurs créés par l'agence (lot 1) : ajoutés après la migration.
       'TENANT_ROLE_CREATED',
       'TENANT_ROLE_UPDATED',
-      'TENANT_ROLE_DELETED'
+      'TENANT_ROLE_DELETED',
+      // Fin de bail et sortie du locataire (spec 053).
+      'LEASE_EXIT_OPENED',
+      'LEASE_EXIT_UPDATED',
+      'LEASE_EXIT_STEP_UPDATED',
+      'LEASE_EXIT_KEYS_HANDOVER',
+      'LEASE_EXIT_FINAL_STATEMENT_LOCKED',
+      'LEASE_EXIT_DEPOSIT_REFUND',
+      'LEASE_EXIT_COMPLETED',
+      'LEASE_EXIT_CANCELED',
+      'LEASE_OCCUPANCY_INDEMNITY_ENABLED',
+      'LEASE_OCCUPANCY_INDEMNITY_STOPPED',
+      'LEASE_OCCUPANCY_INDEMNITY_REACTIVATED',
+      'RENTAL_LEASE_ENDING_TERMS_UPDATED',
+      'RENTAL_LEASE_ENDING_SETTINGS_UPDATED'
     ];
     const fromCatalog = Object.fromEntries(
       Object.entries(AUDIT_CATALOG)

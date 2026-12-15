@@ -194,7 +194,7 @@ export function parseUploadPayload(raw: unknown): UploadLeaseAttachmentPayload {
 // Forme publique : DocumentRef (contracts.md §0) — jamais de chemin disque
 // ---------------------------------------------------------------------------
 
-const DOCUMENT_REF_SELECT = {
+export const DOCUMENT_REF_SELECT = {
   id: true,
   origin: true,
   generated_doc_type: true,

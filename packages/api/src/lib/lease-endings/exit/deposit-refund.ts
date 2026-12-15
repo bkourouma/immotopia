@@ -472,11 +472,10 @@ async function auditRefundTx(
   await recordAuditEvent(tx, {
     actorUserId: input.actorUserId,
     tenantId: input.tenantId,
-    actionKey: AuditActionKey.RENTAL_LEASE_UPDATED,
+    actionKey: AuditActionKey.LEASE_EXIT_DEPOSIT_REFUND,
     entityType: 'LEASE_EXIT',
     entityId: input.exitId,
     payload: {
-      kind: 'LEASE_EXIT_DEPOSIT_REFUND',
       leaseId,
       planId: plan.planId,
       depositId: plan.depositId,

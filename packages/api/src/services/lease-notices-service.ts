@@ -14,7 +14,7 @@ import { Prisma, type LeaseNoticeKind, type LeaseNoticeStatus, type RentalLeaseT
 import { AppError, BadRequestError, NotFoundError } from '../middleware/error-middleware';
 import { prisma, type PrismaTransactionClient } from '../utils/database';
 import { parsePagination } from '../utils/pagination-helper';
-import { toDocumentRef, type DocumentRef } from '../lib/lease-endings/attachments';
+import { DOCUMENT_REF_SELECT, toDocumentRef, type DocumentRef } from '../lib/lease-endings/attachments';
 import { assertLeaseWritable } from '../lib/lease-endings/lease-guards';
 import {
   CURRENT_LEASE_TERM_REFERENCE,
@@ -170,25 +170,10 @@ async function loadLeaseForCheck(
   return lease;
 }
 
-// Recopie de `DOCUMENT_REF_SELECT` (attachments.ts, non exporté) + clés de regroupement.
+// `DOCUMENT_REF_SELECT` + clé de regroupement du congé.
 const DOCUMENT_SELECT = {
-  id: true,
-  notice_id: true,
-  origin: true,
-  generated_doc_type: true,
-  category: true,
-  title: true,
-  document_number: true,
-  document_date: true,
-  issued_at: true,
-  mime_type: true,
-  size_bytes: true,
-  original_filename: true,
-  file_hash: true,
-  visible_to_tenant: true,
-  visible_to_owner: true,
-  created_at: true,
-  createdBy: { select: { id: true, fullName: true } }
+  ...DOCUMENT_REF_SELECT,
+  notice_id: true
 } satisfies Prisma.RentalDocumentSelect;
 
 type NoticeRow = Prisma.LeaseNoticeGetPayload<Record<string, never>>;

@@ -7,9 +7,11 @@ import {
   completeExit,
   getLeaseExit,
   openLeaseExit,
+  recordKeysHandover,
   type ExitReason,
   type ExitStatus,
   type ExitStepCode,
+  type KeysHandoverInput,
   type LeaseExitDossier
 } from '../../../services/lease-exit-service';
 import { isPermissionDenied, writeErrorMessage } from '../../../utils/error-handler';
@@ -168,6 +170,10 @@ export const LeaseExitTab: React.FC<LeaseExitTabProps> = ({ tenantId, leaseId, r
   const [canceling, setCanceling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
 
+  // Remise des clés enregistrée mais bien non remis en disponibilité : données gardées pour la rejouer à l'identique.
+  const [relistingRetry, setRelistingRetry] = useState<KeysHandoverInput | null>(null);
+  const [retrying, setRetrying] = useState(false);
+
   const seq = useRef(0);
 
   const load = useCallback(async () => {
@@ -197,6 +203,39 @@ export const LeaseExitTab: React.FC<LeaseExitTabProps> = ({ tenantId, leaseId, r
   const replaceExit = (next: LeaseExitDossier) => {
     seq.current += 1;
     setExit(next);
+    // Seule une réponse de remise des clés porte `propertyRelisting` : elle ouvre ou referme l'alerte.
+    const relisting = (next as { propertyRelisting?: { status?: string } }).propertyRelisting;
+    if (relisting) {
+      const input = (next as { keysHandoverInput?: KeysHandoverInput }).keysHandoverInput;
+      setRelistingRetry(relisting.status === 'FAILED' && input ? input : null);
+    }
+  };
+
+  const handleRetryRelisting = async () => {
+    if (!exit || !relistingRetry) return;
+    setRetrying(true);
+    try {
+      const updated = await recordKeysHandover(tenantId, exit.id, relistingRetry);
+      const failed = updated.propertyRelisting?.status === 'FAILED';
+      const next: LeaseExitDossier & { keysHandoverInput?: KeysHandoverInput } = failed
+        ? { ...updated, keysHandoverInput: relistingRetry }
+        : updated;
+      replaceExit(next);
+      if (!failed) {
+        setRelistingRetry(null);
+        message.success(t('Le bien est de nouveau disponible.'));
+      }
+    } catch (e) {
+      message.error(
+        writeErrorMessage(
+          e,
+          t('Impossible de rejouer la remise des clés.'),
+          t("Vous n'avez pas le droit d'enregistrer la remise des clés de ce bail.")
+        )
+      );
+    } finally {
+      setRetrying(false);
+    }
   };
 
   const handleOpen = async () => {
@@ -402,6 +441,22 @@ export const LeaseExitTab: React.FC<LeaseExitTabProps> = ({ tenantId, leaseId, r
             !readOnly ? (
               <Button size="small" onClick={() => setReopening(true)}>
                 {t('Ouvrir une nouvelle sortie')}
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
+      {relistingRetry && (
+        <Alert
+          type="warning"
+          showIcon
+          closable
+          onClose={() => setRelistingRetry(null)}
+          message={t("Le bien n'a pas pu être remis en disponibilité.")}
+          action={
+            !stepsReadOnly ? (
+              <Button size="small" loading={retrying} disabled={retrying} onClick={() => void handleRetryRelisting()}>
+                {t('Réessayer')}
               </Button>
             ) : undefined
           }

@@ -316,6 +316,23 @@ export const AUDIT_CATALOG: Record<AuditActionKey, AuditCatalogEntry> = {
   [AuditActionKey.RENTAL_PENALTY_DELETED]: tenant('DATA', { critical: true }),
   [AuditActionKey.RENTAL_PENALTY_JUSTIFICATION_UPLOADED]: tenant('DATA'),
 
+  // Fin de bail, sortie et indemnité d'occupation (spec 053). Données financières du bail :
+  // DATA. Critiques : la restitution du dépôt (sortie d'argent), le verrouillage du décompte
+  // final (fige les montants dus) et la clôture de la sortie (met fin au bail dans les faits).
+  [AuditActionKey.LEASE_EXIT_OPENED]: tenant('DATA'),
+  [AuditActionKey.LEASE_EXIT_UPDATED]: tenant('DATA'),
+  [AuditActionKey.LEASE_EXIT_STEP_UPDATED]: tenant('DATA'),
+  [AuditActionKey.LEASE_EXIT_KEYS_HANDOVER]: tenant('DATA'),
+  [AuditActionKey.LEASE_EXIT_FINAL_STATEMENT_LOCKED]: tenant('DATA', { critical: true }),
+  [AuditActionKey.LEASE_EXIT_DEPOSIT_REFUND]: tenant('DATA', { critical: true }),
+  [AuditActionKey.LEASE_EXIT_COMPLETED]: tenant('DATA', { critical: true }),
+  [AuditActionKey.LEASE_EXIT_CANCELED]: tenant('DATA'),
+  [AuditActionKey.LEASE_OCCUPANCY_INDEMNITY_ENABLED]: tenant('DATA'),
+  [AuditActionKey.LEASE_OCCUPANCY_INDEMNITY_STOPPED]: tenant('DATA'),
+  [AuditActionKey.LEASE_OCCUPANCY_INDEMNITY_REACTIVATED]: tenant('DATA'),
+  [AuditActionKey.RENTAL_LEASE_ENDING_TERMS_UPDATED]: tenant('DATA'),
+  [AuditActionKey.RENTAL_LEASE_ENDING_SETTINGS_UPDATED]: tenant('SECURITY'),
+
   // Prélèvement bancaire (spec 042, data-model §5) : visible de l'agence ; les transitions sont critiques.
   [AuditActionKey.DIRECT_DEBIT_CREDITOR_CREATED]: tenant('BILLING'),
   [AuditActionKey.DIRECT_DEBIT_CREDITOR_UPDATED]: tenant('BILLING'),
