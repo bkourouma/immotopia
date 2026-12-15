@@ -1,10 +1,24 @@
 /**
- * Passe quotidienne « suivi des plans de paiement » (spec 053, tâche quotidienne, contracts.md §9).
+ * Passe quotidienne « suivi des plans de paiement » (spec 053, tâche quotidienne, contracts.md §4 et §9).
  *
- * Lot 3 : à implémenter. Squelette du lot 0 : la signature est figée, la passe
- * ne fait rien et retourne `{ count: 0 }`. Elle sera appelée par
- * `jobs/lease-endings-job.ts`, une agence à la fois, dans son contexte tenant.
+ * Pour chaque échéancier ACTIVE de l'agence : les paiements du bail reçus depuis
+ * `startDate` (RentalPayment SUCCESS) sont imputés dans l'ordre des lignes (cumul),
+ * puis chaque ligne reçoit son statut. Une ligne en retard au-delà de `graceDays`
+ * rompt le plan (journal PLAN_BROKEN + notification au gestionnaire, affichée dans
+ * l'application seulement) ; toutes les lignes soldées l'achèvent (PLAN_COMPLETED).
+ *
+ * Idempotente : seuls les plans ACTIVE sont lus, la transition d'état est une mise à
+ * jour conditionnelle (`status = ACTIVE`), donc la rupture n'est signalée qu'une fois.
+ * Un plan en échec est journalisé sans bloquer les autres. Les plans annulés, rompus
+ * ou achevés ne sont jamais touchés. Aucune écriture comptable (H8).
+ * Appelée par `jobs/lease-endings-job.ts`, une agence à la fois, dans son contexte tenant.
  */
+import { prisma, type PrismaTransactionClient } from '../../../utils/database';
+import { logger } from '../../../utils/logger';
+import { notify } from '../../notifications';
+import { hasPermission } from '../../../services/permission-service';
+
+const LITIGATION_VIEW = 'RENTAL_LITIGATION_VIEW';
 
 export interface PaymentPlanTrackingInput {
   tenantId: string;
@@ -12,6 +26,215 @@ export interface PaymentPlanTrackingInput {
   today: Date;
 }
 
-export async function trackPaymentPlans(_input: PaymentPlanTrackingInput): Promise<{ count: number }> {
-  return { count: 0 };
+type LineStatus = 'PENDING' | 'PAID' | 'PARTIAL' | 'LATE';
+type PlanOutcome = 'ACTIVE' | 'COMPLETED' | 'BROKEN';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const toCents = (value: { toString(): string } | number | string): number => Math.round(Number(value.toString()) * 100);
+const fromCents = (cents: number): string => (cents / 100).toFixed(2);
+
+interface TrackedLine {
+  id: string;
+  sequence: number;
+  dueDate: Date;
+  amount: { toString(): string };
+  paidAmount: { toString(): string };
+  status: LineStatus;
+}
+
+interface TrackedPlan {
+  id: string;
+  leaseId: string;
+  legalCaseId: string | null;
+  startDate: Date;
+  graceDays: number;
+  createdByUserId: string | null;
+  lease: { lease_number: string; created_by_user_id: string } | null;
+  lines: TrackedLine[];
+}
+
+interface LineUpdate {
+  id: string;
+  paidCents: number;
+  status: LineStatus;
+}
+
+/** Imputation pure : le cumul reçu remplit les lignes dans l'ordre. */
+export function allocatePayments(
+  lines: Array<Pick<TrackedLine, 'id' | 'sequence' | 'dueDate' | 'amount'>>,
+  receivedCents: number,
+  graceDays: number,
+  today: Date
+): { updates: LineUpdate[]; outcome: PlanOutcome } {
+  let remaining = receivedCents;
+  const updates: LineUpdate[] = [];
+  for (const line of [...lines].sort((a, b) => a.sequence - b.sequence)) {
+    const amountCents = toCents(line.amount);
+    const paidCents = Math.max(0, Math.min(amountCents, remaining));
+    remaining -= paidCents;
+    const settled = paidCents >= amountCents;
+    const overdue = line.dueDate.getTime() + graceDays * DAY_MS < today.getTime();
+    let status: LineStatus = 'PENDING';
+    if (settled) status = 'PAID';
+    else if (overdue) status = 'LATE';
+    else if (paidCents > 0) status = 'PARTIAL';
+    updates.push({ id: line.id, paidCents, status });
+  }
+  let outcome: PlanOutcome = 'ACTIVE';
+  if (updates.length > 0 && updates.every(u => u.status === 'PAID')) outcome = 'COMPLETED';
+  else if (updates.some(u => u.status === 'LATE')) outcome = 'BROKEN';
+  return { updates, outcome };
+}
+
+/** Somme des paiements réussis du bail reçus depuis `startDate`, en centimes. */
+async function receivedSince(tenantId: string, leaseId: string, startDate: Date): Promise<number> {
+  const result = await prisma.rentalPayment.aggregate({
+    where: {
+      tenant_id: tenantId,
+      lease_id: leaseId,
+      status: 'SUCCESS',
+      OR: [{ succeeded_at: { gte: startDate } }, { succeeded_at: null, created_at: { gte: startDate } }]
+    },
+    _sum: { amount: true }
+  });
+  return result._sum.amount ? toCents(result._sum.amount) : 0;
+}
+
+async function persist(
+  tenantId: string,
+  plan: TrackedPlan,
+  updates: LineUpdate[],
+  outcome: PlanOutcome,
+  now: Date
+): Promise<{ linesChanged: boolean; transitioned: boolean }> {
+  const byId = new Map(plan.lines.map(line => [line.id, line]));
+  const changedLines = updates.filter(u => {
+    const current = byId.get(u.id);
+    return !current || toCents(current.paidAmount) !== u.paidCents || current.status !== u.status;
+  });
+
+  return prisma.$transaction(async tx => {
+    const client = tx as PrismaTransactionClient;
+    for (const u of changedLines) {
+      await client.rentalPaymentPlanLine.updateMany({
+        where: { id: u.id, tenantId, planId: plan.id },
+        data: { paidAmount: fromCents(u.paidCents), status: u.status }
+      });
+    }
+    if (outcome === 'ACTIVE') return { linesChanged: changedLines.length > 0, transitioned: false };
+
+    // Transition conditionnelle : si un autre passage l'a déjà faite, rien n'est signalé deux fois.
+    const moved = await client.rentalPaymentPlan.updateMany({
+      where: { id: plan.id, tenantId, status: 'ACTIVE' },
+      data: outcome === 'BROKEN' ? { status: 'BROKEN', brokenAt: now } : { status: 'COMPLETED' }
+    });
+    const transitioned = moved.count > 0;
+    if (transitioned && plan.legalCaseId) {
+      await client.legalCaseJournalEntry.create({
+        data: {
+          tenantId,
+          legalCaseId: plan.legalCaseId,
+          kind: outcome === 'BROKEN' ? 'PLAN_BROKEN' : 'PLAN_COMPLETED',
+          data: { planId: plan.id }
+        }
+      });
+    }
+    return { linesChanged: changedLines.length > 0, transitioned };
+  });
+}
+
+/** Administrateurs actifs de l'agence (rôle TENANT_ADMIN, membres ACTIFS). */
+async function activeAdminIds(tenantId: string): Promise<string[]> {
+  const role = await prisma.role.findUnique({ where: { key: 'TENANT_ADMIN' }, select: { id: true } });
+  if (!role) return [];
+  const links = await prisma.userRole.findMany({ where: { tenantId, roleId: role.id }, select: { userId: true } });
+  const ids = [...new Set(links.map(link => link.userId))];
+  if (ids.length === 0) return [];
+  const users = await prisma.user.findMany({
+    where: { id: { in: ids }, isActive: true, memberships: { some: { tenantId, status: 'ACTIVE' } } },
+    select: { id: true }
+  });
+  return users.map(u => u.id);
+}
+
+/**
+ * Destinataires de la rupture : le créateur du plan (à défaut du bail) s'il a le droit contentieux ;
+ * sinon les administrateurs actifs qui l'ont. Personne : liste vide.
+ */
+async function resolveBrokenRecipients(tenantId: string, plan: TrackedPlan): Promise<string[]> {
+  const creator = plan.createdByUserId ?? plan.lease?.created_by_user_id;
+  if (creator && (await hasPermission(creator, LITIGATION_VIEW, tenantId))) return [creator];
+  const allowed: string[] = [];
+  for (const id of await activeAdminIds(tenantId)) {
+    if (id !== creator && (await hasPermission(id, LITIGATION_VIEW, tenantId))) allowed.push(id);
+  }
+  return allowed;
+}
+
+async function notifyBroken(tenantId: string, plan: TrackedPlan): Promise<void> {
+  const recipients = await resolveBrokenRecipients(tenantId, plan);
+  if (recipients.length === 0) {
+    logger.warn('Plan de paiement rompu : aucun destinataire avec le droit contentieux, rien n’est notifié', {
+      tenantId,
+      planId: plan.id
+    });
+    return;
+  }
+  const leaseLabel = plan.lease?.lease_number ?? plan.leaseId;
+  await notify({
+    tenantId,
+    recipients: recipients.map(userId => ({ userId })),
+    key: 'LEGAL_PAYMENT_PLAN_BROKEN',
+    title: 'Échéancier de paiement rompu',
+    body: `Rupture signalée : une échéance de l’échéancier amiable du bail ${leaseLabel} est en retard au-delà du délai de tolérance.`,
+    link: `/tenant/${tenantId}/rental/leases/${plan.leaseId}`,
+    channels: ['IN_APP'],
+    relatedEntity: { type: 'RENTAL_PAYMENT_PLAN', id: plan.id },
+    metadata: { planId: plan.id, leaseId: plan.leaseId, legalCaseId: plan.legalCaseId }
+  });
+}
+
+async function trackOne(tenantId: string, plan: TrackedPlan, today: Date): Promise<boolean> {
+  if (plan.lines.length === 0) return false;
+  const received = await receivedSince(tenantId, plan.leaseId, plan.startDate);
+  const { updates, outcome } = allocatePayments(plan.lines, received, plan.graceDays, today);
+  const { linesChanged, transitioned } = await persist(tenantId, plan, updates, outcome, new Date());
+  if (transitioned && outcome === 'BROKEN') {
+    await notifyBroken(tenantId, plan);
+  }
+  return linesChanged || transitioned;
+}
+
+export async function trackPaymentPlans({ tenantId, today }: PaymentPlanTrackingInput): Promise<{ count: number }> {
+  const plans = await prisma.rentalPaymentPlan.findMany({
+    where: { tenantId, status: 'ACTIVE' },
+    select: {
+      id: true,
+      leaseId: true,
+      legalCaseId: true,
+      startDate: true,
+      graceDays: true,
+      createdByUserId: true,
+      lease: { select: { lease_number: true, created_by_user_id: true } },
+      lines: {
+        orderBy: { sequence: 'asc' },
+        select: { id: true, sequence: true, dueDate: true, amount: true, paidAmount: true, status: true }
+      }
+    }
+  });
+
+  let count = 0;
+  for (const plan of plans) {
+    try {
+      if (await trackOne(tenantId, plan, today)) count += 1;
+    } catch (error) {
+      logger.error('Suivi du plan de paiement en échec', {
+        tenantId,
+        planId: plan.id,
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+  }
+  return { count };
 }
