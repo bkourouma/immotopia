@@ -56,6 +56,8 @@ export type LeaseEndingDocumentTypeInfo = {
   /** Modèle à faire relire par un juriste. */
   reviewRequired: boolean;
   extraFields: string[];
+  /** Autre source admise (TERMINATION_REQUEST_LETTER : NOTICE ; VACATE_COMMITMENT : LEGAL_CASE). */
+  alternativeSources?: LeaseEndingDocumentSource[];
 };
 
 export type BulkGenerateBody = {

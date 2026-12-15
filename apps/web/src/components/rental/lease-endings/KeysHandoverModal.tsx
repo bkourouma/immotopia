@@ -5,11 +5,18 @@ import {
   recordKeysHandover,
   type ExitMeters,
   type KeysHandoverInput,
+  type KeysHandoverResponse,
   type LeaseExitDossier
 } from '../../../services/lease-exit-service';
 import { writeErrorMessage } from '../../../utils/error-handler';
 import { dateFormat } from '../../../i18n/format';
 import { t } from '../../../i18n/t';
+
+/**
+ * Dossier transmis à `onDone` quand la remise en disponibilité du bien a échoué : il porte les données
+ * saisies, pour que l'onglet Sortie puisse rejouer la remise des clés à l'identique.
+ */
+export type KeysHandoverDone = KeysHandoverResponse & { keysHandoverInput?: KeysHandoverInput };
 
 export interface KeysHandoverModalProps {
   open: boolean;
@@ -67,7 +74,9 @@ export const KeysHandoverModal: React.FC<KeysHandoverModalProps> = ({ open, tena
       };
       const updated = await recordKeysHandover(tenantId, exit.id, input);
       message.success(t('Remise des clés enregistrée.'));
-      onDone(updated);
+      const done: KeysHandoverDone =
+        updated.propertyRelisting?.status === 'FAILED' ? { ...updated, keysHandoverInput: input } : updated;
+      onDone(done);
     } catch (error) {
       setSubmitError(
         writeErrorMessage(

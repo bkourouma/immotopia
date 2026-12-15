@@ -855,4 +855,15 @@ describe('liste des types', () => {
     expect(byType.KEYS_HANDOVER_REPORT.legalRef).toBeNull();
     expect(byType.NON_RENEWAL_NOTICE.legalRef).toContain('Art. 439');
   });
+
+  it('les types à deux sources exposent alternativeSources, les autres n’ont pas la clé', () => {
+    const list = listLeaseEndingDocTypes();
+    const byType = Object.fromEntries(list.map(t => [t.docType, t]));
+    expect(byType.TERMINATION_REQUEST_LETTER.alternativeSources).toEqual(['NOTICE']);
+    expect(byType.VACATE_COMMITMENT.alternativeSources).toEqual(['LEGAL_CASE']);
+    for (const item of list) {
+      if (item.docType === 'TERMINATION_REQUEST_LETTER' || item.docType === 'VACATE_COMMITMENT') continue;
+      expect('alternativeSources' in item).toBe(false);
+    }
+  });
 });

@@ -287,6 +287,8 @@ export type LegalProcedureStepReference = {
   label: string;
   phase: LegalPhase;
   optional: boolean;
+  /** Étape qui exige l'accord du propriétaire (H7). */
+  requiresOwnerConsent?: boolean;
   legalRef: string | null;
   deadline: LegalProcedureDeadline | null;
   suggestedDocTypes: DocumentType053[];
@@ -341,6 +343,8 @@ export type OccupancyIndemnityResult = {
   amount: Money | null;
   stoppedAt: Day | null;
   generatedInstallmentIds: Uuid[];
+  /** Périodes non facturées automatiquement (seulement s'il y en a). */
+  unbilledPeriods?: Array<{ periodFrom: Day; periodTo: Day; amount: Money }>;
 };
 
 // ---------- Fonctions ----------

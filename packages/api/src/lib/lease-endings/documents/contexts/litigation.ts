@@ -2,12 +2,13 @@ import { AppError, BadRequestError, NotFoundError } from '../../../../middleware
 import { prisma } from '../../../../utils/database';
 import { getStepDefinition } from '../../procedure-reference';
 import { addDaysUtc } from '../../term-dates';
-import { computeLeaseClaim, type ClaimBreakdownResult } from '../claim';
 import {
   assertSourceOfLease,
   formatDateTime,
   formatDay,
   formatMoney,
+  loadDocumentClaim,
+  type ClaimBreakdownResult,
   orDash,
   requireSourceId,
   toNumber
@@ -177,7 +178,7 @@ async function buildFormalNotice(args: FamilyContextArgs): Promise<FamilyContext
   const legalCase = await loadLegalCase(base.tenantId, base.leaseId, requireLegalCaseId(args));
   const isProfessional = legalCase.track === 'PROFESSIONAL' || base.isProfessional;
   const days = resolveNoticeDays(args, isProfessional);
-  const claim = await computeLeaseClaim(base.tenantId, base.leaseId, { legalCaseId: legalCase.id });
+  const claim = await loadDocumentClaim(base.tenantId, base.leaseId, { legalCaseId: legalCase.id });
   if (claim.total <= 0) {
     throw new BadRequestError('Aucune somme échue et impayée : la mise en demeure n’a pas d’objet.');
   }
@@ -358,7 +359,7 @@ async function buildTransmittalSlip(args: FamilyContextArgs): Promise<FamilyCont
   const legalCase = await loadLegalCase(base.tenantId, base.leaseId, requireLegalCaseId(args));
   const recipient = await resolveRecipient(args, legalCase);
   const attachments = await loadAttachments(args);
-  const claim = await computeLeaseClaim(base.tenantId, base.leaseId, { legalCaseId: legalCase.id });
+  const claim = await loadDocumentClaim(base.tenantId, base.leaseId, { legalCaseId: legalCase.id });
   return {
     values: {
       DOSSIER_REFERENCE: legalCase.reference,
@@ -456,7 +457,7 @@ async function buildFollowupSheet(args: FamilyContextArgs): Promise<FamilyContex
   const { base } = args;
   const legalCase = await loadLegalCase(base.tenantId, base.leaseId, requireLegalCaseId(args));
   const costs = await caseCosts(base.tenantId, legalCase.id, base.currency);
-  const claim = await computeLeaseClaim(base.tenantId, base.leaseId, { legalCaseId: legalCase.id });
+  const claim = await loadDocumentClaim(base.tenantId, base.leaseId, { legalCaseId: legalCase.id });
   const bailiff = legalCase.bailiffPartnerId ? await loadPartner(base.tenantId, legalCase.bailiffPartnerId) : null;
   const lawyer = legalCase.lawyerPartnerId ? await loadPartner(base.tenantId, legalCase.lawyerPartnerId) : null;
   return {

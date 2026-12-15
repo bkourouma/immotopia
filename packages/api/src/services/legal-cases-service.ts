@@ -27,7 +27,7 @@ import { t } from '../i18n';
 import { assertLeaseWritable } from '../lib/lease-endings/lease-guards';
 import { openLeaseExitTx } from '../lib/lease-endings/exit-open';
 import { getLeaseEndingSettings } from '../lib/lease-endings/settings';
-import { toDocumentRef } from '../lib/lease-endings/attachments';
+import { DOCUMENT_REF_SELECT, toDocumentRef } from '../lib/lease-endings/attachments';
 import type { DocumentRef } from '../lib/lease-endings/attachments';
 import { CURRENT_PROCEDURE_VERSION, getStepDefinition, stepsOf } from '../lib/lease-endings/procedure-reference';
 import type { ProcedureStepDefinition } from '../lib/lease-endings/procedure-reference';
@@ -260,25 +260,9 @@ const CASE_SELECT = {
 
 type CaseRow = Prisma.LegalCaseGetPayload<{ select: typeof CASE_SELECT }>;
 
-/** Copie de `DOCUMENT_REF_SELECT` de `lib/lease-endings/attachments.ts` (non exporté, fichier figé). */
 const STEP_DOCUMENT_SELECT = {
-  id: true,
-  origin: true,
-  generated_doc_type: true,
-  category: true,
-  title: true,
-  document_number: true,
-  document_date: true,
-  issued_at: true,
-  mime_type: true,
-  size_bytes: true,
-  original_filename: true,
-  file_hash: true,
-  visible_to_tenant: true,
-  visible_to_owner: true,
-  created_at: true,
-  legal_case_step_id: true,
-  createdBy: { select: { id: true, fullName: true } }
+  ...DOCUMENT_REF_SELECT,
+  legal_case_step_id: true
 } satisfies Prisma.RentalDocumentSelect;
 
 async function findCaseRow(client: PrismaTransactionClient, tenantId: string, caseId: string): Promise<CaseRow> {

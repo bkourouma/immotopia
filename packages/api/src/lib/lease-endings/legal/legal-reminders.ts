@@ -8,18 +8,29 @@
  *  - une audience PENDING dans les 3 jours (rappel `HEARING_REMINDER` du référentiel,
  *    idempotent par `reminderSentAt`).
  *
- * Notification affichée dans l'application (clé `LEGAL_CASE_DEADLINE_REMINDER`) ;
- * aucune donnée d'intervenant (coordonnées, notes) dans le message. Une étape n'est
+ * Notification affichée dans l'application et e-mail (clé `LEGAL_CASE_DEADLINE_REMINDER`,
+ * configuration d'envoi de l'agence respectée ; un e-mail en échec n'empêche ni l'alerte ni la
+ * marque) ; aucune donnée d'intervenant (coordonnées, notes) dans les messages. Une étape n'est
  * rappelée qu'une fois par échéance (`NotificationMarker`, clé `<étape>::<date>`) : une
  * échéance déplacée redéclenche un rappel. Tolérante : l'échec d'un dossier est
  * journalisé et n'arrête pas les autres. `count` = rappels émis.
  */
 import { prisma } from '../../../utils/database';
 import { logger } from '../../../utils/logger';
-import { t } from '../../../i18n';
+import { DEFAULT_LANGUAGE, isLanguage, runWithLanguage, t } from '../../../i18n';
+import { env } from '../../../config/env';
+import { emailService } from '../../../services/email-service';
+import { getEmailNotificationConfig } from '../../../services/email-notification-config-service';
+import { EMAIL_NOTIFICATION_DEFAULT_TEMPLATES } from '../../../constants/email-notification-default-templates';
+import { applyTemplate, escapeHtml } from '../../patrimoine/notification-channels';
 import { notify } from '../../notifications/notify';
 import { MARKER_KIND, alreadyMarkedEntityIds, markNotified } from '../../notification-markers';
-import { hasPermission } from '../../../services/permission-service';
+import {
+  createRecipientCache,
+  resolveManagersWithPermission,
+  type ManagerRecipient,
+  type RecipientCache
+} from '../recipients';
 import { stepsOf } from '../procedure-reference';
 
 export interface LegalRemindersInput {
@@ -51,83 +62,24 @@ function hearingReminderDays(procedureVersion: string, track: Parameters<typeof 
 
 const LITIGATION_VIEW = 'RENTAL_LITIGATION_VIEW';
 
-interface RecipientCache {
-  ids?: string[];
-  /** Droit `RENTAL_LITIGATION_VIEW` par utilisateur (une seule lecture par passage). */
-  allowed: Map<string, boolean>;
-  fallbackIds?: string[];
-}
-
-async function canViewLitigation(userId: string, tenantId: string, cache: RecipientCache): Promise<boolean> {
-  const known = cache.allowed.get(userId);
-  if (known !== undefined) return known;
-  const allowed = await hasPermission(userId, LITIGATION_VIEW, tenantId);
-  cache.allowed.set(userId, allowed);
-  return allowed;
-}
-
 /**
- * Destinataires d'un rappel : les candidats (créateur du bail, sinon administrateurs)
- * qui ont le droit `RENTAL_LITIGATION_VIEW` ; si aucun ne l'a, les autres membres actifs
- * de l'agence qui l'ont. Personne : liste vide (rien n'est envoyé, journalisé).
+ * Destinataires d'un rappel : le créateur du bail (sinon les administrateurs) s'ils ont le
+ * droit `RENTAL_LITIGATION_VIEW` ; si aucun ne l'a, les autres membres actifs de l'agence
+ * qui l'ont. Personne : liste vide (rien n'est envoyé, journalisé).
  */
-async function resolveRecipients(
+function resolveRecipients(
   tenantId: string,
   leaseCreatorId: string | null,
   cache: RecipientCache
-): Promise<string[]> {
-  const candidates = await resolveManagerIds(tenantId, leaseCreatorId, cache);
-  const allowed: string[] = [];
-  for (const id of candidates) if (await canViewLitigation(id, tenantId, cache)) allowed.push(id);
-  if (allowed.length > 0) return allowed;
-
-  if (!cache.fallbackIds) {
-    const members = await prisma.user.findMany({
-      where: { isActive: true, memberships: { some: { tenantId, status: 'ACTIVE' } } },
-      select: { id: true }
-    });
-    cache.fallbackIds = members.map(u => u.id);
-  }
-  for (const id of cache.fallbackIds) {
-    if (candidates.includes(id)) continue;
-    if (await canViewLitigation(id, tenantId, cache)) allowed.push(id);
-  }
-  if (allowed.length === 0) {
-    logger.warn('remindLegalDeadlines: aucun destinataire avec le droit contentieux', { tenantId });
-  }
-  return allowed;
-}
-
-/** Gestionnaires candidats : créateur du bail s'il est membre actif, sinon administrateurs de l'agence. */
-async function resolveManagerIds(
-  tenantId: string,
-  leaseCreatorId: string | null,
-  adminCache: RecipientCache
-): Promise<string[]> {
-  if (leaseCreatorId) {
-    const creator = await prisma.user.findMany({
-      where: { id: leaseCreatorId, isActive: true, memberships: { some: { tenantId, status: 'ACTIVE' } } },
-      select: { id: true }
-    });
-    if (creator.length > 0) return creator.map(u => u.id);
-  }
-  if (!adminCache.ids) {
-    const role = await prisma.role.findUnique({ where: { key: 'TENANT_ADMIN' }, select: { id: true } });
-    if (!role) {
-      adminCache.ids = [];
-    } else {
-      const links = await prisma.userRole.findMany({ where: { tenantId, roleId: role.id }, select: { userId: true } });
-      const ids = [...new Set(links.map(link => link.userId))];
-      const users = ids.length
-        ? await prisma.user.findMany({
-            where: { id: { in: ids }, isActive: true, memberships: { some: { tenantId, status: 'ACTIVE' } } },
-            select: { id: true }
-          })
-        : [];
-      adminCache.ids = users.map(u => u.id);
-    }
-  }
-  return adminCache.ids;
+): Promise<ManagerRecipient[]> {
+  return resolveManagersWithPermission({
+    tenantId,
+    permission: LITIGATION_VIEW,
+    preferredUserId: leaseCreatorId,
+    cache,
+    allowAnyMemberFallback: true,
+    warnWhenEmpty: 'remindLegalDeadlines: aucun destinataire avec le droit contentieux'
+  });
 }
 
 type ReminderKind = 'STEP_DUE' | 'GRACE_END' | 'HEARING';
@@ -138,11 +90,15 @@ interface ReminderTarget {
   reference: string;
   leaseNumber: string;
   propertyTitle: string;
-  recipients: string[];
+  recipients: ManagerRecipient[];
   kind: ReminderKind;
   entityType: 'LegalCaseStep' | 'LegalCaseHearing';
   entityId: string;
   date: Date;
+  /** Début de journée UTC du passage (calcul des jours restants). */
+  today: Date;
+  /** Configuration e-mail de l'agence, lue une seule fois par passage. */
+  email: EmailContext;
 }
 
 function messageFor(target: ReminderTarget): { title: string; body: string } {
@@ -165,17 +121,126 @@ function messageFor(target: ReminderTarget): { title: string; body: string } {
   };
 }
 
-/** Émet un rappel ; `true` si au moins une notification est écrite. */
+/** Contexte e-mail d'un passage : configuration d'envoi et nom de l'agence (lus au premier besoin). */
+interface EmailContext {
+  load(): Promise<{
+    enabled: boolean;
+    subjectOverride: string | null;
+    bodyHtmlOverride: string | null;
+    agencyName: string;
+  } | null>;
+}
+
+function createEmailContext(tenantId: string): EmailContext {
+  let loaded: ReturnType<EmailContext['load']> | null = null;
+  return {
+    load() {
+      loaded ??= (async () => {
+        try {
+          const [config, tenant] = await Promise.all([
+            getEmailNotificationConfig(tenantId, NOTIFICATION_KEY),
+            prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } })
+          ]);
+          return { ...config, agencyName: tenant?.name ?? '' };
+        } catch (error) {
+          logger.warn('remindLegalDeadlines: configuration e-mail illisible, aucun e-mail', {
+            tenantId,
+            error: error instanceof Error ? error.message : String(error)
+          });
+          return null;
+        }
+      })();
+      return loaded;
+    }
+  };
+}
+
+/** Nature de l'échéance, seule donnée « métier » du rappel avec la date (aucune donnée d'intervenant). */
+function deadlineLabelFor(kind: ReminderKind): string {
+  if (kind === 'HEARING') return t('Audience');
+  if (kind === 'GRACE_END') return t('Fin du délai de grâce');
+  return t("Échéance d'une étape de la procédure");
+}
+
+/** Phrase d'introduction de l'e-mail selon le nombre de jours restants (négatif = dépassée). */
+function deadlineSentence(daysLeft: number): string {
+  if (daysLeft < 0) return t('Cette échéance est dépassée depuis {{days}} jour(s).', { days: -daysLeft });
+  if (daysLeft === 0) return t("Cette échéance est aujourd'hui.");
+  return t('Cette échéance est dans {{days}} jour(s).', { days: daysLeft });
+}
+
+function daysUntil(date: Date, today: Date): number {
+  const day = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  return Math.round((day(date) - day(today)) / DAY_MS);
+}
+
+/** E-mail de rappel à un destinataire ; vrai s'il est parti. Ne lève jamais. */
+async function sendReminderEmail(target: ReminderTarget, recipient: ManagerRecipient, link: string): Promise<boolean> {
+  if (!recipient.email) return false;
+  try {
+    const config = await target.email.load();
+    if (!config?.enabled) return false;
+    const defaults = EMAIL_NOTIFICATION_DEFAULT_TEMPLATES[NOTIFICATION_KEY];
+    const language = isLanguage(recipient.preferredLanguage) ? recipient.preferredLanguage : DEFAULT_LANGUAGE;
+    const daysLeft = daysUntil(target.date, target.today);
+    const name = recipient.fullName?.trim() || recipient.email;
+    const { variables, journalBody } = runWithLanguage(language, () => {
+      const deadlineLabel = deadlineLabelFor(target.kind);
+      return {
+        variables: {
+          managerName: name,
+          leaseNumber: target.leaseNumber,
+          propertyTitle: target.propertyTitle,
+          deadlineLabel,
+          deadlineSentence: deadlineSentence(daysLeft),
+          // Conservée pour les gabarits personnalisés des agences.
+          daysRemaining: String(Math.max(0, daysLeft)),
+          deadlineDate: dayString(target.date),
+          caseUrl: `${env.FRONTEND_URL.replace(/\/+$/, '')}${link}`,
+          agencyName: config.agencyName
+        },
+        journalBody: t('Échéance du dossier contentieux du bail {{leaseNumber}} le {{date}}', {
+          leaseNumber: target.leaseNumber,
+          date: dayString(target.date)
+        })
+      };
+    });
+    const bodyVariables = Object.fromEntries(Object.entries(variables).map(([k, v]) => [k, escapeHtml(v)]));
+    const result = await emailService.sendEmail({
+      to: recipient.email,
+      subject: applyTemplate(config.subjectOverride || defaults.subject, { leaseNumber: target.leaseNumber }),
+      html: applyTemplate(config.bodyHtmlOverride || defaults.bodyHtml, bodyVariables),
+      tenantId: target.tenantId,
+      journal: {
+        key: NOTIFICATION_KEY,
+        body: journalBody,
+        recipient: { email: recipient.email, label: name },
+        relatedEntity: { type: 'LegalCase', id: target.caseId }
+      }
+    });
+    return result?.sent !== false;
+  } catch (error) {
+    logger.warn('remindLegalDeadlines: e-mail de rappel échoué', {
+      tenantId: target.tenantId,
+      legalCaseId: target.caseId,
+      error: error instanceof Error ? error.message : String(error)
+    });
+    return false;
+  }
+}
+
+/** Émet un rappel (application puis e-mail) ; `true` si au moins un canal est parti. */
 async function sendReminder(target: ReminderTarget): Promise<boolean> {
   if (target.recipients.length === 0) return false;
   const { title, body } = messageFor(target);
+  const link = `/tenant/${target.tenantId}/rental/legal-cases/${target.caseId}`;
   const result = await notify({
     tenantId: target.tenantId,
-    recipients: target.recipients.map(userId => ({ userId })),
+    recipients: target.recipients.map(user => ({ userId: user.id })),
     key: NOTIFICATION_KEY,
     title,
     body,
-    link: `/tenant/${target.tenantId}/rental/legal-cases/${target.caseId}`,
+    link,
     relatedEntity: { type: 'LegalCase', id: target.caseId },
     metadata: {
       kind: target.kind,
@@ -184,7 +249,11 @@ async function sendReminder(target: ReminderTarget): Promise<boolean> {
       date: dayString(target.date)
     }
   });
-  return result.notifications.length > 0;
+  let emailed = false;
+  for (const recipient of target.recipients) {
+    if (await sendReminderEmail(target, recipient, link)) emailed = true;
+  }
+  return result.notifications.length > 0 || emailed;
 }
 
 export async function remindLegalDeadlines(input: LegalRemindersInput): Promise<{ count: number }> {
@@ -212,18 +281,21 @@ export async function remindLegalDeadlines(input: LegalRemindersInput): Promise<
   });
 
   let count = 0;
-  const adminCache: RecipientCache = { allowed: new Map() };
+  const recipientCache = createRecipientCache();
+  const email = createEmailContext(tenantId);
 
   for (const legalCase of cases) {
     try {
-      const recipients = await resolveRecipients(tenantId, legalCase.lease.created_by_user_id, adminCache);
+      const recipients = await resolveRecipients(tenantId, legalCase.lease.created_by_user_id, recipientCache);
       const base = {
         tenantId,
         caseId: legalCase.id,
         reference: legalCase.reference,
         leaseNumber: legalCase.lease.lease_number,
         propertyTitle: legalCase.lease.property.title,
-        recipients
+        recipients,
+        today,
+        email
       };
 
       // (a) et (c) : échéances d'étapes, une fois par étape et par date d'échéance.

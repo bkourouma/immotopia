@@ -68,17 +68,11 @@ import {
 } from '../../../services/rental-installment-service';
 import { recordAuditEvent } from '../../../services/audit-service';
 import { AuditActionKey } from '../../../types/audit-types';
-import { alreadyMarkedEntityIds, markNotified } from '../../notification-markers';
-import type { MarkerKind } from '../../notification-markers';
+import { alreadyMarkedEntityIds, markNotified, MARKER_KIND } from '../../notification-markers';
 import type { StartOccupancyIndemnityInput } from './legal-schemas';
 
-/**
- * Marque anti-doublon « reste du mois de fin non facturable » (une par échéance).
- * `notification-markers.ts` est figé et `MARKER_KIND` ne la connaît pas : le type
- * `MarkerKind` est forcé ici (la colonne `kind` est une simple chaîne). À déclarer
- * dans `MARKER_KIND` par un raccord, puis retirer le forçage.
- */
-const END_MONTH_UNBILLED_MARKER = 'LEASE_INDEMNITY_END_MONTH_UNBILLED' as MarkerKind;
+/** Marque anti-doublon « reste du mois de fin non facturable » (une par échéance). */
+const END_MONTH_UNBILLED_MARKER = MARKER_KIND.leaseIndemnityEndMonthUnbilled;
 const END_MONTH_UNBILLED_ENTITY = 'RentalInstallment';
 
 // ---------------------------------------------------------------------------
@@ -466,11 +460,10 @@ async function reactivateIndemnityTx(
   await recordAuditEvent(tx, {
     actorUserId: ctx.actorUserId,
     tenantId: ctx.tenantId,
-    actionKey: AuditActionKey.RENTAL_LEASE_UPDATED,
+    actionKey: AuditActionKey.LEASE_OCCUPANCY_INDEMNITY_REACTIVATED,
     entityType: 'RENTAL_INSTALLMENT',
     entityId: existing.id,
     payload: {
-      reason: 'OCCUPANCY_INDEMNITY_REACTIVATION',
       leaseId: ctx.lease.id,
       periodYear: segment.year,
       periodMonth: segment.month,
@@ -813,11 +806,10 @@ export async function enableOccupancyIndemnity(
       await recordAuditEvent(tx, {
         actorUserId: actor.userId,
         tenantId,
-        actionKey: AuditActionKey.RENTAL_LEASE_UPDATED,
+        actionKey: AuditActionKey.LEASE_OCCUPANCY_INDEMNITY_ENABLED,
         entityType: 'RENTAL_LEASE',
         entityId: leaseId,
         payload: {
-          reason: 'OCCUPANCY_INDEMNITY_ENABLED',
           amount: amount.toFixed(2),
           from,
           reactivation: current.occupancy_indemnity_enabled_at !== null,
@@ -873,10 +865,10 @@ export async function stopOccupancyIndemnity(
     await recordAuditEvent(tx, {
       actorUserId: actor.userId,
       tenantId,
-      actionKey: AuditActionKey.RENTAL_LEASE_UPDATED,
+      actionKey: AuditActionKey.LEASE_OCCUPANCY_INDEMNITY_STOPPED,
       entityType: 'RENTAL_LEASE',
       entityId: leaseId,
-      payload: { reason: 'OCCUPANCY_INDEMNITY_STOPPED', stoppedAt: dayOf(stopDay) }
+      payload: { stoppedAt: dayOf(stopDay) }
     });
     return toView({ ...current, occupancy_indemnity_stopped_at: stopDay }, []);
   });

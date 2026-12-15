@@ -111,4 +111,52 @@ describe('OccupancyIndemnityCard', () => {
     expect(await screen.findByRole('button', { name: "Activer l'indemnité d'occupation" }, OPTS)).toBeDisabled();
     expect(screen.getByRole('button', { name: "Arrêter l'indemnité d'occupation" })).toBeDisabled();
   });
+  it("bail relu avec indemnité active : montant et bouton d'arrêt, sans bouton d'activation", async () => {
+    vi.mocked(rental.getLease).mockResolvedValue(
+      bail({ occupancy_indemnity_enabled_at: '2026-12-01', occupancy_indemnity_amount: '80000' }) as never
+    );
+    monter();
+    expect(await screen.findByRole('button', { name: "Arrêter l'indemnité d'occupation" }, OPTS)).toBeEnabled();
+    expect(screen.queryByRole('button', { name: "Activer l'indemnité d'occupation" })).toBeNull();
+    expect(screen.getByText(/80\s?000/)).toBeInTheDocument();
+  });
+
+  it("bail relu avec indemnité arrêtée : mention de l'arrêt", async () => {
+    vi.mocked(rental.getLease).mockResolvedValue(
+      bail({
+        occupancy_indemnity_enabled_at: '2026-12-01',
+        occupancy_indemnity_amount: 80000,
+        occupancy_indemnity_stopped_at: '2026-12-20'
+      }) as never
+    );
+    monter();
+    expect(await screen.findByText(/L'indemnité est arrêtée/, {}, OPTS)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Arrêter l'indemnité d'occupation" })).toBeNull();
+  });
+
+  it("bail jamais activé : bouton d'activation", async () => {
+    monter();
+    expect(await screen.findByRole('button', { name: "Activer l'indemnité d'occupation" }, OPTS)).toBeEnabled();
+    expect(screen.queryByText('Activée le')).toBeNull();
+  });
+
+  it("périodes non facturées : alerte avec la liste après l'activation", async () => {
+    vi.mocked(legal.enableOccupancyIndemnity).mockResolvedValue({
+      ...result,
+      unbilledPeriods: [{ periodFrom: '2026-12-01', periodTo: '2026-12-31', amount: '12345.00' }]
+    });
+    const user = userEvent.setup();
+    monter();
+    await user.click(await screen.findByRole('button', { name: "Activer l'indemnité d'occupation" }, OPTS));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Activer' }));
+    expect(
+      await screen.findByText(
+        "Des périodes n'ont pas été facturées automatiquement et sont à facturer à la main.",
+        {},
+        OPTS
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText(/du 01\/12\/2026 au 31\/12\/2026 : /)).toBeInTheDocument();
+  });
 });

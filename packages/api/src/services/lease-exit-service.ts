@@ -5,8 +5,8 @@
  * verrouillée (`FOR UPDATE`), `assertLeaseWritable`, sortie OPEN exigée.
  * Sortie ou bail d'une autre agence = même `NotFoundError` que l'inexistant.
  * Les réponses sont toujours le DTO `loadLeaseExitDto` (jamais d'objet Prisma
- * brut, jamais de chemin disque). Audit : `RENTAL_LEASE_UPDATED`, entité
- * `LEASE_EXIT`, `payload.kind = 'LEASE_EXIT_<ACTION>'` (pas de nouvelle clé).
+ * brut, jamais de chemin disque). Audit : une clé dédiée par action
+ * (`LEASE_EXIT_<ACTION>`), entité `LEASE_EXIT`.
  */
 import {
   LeaseCaseStepStatus,
@@ -118,16 +118,16 @@ function audit(
   tenantId: string,
   actorUserId: string,
   exitId: string,
-  kind: string,
+  actionKey: AuditActionKey,
   payload: Record<string, unknown>
 ) {
   return recordAuditEvent(tx, {
     actorUserId,
     tenantId,
-    actionKey: AuditActionKey.RENTAL_LEASE_UPDATED,
+    actionKey,
     entityType: 'LEASE_EXIT',
     entityId: exitId,
-    payload: { kind, ...payload }
+    payload
   });
 }
 
@@ -272,7 +272,7 @@ export async function openLeaseExit(
       plannedDepartureDate: input.plannedDepartureDate ? dayToDate(input.plannedDepartureDate) : null,
       actorUserId
     });
-    await audit(tx, tenantId, actorUserId, created.id, 'LEASE_EXIT_OPENED', {
+    await audit(tx, tenantId, actorUserId, created.id, AuditActionKey.LEASE_EXIT_OPENED, {
       leaseId,
       reason: input.reason,
       noticeId: input.noticeId ?? null
@@ -312,7 +312,10 @@ export async function updateExit(
         }
       });
     }
-    await audit(tx, tenantId, actorUserId, exit.id, 'LEASE_EXIT_UPDATED', { leaseId: exit.leaseId, changes: input });
+    await audit(tx, tenantId, actorUserId, exit.id, AuditActionKey.LEASE_EXIT_UPDATED, {
+      leaseId: exit.leaseId,
+      changes: input
+    });
   }, TX_OPTIONS);
   return reload(tenantId, exitId);
 }
@@ -355,7 +358,7 @@ export async function updateExitStep(
     if (input.data !== undefined)
       data.data = input.data === null ? Prisma.DbNull : (input.data as Prisma.InputJsonValue);
     await tx.leaseExitStep.update({ where: { id: step.id, tenantId }, data });
-    await audit(tx, tenantId, actorUserId, exit.id, 'LEASE_EXIT_STEP_UPDATED', {
+    await audit(tx, tenantId, actorUserId, exit.id, AuditActionKey.LEASE_EXIT_STEP_UPDATED, {
       leaseId: exit.leaseId,
       stepCode,
       from: step.status,
@@ -433,7 +436,7 @@ export async function lockFinalStatement(
       where: { tenantId, exitId: exit.id, code: LeaseExitStepCode.FINAL_STATEMENT },
       data: { status: LeaseCaseStepStatus.DONE, doneAt: now, doneByUserId: actorUserId }
     });
-    await audit(tx, tenantId, actorUserId, exit.id, 'LEASE_EXIT_FINAL_STATEMENT_LOCKED', {
+    await audit(tx, tenantId, actorUserId, exit.id, AuditActionKey.LEASE_EXIT_FINAL_STATEMENT_LOCKED, {
       leaseId: exit.leaseId,
       balance: locked.balance,
       deductionsTotal: locked.deductionsTotal,
@@ -495,7 +498,7 @@ export async function completeExit(
       where: { id: exit.id, tenantId },
       data: { status: LeaseExitStatus.COMPLETED, completedAt: now, completedByUserId: actorUserId }
     });
-    await audit(tx, tenantId, actorUserId, exit.id, 'LEASE_EXIT_COMPLETED', { leaseId: exit.leaseId });
+    await audit(tx, tenantId, actorUserId, exit.id, AuditActionKey.LEASE_EXIT_COMPLETED, { leaseId: exit.leaseId });
   }, TX_OPTIONS);
   return reload(tenantId, exitId);
 }
@@ -522,7 +525,7 @@ export async function cancelExit(
       where: { id: exit.id, tenantId },
       data: { status: LeaseExitStatus.CANCELED, canceledAt: new Date(), cancelReason: input.reason }
     });
-    await audit(tx, tenantId, actorUserId, exit.id, 'LEASE_EXIT_CANCELED', {
+    await audit(tx, tenantId, actorUserId, exit.id, AuditActionKey.LEASE_EXIT_CANCELED, {
       leaseId: exit.leaseId,
       reason: input.reason
     });

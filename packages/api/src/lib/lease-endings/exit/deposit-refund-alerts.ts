@@ -202,6 +202,14 @@ function inAppText(facts: AlertFacts): { title: string; body: string } {
   return { title, body };
 }
 
+/** Phrase de l'e-mail selon les jours restants (négatif = dépassée), dans la langue courante. */
+function deadlineSentence(daysLeft: number): string {
+  if (daysLeft < 0)
+    return t('La date limite de restitution est dépassée depuis {{days}} jour(s).', { days: -daysLeft });
+  if (daysLeft === 0) return t("Sa date limite de restitution est aujourd'hui.");
+  return t('Sa date limite de restitution approche : il reste {{days}} jour(s).', { days: daysLeft });
+}
+
 /** Alerte dans l'application ; vrai si la notification est partie. Ne lève pas. */
 async function sendInApp(ctx: AlertContext, recipient: Recipient, facts: AlertFacts): Promise<boolean> {
   if (!recipient.userId) return false;
@@ -239,7 +247,8 @@ async function sendEmail(ctx: AlertContext, recipient: Recipient, facts: AlertFa
     const variables = {
       managerName: recipient.name,
       leaseNumber: facts.leaseNumber,
-      // Le gabarit étant figé, une échéance dépassée affiche 0 jour restant.
+      deadlineSentence: runWithLanguage(recipient.language, () => deadlineSentence(facts.daysLeft)),
+      // Conservée pour les gabarits personnalisés des agences ; la phrase du gabarit par défaut est ci-dessus.
       daysRemaining: String(Math.max(0, facts.daysLeft)),
       propertyTitle: facts.propertyTitle,
       depositRefundDeadline: formatDay(facts.deadline),

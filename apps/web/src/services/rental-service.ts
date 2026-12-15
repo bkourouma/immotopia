@@ -119,6 +119,10 @@ export interface RentalLease {
   archived_at?: string | null;
   retention_until?: string | null;
   keys_returned_at?: string | null;
+  /** Indemnité d'occupation (spec 053, H9) ; le Decimal Prisma arrive en chaîne. */
+  occupancy_indemnity_enabled_at?: string | null;
+  occupancy_indemnity_amount?: string | number | null;
+  occupancy_indemnity_stopped_at?: string | null;
   relisting_available_from?: string | null;
   created_by_user_id: string;
   created_at: string;

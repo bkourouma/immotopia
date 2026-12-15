@@ -192,7 +192,10 @@ describe('trackPaymentPlans', () => {
     mockHasPermission.mockResolvedValue(true);
     mockPrisma.role.findUnique.mockResolvedValue({ id: 'role-admin' });
     mockPrisma.userRole.findMany.mockResolvedValue([{ userId: 'admin-1' }, { userId: 'admin-2' }]);
-    mockPrisma.user.findMany.mockResolvedValue([{ id: 'admin-1' }, { id: 'admin-2' }]);
+    // Créateur (where.id = chaîne) : actif et membre ; administrateurs (where.id.in) : admin-1 et admin-2.
+    mockPrisma.user.findMany.mockImplementation(async ({ where }: { where: { id: string | { in: string[] } } }) =>
+      typeof where.id === 'string' ? [{ id: where.id }] : [{ id: 'admin-1' }, { id: 'admin-2' }]
+    );
   });
 
   it('impute les paiements dans l’ordre : PAID, PARTIAL (avant échéance), PENDING', async () => {

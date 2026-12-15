@@ -16,7 +16,7 @@
 import { prisma, type PrismaTransactionClient } from '../../../utils/database';
 import { logger } from '../../../utils/logger';
 import { notify } from '../../notifications';
-import { hasPermission } from '../../../services/permission-service';
+import { createRecipientCache, resolveManagersWithPermission, type RecipientCache } from '../recipients';
 
 const LITIGATION_VIEW = 'RENTAL_LITIGATION_VIEW';
 
@@ -144,36 +144,22 @@ async function persist(
   });
 }
 
-/** Administrateurs actifs de l'agence (rôle TENANT_ADMIN, membres ACTIFS). */
-async function activeAdminIds(tenantId: string): Promise<string[]> {
-  const role = await prisma.role.findUnique({ where: { key: 'TENANT_ADMIN' }, select: { id: true } });
-  if (!role) return [];
-  const links = await prisma.userRole.findMany({ where: { tenantId, roleId: role.id }, select: { userId: true } });
-  const ids = [...new Set(links.map(link => link.userId))];
-  if (ids.length === 0) return [];
-  const users = await prisma.user.findMany({
-    where: { id: { in: ids }, isActive: true, memberships: { some: { tenantId, status: 'ACTIVE' } } },
-    select: { id: true }
-  });
-  return users.map(u => u.id);
-}
-
 /**
- * Destinataires de la rupture : le créateur du plan (à défaut du bail) s'il a le droit contentieux ;
- * sinon les administrateurs actifs qui l'ont. Personne : liste vide.
+ * Destinataires de la rupture : le créateur du plan (à défaut du bail) s'il est membre actif et
+ * a le droit contentieux ; sinon les administrateurs actifs qui l'ont. Personne : liste vide.
  */
-async function resolveBrokenRecipients(tenantId: string, plan: TrackedPlan): Promise<string[]> {
-  const creator = plan.createdByUserId ?? plan.lease?.created_by_user_id;
-  if (creator && (await hasPermission(creator, LITIGATION_VIEW, tenantId))) return [creator];
-  const allowed: string[] = [];
-  for (const id of await activeAdminIds(tenantId)) {
-    if (id !== creator && (await hasPermission(id, LITIGATION_VIEW, tenantId))) allowed.push(id);
-  }
-  return allowed;
+function resolveBrokenRecipients(tenantId: string, plan: TrackedPlan, cache: RecipientCache): Promise<string[]> {
+  return resolveManagersWithPermission({
+    tenantId,
+    permission: LITIGATION_VIEW,
+    preferredUserId: plan.createdByUserId ?? plan.lease?.created_by_user_id ?? null,
+    cache,
+    adminsWhenPreferredLacksPermission: true
+  }).then(users => users.map(user => user.id));
 }
 
-async function notifyBroken(tenantId: string, plan: TrackedPlan): Promise<void> {
-  const recipients = await resolveBrokenRecipients(tenantId, plan);
+async function notifyBroken(tenantId: string, plan: TrackedPlan, cache: RecipientCache): Promise<void> {
+  const recipients = await resolveBrokenRecipients(tenantId, plan, cache);
   if (recipients.length === 0) {
     logger.warn('Plan de paiement rompu : aucun destinataire avec le droit contentieux, rien n’est notifié', {
       tenantId,
@@ -195,13 +181,13 @@ async function notifyBroken(tenantId: string, plan: TrackedPlan): Promise<void> 
   });
 }
 
-async function trackOne(tenantId: string, plan: TrackedPlan, today: Date): Promise<boolean> {
+async function trackOne(tenantId: string, plan: TrackedPlan, today: Date, cache: RecipientCache): Promise<boolean> {
   if (plan.lines.length === 0) return false;
   const received = await receivedSince(tenantId, plan.leaseId, plan.startDate);
   const { updates, outcome } = allocatePayments(plan.lines, received, plan.graceDays, today);
   const { linesChanged, transitioned } = await persist(tenantId, plan, updates, outcome, new Date());
   if (transitioned && outcome === 'BROKEN') {
-    await notifyBroken(tenantId, plan);
+    await notifyBroken(tenantId, plan, cache);
   }
   return linesChanged || transitioned;
 }
@@ -225,9 +211,10 @@ export async function trackPaymentPlans({ tenantId, today }: PaymentPlanTracking
   });
 
   let count = 0;
+  const recipientCache = createRecipientCache();
   for (const plan of plans) {
     try {
-      if (await trackOne(tenantId, plan, today)) count += 1;
+      if (await trackOne(tenantId, plan, today, recipientCache)) count += 1;
     } catch (error) {
       logger.error('Suivi du plan de paiement en échec', {
         tenantId,

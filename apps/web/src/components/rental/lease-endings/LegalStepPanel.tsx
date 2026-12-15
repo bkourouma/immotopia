@@ -17,6 +17,7 @@ import {
 import dayjs from 'dayjs';
 import { StatusTag, type StatusTone } from '../../primitives';
 import { GenerateLeaseDocumentButton } from './GenerateLeaseDocumentButton';
+import { AttachmentUploadModal } from './AttachmentUploadModal';
 import { phaseLabel, stepStatusLabel } from './legal-case-labels';
 import {
   getLegalCase,
@@ -453,6 +454,7 @@ export const LegalStepPanel: React.FC<LegalStepPanelProps> = ({ tenantId, legalC
   const [target, setTarget] = useState<EditTarget | null>(null);
   const [busyCode, setBusyCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [uploadStepCode, setUploadStepCode] = useState<string | null>(null);
 
   const steps = useMemo(() => [...legalCase.steps].sort((a, b) => a.position - b.position), [legalCase.steps]);
 
@@ -564,6 +566,11 @@ export const LegalStepPanel: React.FC<LegalStepPanelProps> = ({ tenantId, legalC
                         </Button>
                       </Popconfirm>
                     )}
+                    {canAct && (
+                      <Button size="small" onClick={() => setUploadStepCode(step.code)}>
+                        {t('Ajouter une pièce')}
+                      </Button>
+                    )}
                     {step.suggestedDocTypes.map(docType => (
                       <GenerateLeaseDocumentButton
                         key={docType}
@@ -583,6 +590,18 @@ export const LegalStepPanel: React.FC<LegalStepPanelProps> = ({ tenantId, legalC
           );
         })}
       </Space>
+
+      <AttachmentUploadModal
+        open={uploadStepCode !== null}
+        tenantId={tenantId}
+        leaseId={legalCase.lease.id}
+        context={{ legalCaseId: legalCase.id, legalCaseStepCode: uploadStepCode ?? undefined }}
+        onClose={() => setUploadStepCode(null)}
+        onUploaded={() => {
+          setUploadStepCode(null);
+          void refresh();
+        }}
+      />
 
       <StepEditModal
         tenantId={tenantId}

@@ -4,6 +4,10 @@
  * Calcul en centimes entiers (jamais de flottant sur un total), sortie en chaînes
  * décimales à 2 chiffres (« 150000.00 »). Un seul accès pour les échéances
  * (`findMany` avec `select`) et un pour les frais du dossier.
+ *
+ * `computeLegalClaimDetail` est l'unique calcul de la créance (montants en centimes, lignes
+ * détaillées) ; `computeLegalClaim` n'en est que l'adaptateur en chaînes. Les documents de
+ * fin de bail passent par le détail (`documents/context-helpers.ts`), jamais par un second calcul.
  */
 import type { PrismaTransactionClient } from '../../../utils/database';
 
@@ -14,6 +18,39 @@ export interface ClaimBreakdownView {
   occupancyIndemnities: string;
   costs: string;
   total: string;
+}
+
+export interface ClaimLineDetail {
+  kind: 'RENT' | 'OCCUPANCY_INDEMNITY';
+  periodYear: number | null;
+  /** 1 à 12. */
+  periodMonth: number | null;
+  dueDate: Date | null;
+  /** Restant dû sur l'échéance (loyer, charges et pénalités), en centimes, strictement positif. */
+  remainingCents: number;
+  currency: string | null;
+}
+
+export interface ClaimCostLineDetail {
+  label: string;
+  /** Montant à récupérer moins récupéré, en centimes, strictement positif. */
+  remainingCents: number;
+  currency: string | null;
+}
+
+export interface ClaimDetail {
+  rentCents: number;
+  chargesCents: number;
+  penaltiesCents: number;
+  occupancyIndemnitiesCents: number;
+  costsCents: number;
+  totalCents: number;
+  /** Devise de la dernière échéance non soldée, `null` s'il n'y en a aucune. */
+  currency: string | null;
+  /** Une ligne par échéance non soldée, de la plus ancienne à la plus récente. */
+  lines: ClaimLineDetail[];
+  /** Frais de procédure à récupérer, non récupérés, du plus ancien au plus récent. */
+  costLines: ClaimCostLineDetail[];
 }
 
 type DecimalLike = { toString(): string } | string | number | null | undefined;
@@ -32,6 +69,8 @@ export function centsToMoney(cents: number): string {
   return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }
 
+const numberOrNull = (value: unknown): number | null => (value === null || value === undefined ? null : Number(value));
+
 /**
  * Créance courante : échéances non annulées et déjà exigibles (`due_date` ≤ jour courant
  * UTC inclus, indemnités d'occupation comprises) du bail (agence ET bail), partie non
@@ -45,12 +84,12 @@ export function centsToMoney(cents: number): string {
  * ventilation, jamais le total. Règle retenue par instruction du lot 3 (hypothèse
  * métier signalée au rapport) : le principal est soldé avant l'accessoire.
  */
-export async function computeLegalClaim(
+export async function computeLegalClaimDetail(
   client: PrismaTransactionClient,
   tenantId: string,
   leaseId: string,
   opts: { legalCaseId?: string | null; asOf?: Date } = {}
-): Promise<ClaimBreakdownView> {
+): Promise<ClaimDetail> {
   // Seules les échéances exigibles comptent (même règle que `amountDueAt` : une date
   // d'échéance future ne doit rien). Le bail génère ses échéances à l'avance ; le jour
   // courant (UTC) est inclus, d'où la borne en fin de journée.
@@ -58,8 +97,13 @@ export async function computeLegalClaim(
   const endOfToday = new Date(Date.UTC(asOf.getUTCFullYear(), asOf.getUTCMonth(), asOf.getUTCDate(), 23, 59, 59, 999));
   const installments = await client.rentalInstallment.findMany({
     where: { tenant_id: tenantId, lease_id: leaseId, status: { not: 'CANCELED' }, due_date: { lte: endOfToday } },
+    orderBy: [{ due_date: 'asc' }],
     select: {
       kind: true,
+      period_year: true,
+      period_month: true,
+      due_date: true,
+      currency: true,
       amount_rent: true,
       amount_service: true,
       amount_other_fees: true,
@@ -72,6 +116,8 @@ export async function computeLegalClaim(
   let charges = 0;
   let penalties = 0;
   let occupancy = 0;
+  let currency: string | null = null;
+  const lines: ClaimLineDetail[] = [];
 
   for (const inst of installments) {
     const dueRent = toCents(inst.amount_rent);
@@ -81,7 +127,19 @@ export async function computeLegalClaim(
     const remaining = dueRent + dueCharges + duePenalties - paid;
     if (remaining <= 0) continue;
 
-    if (inst.kind === 'OCCUPANCY_INDEMNITY') {
+    const instCurrency = inst.currency ? String(inst.currency) : null;
+    currency = instCurrency ?? currency;
+    const isIndemnity = inst.kind === 'OCCUPANCY_INDEMNITY';
+    lines.push({
+      kind: isIndemnity ? 'OCCUPANCY_INDEMNITY' : 'RENT',
+      periodYear: numberOrNull(inst.period_year),
+      periodMonth: numberOrNull(inst.period_month),
+      dueDate: inst.due_date ?? null,
+      remainingCents: remaining,
+      currency: instCurrency
+    });
+
+    if (isIndemnity) {
       occupancy += remaining;
       continue;
     }
@@ -100,21 +158,52 @@ export async function computeLegalClaim(
   }
 
   let costs = 0;
+  const costLines: ClaimCostLineDetail[] = [];
   if (opts.legalCaseId) {
     const rows = await client.legalCaseCost.findMany({
       where: { tenantId, legalCaseId: opts.legalCaseId, recoverableFromTenant: true },
-      select: { amount: true, recoveredAmount: true }
+      orderBy: [{ incurredOn: 'asc' }],
+      select: { label: true, amount: true, recoveredAmount: true, currency: true }
     });
-    for (const row of rows) costs += Math.max(0, toCents(row.amount) - toCents(row.recoveredAmount));
+    for (const row of rows) {
+      const remaining = Math.max(0, toCents(row.amount) - toCents(row.recoveredAmount));
+      if (remaining <= 0) continue;
+      costs += remaining;
+      costLines.push({
+        label: String(row.label),
+        remainingCents: remaining,
+        currency: row.currency ? String(row.currency) : null
+      });
+    }
   }
 
-  const total = rent + charges + penalties + occupancy + costs;
   return {
-    rent: centsToMoney(rent),
-    charges: centsToMoney(charges),
-    penalties: centsToMoney(penalties),
-    occupancyIndemnities: centsToMoney(occupancy),
-    costs: centsToMoney(costs),
-    total: centsToMoney(total)
+    rentCents: rent,
+    chargesCents: charges,
+    penaltiesCents: penalties,
+    occupancyIndemnitiesCents: occupancy,
+    costsCents: costs,
+    totalCents: rent + charges + penalties + occupancy + costs,
+    currency,
+    lines,
+    costLines
+  };
+}
+
+/** Créance courante en chaînes décimales (« 150000.00 »), adaptateur de `computeLegalClaimDetail`. */
+export async function computeLegalClaim(
+  client: PrismaTransactionClient,
+  tenantId: string,
+  leaseId: string,
+  opts: { legalCaseId?: string | null; asOf?: Date } = {}
+): Promise<ClaimBreakdownView> {
+  const detail = await computeLegalClaimDetail(client, tenantId, leaseId, opts);
+  return {
+    rent: centsToMoney(detail.rentCents),
+    charges: centsToMoney(detail.chargesCents),
+    penalties: centsToMoney(detail.penaltiesCents),
+    occupancyIndemnities: centsToMoney(detail.occupancyIndemnitiesCents),
+    costs: centsToMoney(detail.costsCents),
+    total: centsToMoney(detail.totalCents)
   };
 }

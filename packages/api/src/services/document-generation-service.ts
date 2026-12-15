@@ -10,7 +10,11 @@ import { buildDocumentContext, validateContext } from './document-context-builde
 import { renderDocx, calculateHash, saveGeneratedDocument } from './docx-renderer';
 import { withDocumentNumberLock } from './document-number-lock';
 import { assertLeaseWritable } from '../lib/lease-endings/lease-guards';
-import { generateLeaseEndingDocument, isLeaseEndingDocType } from '../lib/lease-endings/documents/generate';
+import {
+  generateLeaseEndingDocument,
+  isLeaseEndingDocType,
+  type LeaseEndingDocumentExtra
+} from '../lib/lease-endings/documents/generate';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { getGeneratedDocumentsDir, getLegacyGeneratedDocumentsDir, isInsideDir } from '../utils/assets-paths';
@@ -520,6 +524,48 @@ export async function generateDocument(
   return document;
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+const EXTRA_TEXT_KEYS = ['meetingAt', 'meetingPlace', 'documentsToBring', 'vacateBy', 'recipientPartnerId'] as const;
+const EXTRA_NUMBER_KEYS = ['paymentDeadlineDays', 'proposedTermMonths'] as const;
+
+/**
+ * Relit dans les métadonnées d'un document de fin de bail ce qui doit être rejoué à la
+ * régénération : événement du bail (avenants) et champs saisis. Lecture défensive : toute valeur
+ * d'un type inattendu est ignorée.
+ */
+function readLeaseEndingRegenerationInput(metadata: unknown): {
+  leaseEventId: string | null;
+  extra: LeaseEndingDocumentExtra | undefined;
+} {
+  const meta = asRecord(metadata);
+  if (!meta) return { leaseEventId: null, extra: undefined };
+  const stored = asRecord(meta.extra) ?? {};
+  const extra: Record<string, unknown> = {};
+  for (const key of EXTRA_TEXT_KEYS) {
+    const value = stored[key] ?? meta[key];
+    if (typeof value === 'string' && value) extra[key] = value;
+  }
+  for (const key of EXTRA_NUMBER_KEYS) {
+    const value = stored[key];
+    if (typeof value === 'number' && Number.isFinite(value)) extra[key] = value;
+  }
+  const rent = stored.proposedRent;
+  if ((typeof rent === 'number' && Number.isFinite(rent)) || (typeof rent === 'string' && rent)) {
+    extra.proposedRent = rent;
+  }
+  const attachments = stored.attachmentIds ?? meta.attachmentIds;
+  if (Array.isArray(attachments) && attachments.every(id => typeof id === 'string')) {
+    extra.attachmentIds = attachments;
+  }
+  return {
+    leaseEventId: typeof meta.leaseEventId === 'string' && meta.leaseEventId ? meta.leaseEventId : null,
+    extra: Object.keys(extra).length > 0 ? (extra as LeaseEndingDocumentExtra) : undefined
+  };
+}
+
 /**
  * Regenerate a document (creates new revision)
  */
@@ -564,6 +610,7 @@ export async function regenerateDocument(
   // Documents de fin de bail (spec 053) : le générateur dédié connaît leurs sources.
   const leaseEndingDocType = existingDoc.generated_doc_type ?? existingDoc.template?.doc_type;
   if (isLeaseEndingDocType(leaseEndingDocType)) {
+    const replay = readLeaseEndingRegenerationInput(existingDoc.metadata);
     const generated = await generateLeaseEndingDocument({
       tenantId,
       actorUserId,
@@ -573,6 +620,9 @@ export async function regenerateDocument(
       exitId: existingDoc.exit_id,
       legalCaseId: existingDoc.legal_case_id,
       paymentPlanId: existingDoc.payment_plan_id,
+      leaseEventId: replay.leaseEventId,
+      extra: replay.extra,
+      regeneratesDocumentId: existingDoc.id,
       templateId: templateId ?? existingDoc.template_id
     });
     return generated.document;

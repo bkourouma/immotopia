@@ -185,10 +185,10 @@ describe('recordKeysHandoverForExit', () => {
     expect(audit.mock.calls[0][0]).toBe(mockTx);
     expect(audit.mock.calls[0][1]).toMatchObject({
       tenantId: TENANT,
-      actionKey: 'RENTAL_LEASE_UPDATED',
+      actionKey: 'LEASE_EXIT_KEYS_HANDOVER',
       entityType: 'LEASE_EXIT',
       entityId: EXIT,
-      payload: { kind: 'LEASE_EXIT_KEYS_HANDOVER', correction: false, depositRefundDeadline: '2027-01-14' }
+      payload: { correction: false, depositRefundDeadline: '2027-01-14' }
     });
 
     expect(result).toMatchObject({
