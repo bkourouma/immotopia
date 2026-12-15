@@ -85,7 +85,8 @@ const ASSIGNABLE_KEYS = [
   'SYNDIC_DIRECT_DEBIT_VIEW',
   'SYNDIC_DIRECT_DEBIT_MANAGE',
   'OWNER_STATEMENTS_VIEW',
-  'OWNER_STATEMENTS_EDIT'
+  'OWNER_STATEMENTS_EDIT',
+  'DOCUMENT_GENERATOR_USE'
 ] as const;
 
 const LOCALES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'i18n', 'locales');

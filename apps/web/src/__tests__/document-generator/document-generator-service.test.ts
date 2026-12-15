@@ -81,7 +81,7 @@ describe('document-generator-service', () => {
             status: 'VOID',
             property: { title: 'Villa' },
             createdAt: '2026-12-01T10:00:00Z',
-            createdBy: { firstName: 'Awa', lastName: 'Koné' }
+            createdBy: { id: 'u1', fullName: 'Awa Koné' }
           }
         ],
         pagination: { total: 31, page: 2, limit: 10 }

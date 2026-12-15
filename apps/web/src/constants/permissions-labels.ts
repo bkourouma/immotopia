@@ -415,6 +415,12 @@ export const PERMISSION_LABELS_FR: Record<string, PermissionLabelFr> = localized
     label: t('Voir les relevés de gérance'),
     description: t('Consulter les relevés de gérance des propriétaires.')
   },
+  DOCUMENT_GENERATOR_USE: {
+    label: t('Utiliser le générateur de documents'),
+    description: t(
+      'Générer des documents (contrats, courriers, attestations) à partir de modèles et consulter leur historique.'
+    )
+  },
   OWNER_STATEMENTS_EDIT: {
     label: t('Gérer les relevés de gérance'),
     description: t('Créer, recalculer et envoyer les relevés de gérance des propriétaires.')
@@ -436,6 +442,7 @@ export const PERMISSION_GROUP_LABELS_FR: Record<string, string> = localizedRecor
   STOCK: t('Stock de chantier'),
   SYNDIC: t('Syndic'),
   OWNER: t('Relevés de gérance'),
+  DOCUMENT: t('Générateur de documents'),
   PATRIMOINE: t('Patrimoine personnel')
 }));
 

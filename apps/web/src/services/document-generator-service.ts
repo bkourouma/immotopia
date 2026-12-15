@@ -107,10 +107,17 @@ interface RawHistoryItem {
   property?: { title?: string | null; name?: string | null } | null;
   createdAt: string;
   createdByName?: string | null;
-  createdBy?: { firstName?: string | null; lastName?: string | null; name?: string | null } | null;
+  createdBy?: {
+    id?: string;
+    fullName?: string | null;
+    firstName?: string | null;
+    lastName?: string | null;
+    name?: string | null;
+  } | null;
 }
 
 export function normalizeHistoryItem(raw: RawHistoryItem): GeneratedDocumentRow {
+  // L'API renvoie `createdBy: { id, fullName }` ; prénom/nom séparés et `name` restent tolérés.
   const authorFromParts = [raw.createdBy?.firstName, raw.createdBy?.lastName].filter(Boolean).join(' ').trim();
   return {
     id: raw.id,
@@ -123,7 +130,8 @@ export function normalizeHistoryItem(raw: RawHistoryItem): GeneratedDocumentRow 
     propertyId: raw.propertyId ?? null,
     propertyLabel: raw.propertyLabel ?? raw.property?.title ?? raw.property?.name ?? null,
     createdAt: raw.createdAt,
-    createdByName: raw.createdByName ?? (authorFromParts || raw.createdBy?.name || null)
+    createdByName:
+      raw.createdByName ?? (raw.createdBy?.fullName?.trim() || authorFromParts || raw.createdBy?.name || null)
   };
 }
 
