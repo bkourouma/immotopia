@@ -101,6 +101,11 @@ export const TENANT_ROUTE_FEATURES: readonly RouteFeatureRule[] = [
     note: "Synthèse des avis sur les fiches d'aide interne : lecture seule, socle."
   },
   { prefix: '/documents', feature: 'CORE' },
+  {
+    prefix: '/document-generator',
+    feature: 'CORE',
+    note: 'Générateur de documents : socle ; chaque type porte sa propre permission RBAC (et celle du module concerné).'
+  },
   { prefix: '/ai/rental-alerts', feature: 'RENTAL' },
   {
     prefix: '/ai',

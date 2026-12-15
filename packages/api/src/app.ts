@@ -32,6 +32,7 @@ import rentalOnlineReviewRoutes from './routes/rental-online-review-routes';
 import rentalPaymentReminderRoutes from './routes/rental-payment-reminder-routes';
 import tenantPortalDeclaredPaymentRoutes from './routes/tenant-portal-declared-payment-routes';
 import documentRoutes from './routes/document-routes';
+import documentGeneratorRoutes from './routes/document-generator-routes';
 import aiRoutes from './routes/ai-routes';
 import financeRoutes from './routes/finance-routes';
 import financeSuppliersRoutes from './routes/finance-suppliers-routes';
@@ -305,6 +306,7 @@ app.use('/api', rentalDeclaredPaymentRoutes); // Paiement de loyer declare, cote
 app.use('/api', rentalOnlineReviewRoutes); // Paiement de loyer en ligne : verification et reversements
 app.use('/api', rentalPaymentReminderRoutes); // Relances de paiement de loyer
 app.use('/api/tenants', documentRoutes); // Document routes are tenant-scoped
+app.use('/api/tenants', documentGeneratorRoutes); // Générateur de documents : catalogue, génération, historique
 app.use('/api/tenants/:tenantId/ai', aiRoutes); // Assistant ImmoCopilot (SSE, confirmation de proposition)
 app.use('/api', financeRoutes); // Finance : balances, releves, campagnes de facturation
 app.use('/api', financeSuppliersRoutes); // Finance lot 2 : fournisseurs, factures, reglements
