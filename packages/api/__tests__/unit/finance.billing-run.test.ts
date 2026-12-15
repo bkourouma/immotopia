@@ -609,8 +609,9 @@ describe('runRentBilling — atomicite', () => {
 });
 
 describe('runRentBilling — échéance générée en Brouillon (BUG-028)', () => {
-  function seedGeneree(leaseId: string, status: string, dueDate: Date): Row {
+  function seedGeneree(leaseId: string, status: string, dueDate: Date, kind = 'RENT'): Row {
     const row = {
+      kind,
       id: nextId('inst'),
       tenant_id: TENANT_ID,
       lease_id: leaseId,
@@ -650,6 +651,25 @@ describe('runRentBilling — échéance générée en Brouillon (BUG-028)', () =
     expect(appendThirdPartyMovementTx).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ type: 'INSTALLMENT', billed: 105000, sourceId: generee.id })
+    );
+  });
+
+  it('libellé du mouvement : « Loyer de … » pour un loyer, « Indemnité d’occupation de … » pour une indemnité (kind)', async () => {
+    const lease = seedLease();
+    const rent = seedGeneree(lease.id, 'DRAFT', new Date(2026, 8, 5));
+    await runRentBilling(TENANT_ID, { periodYear: 2026, periodMonth: 9 }, ACTOR_ID);
+    expect(appendThirdPartyMovementTx).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ sourceId: rent.id, label: 'Loyer de septembre 2026' })
+    );
+
+    store.installments.length = 0;
+    appendThirdPartyMovementTx.mockClear();
+    const indemnity = seedGeneree(lease.id, 'DRAFT', new Date(2026, 8, 5), 'OCCUPANCY_INDEMNITY');
+    await runRentBilling(TENANT_ID, { periodYear: 2026, periodMonth: 9 }, ACTOR_ID);
+    expect(appendThirdPartyMovementTx).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ sourceId: indemnity.id, label: "Indemnité d'occupation de septembre 2026" })
     );
   });
 

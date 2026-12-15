@@ -12,7 +12,7 @@
 import { z } from 'zod';
 import { AppError, BadRequestError, NotFoundError } from '../../../middleware/error-middleware';
 import { t } from '../../../i18n';
-import { logAuditEvent } from '../../../services/audit-service';
+import { recordAuditEvent } from '../../../services/audit-service';
 import { AuditActionKey } from '../../../types/audit-types';
 import { createLeaseNotice, notifyNotice, withdrawNotice } from '../../../services/lease-notices-service';
 import { prisma } from '../../../utils/database';
@@ -20,15 +20,14 @@ import { assertUploadMatchesDeclaredType } from '../../../utils/file-signature';
 import { logger } from '../../../utils/logger';
 import { ATTACHMENT_ALLOWED_KINDS, uploadLeaseAttachment, type UploadedFileInput } from '../attachments';
 import { generateLeaseEndingDocument } from '../documents/generate';
+import { assertLeaseWritable } from '../lease-guards';
+import { getLeaseTermReference } from '../lease-term-reference';
+import { notifyLeaseManagers } from '../manager-notify';
+import { requiredNoticeMonths } from '../notice-checks';
 import { daySchema } from '../notices/notice-schemas';
-import { getLeaseEndingSettings, noticeMonthsFor } from '../settings';
+import { getLeaseEndingSettings } from '../settings';
 import { addMonthsUtc, startOfUtcDay, toIsoDay } from '../term-dates';
-import {
-  notifyManagersFromPortal,
-  tenantDocumentLink,
-  type PortalDocumentLink,
-  type TenantPortalCtx
-} from './portal-shared';
+import { tenantDocumentLink, type PortalDocumentLink, type TenantPortalCtx } from './portal-shared';
 
 const MSG = {
   lease: 'Bail introuvable.',
@@ -66,7 +65,20 @@ export interface TenantLeaseEndingDto {
   notices: TenantLeaseEndingNoticeDto[];
   exit: TenantLeaseEndingExitDto | null;
   canSubmitNotice: boolean;
+  /**
+   * Portail en consultation seule : bail terminé ou suspendu (`req.tenantPortal.readOnly`) ou
+   * bail clos. Aucune écriture n'est alors possible ; l'écran l'explique au locataire.
+   */
+  readOnly: boolean;
 }
+
+/**
+ * Réponse du dépôt : le préavis déposé, plus `attachmentSaved` quand une pièce jointe a été
+ * envoyée (`true` : enregistrée et rattachée au préavis ; `false` : le préavis est déposé mais
+ * la pièce n'a pas pu être enregistrée, le locataire doit la renvoyer autrement). Le champ est
+ * ABSENT quand aucune pièce n'a été envoyée.
+ */
+export type TenantNoticeSubmissionDto = TenantLeaseEndingNoticeDto & { attachmentSaved?: boolean };
 
 // ---------------------------------------------------------------------------
 // Périmètre
@@ -80,6 +92,7 @@ const LEASE_SELECT = {
   renewal_mode: true,
   lease_type: true,
   lease_number: true,
+  landlord_notice_months: true,
   tenant_notice_months: true
 } as const;
 
@@ -173,10 +186,19 @@ async function toNoticeDtos(ctx: TenantPortalCtx, rows: NoticeRow[]): Promise<Te
 export async function getTenantLeaseEnding(ctx: TenantPortalCtx): Promise<TenantLeaseEndingDto> {
   const lease = await loadTenantScopedLease(ctx);
   const { settings } = await getLeaseEndingSettings(ctx.tenantId);
-  const tenantNoticeMonths = lease.tenant_notice_months ?? noticeMonthsFor(settings, lease.lease_type, 'tenant');
+  // Même délai que le serveur au dépôt (minimum légal compris), jamais un délai inférieur affiché.
+  const tenantNoticeMonths = requiredNoticeMonths('tenant', lease, getLeaseTermReference(), { settings });
 
+  // Un brouillon n'est jamais listé, ni un retrait technique : un dépôt non abouti est retiré
+  // avant toute notification (`notifiedAt` nul), le locataire n'a rien déposé.
   const noticeRows = await prisma.leaseNotice.findMany({
-    where: { tenantId: ctx.tenantId, leaseId: ctx.leaseId, kind: 'TENANT_NOTICE', status: { not: 'DRAFT' } },
+    where: {
+      tenantId: ctx.tenantId,
+      leaseId: ctx.leaseId,
+      kind: 'TENANT_NOTICE',
+      status: { not: 'DRAFT' },
+      NOT: { status: 'WITHDRAWN', notifiedAt: null }
+    },
     orderBy: { createdAt: 'desc' },
     select: NOTICE_SELECT
   });
@@ -192,6 +214,7 @@ export async function getTenantLeaseEnding(ctx: TenantPortalCtx): Promise<Tenant
   if (exitRow && (exitRow.status === 'OPEN' || exitRow.status === 'COMPLETED')) {
     const inspection = await prisma.leaseInspection.findFirst({
       where: { tenantId: ctx.tenantId, leaseId: ctx.leaseId, type: 'EXIT' },
+      orderBy: [{ inspectionDate: 'desc' }, { id: 'asc' }],
       select: { inspectionDate: true }
     });
     const [certificate] = await loadVisibleDocuments(ctx, 'LEASE_END_CERTIFICATE', { exitId: exitRow.id });
@@ -214,7 +237,8 @@ export async function getTenantLeaseEnding(ctx: TenantPortalCtx): Promise<Tenant
     latestNoticeDateForEnd: lease.end_date ? toIsoDay(addMonthsUtc(lease.end_date, -tenantNoticeMonths)) : null,
     notices,
     exit,
-    canSubmitNotice
+    canSubmitNotice,
+    readOnly: ctx.readOnly || Boolean(lease.closed_at)
   };
 }
 
@@ -263,10 +287,11 @@ export async function submitTenantNotice(
   ctx: TenantPortalCtx,
   rawPayload: unknown,
   file?: UploadedFileInput
-): Promise<TenantLeaseEndingNoticeDto> {
-  // (1) charge utile ; (2) bail dans le périmètre et portail ouvert en écriture
+): Promise<TenantNoticeSubmissionDto> {
+  // (1) charge utile ; (2) bail dans le périmètre, non clos (409 LEASE_CLOSED) et portail ouvert en écriture
   const payload = parseAnyPayload(rawPayload);
   const lease = await loadTenantScopedLease(ctx);
+  await assertLeaseWritable(prisma, ctx.tenantId, ctx.leaseId);
   if (ctx.readOnly || lease.status !== 'ACTIVE') {
     throw new AppError(t(MSG.readOnly), 403, 'PORTAL_READ_ONLY');
   }
@@ -303,7 +328,7 @@ export async function submitTenantNotice(
     );
   } catch (error) {
     try {
-      await withdrawNotice(ctx.tenantId, noticeId, { reason: 'Dépôt au portail non abouti.' }, ctx.userId);
+      await withdrawNotice(ctx.tenantId, noticeId, { reason: t('Dépôt au portail non abouti.') }, ctx.userId);
     } catch (withdrawError) {
       logFailure('Retrait du brouillon de préavis impossible', withdrawError, ctx, { noticeId });
     }
@@ -323,25 +348,29 @@ export async function submitTenantNotice(
     logFailure('Accusé de réception du préavis non généré', error, ctx, { noticeId });
   }
 
-  // (8) pièce jointe éventuelle, rattachée au congé sans droit d'agence
+  // (8) pièce jointe éventuelle, rattachée au congé sans droit d'agence : un échec n'annule pas
+  // le préavis, mais la réponse le dit (`attachmentSaved: false`)
+  let attachmentSaved: boolean | undefined;
   if (file) {
+    attachmentSaved = false;
     try {
       const document = await uploadLeaseAttachment(
         ctx.tenantId,
         ctx.leaseId,
         {
           category: 'OTHER',
-          title: 'Pièce jointe au préavis du locataire',
+          title: t('Pièce jointe au préavis du locataire'),
           visibleToTenant: false,
           visibleToOwner: false
         },
         file,
         { userId: ctx.userId }
       );
-      await prisma.rentalDocument.updateMany({
+      const linked = await prisma.rentalDocument.updateMany({
         where: { id: document.id, tenant_id: ctx.tenantId, lease_id: ctx.leaseId },
         data: { notice_id: noticeId }
       });
+      attachmentSaved = linked.count > 0;
     } catch (error) {
       logFailure('Pièce jointe du préavis non enregistrée', error, ctx, { noticeId });
     }
@@ -356,7 +385,7 @@ export async function submitTenantNotice(
 
   // (9) gestionnaires prévenus
   try {
-    await notifyManagersFromPortal(prisma, {
+    await notifyLeaseManagers({
       tenantId: ctx.tenantId,
       leaseId: ctx.leaseId,
       key: 'TENANT_NOTICE_RECEIVED',
@@ -368,27 +397,37 @@ export async function submitTenantNotice(
           date: dayOut(row.effectiveDate) ?? payload.requestedEffectiveDate
         }
       ),
-      relatedEntityType: 'LeaseNotice',
-      relatedEntityId: noticeId
+      relatedEntity: { type: 'LeaseNotice', id: noticeId }
     });
   } catch (error) {
     logFailure('Gestionnaires non prévenus du préavis du locataire', error, ctx, { noticeId });
   }
 
-  // (10) journal d'audit
+  // (10) journal d'audit : attendu, sans donnée personnelle (identifiants, statut, dates). Le dépôt
+  // traverse les services des congés, qui ont chacun leur transaction : la trace est écrite juste
+  // après, et son échec est journalisé sans défaire un préavis déjà notifié.
   try {
-    logAuditEvent({
+    await recordAuditEvent(prisma, {
       actorUserId: ctx.userId,
       tenantId: ctx.tenantId,
-      actionKey: AuditActionKey.RENTAL_LEASE_UPDATED,
+      actionKey: AuditActionKey.LEASE_NOTICE_SUBMITTED,
       entityType: 'RENTAL_LEASE',
       entityId: ctx.leaseId,
       actorType: 'PORTAL',
-      payload: { event: 'TENANT_NOTICE_SUBMITTED', noticeId, kind: 'TENANT_NOTICE', origin: 'TENANT_PORTAL' }
+      payload: {
+        noticeId,
+        status: row.status,
+        isLate: row.isLate,
+        requestedEffectiveDate: toIsoDay(row.requestedEffectiveDate),
+        effectiveDate: dayOut(row.effectiveDate),
+        origin: 'TENANT_PORTAL',
+        ...(attachmentSaved === undefined ? {} : { attachmentSaved })
+      }
     });
   } catch (error) {
     logFailure('Journal d’audit du préavis non écrit', error, ctx, { noticeId });
   }
 
-  return (await toNoticeDtos(ctx, [row]))[0]!;
+  const dto = (await toNoticeDtos(ctx, [row]))[0]!;
+  return attachmentSaved === undefined ? dto : { ...dto, attachmentSaved };
 }

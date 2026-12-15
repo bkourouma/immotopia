@@ -35,6 +35,7 @@ export const DEPOSIT = '20202020-2020-4020-8020-202020202020';
 export const PAYMENT = '30303030-3030-4030-8030-303030303030';
 export const LINK = '40404040-4040-4040-8040-404040404040';
 export const OTHER_CLIENT = '60606060-6060-4060-8060-606060606060';
+export const PROPERTY = uuid('9');
 export const CLIENT = '50505050-5050-4050-8050-505050505050';
 
 const CLOSED_AT = new Date('2026-12-01T00:00:00.000Z');
@@ -76,12 +77,13 @@ export function leaseRow(over: Row = {}): Row {
     archived_at: null,
     lease_type: 'HABITATION',
     currency: 'FCFA',
-    property_id: uuid('9'),
+    property_id: PROPERTY,
     primary_renter_client_id: CLIENT,
     owner_client_id: CLIENT,
     start_date: new Date('2024-01-01T00:00:00.000Z'),
     end_date: new Date('2026-11-30T00:00:00.000Z'),
     rent_amount: 100000,
+    lease_number: 'BAIL-0001',
     ...over
   };
 }
@@ -193,7 +195,7 @@ function modelMock(model: string): any {
             return found;
           }
           if (op === 'findMany') return state.lists[model] ?? [];
-          if (op === 'count') return 0;
+          if (op === 'count') return state.lists[model]?.length ?? 0;
           if (op === 'aggregate') return { _sum: {}, _count: 0, _max: {}, _min: {} };
           if (op === 'groupBy') return [];
           return null;

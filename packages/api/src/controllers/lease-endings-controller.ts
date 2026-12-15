@@ -1,6 +1,7 @@
 import type { Request } from 'express';
 import { asyncHandler, NotFoundError, UnauthorizedError } from '../middleware/error-middleware';
 import { getTenantIdFromRequest } from '../middleware/tenant-isolation-middleware';
+import { hasPermission } from '../services/permission-service';
 import { parsePagination } from '../utils/pagination-helper';
 import {
   bulkEndingTermsBodySchema,
@@ -42,7 +43,9 @@ export const listLeaseEndingsHandler = asyncHandler(async (req, res) => {
   const tenantId = getTenantIdFromRequest(req);
   const query = listLeaseEndingsQuerySchema.parse(req.query);
   const pagination = parsePagination(query, { defaultPage: 1, defaultLimit: 50 });
-  const result = await listLeaseEndings(tenantId, query, pagination);
+  // L'identifiant du dossier de contentieux n'est servi qu'avec le droit de contentieux.
+  const canViewLitigation = await hasPermission(requireActorUserId(req), 'RENTAL_LITIGATION_VIEW', tenantId);
+  const result = await listLeaseEndings(tenantId, query, pagination, { canViewLitigation });
   res.json({ success: true, ...result });
 });
 

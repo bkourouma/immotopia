@@ -139,6 +139,8 @@ export async function generateDocumentHandler(req: Request, res: Response): Prom
       res.status(error.statusCode).json({
         success: false,
         message: error.message,
+        // Code propre à l'erreur (ex. `LEASE_CLOSED`) : le client s'y fie pour réagir.
+        ...(error.code ? { code: error.code } : {}),
         // 409 : identifiant du contrat existant, a regenerer.
         ...(error.statusCode === 409 && error.data ? { data: error.data } : {})
       });

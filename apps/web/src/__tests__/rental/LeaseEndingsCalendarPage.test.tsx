@@ -211,6 +211,7 @@ describe('Calendrier des échéances', () => {
     const createObjectURL = vi.fn(() => 'blob:fake');
     const revokeObjectURL = vi.fn();
     Object.assign(URL, { createObjectURL, revokeObjectURL });
+    const timers = vi.spyOn(globalThis, 'setTimeout');
     const downloads: string[] = [];
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
       downloads.push(this.download);
@@ -225,7 +226,13 @@ describe('Calendrier des échéances', () => {
     expect(params).toMatchObject({ from: '2026-12-01', to: '2026-12-31' });
     expect(params.types).not.toMatch(/HEARING|LEGAL_DEADLINE/);
     expect(createObjectURL).toHaveBeenCalled();
+    // La révocation est différée (le téléchargement peut être annulé sous Firefox et Safari).
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+    const deferred = timers.mock.calls.filter(call => typeof call[1] === 'number' && call[1] >= 1000);
+    expect(deferred.length).toBeGreaterThan(0);
+    for (const call of deferred) (call[0] as () => void)();
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:fake');
+    timers.mockRestore();
     click.mockRestore();
   });
 

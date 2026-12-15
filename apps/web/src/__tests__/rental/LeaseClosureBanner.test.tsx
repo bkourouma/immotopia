@@ -156,14 +156,21 @@ describe('LeaseClosureBanner', () => {
       clickSpy.mockRestore();
     });
 
-    it('télécharge le ZIP puis révoque le lien temporaire', async () => {
+    it('télécharge le ZIP puis révoque le lien temporaire avec délai', async () => {
       vi.mocked(archiveService.downloadLeaseDossierExport).mockResolvedValue(new Blob(['zip']));
       const user = userEvent.setup();
       wrap(<LeaseClosureBanner lease={lease(CLOSED)} />);
+      const timeoutSpy = vi.spyOn(globalThis, 'setTimeout');
       await user.click(screen.getByRole('button', { name: 'Exporter le dossier' }));
       await waitFor(() => expect(clickSpy).toHaveBeenCalledTimes(1), OPTS);
       expect(archiveService.downloadLeaseDossierExport).toHaveBeenCalledWith('t1', 'lease-1');
+      // Révoquer tout de suite peut annuler le téléchargement (Firefox, Safari).
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+      const call = timeoutSpy.mock.calls.find(([, delay]) => delay === 60_000);
+      expect(call).toBeDefined();
+      (call?.[0] as () => void)();
       expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:dossier');
+      timeoutSpy.mockRestore();
     });
 
     it("affiche l'erreur sans télécharger", async () => {

@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext, useRef } from 'react';
+import { QueryClientContext } from '@tanstack/react-query';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { App, Button, Card, Tag, Tabs, Select, Descriptions, Space, Row, Col, Typography } from 'antd';
 import {
@@ -19,6 +20,7 @@ import {
 import { getLease, RentalLease, RentalLeaseStatus, updateLeaseStatus } from '../../services/rental-service';
 import { getContact } from '../../services/crm-service';
 import { formatMontantLocatif } from '../../lib/rental-labels';
+import { queryKey } from '../../lib/query-keys';
 import { PropertyTransactionMode } from '../../types/property-types';
 import { Installments } from './Installments';
 import { Payments } from './Payments';
@@ -154,6 +156,27 @@ export const LeaseDetailPage: React.FC = () => {
       // laisse simplement l'en-tête tel qu'il était.
     }
   };
+
+  // L'annonce « bientôt disponible » (EarlyRelistingCard) n'a pas de rappel : elle
+  // invalide le cache après chaque écriture. On relit le bail quand sa lecture
+  // propre se renouvelle, pour que l'en-tête suive. Contexte absent (tests) : rien.
+  const queryClient = useContext(QueryClientContext);
+  const refreshLeaseRef = useRef(refreshLease);
+  refreshLeaseRef.current = refreshLease;
+  useEffect(() => {
+    if (!queryClient || !tenantId || !leaseId) return undefined;
+    const watched = JSON.stringify(queryKey('leases', tenantId, { leaseId, view: 'early-relisting' }));
+    return queryClient.getQueryCache().subscribe(event => {
+      if (
+        event.type === 'updated' &&
+        event.action.type === 'success' &&
+        event.query.state.dataUpdateCount > 1 &&
+        JSON.stringify(event.query.queryKey) === watched
+      ) {
+        void refreshLeaseRef.current();
+      }
+    });
+  }, [queryClient, tenantId, leaseId]);
 
   const loadLease = async () => {
     if (!tenantId || !leaseId) return;

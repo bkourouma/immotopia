@@ -6,7 +6,7 @@ import {
   type Prisma,
   type RentalDocumentType
 } from '@prisma/client';
-import { BadRequestError, ForbiddenError } from '../../../middleware/error-middleware';
+import { BadRequestError, ForbiddenError, NotFoundError } from '../../../middleware/error-middleware';
 import { hasPermission } from '../../../services/permission-service';
 import { getGeneratedDocumentsDir, isInsideDir } from '../../../utils/assets-paths';
 import { prisma } from '../../../utils/database';
@@ -76,6 +76,8 @@ export interface LeaseEndingDocumentSource {
   legalCaseId?: string | null;
   paymentPlanId?: string | null;
   leaseEventId?: string | null;
+  /** Étape de procédure que le document accompagne (colonne `legal_case_step_id`) : du dossier du bail, dans l'agence. */
+  legalCaseStepId?: string | null;
   extra?: LeaseEndingDocumentExtra;
 }
 
@@ -117,7 +119,7 @@ export type LeaseEndingGeneratedDocument = Prisma.RentalDocumentGetPayload<{ inc
 
 /** Un document de contentieux ou d'échéancier se génère avec `RENTAL_LITIGATION_MANAGE` (contracts.md §5.2). */
 function needsLitigationRight(input: GenerateLeaseEndingDocumentInput, info: LeaseEndingDocTypeInfo): boolean {
-  return info.litigationOnly || !!input.legalCaseId || !!input.paymentPlanId;
+  return info.litigationOnly || !!input.legalCaseId || !!input.paymentPlanId || !!input.legalCaseStepId;
 }
 
 /** Droits et demandes incohérentes, refusés AVANT toute lecture ou écriture. */
@@ -272,6 +274,7 @@ async function insertDocument(
       notice_id: links.noticeId ?? null,
       exit_id: links.exitId ?? null,
       legal_case_id: links.legalCaseId ?? null,
+      legal_case_step_id: input.legalCaseStepId ?? null,
       payment_plan_id: links.paymentPlanId ?? null,
       visible_to_tenant: info.visibleToTenant,
       visible_to_owner: info.visibleToOwner,
@@ -290,6 +293,27 @@ async function insertDocument(
     },
     include: DOCUMENT_INCLUDE
   });
+}
+
+/**
+ * Étape de procédure désignée : elle doit appartenir à un dossier de contentieux de CE bail et de
+ * l'agence, et au dossier désigné par `legalCaseId` quand il l'est. Sinon la même 404 qu'un
+ * objet inexistant (aucun indice sur une étape d'une autre agence), avant toute écriture.
+ */
+async function assertStepBelongsToLeaseCase(input: GenerateLeaseEndingDocumentInput): Promise<void> {
+  if (!input.legalCaseStepId) return;
+  const notFound = () => new NotFoundError('Étape de procédure introuvable.');
+  const step = await prisma.legalCaseStep.findFirst({
+    where: { id: input.legalCaseStepId, tenantId: input.tenantId },
+    select: { id: true, legalCaseId: true }
+  });
+  if (!step) throw notFound();
+  if (input.legalCaseId && input.legalCaseId !== step.legalCaseId) throw notFound();
+  const legalCase = await prisma.legalCase.findFirst({
+    where: { id: step.legalCaseId, tenantId: input.tenantId, leaseId: input.leaseId },
+    select: { id: true }
+  });
+  if (!legalCase) throw notFound();
 }
 
 interface PreviousDocument {
@@ -396,6 +420,7 @@ export async function generateLeaseEndingDocument(
   if (!info) throw new BadRequestError('Type de document inconnu.');
   await assertCanGenerate(input, info);
   await assertLeaseWritable(prisma, input.tenantId, input.leaseId);
+  await assertStepBelongsToLeaseCase(input);
   const previous = await findPreviousToReplace(input);
 
   const built = await buildLeaseEndingContextDetailed(input.tenantId, input.docType, input);

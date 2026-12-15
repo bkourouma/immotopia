@@ -104,14 +104,7 @@ function matches(pattern: string, concrete: string): boolean {
   return p.length === c.length && p.every((seg, i) => seg.startsWith(':') || seg === c[i]);
 }
 
-function mockRes() {
-  const res: any = {};
-  res.status = jest.fn(() => res);
-  res.json = jest.fn(() => res);
-  return res;
-}
-
-describe.each(SUITES)('spec 053 — routeur $name', ({ name, router, expected }) => {
+describe.each(SUITES)('spec 053 — routeur $name', ({ router, expected }) => {
   const found = routesOf(router);
 
   it('déclare exactement les routes attendues', () => {
@@ -142,19 +135,5 @@ describe.each(SUITES)('spec 053 — routeur $name', ({ name, router, expected })
         });
       });
     });
-  });
-
-  // Le routeur « lease-endings » est livré (lot 1) : ses handlers ne sont plus des squelettes.
-  const skeletonIt = name === 'lease-endings' ? it.skip : it;
-  skeletonIt('chaque handler squelette répond 501 NOT_IMPLEMENTED', async () => {
-    for (const f of found) {
-      const handler = f.handlers[f.handlers.length - 1];
-      const next = jest.fn();
-      handler({ params: {}, query: {}, body: {} }, mockRes(), next);
-      await new Promise(resolve => setImmediate(resolve));
-      expect(next).toHaveBeenCalledTimes(1);
-      const err = next.mock.calls[0][0];
-      expect(err).toMatchObject({ statusCode: 501, code: 'NOT_IMPLEMENTED' });
-    }
   });
 });

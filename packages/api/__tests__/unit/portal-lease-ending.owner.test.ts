@@ -4,9 +4,10 @@
  * contracts.md §10.2).
  *
  * Prisma est remplacé par une petite base en mémoire qui applique les filtres `where`
- * (agence, biens du périmètre, clôture, opérateurs `in`, `not`, `OR`). `assertLeaseWritable`
- * et les calculs de situation sont les vrais ; le journal d'audit et la notification sont
- * des simulations observables.
+ * (agence, biens du périmètre, clôture, opérateurs `in`, `not`, `OR`). Le chargeur de faits du
+ * lot 1 (`lease-facts.ts`), `assertLeaseWritable` et les calculs de situation sont les vrais ;
+ * le journal d'audit et la notification sont des simulations observables. `$transaction`
+ * restaure les baux si la transaction échoue (retour arrière).
  */
 type Row = Record<string, any>;
 
@@ -43,6 +44,21 @@ function matches(row: Row, where: Row | undefined): boolean {
   return true;
 }
 
+/** `where` du chargeur : agence, `archived_at`, puis `AND: [leaseWhere]` (aplati pour les assertions). */
+function flatWhere(where: Row): Row {
+  const { AND, ...rest } = where;
+  return { ...rest, ...((AND as Row[] | undefined)?.[0] ?? {}) };
+}
+
+function leaseRows(args: any): Row[] {
+  calls.leaseFindMany(flatWhere(args.where));
+  // Les opérateurs de date et de statut sont revérifiés par le code (fenêtre).
+  const flat = flatWhere(args.where);
+  const scope: Row = {};
+  for (const key of ['tenant_id', 'property_id', 'closed_at', 'id']) if (key in flat) scope[key] = flat[key];
+  return db.leases.filter(l => matches(l, scope));
+}
+
 const calls = {
   updateMany: jest.fn(),
   leaseFindMany: jest.fn(),
@@ -63,11 +79,23 @@ jest.mock('../../src/utils/database', () => ({
           return { closed_at: lease.closed_at ?? null };
         return lease;
       }),
+      count: jest.fn(async (args: any) => leaseRows(args).length),
       findMany: jest.fn(async (args: any) => {
-        calls.leaseFindMany(args);
-        // Les opérateurs de date et de statut sont revérifiés par le code (fenêtre).
-        const { tenant_id, property_id, closed_at } = args.where;
-        return db.leases.filter(l => matches(l, { tenant_id, property_id, closed_at }));
+        const rows = leaseRows(args);
+        // Forme lue par le chargeur de faits : relations du locataire, du bien, du gestionnaire.
+        return rows.map(l => {
+          const client = db.clients.find(c => c.id === l.primary_renter_client_id);
+          return {
+            ...l,
+            archived_at: l.archived_at ?? null,
+            primaryRenter: {
+              id: l.primary_renter_client_id,
+              user: client?.user ? { fullName: client.user.fullName } : null
+            },
+            ownerClient: null,
+            managementTerms: null
+          };
+        });
       }),
       updateMany: jest.fn(async (args: any) => {
         calls.updateMany(args);
@@ -95,14 +123,8 @@ jest.mock('../../src/utils/database', () => ({
     leaseNotice: {
       findMany: jest.fn(async (args: any) => {
         calls.noticeFindMany(args);
-        return db.notices.filter(n =>
-          matches(n, {
-            tenantId: args.where.tenantId,
-            leaseId: args.where.leaseId,
-            kind: args.where.kind,
-            status: args.where.status
-          })
-        );
+        const { tenantId, leaseId, OR } = args.where;
+        return db.notices.filter(n => matches(n, { tenantId, leaseId, OR }));
       })
     },
     leaseEvent: {
@@ -124,21 +146,34 @@ jest.mock('../../src/utils/database', () => ({
         db.contacts.filter(c => matches(c, { tenantId: args.where.tenantId, id: args.where.id }))
       )
     },
-    rentalLeaseEndingSettings: { findFirst: jest.fn(async () => null) }
+    rentalInstallment: { findMany: jest.fn(async () => []) },
+    rentalLeaseEndingSettings: { findFirst: jest.fn(async () => null) },
+    auditLog: { create: jest.fn() },
+    // Retour arrière : si le corps échoue, les baux retrouvent leur état d'avant.
+    $transaction: jest.fn(async function (this: any, fn: any) {
+      const { prisma: self } = jest.requireMock('../../src/utils/database');
+      const snapshot = db.leases.map(l => ({ ...l }));
+      try {
+        return await fn(self);
+      } catch (error) {
+        db.leases = snapshot;
+        throw error;
+      }
+    })
   }
 }));
 
-jest.mock('../../src/services/audit-service', () => ({ logAuditEvent: jest.fn() }));
+jest.mock('../../src/services/audit-service', () => ({ logAuditEvent: jest.fn(), recordAuditEvent: jest.fn() }));
 jest.mock('../../src/utils/logger', () => ({
   logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() }
 }));
-jest.mock('../../src/lib/lease-endings/portal/portal-shared', () => ({
-  ...jest.requireActual('../../src/lib/lease-endings/portal/portal-shared'),
-  notifyManagersFromPortal: jest.fn(async () => 1)
+jest.mock('../../src/lib/lease-endings/manager-notify', () => ({
+  ...jest.requireActual('../../src/lib/lease-endings/manager-notify'),
+  notifyLeaseManagers: jest.fn(async () => ({ recipients: 1, notified: 1 }))
 }));
 
-import { logAuditEvent } from '../../src/services/audit-service';
-import { notifyManagersFromPortal } from '../../src/lib/lease-endings/portal/portal-shared';
+import { recordAuditEvent } from '../../src/services/audit-service';
+import { notifyLeaseManagers } from '../../src/lib/lease-endings/manager-notify';
 import { logger } from '../../src/utils/logger';
 import { listOwnerLeaseEndings, submitOwnerInstruction } from '../../src/lib/lease-endings/portal/owner-lease-endings';
 
@@ -229,7 +264,7 @@ describe('listOwnerLeaseEndings', () => {
     );
     const list = await listOwnerLeaseEndings(ctx);
     expect(list.map(l => l.leaseId).sort()).toEqual([L1, L2].sort());
-    const where = calls.leaseFindMany.mock.calls[0][0].where;
+    const where = calls.leaseFindMany.mock.calls[0][0];
     expect(where.tenant_id).toBe(TENANT);
     expect(where.property_id).toEqual({ in: ['prop-1', 'prop-2'] });
     expect(where.closed_at).toBeNull();
@@ -374,7 +409,13 @@ describe('listOwnerLeaseEndings', () => {
   });
 
   it('rassemble les faits en lot : une requête par nature, quel que soit le nombre de baux', async () => {
-    db.leases = [lease(L1), lease(L2, { property_id: 'prop-2' }), lease(L3)];
+    db.leases = [
+      lease(L1),
+      lease(L2, { property_id: 'prop-2', primary_renter_client_id: 'client-3' }),
+      lease(L3, { primary_renter_client_id: 'client-3' })
+    ];
+    // Locataire sans compte : son nom vient d'une seule requête groupée, jamais une par bail.
+    db.clients.push({ id: 'client-3', tenantId: TENANT, details: null, user: null });
     await listOwnerLeaseEndings(ctx);
     for (const spy of [
       calls.caseFindMany,
@@ -412,15 +453,26 @@ describe('submitOwnerInstruction', () => {
       closed_at: null
     });
 
-    expect(logAuditEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ tenantId: TENANT, entityType: 'RENTAL_LEASE', entityId: L1, actorUserId: 'user-owner' })
-    );
-    expect(notifyManagersFromPortal).toHaveBeenCalledWith(
-      expect.anything(),
+    // Journal dans la transaction de l'écriture : clé dédiée, sans note libre ni nom.
+    expect(recordAuditEvent).toHaveBeenCalledTimes(1);
+    const [tx, entry] = (recordAuditEvent as jest.Mock).mock.calls[0];
+    expect(tx).toBe(jest.requireMock('../../src/utils/database').prisma);
+    expect(entry).toMatchObject({
+      tenantId: TENANT,
+      actionKey: 'OWNER_INSTRUCTION_GIVEN',
+      entityType: 'RENTAL_LEASE',
+      entityId: L1,
+      actorUserId: 'user-owner',
+      actorType: 'PORTAL',
+      payload: { value: 'REPOSSESS', endDate: '2027-06-30' }
+    });
+    expect(entry.actionKey).not.toBe('RENTAL_LEASE_UPDATED');
+    expect(entry.payload).not.toHaveProperty('event');
+    expect(JSON.stringify(entry.payload)).not.toMatch(/Mon fils|leaseNumber|BL-/);
+    expect(notifyLeaseManagers).toHaveBeenCalledWith(
       expect.objectContaining({
         key: 'OWNER_INSTRUCTION_RECEIVED',
-        relatedEntityType: 'RentalLease',
-        relatedEntityId: L1,
+        relatedEntity: { type: 'RentalLease', id: L1 },
         leaseId: L1,
         tenantId: TENANT,
         title: 'Instruction du propriétaire reçue'
@@ -491,8 +543,8 @@ describe('submitOwnerInstruction', () => {
       statusCode: 409,
       message: 'Une instruction a déjà été donnée pour ce terme.'
     });
-    expect(notifyManagersFromPortal).not.toHaveBeenCalled();
-    expect(logAuditEvent).not.toHaveBeenCalled();
+    expect(notifyLeaseManagers).not.toHaveBeenCalled();
+    expect(recordAuditEvent).not.toHaveBeenCalled();
   });
 
   it('refuse (409) quand le terme est passé', async () => {
@@ -514,7 +566,10 @@ describe('submitOwnerInstruction', () => {
       statusCode: 409,
       code: 'LEASE_CLOSED'
     });
+    // La garde passe AVANT toute écriture : ni écriture, ni trace, ni notification.
     expect(calls.updateMany).not.toHaveBeenCalled();
+    expect(recordAuditEvent).not.toHaveBeenCalled();
+    expect(notifyLeaseManagers).not.toHaveBeenCalled();
   });
 
   it('refuse (400) une valeur inconnue, un champ inconnu ou une note trop longue', async () => {
@@ -531,19 +586,17 @@ describe('submitOwnerInstruction', () => {
   });
 
   it('n’annule pas l’instruction quand la notification échoue', async () => {
-    (notifyManagersFromPortal as jest.Mock).mockRejectedValueOnce(new Error('boom'));
+    (notifyLeaseManagers as jest.Mock).mockRejectedValueOnce(new Error('boom'));
     const result = await submitOwnerInstruction(ctx, L1, { value: 'RENEW' });
     expect(result.instruction?.value).toBe('RENEW');
     expect(db.leases.find(l => l.id === L1)!.owner_instruction).toBe('RENEW');
     expect(logger.error).toHaveBeenCalled();
   });
 
-  it('n’annule pas l’instruction quand le journal d’audit échoue', async () => {
-    (logAuditEvent as jest.Mock).mockImplementationOnce(() => {
-      throw new Error('audit');
-    });
-    const result = await submitOwnerInstruction(ctx, L1, { value: 'RENEW' });
-    expect(result.instruction?.value).toBe('RENEW');
-    expect(notifyManagersFromPortal).toHaveBeenCalledTimes(1);
+  it('sans trace d’audit, pas d’instruction : l’échec du journal annule l’écriture (même transaction)', async () => {
+    (recordAuditEvent as jest.Mock).mockRejectedValueOnce(new Error('audit'));
+    await expect(submitOwnerInstruction(ctx, L1, { value: 'RENEW' })).rejects.toThrow('audit');
+    expect(db.leases.find(l => l.id === L1)!.owner_instruction).toBeNull();
+    expect(notifyLeaseManagers).not.toHaveBeenCalled();
   });
 });

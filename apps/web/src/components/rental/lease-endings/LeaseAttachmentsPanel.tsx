@@ -12,6 +12,7 @@ import {
 } from '../../../services/lease-attachments-service';
 import type { Pagination } from '../../../services/lease-endings-service';
 import { writeErrorMessage } from '../../../utils/error-handler';
+import { saveBlob } from '../../../utils/save-blob';
 import { dateFormat } from '../../../i18n/format';
 import { t } from '../../../i18n/t';
 import {
@@ -45,18 +46,6 @@ function formatDay(value: string | null, format: 'short' | 'dateTime' = 'short')
   if (!value) return '—';
   const d = dayjs(value);
   return d.isValid() ? d.format(dateFormat(format)) : '—';
-}
-
-/** Enregistre un Blob sous un nom de fichier, sans route navigateur ni chemin disque. */
-function saveBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
 }
 
 type EditValues = {

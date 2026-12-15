@@ -14,6 +14,7 @@ import {
 import { getLease } from '../../../services/rental-service';
 import type { RentalLease } from '../../../services/rental-service';
 import { writeErrorMessage } from '../../../utils/error-handler';
+import { LEASE_TAB_PARAM } from '../../../pages/rental/lease-detail-tabs';
 
 /**
  * Indemnité d'occupation (spec 053, H9 et H17) : s'active à la main sur un bail
@@ -223,7 +224,7 @@ export const OccupancyIndemnityCard: React.FC<OccupancyIndemnityCardProps> = ({ 
           />
         )}
         {result && (
-          <Link to={`/tenant/${tenantId}/rental/leases/${leaseId}?tab=installments`}>
+          <Link to={`/tenant/${tenantId}/rental/leases/${leaseId}?${LEASE_TAB_PARAM}=installments`}>
             {t('Voir les échéances du bail')}
           </Link>
         )}

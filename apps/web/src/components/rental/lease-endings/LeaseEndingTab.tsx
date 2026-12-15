@@ -8,9 +8,15 @@ import {
   type OwnerInstructionValue,
   type UpdateLeaseEndingTermsInput
 } from '../../../services/lease-endings-service';
+import {
+  listLeaseEndingDocumentTypes,
+  type LeaseEndingDocumentTypeInfo
+} from '../../../services/lease-ending-documents-service';
+import { useMyMenuAccess } from '../../../hooks/useMenuAccess';
 import { StateBlock } from '../../primitives';
 import { t } from '../../../i18n/t';
 import { LeaseEndingTermsForm } from './LeaseEndingTermsForm';
+import { GenerateLeaseDocumentButton } from './GenerateLeaseDocumentButton';
 import {
   diffTerms,
   expectedActionLabel,
@@ -29,6 +35,50 @@ function errorMessage(error: unknown): string {
   const e = error as { response?: { data?: { message?: string } }; message?: string };
   return e?.response?.data?.message || e?.message || t('Erreur lors du chargement des données de fin de bail');
 }
+
+/**
+ * Courriers rattachés au bail seul (avis d'échéance, demande d'instruction au
+ * propriétaire, proposition de renouvellement) : la liste vient de l'API, filtrée
+ * sur la source « bail ». Absent sans le droit de générer ; désactivé en lecture seule.
+ */
+const LeaseDocumentsCard: React.FC<{ tenantId: string; leaseId: string; readOnly: boolean }> = ({
+  tenantId,
+  leaseId,
+  readOnly
+}) => {
+  const { permissions, ready } = useMyMenuAccess(tenantId);
+  const canGenerate = ready && (permissions === null || permissions.has('RENTAL_DOCUMENTS_GENERATE'));
+  const [types, setTypes] = useState<LeaseEndingDocumentTypeInfo[]>([]);
+
+  useEffect(() => {
+    if (!canGenerate) return undefined;
+    let active = true;
+    listLeaseEndingDocumentTypes(tenantId)
+      .then(list => active && setTypes(list.filter(info => info.source === 'LEASE')))
+      .catch(() => active && setTypes([]));
+    return () => {
+      active = false;
+    };
+  }, [canGenerate, tenantId]);
+
+  if (!canGenerate || types.length === 0) return null;
+  return (
+    <Card title={t('Courriers du bail')}>
+      <Space size={[8, 8]} wrap>
+        {types.map(info => (
+          <GenerateLeaseDocumentButton
+            key={info.docType}
+            tenantId={tenantId}
+            leaseId={leaseId}
+            docType={info.docType}
+            label={info.label}
+            disabled={readOnly}
+          />
+        ))}
+      </Space>
+    </Card>
+  );
+};
 
 /** Onglet « Fin de bail » de la fiche : calculé en tête, puis bloc modifiable. */
 export const LeaseEndingTab: React.FC<{ tenantId: string; leaseId: string; readOnly: boolean }> = ({
@@ -184,6 +234,8 @@ export const LeaseEndingTab: React.FC<{ tenantId: string; leaseId: string; readO
           />
         </Space>
       </Card>
+
+      <LeaseDocumentsCard tenantId={tenantId} leaseId={leaseId} readOnly={readOnly} />
 
       <div style={{ textAlign: 'end' }}>
         <Button

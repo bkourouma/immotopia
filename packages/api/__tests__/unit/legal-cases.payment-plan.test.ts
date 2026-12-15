@@ -2,6 +2,7 @@ const mockTx: Record<string, any> = {
   rentalLease: { findFirst: jest.fn() },
   legalCase: { findFirst: jest.fn() },
   legalCaseJournalEntry: { create: jest.fn() },
+  auditLog: { create: jest.fn() },
   rentalPaymentPlan: {
     create: jest.fn(),
     findFirst: jest.fn(),
@@ -105,6 +106,27 @@ describe('createPaymentPlan', () => {
       legalCaseId: CASE,
       kind: 'PLAN_CREATED',
       userId: 'u1'
+    });
+    // Audit : écrit dans la transaction (client tx), clé PAYMENT_PLAN_CREATED, sans donnée personnelle.
+    expect(mockTx.auditLog.create).toHaveBeenCalledTimes(1);
+    const row = mockTx.auditLog.create.mock.calls[0][0].data;
+    expect(row).toMatchObject({
+      actionKey: 'PAYMENT_PLAN_CREATED',
+      tenantId: TENANT,
+      actorUserId: 'u1',
+      entityType: 'RENTAL_PAYMENT_PLAN',
+      entityId: PLAN
+    });
+    expect(row.payload).toEqual({
+      planId: PLAN,
+      leaseId: LEASE,
+      legalCaseId: CASE,
+      status: 'ACTIVE',
+      totalAmount: '150000.00',
+      currency: 'FCFA',
+      linesCount: 2,
+      startDate: '2026-01-01',
+      graceDays: 5
     });
   });
 
@@ -236,6 +258,26 @@ describe('trackPaymentPlans', () => {
     expect(move.data.status).toBe('BROKEN');
     expect(move.data.brokenAt).toBeInstanceOf(Date);
     expect(mockTx.legalCaseJournalEntry.create.mock.calls[0][0].data.kind).toBe('PLAN_BROKEN');
+    // Audit : un événement système (sans utilisateur) écrit par le client de la transaction de la mise à jour.
+    expect(mockTx.auditLog.create).toHaveBeenCalledTimes(1);
+    const audit = mockTx.auditLog.create.mock.calls[0][0].data;
+    expect(audit).toMatchObject({
+      actionKey: 'PAYMENT_PLAN_DEFAULTED',
+      tenantId: TENANT,
+      actorUserId: null,
+      actorType: 'SYSTEM',
+      entityType: 'RENTAL_PAYMENT_PLAN',
+      entityId: PLAN
+    });
+    expect(audit.payload).toEqual({
+      planId: PLAN,
+      leaseId: LEASE,
+      legalCaseId: CASE,
+      status: 'BROKEN',
+      brokenAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      linesCount: 2,
+      lateLinesCount: 1
+    });
     expect(mockNotify).toHaveBeenCalledTimes(1);
     expect(mockNotify.mock.calls[0][0]).toMatchObject({
       tenantId: TENANT,
@@ -253,6 +295,8 @@ describe('trackPaymentPlans', () => {
     ]);
     const again = await trackPaymentPlans({ tenantId: TENANT, today: d('2026-02-08') });
     expect(again.count).toBe(0);
+    // Un autre passage a déjà basculé le plan : aucun second événement d'audit.
+    expect(mockTx.auditLog.create).toHaveBeenCalledTimes(1);
     expect(mockNotify).not.toHaveBeenCalled();
     expect(mockTx.legalCaseJournalEntry.create).not.toHaveBeenCalled();
     expect(mockPrisma.rentalPaymentPlan.findMany.mock.calls[0][0].where).toEqual({
@@ -294,6 +338,17 @@ describe('trackPaymentPlans', () => {
     expect(result.count).toBe(1);
     expect(mockTx.rentalPaymentPlan.updateMany.mock.calls[0][0].data).toEqual({ status: 'COMPLETED' });
     expect(mockTx.legalCaseJournalEntry.create.mock.calls[0][0].data.kind).toBe('PLAN_COMPLETED');
+    expect(mockTx.auditLog.create).toHaveBeenCalledTimes(1);
+    const audit = mockTx.auditLog.create.mock.calls[0][0].data;
+    expect(audit).toMatchObject({ actionKey: 'PAYMENT_PLAN_COMPLETED', actorUserId: null, actorType: 'SYSTEM' });
+    expect(audit.payload).toEqual({
+      planId: PLAN,
+      leaseId: LEASE,
+      legalCaseId: CASE,
+      status: 'COMPLETED',
+      linesCount: 2,
+      lateLinesCount: 0
+    });
     expect(mockNotify).not.toHaveBeenCalled();
   });
 

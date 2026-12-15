@@ -10,7 +10,9 @@
 import type { Prisma } from '@prisma/client';
 import { NotFoundError } from '../middleware/error-middleware';
 import type { ListLegalPartnersQuery, LegalPartnerInput } from '../lib/lease-endings/legal/legal-schemas';
-import { prisma } from '../utils/database';
+import { prisma, type PrismaTransactionClient } from '../utils/database';
+import { AuditActionKey } from '../types/audit-types';
+import { recordAuditEvent } from './audit-service';
 
 export interface Pagination {
   page: number;
@@ -136,21 +138,49 @@ export async function listLegalPartners(
   };
 }
 
+/**
+ * Événement d'audit, dans la transaction de l'écriture. Charge utile : identifiant, type,
+ * état actif et noms des champs modifiés ; jamais le nom, les coordonnées ni les notes.
+ */
+function auditPartner(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  actionKey: AuditActionKey,
+  partnerId: string,
+  payload: Record<string, unknown>
+): Promise<void> {
+  return recordAuditEvent(tx, {
+    tenantId,
+    actionKey,
+    entityType: 'LEGAL_PARTNER',
+    entityId: partnerId,
+    payload: { partnerId, ...payload }
+  });
+}
+
 export async function createLegalPartner(tenantId: string, input: LegalPartnerInput): Promise<LegalPartnerView> {
-  const created = await prisma.legalPartner.create({
-    data: {
-      tenantId,
-      kind: input.kind,
-      name: input.name.trim(),
-      contactName: textOrNull(input.contactName),
-      jurisdiction: textOrNull(input.jurisdiction),
-      phone: textOrNull(input.phone),
-      email: textOrNull(input.email),
-      address: textOrNull(input.address),
-      notes: textOrNull(input.notes),
-      isActive: input.isActive ?? true
-    },
-    select: PARTNER_SELECT
+  const created = await prisma.$transaction(async client => {
+    const tx = client as PrismaTransactionClient;
+    const row = await tx.legalPartner.create({
+      data: {
+        tenantId,
+        kind: input.kind,
+        name: input.name.trim(),
+        contactName: textOrNull(input.contactName),
+        jurisdiction: textOrNull(input.jurisdiction),
+        phone: textOrNull(input.phone),
+        email: textOrNull(input.email),
+        address: textOrNull(input.address),
+        notes: textOrNull(input.notes),
+        isActive: input.isActive ?? true
+      },
+      select: PARTNER_SELECT
+    });
+    await auditPartner(tx, tenantId, AuditActionKey.LEGAL_PARTNER_CREATED, row.id, {
+      kind: row.kind,
+      isActive: row.isActive
+    });
+    return row;
   });
   return toView(created, 0);
 }
@@ -163,7 +193,7 @@ export async function updateLegalPartner(
 ): Promise<LegalPartnerView> {
   const existing = await prisma.legalPartner.findFirst({
     where: { id: partnerId, tenantId },
-    select: { id: true }
+    select: { id: true, isActive: true }
   });
   if (!existing) throw new NotFoundError('Intervenant introuvable.');
 
@@ -178,10 +208,25 @@ export async function updateLegalPartner(
   if (input.notes !== undefined) data.notes = textOrNull(input.notes);
   if (input.isActive !== undefined) data.isActive = input.isActive;
 
-  const updated = await prisma.legalPartner.update({
-    where: { id: partnerId, tenantId },
-    data,
-    select: PARTNER_SELECT
+  const updated = await prisma.$transaction(async client => {
+    const tx = client as PrismaTransactionClient;
+    const row = await tx.legalPartner.update({
+      where: { id: partnerId, tenantId },
+      data,
+      select: PARTNER_SELECT
+    });
+    // Passage en inactif : cette clé seule, sans UPDATED en plus.
+    const deactivated = existing.isActive && !row.isActive;
+    await auditPartner(
+      tx,
+      tenantId,
+      deactivated ? AuditActionKey.LEGAL_PARTNER_DEACTIVATED : AuditActionKey.LEGAL_PARTNER_UPDATED,
+      partnerId,
+      deactivated
+        ? { kind: row.kind, isActive: false }
+        : { kind: row.kind, isActive: row.isActive, fields: Object.keys(data) }
+    );
+    return row;
   });
   const counts = await countOpenCases(tenantId, [partnerId]);
   return toView(updated, counts.get(partnerId) ?? 0);

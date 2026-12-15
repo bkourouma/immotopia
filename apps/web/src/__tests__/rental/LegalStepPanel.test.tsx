@@ -6,6 +6,7 @@ import { App as AntApp } from 'antd';
 import { LegalStepPanel } from '../../components/rental/lease-endings/LegalStepPanel';
 import * as legal from '../../services/legal-cases-service';
 import * as attachments from '../../services/lease-attachments-service';
+import { saveBlob } from '../../utils/save-blob';
 import type { LegalCaseDetail } from '../../services/legal-cases-service';
 
 /** Pièces d'une étape de dossier (spec 053, raccord 13). */
@@ -18,13 +19,18 @@ vi.mock('../../services/lease-attachments-service', () => ({
   uploadLeaseAttachment: vi.fn(),
   downloadLeaseAttachment: vi.fn()
 }));
+vi.mock('../../utils/save-blob', () => ({ saveBlob: vi.fn(), filenameFromDisposition: vi.fn() }));
 vi.mock('../../components/rental/lease-endings/GenerateLeaseDocumentButton', () => ({
-  GenerateLeaseDocumentButton: ({ label }: { label?: string }) => <button type="button">{label ?? 'generer'}</button>
+  GenerateLeaseDocumentButton: ({ label, legalCaseStepId }: { label?: string; legalCaseStepId?: string }) => (
+    <button type="button" data-step-id={legalCaseStepId}>
+      {label ?? 'generer'}
+    </button>
+  )
 }));
 
 const OPTS = { timeout: 8000 };
 
-function makeCase(): LegalCaseDetail {
+function makeCase(over: Record<string, unknown> = {}): LegalCaseDetail {
   return {
     id: 'c1',
     lease: { id: 'l1' },
@@ -46,16 +52,17 @@ function makeCase(): LegalCaseDetail {
         data: null,
         legalRef: null,
         suggestedDocTypes: [],
-        documents: []
+        documents: [],
+        ...over
       }
     ]
   } as unknown as LegalCaseDetail;
 }
 
-function monter(readOnly = false, onChanged = vi.fn()) {
+function monter(readOnly = false, onChanged = vi.fn(), stepOver: Record<string, unknown> = {}) {
   render(
     <AntApp>
-      <LegalStepPanel tenantId="t1" legalCase={makeCase()} readOnly={readOnly} onChanged={onChanged} />
+      <LegalStepPanel tenantId="t1" legalCase={makeCase(stepOver)} readOnly={readOnly} onChanged={onChanged} />
     </AntApp>
   );
   return onChanged;
@@ -65,6 +72,25 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(legal.getLegalCase).mockResolvedValue(makeCase());
   vi.mocked(attachments.uploadLeaseAttachment).mockResolvedValue({ id: 'd1' } as never);
+});
+
+describe('LegalStepPanel : documents de l’étape', () => {
+  it('le bouton de génération reçoit l’identifiant de l’étape affichée', async () => {
+    monter(false, vi.fn(), { suggestedDocTypes: ['LEGAL_CASE_FOLLOWUP_SHEET'] });
+    const button = await screen.findByRole('button', { name: /fiche de suivi/i }, OPTS);
+    expect(button).toHaveAttribute('data-step-id', 's1');
+  });
+
+  it('le téléchargement d’une pièce passe par l’utilitaire commun saveBlob', async () => {
+    const user = userEvent.setup();
+    const blob = new Blob(['x']);
+    vi.mocked(attachments.downloadLeaseAttachment).mockResolvedValue(blob);
+    monter(false, vi.fn(), {
+      documents: [{ id: 'd9', title: 'Jugement', originalFilename: 'jugement.pdf', createdAt: '2026-12-01T00:00:00Z' }]
+    });
+    await user.click(await screen.findByRole('button', { name: 'Télécharger' }, OPTS));
+    await waitFor(() => expect(saveBlob).toHaveBeenCalledWith(blob, 'jugement.pdf'), OPTS);
+  });
 });
 
 describe('LegalStepPanel : ajouter une pièce', () => {

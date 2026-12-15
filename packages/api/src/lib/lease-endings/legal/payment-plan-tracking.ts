@@ -15,6 +15,8 @@
  */
 import { prisma, type PrismaTransactionClient } from '../../../utils/database';
 import { logger } from '../../../utils/logger';
+import { AuditActionKey } from '../../../types/audit-types';
+import { recordAuditEvent } from '../../../services/audit-service';
 import { notify } from '../../notifications';
 import { createRecipientCache, resolveManagersWithPermission, type RecipientCache } from '../recipients';
 
@@ -137,6 +139,26 @@ async function persist(
           legalCaseId: plan.legalCaseId,
           kind: outcome === 'BROKEN' ? 'PLAN_BROKEN' : 'PLAN_COMPLETED',
           data: { planId: plan.id }
+        }
+      });
+    }
+    if (transitioned) {
+      // Un événement par changement d'état réel (la mise à jour conditionnelle l'a emporté), sans utilisateur.
+      await recordAuditEvent(client, {
+        actorUserId: null,
+        actorType: 'SYSTEM',
+        tenantId,
+        actionKey: outcome === 'BROKEN' ? AuditActionKey.PAYMENT_PLAN_DEFAULTED : AuditActionKey.PAYMENT_PLAN_COMPLETED,
+        entityType: 'RENTAL_PAYMENT_PLAN',
+        entityId: plan.id,
+        payload: {
+          planId: plan.id,
+          leaseId: plan.leaseId,
+          legalCaseId: plan.legalCaseId,
+          status: outcome === 'BROKEN' ? 'BROKEN' : 'COMPLETED',
+          ...(outcome === 'BROKEN' ? { brokenAt: now.toISOString().slice(0, 10) } : {}),
+          linesCount: updates.length,
+          lateLinesCount: updates.filter(u => u.status === 'LATE').length
         }
       });
     }

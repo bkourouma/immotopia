@@ -1,6 +1,6 @@
 import { createReadStream } from 'fs';
 import { Request, Response } from 'express';
-import { asyncHandler, BadRequestError } from '../middleware/error-middleware';
+import { asyncHandler, BadRequestError, ForbiddenError } from '../middleware/error-middleware';
 import {
   addInspectionPhoto,
   compareInspectionsForLease,
@@ -20,9 +20,10 @@ import {
  */
 
 function requireTenantId(req: Request): string {
-  const tenantId = req.tenantContext?.tenantId || req.params.tenantId;
+  // Jamais `req.params.tenantId` : seul le contexte posé par `requireTenantAccess` fait foi.
+  const tenantId = req.tenantContext?.tenantId;
   if (!tenantId) {
-    throw new BadRequestError('Contexte agence requis.');
+    throw new ForbiddenError();
   }
   return tenantId;
 }

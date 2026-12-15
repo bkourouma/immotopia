@@ -11,6 +11,7 @@ const userFindMany = jest.fn();
 const roleFindUnique = jest.fn();
 const userRoleFindMany = jest.fn();
 const tenantFindUnique = jest.fn();
+const termsFindFirst = jest.fn();
 const getSettings = jest.fn();
 const getEmailConfig = jest.fn();
 const sendEmail = jest.fn();
@@ -24,6 +25,7 @@ jest.mock('../../src/utils/database', () => ({
   prisma: {
     leaseExit: { findMany: (...a: unknown[]) => exitFindMany(...a) },
     rentalLease: { findFirst: (...a: unknown[]) => leaseFindFirst(...a) },
+    leaseManagementTerms: { findFirst: (...a: unknown[]) => termsFindFirst(...a) },
     rentalSecurityDeposit: { findFirst: (...a: unknown[]) => depositFindFirst(...a) },
     user: {
       findFirst: (...a: unknown[]) => userFindFirst(...a),
@@ -90,6 +92,7 @@ beforeEach(() => {
   getEmailConfig.mockResolvedValue({ enabled: true, subjectOverride: null, bodyHtmlOverride: null });
   tenantFindUnique.mockResolvedValue({ name: 'Agence Test', contactEmail: null });
   exitFindMany.mockResolvedValue([exitRow('e1', 7)]);
+  termsFindFirst.mockResolvedValue(null);
   alreadyMarked.mockResolvedValue(new Set());
   leaseFindFirst.mockImplementation(async ({ where }: { where: { id: string } }) => ({
     id: where.id,
@@ -270,6 +273,20 @@ describe('alertDepositRefundDeadlines', () => {
       fullName: true,
       preferredLanguage: true
     });
+  });
+
+  it('le gestionnaire désigné du module « Gestionnaires et commissions » passe avant le créateur du bail', async () => {
+    termsFindFirst.mockResolvedValue({ agentUserId: 'agent-9' });
+    userFindFirst.mockImplementation(async ({ where }: { where: { id: string } }) => ({
+      id: where.id,
+      email: `${where.id}@agence.test`,
+      fullName: 'Agent',
+      preferredLanguage: 'fr'
+    }));
+    expect(await alertDepositRefundDeadlines({ tenantId: TENANT, today: TODAY })).toEqual({ count: 1 });
+    expect(notifyMock.mock.calls[0]![0].recipients).toEqual([{ userId: 'agent-9' }]);
+    expect(sendEmail.mock.calls[0]![0].to).toBe('agent-9@agence.test');
+    expect(whereOf(termsFindFirst)).toEqual({ tenantId: TENANT, leaseId: 'lease-e1' });
   });
 
   it("envoi en échec pour tous les canaux : la marque n'est pas posée, la passe continue", async () => {

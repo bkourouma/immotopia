@@ -283,6 +283,8 @@ async function emettreEcheanceGeneree(
     if (!account) {
       throw new Error(`Compte de tiers introuvable ou impossible à créer pour le locataire ${primaryRenterClientId}`);
     }
+    // Importé à l'usage : le service importe `ledger`, que ce module importe aussi.
+    const { libelleLigneEcheance, libellePeriodeEcheance } = await import('../../services/rental-installment-service');
 
     await tx.rentalInstallment.update({
       where: { id: existing.id, tenant_id: tenantId },
@@ -295,7 +297,8 @@ async function emettreEcheanceGeneree(
         tenantId,
         type: ThirdPartyMovementType.INSTALLMENT,
         billed: amount,
-        label: libelleCampagne(periodYear, periodMonth),
+        // Une échéance en Brouillon de la période peut être une indemnité d'occupation (`kind`).
+        label: libelleLigneEcheance(existing.kind, libellePeriodeEcheance(periodYear, periodMonth)),
         sourceType: 'RENTAL_INSTALLMENT',
         sourceId: existing.id,
         leaseId,

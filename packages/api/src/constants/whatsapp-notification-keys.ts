@@ -114,7 +114,7 @@ export const WHATSAPP_NOTIFICATION_META: Record<WhatsappNotificationKey, Whatsap
   LEASE_ENDING_SOON: {
     key: 'LEASE_ENDING_SOON',
     label: 'Fin de bail prochaine',
-    description: 'Rappel de fin de bail (ex. 30 jours avant).',
+    description: 'Rappel de fin de bail (120, 90, 60, 30 et 7 jours avant le terme, et le jour du terme).',
     recipientLabel: 'Locataire'
   },
   DEPOSIT_MOVEMENT_TENANT: {

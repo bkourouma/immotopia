@@ -15,6 +15,7 @@ import {
   type PaymentPlanLine
 } from '../../../services/legal-cases-service';
 import { writeErrorMessage } from '../../../utils/error-handler';
+import { GenerateLeaseDocumentButton } from './GenerateLeaseDocumentButton';
 import { planLineStatusLabel, planStatusLabel } from './legal-case-labels';
 
 /**
@@ -422,6 +423,19 @@ export const PaymentPlanPanel: React.FC<PaymentPlanPanelProps> = ({
           )}
         </Space>
         {plan.notes && <Typography.Paragraph type="secondary">{plan.notes}</Typography.Paragraph>}
+        {canManage && plan.status !== 'CANCELED' && plan.lines.length > 0 && (
+          <div style={{ marginBottom: 12 }}>
+            <GenerateLeaseDocumentButton
+              tenantId={tenantId}
+              leaseId={leaseId}
+              docType="PAYMENT_PLAN_AGREEMENT"
+              source={{ paymentPlanId: plan.id }}
+              label={t('Générer le protocole d’accord')}
+              disabled={readOnly}
+              onGenerated={changed}
+            />
+          </div>
+        )}
         <Table<PaymentPlanLine>
           rowKey="sequence"
           size="small"

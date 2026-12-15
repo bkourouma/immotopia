@@ -28,6 +28,7 @@ import {
 } from '../../components/rental/lease-endings/lease-ending-labels';
 import { helpAnchor } from '../../help';
 import { localizedList } from '../../i18n/localized';
+import { useMyMenuAccess } from '../../hooks/useMenuAccess';
 
 import { activeLocale } from '../../i18n/format';
 /**
@@ -129,6 +130,8 @@ export const Leases: React.FC = () => {
   const { message } = App.useApp();
   const { tenantId } = useParams<{ tenantId: string }>();
   const navigate = useNavigate();
+  const { permissions: droits, ready: droitsLus } = useMyMenuAccess(tenantId);
+  const canSeeRetention = droitsLus && (droits === null || droits.has('RENTAL_LEASES_ARCHIVE'));
   const queryClient = useQueryClient();
   const confirmAction = useConfirmAction();
 
@@ -294,6 +297,13 @@ export const Leases: React.FC = () => {
               ? t('{{count}} baux en gestion', { count: total })
               : t('{{count}} bail en gestion', { count: total })
             : t('Gestion locative')
+        }
+        extra={
+          canSeeRetention ? (
+            <Button type="link" onClick={() => navigate(`/tenant/${tenantId}/rental/lease-retention`)}>
+              {t('Conservation des baux')}
+            </Button>
+          ) : undefined
         }
         primaryAction={{
           label: t('Nouveau bail'),

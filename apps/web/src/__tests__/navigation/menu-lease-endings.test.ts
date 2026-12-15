@@ -23,7 +23,8 @@ const NEW_KEYS = [
   'rental-legal-cases',
   'rental-legal-partners',
   'rental-lease-calendar',
-  'rental-lease-indicators'
+  'rental-lease-indicators',
+  'rental-lease-retention'
 ] as const;
 const LITIGATION_KEYS = ['rental-legal-cases', 'rental-legal-partners'];
 
@@ -46,7 +47,11 @@ describe('menu Baux : fin de bail et contentieux', () => {
   });
 
   it.each(NEW_KEYS)('%s : exigence de droit déclarée', key => {
-    const expected = LITIGATION_KEYS.includes(key) ? ['RENTAL_LITIGATION_VIEW'] : ['RENTAL_LEASES_VIEW'];
+    const expected = LITIGATION_KEYS.includes(key)
+      ? ['RENTAL_LITIGATION_VIEW']
+      : key === 'rental-lease-retention'
+        ? ['RENTAL_LEASES_ARCHIVE']
+        : ['RENTAL_LEASES_VIEW'];
     expect(requirementsFor(key)).toEqual(expected);
   });
 
@@ -54,9 +59,14 @@ describe('menu Baux : fin de bail et contentieux', () => {
     for (const leaf of baux.children ?? []) expect(requirementsFor(leaf.key).length).toBeGreaterThan(0);
   });
 
-  it('pas d’entrée de menu pour la conservation des baux (accessible par lien)', () => {
-    const hrefs = (baux.children ?? []).map(leaf => leaf.href);
-    expect(hrefs.some(href => href.includes('lease-retention'))).toBe(false);
+  it('conservation des baux : entrée de menu vers la page gardée par RENTAL_LEASES_ARCHIVE', () => {
+    const leaf = (baux.children ?? []).find(l => l.key === 'rental-lease-retention');
+    expect(leaf?.href).toBe('/tenant/:tenantId/rental/lease-retention');
+  });
+
+  it('conservation des baux : visible avec RENTAL_LEASES_ARCHIVE seul, cachée sans', () => {
+    expect(leafKeys(visible(['RENTAL_LEASES_ARCHIVE']))).toContain('rental-lease-retention');
+    expect(leafKeys(visible(['RENTAL_LEASES_VIEW']))).not.toContain('rental-lease-retention');
   });
 
   it('sans droit contentieux : les entrées contentieux sont cachées, les autres visibles', () => {

@@ -1,5 +1,6 @@
 import type {
   ExpectedAction,
+  LeaseEndingCounterKey,
   LeaseEndingTerms,
   UpdateLeaseEndingTermsInput,
   LeaseSituation,
@@ -15,6 +16,15 @@ import { t } from '../../../i18n/t';
  * Libellés et calculs purs des données de fin de bail (spec 053, partie A).
  * Les textes sont résolus à l'appel (jamais à l'import) pour suivre la langue active.
  */
+
+/** Plafond de la génération en lot des avis d'échéance (contrat du serveur, contracts.md §5.2). */
+export const BULK_DOCUMENTS_MAX_LEASES = 200;
+
+export function bulkDocumentsLimitMessage(): string {
+  return t("Sélectionnez au plus {{count}} baux pour générer les avis d'échéance.", {
+    count: BULK_DOCUMENTS_MAX_LEASES
+  });
+}
 
 export const LEASE_TYPES: LeaseType[] = ['HABITATION', 'PROFESSIONAL', 'OTHER'];
 export const RENEWAL_MODES: RenewalMode[] = ['TACIT', 'EXPRESS_AGREEMENT', 'NON_RENEWABLE'];
@@ -59,6 +69,24 @@ export function ownerInstructionLabel(value: OwnerInstructionValue): string {
       return t('Reprendre');
     default:
       return t("Laisser l'agence décider");
+  }
+}
+
+/** Libellé des six compteurs du tableau, du tableau de bord et des indicateurs. */
+export function counterLabel(key: LeaseEndingCounterKey): string {
+  switch (key) {
+    case 'overdue':
+      return t('Échus à régulariser');
+    case 'actionRequired':
+      return t('Action requise avant le terme');
+    case 'tacitRenewalPlanned':
+      return t('Reconduction tacite prévue');
+    case 'noticesInProgress':
+      return t('Congés et préavis en cours');
+    case 'exitsInProgress':
+      return t('Sorties en cours');
+    default:
+      return t('En contentieux');
   }
 }
 

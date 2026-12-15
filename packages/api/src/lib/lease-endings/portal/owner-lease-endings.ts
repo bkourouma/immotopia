@@ -10,23 +10,20 @@
 import { z } from 'zod';
 import { t } from '../../../i18n';
 import { ConflictError, NotFoundError } from '../../../middleware/error-middleware';
-import { logAuditEvent } from '../../../services/audit-service';
+import { recordAuditEvent } from '../../../services/audit-service';
 import { AuditActionKey } from '../../../types/audit-types';
 import { prisma } from '../../../utils/database';
+import type { PrismaTransactionClient } from '../../../utils/database';
 import { logger } from '../../../utils/logger';
+import { loadLeaseEndingCandidates } from '../lease-facts';
+import type { LeaseEndingCandidate } from '../lease-facts';
 import { assertLeaseWritable } from '../lease-guards';
+import { notifyLeaseManagers } from '../manager-notify';
 import { pathIdSchema } from '../notices/notice-schemas';
 import type { LeaseSituation } from '../situation';
 import { addMonthsUtc, startOfUtcDay, toIsoDay } from '../term-dates';
-import { notifyManagersFromPortal } from './portal-shared';
+import { resolveRenterNames } from './portal-renter-names';
 import type { OwnerPortalCtx } from './portal-shared';
-import {
-  computeLeaseBatch,
-  instructionForCurrentTerm,
-  PORTAL_LEASE_SELECT,
-  resolveRenterNames
-} from './portal-lease-facts';
-import type { PortalLeaseComputed, PortalLeaseRow } from './portal-lease-facts';
 
 const LEASE_NOT_FOUND = 'Bail introuvable.';
 const WINDOW_MONTHS = 12;
@@ -63,50 +60,50 @@ type InstructBlock = 'OK' | 'NOT_OPEN' | 'NOT_ACTIVE' | 'NO_TERM' | 'TERM_PASSED
  * SUSPENDED, terme non passé, aucune instruction pour ce terme, terme à venir sans
  * procédure en cours (situation UPCOMING ou TACIT_RENEWAL_PLANNED).
  */
-function instructionBlock(row: PortalLeaseRow, computed: PortalLeaseComputed, today: Date): InstructBlock {
-  if (row.closed_at) return 'NOT_OPEN';
+function instructionBlock(row: LeaseEndingCandidate, today: Date): InstructBlock {
+  if (row.closedAt) return 'NOT_OPEN';
   if (row.status !== 'ACTIVE' && row.status !== 'SUSPENDED') return 'NOT_ACTIVE';
-  if (!row.end_date) return 'NO_TERM';
-  if (startOfUtcDay(row.end_date) < startOfUtcDay(today)) return 'TERM_PASSED';
-  if (computed.instructionForTerm) return 'ALREADY_GIVEN';
-  if (computed.situation !== 'UPCOMING' && computed.situation !== 'TACIT_RENEWAL_PLANNED') return 'SITUATION';
+  if (!row.endDate) return 'NO_TERM';
+  if (startOfUtcDay(row.endDate) < startOfUtcDay(today)) return 'TERM_PASSED';
+  if (row.ownerInstruction) return 'ALREADY_GIVEN';
+  if (row.situation !== 'UPCOMING' && row.situation !== 'TACIT_RENEWAL_PLANNED') return 'SITUATION';
   return 'OK';
 }
 
-function toDto(row: PortalLeaseRow, computed: PortalLeaseComputed, renterName: string, today: Date): OwnerLeaseEnding {
-  const instruction =
-    row.owner_instruction && instructionForCurrentTerm(row)
-      ? {
-          value: row.owner_instruction,
-          at: (row.owner_instruction_at ?? row.owner_instruction_end_date ?? new Date(0)).toISOString(),
-          note: row.owner_instruction_note ?? null
-        }
-      : null;
+function toDto(row: LeaseEndingCandidate, renterName: string, today: Date): OwnerLeaseEnding {
+  const instruction = row.ownerInstruction
+    ? {
+        value: row.ownerInstruction.value,
+        at: (row.ownerInstruction.at ?? row.ownerInstruction.forEndDate).toISOString(),
+        note: row.ownerInstruction.note ?? null
+      }
+    : null;
   return {
-    leaseId: row.id,
-    leaseNumber: row.lease_number,
+    leaseId: row.leaseId,
+    leaseNumber: row.leaseNumber,
     propertyTitle: row.property.title,
     renterName,
-    endDate: row.end_date ? toIsoDay(row.end_date) : null,
-    daysRemaining: computed.daysRemaining,
-    renewalMode: row.renewal_mode,
-    situation: computed.situation,
-    noticeDeadline: computed.noticeDeadline ? toIsoDay(computed.noticeDeadline) : null,
+    endDate: row.endDate ? toIsoDay(row.endDate) : null,
+    daysRemaining: row.termDates.daysRemaining,
+    renewalMode: row.renewalMode,
+    situation: row.situation,
+    noticeDeadline: row.termDates.noticeDeadline ? toIsoDay(row.termDates.noticeDeadline) : null,
     instruction,
-    canInstruct: instructionBlock(row, computed, today) === 'OK'
+    canInstruct: instructionBlock(row, today) === 'OK'
   };
 }
 
-async function buildDtos(tenantId: string, rows: PortalLeaseRow[], today: Date): Promise<OwnerLeaseEnding[]> {
-  const [computed, names] = await Promise.all([
-    computeLeaseBatch(tenantId, rows, today),
-    resolveRenterNames(
-      tenantId,
-      rows.map(r => r.primary_renter_client_id)
-    )
-  ]);
+/** Nom du locataire : celui du compte (chargeur de faits), sinon fiche CRM ou « Locataire ». */
+async function renterNamesOf(tenantId: string, rows: LeaseEndingCandidate[]): Promise<Map<string, string>> {
+  const unnamed = rows.filter(r => !r.renter.name.trim()).map(r => r.renter.clientId);
+  return resolveRenterNames(tenantId, unnamed);
+}
+
+async function buildDtos(tenantId: string, rows: LeaseEndingCandidate[], today: Date): Promise<OwnerLeaseEnding[]> {
+  if (rows.length === 0) return [];
+  const fallback = await renterNamesOf(tenantId, rows);
   return rows.map(row =>
-    toDto(row, computed.get(row.id)!, names.get(row.primary_renter_client_id) ?? t('Locataire'), today)
+    toDto(row, row.renter.name.trim() || fallback.get(row.renter.clientId) || t('Locataire'), today)
   );
 }
 
@@ -116,31 +113,34 @@ export async function listOwnerLeaseEndings(ctx: OwnerPortalCtx): Promise<OwnerL
   const horizon = addMonthsUtc(today, WINDOW_MONTHS);
   const past = addMonthsUtc(today, -WINDOW_MONTHS);
 
-  const rows = await prisma.rentalLease.findMany({
-    where: {
-      tenant_id: ctx.tenantId,
+  // Faits chargés par le chargeur du lot 1, borné à l'agence ; le périmètre du propriétaire
+  // (ses biens, hors baux clos) est ajouté par `leaseWhere`, qui ne peut que restreindre.
+  const { candidates } = await loadLeaseEndingCandidates(ctx.tenantId, {
+    today,
+    leaseWhere: {
       property_id: { in: ctx.propertyIds },
       closed_at: null,
       status: { in: ['ACTIVE', 'SUSPENDED', 'ENDED'] },
       end_date: { not: null, lte: horizon }
-    },
-    select: PORTAL_LEASE_SELECT,
-    orderBy: { end_date: 'asc' }
+    }
   });
 
   // Fenêtre vérifiée aussi ici : un bail ENDED trop ancien sort de la liste.
-  const inWindow = rows
-    .filter(r => r.end_date && startOfUtcDay(r.end_date) <= horizon)
-    .filter(r => r.status !== 'ENDED' || (r.end_date && startOfUtcDay(r.end_date) >= past))
-    .sort((a, b) => a.end_date!.getTime() - b.end_date!.getTime());
+  const inWindow = candidates
+    .filter(r => r.endDate && startOfUtcDay(r.endDate) <= horizon)
+    .filter(r => r.status !== 'ENDED' || (r.endDate && startOfUtcDay(r.endDate) >= past))
+    .sort((a, b) => a.endDate!.getTime() - b.endDate!.getTime());
   return buildDtos(ctx.tenantId, inWindow, today);
 }
 
-async function loadScopedLease(ctx: OwnerPortalCtx, leaseId: string): Promise<PortalLeaseRow> {
-  const row = await prisma.rentalLease.findFirst({
-    where: { id: leaseId, tenant_id: ctx.tenantId, property_id: { in: ctx.propertyIds } },
-    select: PORTAL_LEASE_SELECT
+/** Bail du périmètre du propriétaire (dans l'agence), clos ou archivé compris ; sinon 404. */
+async function loadScopedLease(ctx: OwnerPortalCtx, leaseId: string, today: Date): Promise<LeaseEndingCandidate> {
+  const { candidates } = await loadLeaseEndingCandidates(ctx.tenantId, {
+    today,
+    includeArchived: true,
+    leaseWhere: { id: leaseId, property_id: { in: ctx.propertyIds } }
   });
+  const row = candidates.find(c => c.leaseId === leaseId);
   if (!row) throw new NotFoundError(LEASE_NOT_FOUND);
   return row;
 }
@@ -151,42 +151,23 @@ function decisionText(value: OwnerInstructionValue): string {
   return t('s’en remettre à l’agence');
 }
 
-async function afterInstruction(ctx: OwnerPortalCtx, row: PortalLeaseRow, body: OwnerInstructionBody): Promise<void> {
+async function notifyInstruction(ctx: OwnerPortalCtx, row: LeaseEndingCandidate, body: OwnerInstructionBody) {
   try {
-    logAuditEvent({
-      actorUserId: ctx.userId,
+    await notifyLeaseManagers({
       tenantId: ctx.tenantId,
-      actionKey: AuditActionKey.RENTAL_LEASE_UPDATED,
-      entityType: 'RENTAL_LEASE',
-      entityId: row.id,
-      actorType: 'PORTAL',
-      payload: {
-        event: 'OWNER_INSTRUCTION',
-        leaseNumber: row.lease_number,
-        value: body.value,
-        endDate: row.end_date ? toIsoDay(row.end_date) : null
-      }
-    });
-  } catch (error) {
-    logger.error('Journal d’audit de l’instruction du propriétaire en échec', { error, leaseId: row.id });
-  }
-  try {
-    await notifyManagersFromPortal(prisma, {
-      tenantId: ctx.tenantId,
-      leaseId: row.id,
+      leaseId: row.leaseId,
       key: 'OWNER_INSTRUCTION_RECEIVED',
       title: t('Instruction du propriétaire reçue'),
       body: t('Le propriétaire a donné son instruction pour le bail {{leaseNumber}} : {{decision}}.', {
-        leaseNumber: row.lease_number,
+        leaseNumber: row.leaseNumber,
         decision: decisionText(body.value)
       }),
-      relatedEntityType: 'RentalLease',
-      relatedEntityId: row.id
+      relatedEntity: { type: 'RentalLease', id: row.leaseId }
     });
   } catch (error) {
     logger.error('Notification des gestionnaires (instruction du propriétaire) en échec', {
       error,
-      leaseId: row.id
+      leaseId: row.leaseId
     });
   }
 }
@@ -200,6 +181,58 @@ const BLOCK_MESSAGE: Record<Exclude<InstructBlock, 'OK'>, string> = {
   SITUATION: 'Aucune instruction n’est attendue pour ce bail dans sa situation actuelle.'
 };
 
+/**
+ * Garde « bail clos », contrôles, écriture conditionnelle (anti-course) et journal d'audit :
+ * une seule transaction, la garde AVANT toute écriture. Sans trace d'audit, pas d'instruction.
+ * Charge utile du journal : valeur et terme seulement (jamais la note libre du propriétaire).
+ */
+async function writeInstruction(
+  ctx: OwnerPortalCtx,
+  row: LeaseEndingCandidate,
+  body: OwnerInstructionBody,
+  today: Date
+): Promise<void> {
+  const endDate = row.endDate as Date;
+  await prisma.$transaction(async (tx: PrismaTransactionClient) => {
+    await assertLeaseWritable(tx, ctx.tenantId, row.leaseId);
+    const block = instructionBlock(row, today);
+    if (block !== 'OK') throw new ConflictError(BLOCK_MESSAGE[block]);
+
+    // Le terme lu doit toujours être le terme actuel, et aucune instruction ne doit déjà valoir pour lui.
+    const written = await tx.rentalLease.updateMany({
+      where: {
+        id: row.leaseId,
+        tenant_id: ctx.tenantId,
+        property_id: { in: ctx.propertyIds },
+        closed_at: null,
+        end_date: endDate,
+        OR: [
+          { owner_instruction: null },
+          { owner_instruction_end_date: null },
+          { owner_instruction_end_date: { not: endDate } }
+        ]
+      },
+      data: {
+        owner_instruction: body.value,
+        owner_instruction_end_date: endDate,
+        owner_instruction_at: new Date(),
+        owner_instruction_note: body.note ?? null
+      }
+    });
+    if (written.count === 0) throw new ConflictError(BLOCK_MESSAGE.ALREADY_GIVEN);
+
+    await recordAuditEvent(tx, {
+      actorUserId: ctx.userId,
+      tenantId: ctx.tenantId,
+      actionKey: AuditActionKey.OWNER_INSTRUCTION_GIVEN,
+      entityType: 'RENTAL_LEASE',
+      entityId: row.leaseId,
+      actorType: 'PORTAL',
+      payload: { value: body.value, endDate: toIsoDay(endDate) }
+    });
+  });
+}
+
 export async function submitOwnerInstruction(
   ctx: OwnerPortalCtx,
   leaseIdParam: string,
@@ -210,41 +243,11 @@ export async function submitOwnerInstruction(
   const leaseId = parsedId.data;
   const body = ownerInstructionSchema.parse(rawInput);
 
-  const row = await loadScopedLease(ctx, leaseId);
-  await assertLeaseWritable(prisma, ctx.tenantId, leaseId);
-
   const today = new Date();
-  const computed = (await computeLeaseBatch(ctx.tenantId, [row], today)).get(row.id)!;
-  const block = instructionBlock(row, computed, today);
-  if (block !== 'OK') throw new ConflictError(BLOCK_MESSAGE[block]);
+  const row = await loadScopedLease(ctx, leaseId, today);
+  await writeInstruction(ctx, row, body, today);
+  await notifyInstruction(ctx, row, body);
 
-  // Écriture conditionnelle (anti-course) : le terme lu doit toujours être le terme actuel,
-  // et aucune instruction ne doit déjà valoir pour lui.
-  const endDate = row.end_date as Date;
-  const written = await prisma.rentalLease.updateMany({
-    where: {
-      id: leaseId,
-      tenant_id: ctx.tenantId,
-      property_id: { in: ctx.propertyIds },
-      closed_at: null,
-      end_date: endDate,
-      OR: [
-        { owner_instruction: null },
-        { owner_instruction_end_date: null },
-        { owner_instruction_end_date: { not: endDate } }
-      ]
-    },
-    data: {
-      owner_instruction: body.value,
-      owner_instruction_end_date: endDate,
-      owner_instruction_at: new Date(),
-      owner_instruction_note: body.note ?? null
-    }
-  });
-  if (written.count === 0) throw new ConflictError(BLOCK_MESSAGE.ALREADY_GIVEN);
-
-  await afterInstruction(ctx, row, body);
-
-  const fresh = await loadScopedLease(ctx, leaseId);
+  const fresh = await loadScopedLease(ctx, leaseId, new Date());
   return (await buildDtos(ctx.tenantId, [fresh], new Date()))[0];
 }

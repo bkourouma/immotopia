@@ -4,7 +4,7 @@ import { SendOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { t } from '../../../../i18n/t';
 import { dateFormat } from '../../../../i18n/format';
-import { submitTenantNotice } from '../../../../services/portal-lease-ending-service';
+import { submitTenantNotice, type SubmitTenantNoticeResult } from '../../../../services/portal-lease-ending-service';
 import {
   NOTICE_FILE_ACCEPT,
   NOTICE_REASON_MAX,
@@ -56,7 +56,7 @@ export function noticeErrorMessage(error: unknown): string {
 interface NoticeFormProps {
   tenantNoticeMonths: number;
   /** Appelé après un envoi réussi (le parent recharge les données). */
-  onSubmitted: () => void;
+  onSubmitted: (result: SubmitTenantNoticeResult) => void;
 }
 
 export function NoticeForm({ tenantNoticeMonths, onSubmitted }: NoticeFormProps): React.ReactElement {
@@ -122,13 +122,13 @@ export function NoticeForm({ tenantNoticeMonths, onSubmitted }: NoticeFormProps)
     setSubmitting(true);
     setServerError(null);
     try {
-      await submitTenantNotice(file, {
+      const result = await submitTenantNotice(file, {
         requestedEffectiveDate: requested,
         reasonDetails: reason.trim() ? reason.trim() : null,
         confirm: true
       });
       setConfirmOpen(false);
-      onSubmitted();
+      onSubmitted(result);
     } catch (error) {
       // La saisie (date, motif, fichier) est conservée.
       setConfirmOpen(false);

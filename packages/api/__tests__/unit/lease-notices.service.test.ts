@@ -21,6 +21,8 @@ const db: { notices: Row[]; leases: Row[]; docs: Row[]; events: Row[]; closed: S
   events: [],
   closed: new Set()
 };
+/** Événements d'audit écrits (lignes `audit_logs` construites par `recordAuditEvent`). */
+const auditRows: Row[] = [];
 const calls = { create: jest.fn(), updateMany: jest.fn(), noticeFindMany: jest.fn(), noticeCount: jest.fn() };
 /** Clés passées au verrou consultatif simulé. */
 const lockKeys: string[] = [];
@@ -39,8 +41,10 @@ function matches(row: Row, where: Row | undefined): boolean {
   return true;
 }
 
-jest.mock('../../src/utils/database', () => ({
-  prisma: {
+jest.mock('../../src/utils/database', () => {
+  const prisma: Row = {
+    $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma),
+    auditLog: { create: jest.fn(async (args: any) => void auditRows.push(args.data)) },
     rentalLease: {
       findFirst: jest.fn(async (args: any) => {
         const lease = db.leases.find(l => matches(l, args.where));
@@ -91,8 +95,9 @@ jest.mock('../../src/utils/database', () => ({
         return db.events.find(e => matches(e, where) && String(e.summary).includes(summary.contains)) ?? null;
       })
     }
-  }
-}));
+  };
+  return { prisma };
+});
 
 jest.mock('../../src/lib/ai/advisory-lock', () => ({
   withTransactionalAdvisoryLock: async (key: string, fn: (tx: unknown) => Promise<unknown>) => {
@@ -117,7 +122,7 @@ jest.mock('../../src/lib/lease-endings/notices/notice-effect', () => ({
   applyNoticeEffect: (...args: unknown[]) => applyNoticeEffect(...args)
 }));
 
-import { AppError, NotFoundError } from '../../src/middleware/error-middleware';
+import { AppError, ForbiddenError, NotFoundError } from '../../src/middleware/error-middleware';
 import * as service from '../../src/services/lease-notices-service';
 import * as controller from '../../src/controllers/lease-notices-controller';
 
@@ -746,5 +751,127 @@ describe('contrôleur', () => {
       body: { contestedAt: '2027-02-10', note: '' }
     });
     expect(out.error?.name).toBe('ZodError');
+  });
+
+  it("sans contexte d'agence : ForbiddenError même si params.tenantId est présent, service non appelé", async () => {
+    const out = await run(controller.createLeaseNoticeHandler, {
+      params: { leaseId: LEASE, tenantId: TENANT },
+      body: input(),
+      tenantContext: undefined
+    });
+    expect(out.error).toBeInstanceOf(ForbiddenError);
+    expect(out.error?.statusCode).toBe(403);
+    expect(calls.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('audit des congés (C.3) : dans la transaction, sans donnée personnelle', () => {
+  beforeEach(() => {
+    auditRows.length = 0;
+  });
+  const PRIVATE = /Awa|Traoré|Contestation du locataire|Erreur de saisie|secret|Villa Cocody/;
+
+  it('création : LEASE_NOTICE_CREATED, hors transaction aucune écriture sans événement', async () => {
+    const created = await service.createLeaseNotice(
+      TENANT,
+      LEASE,
+      input({ reasonDetails: 'secret', beneficiaryName: 'Awa Traoré' }),
+      'user-1'
+    );
+    expect(auditRows).toHaveLength(1);
+    expect(auditRows[0]).toMatchObject({
+      actionKey: 'LEASE_NOTICE_CREATED',
+      tenantId: TENANT,
+      actorUserId: 'user-1',
+      entityType: 'LEASE_NOTICE',
+      entityId: created.id
+    });
+    expect(auditRows[0].payload).toEqual({
+      noticeId: created.id,
+      leaseId: LEASE,
+      kind: 'LANDLORD_NOTICE',
+      reason: null,
+      status: 'DRAFT',
+      requestedEffectiveDate: '2027-03-31',
+      isLate: expect.any(Boolean)
+    });
+    expect(JSON.stringify(auditRows)).not.toMatch(PRIVATE);
+  });
+
+  it('création refusée (validation, bail d’une autre agence) : aucun événement', async () => {
+    await fail(service.createLeaseNotice(OTHER, LEASE, input(), 'user-1'));
+    await fail(service.createLeaseNotice(TENANT, LEASE, input({ reason: 'REPOSSESSION_FOR_OCCUPATION' }), 'user-1'));
+    expect(auditRows).toHaveLength(0);
+  });
+
+  it('modification : LEASE_NOTICE_UPDATED avec les noms des champs, jamais leurs valeurs', async () => {
+    const row = noticeRow();
+    db.notices.push(row);
+    await service.updateNotice(
+      TENANT,
+      row.id,
+      { requestedEffectiveDate: '2027-04-30', reasonDetails: 'secret' },
+      'user-1'
+    );
+    expect(auditRows).toHaveLength(1);
+    expect(auditRows[0]).toMatchObject({ actionKey: 'LEASE_NOTICE_UPDATED', actorUserId: 'user-1', entityId: row.id });
+    expect(auditRows[0].payload.fields).toEqual(['requestedEffectiveDate', 'reasonDetails']);
+    expect(JSON.stringify(auditRows)).not.toMatch(PRIVATE);
+  });
+
+  it('notification, contestation, retrait : une clé chacune, dates AAAA-MM-JJ, sans texte libre', async () => {
+    const draft = noticeRow();
+    db.notices.push(draft);
+    await service.notifyNotice(
+      TENANT,
+      draft.id,
+      { deliveryMethod: 'BAILIFF', sentAt: '2027-01-31', receivedAt: '2027-01-31' },
+      'u1'
+    );
+    expect(auditRows.map(r => r.actionKey)).toEqual(['LEASE_NOTICE_NOTIFIED']);
+    expect(auditRows[0].payload).toMatchObject({
+      noticeId: draft.id,
+      leaseId: LEASE,
+      kind: 'LANDLORD_NOTICE',
+      status: 'NOTIFIED',
+      deliveryMethod: 'BAILIFF',
+      sentAt: '2027-01-31',
+      receivedAt: '2027-01-31'
+    });
+
+    await service.contestNotice(
+      TENANT,
+      draft.id,
+      { contestedAt: '2027-02-10', note: 'Contestation du locataire' },
+      'u1'
+    );
+    expect(auditRows[1]).toMatchObject({ actionKey: 'LEASE_NOTICE_CONTESTED', actorUserId: 'u1' });
+    expect(auditRows[1].payload).toEqual({
+      noticeId: draft.id,
+      leaseId: LEASE,
+      kind: 'LANDLORD_NOTICE',
+      status: 'CONTESTED',
+      contestedAt: '2027-02-10'
+    });
+
+    await service.withdrawNotice(TENANT, draft.id, { reason: 'Erreur de saisie' }, 'u1');
+    expect(auditRows[2]).toMatchObject({ actionKey: 'LEASE_NOTICE_WITHDRAWN', actorUserId: 'u1' });
+    expect(auditRows[2].payload).toEqual({
+      noticeId: draft.id,
+      leaseId: LEASE,
+      kind: 'LANDLORD_NOTICE',
+      previousStatus: 'CONTESTED',
+      status: 'WITHDRAWN'
+    });
+    expect(auditRows).toHaveLength(3);
+    expect(JSON.stringify(auditRows)).not.toMatch(PRIVATE);
+  });
+
+  it('transition refusée (409) : aucun événement', async () => {
+    const row = noticeRow({ status: 'EFFECTIVE' });
+    db.notices.push(row);
+    await fail(service.withdrawNotice(TENANT, row.id, { reason: 'x' }, 'u'));
+    await fail(service.contestNotice(TENANT, row.id, { contestedAt: '2027-02-10', note: 'x' }, 'u'));
+    expect(auditRows).toHaveLength(0);
   });
 });

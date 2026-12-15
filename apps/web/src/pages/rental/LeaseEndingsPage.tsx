@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Alert, Button, Checkbox, Dropdown, Input, Select, Space, Typography } from 'antd';
+import { Alert, App, Button, Checkbox, Dropdown, Input, Select, Space, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import type { SortOrder } from 'antd/es/table/interface';
 import { MoreOutlined } from '@ant-design/icons';
@@ -19,6 +19,10 @@ import {
   type LeaseType,
   type RenewalMode
 } from '../../services/lease-endings-service';
+import {
+  bulkGenerateLeaseEndingDocuments,
+  type BulkGenerateResult
+} from '../../services/lease-ending-documents-service';
 import { useMyMenuAccess } from '../../hooks/useMenuAccess';
 import { useListParams } from '../../hooks/useListParams';
 import { collectAllPages } from '../../utils/table-export/collect';
@@ -31,6 +35,14 @@ import {
   BulkRenewalModeModal,
   bulkLimitMessage
 } from '../../components/rental/lease-endings/BulkRenewalModeModal';
+import {
+  BULK_DOCUMENTS_MAX_LEASES,
+  bulkDocumentsLimitMessage,
+  counterLabel,
+  situationLabel
+} from '../../components/rental/lease-endings/lease-ending-labels';
+import { BulkNoticesResultModal } from '../../components/rental/lease-endings/BulkNoticesResultModal';
+import { LEASE_TAB_PARAM } from './lease-detail-tabs';
 import { listContacts } from '../../services/crm-service';
 import { listProperties } from '../../services/property-service';
 import { listAssignableMembers } from '../../services/membership-service';
@@ -77,14 +89,14 @@ const PERIODS = localizedList(() => [
   { value: 'custom', label: t('Dates libres') }
 ]);
 
-const COUNTERS = localizedList(() => [
-  { key: 'overdue' as LeaseEndingCounterKey, label: t('Échus à régulariser') },
-  { key: 'actionRequired' as LeaseEndingCounterKey, label: t('Action requise avant le terme') },
-  { key: 'tacitRenewalPlanned' as LeaseEndingCounterKey, label: t('Reconduction tacite prévue') },
-  { key: 'noticesInProgress' as LeaseEndingCounterKey, label: t('Congés et préavis en cours') },
-  { key: 'exitsInProgress' as LeaseEndingCounterKey, label: t('Sorties en cours') },
-  { key: 'inLitigation' as LeaseEndingCounterKey, label: t('En contentieux') }
-]);
+const COUNTER_KEYS: LeaseEndingCounterKey[] = [
+  'overdue',
+  'actionRequired',
+  'tacitRenewalPlanned',
+  'noticesInProgress',
+  'exitsInProgress',
+  'inLitigation'
+];
 
 const RENEWAL_VALUES = ['TACIT', 'EXPRESS_AGREEMENT', 'NON_RENEWABLE', 'UNSET'] as const;
 const TYPE_VALUES = ['HABITATION', 'PROFESSIONAL', 'OTHER'] as const;
@@ -112,19 +124,6 @@ const TYPE_LABELS = localizedRecord(() => ({
   HABITATION: t('Habitation'),
   PROFESSIONAL: t('Professionnel'),
   OTHER: t('Autre')
-}));
-
-const SITUATION_LABELS = localizedRecord<Record<LeaseSituation, string>>(() => ({
-  UPCOMING: t('À venir'),
-  TACIT_RENEWAL_PLANNED: t('Reconduction tacite prévue'),
-  NOTICE_IN_PROGRESS: t('Congé en cours'),
-  OVERDUE: t('Échu, à régulariser'),
-  ENDED: t('Terminé'),
-  HOLDING_OVER: t('Maintien dans les lieux'),
-  EXIT_IN_PROGRESS: t('Sortie en cours'),
-  IN_LITIGATION: t('En contentieux'),
-  CLOSED: t('Clos'),
-  OPEN_ENDED: t('Durée indéterminée')
 }));
 
 const SITUATION_TONES: Record<LeaseSituation, StatusTone> = {
@@ -219,7 +218,8 @@ const CounterBar: React.FC<CounterBarProps> = ({ counters, active, onToggle }) =
       marginBottom: 'var(--space-4)'
     }}
   >
-    {COUNTERS.map(({ key, label }) => {
+    {COUNTER_KEYS.map(key => {
+      const label = counterLabel(key);
       const pressed = active === key;
       return (
         <button
@@ -422,7 +422,7 @@ const FiltersBar: React.FC<FiltersBarProps> = ({ tenantId, filters, onChange }) 
         {multi(
           t('Situation'),
           'situation',
-          SITUATION_VALUES.map(value => ({ value, label: SITUATION_LABELS[value] }))
+          SITUATION_VALUES.map(value => ({ value, label: situationLabel(value) }))
         )}
         <RemoteFilterSelect
           label={t('Propriétaire : tous')}
@@ -522,12 +522,20 @@ export default function LeaseEndingsPage() {
   const queryClient = useQueryClient();
   const { permissions, ready } = useMyMenuAccess(tenantId);
   const canEdit = ready && (permissions === null || permissions.has('RENTAL_LEASES_EDIT'));
+  const canGenerateDocuments = ready && (permissions === null || permissions.has('RENTAL_DOCUMENTS_GENERATE'));
   const canSeeLitigation = ready && (permissions === null || permissions.has('RENTAL_LITIGATION_VIEW'));
 
   const list = useListParams<Filters>({ filterKeys: FILTER_KEYS, defaultPageSize: DEFAULT_PAGE_SIZE });
   const { filters, sort, page, pageSize } = list;
   const [selection, setSelection] = useState<SelectionMap>(new Map());
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [noticesResult, setNoticesResult] = useState<{
+    result: BulkGenerateResult;
+    leaseNumbers: ReadonlyMap<string, string>;
+  } | null>(null);
+  const { message } = App.useApp();
+  const canSelect = canEdit || canGenerateDocuments;
 
   const period = filters.period || DEFAULT_PERIOD;
   const customIncomplete = period === 'custom' && !(filters.from && filters.to);
@@ -555,7 +563,7 @@ export default function LeaseEndingsPage() {
   const rows = query.data?.data ?? [];
   const total = query.data?.pagination?.total ?? 0;
   const leasePath = (leaseId: string, tab?: string) =>
-    `/tenant/${tenantId}/rental/leases/${leaseId}${tab ? `?onglet=${tab}` : ''}`;
+    `/tenant/${tenantId}/rental/leases/${leaseId}${tab ? `?${LEASE_TAB_PARAM}=${tab}` : ''}`;
 
   const rowMenu = (row: LeaseEndingRow) => {
     const go = (tab?: string) => () => navigate(leasePath(row.lease.id, tab));
@@ -584,7 +592,7 @@ export default function LeaseEndingsPage() {
   const someChecked = rows.some(row => selection.has(row.lease.id));
 
   const columns: ColumnsType<LeaseEndingRow> = [
-    ...(canEdit
+    ...(canSelect
       ? [
           {
             key: 'select',
@@ -655,13 +663,9 @@ export default function LeaseEndingsPage() {
     {
       title: t('Situation'),
       ...sortable('situation'),
-      exportValue: row => SITUATION_LABELS[row.situation],
+      exportValue: row => situationLabel(row.situation),
       render: (_, row) => (
-        <StatusTag
-          status={row.situation}
-          tone={SITUATION_TONES[row.situation]}
-          label={SITUATION_LABELS[row.situation]}
-        />
+        <StatusTag status={row.situation} tone={SITUATION_TONES[row.situation]} label={situationLabel(row.situation)} />
       )
     },
     {
@@ -693,6 +697,29 @@ export default function LeaseEndingsPage() {
     const result = await bulkUpdateLeaseEndingTerms(tenantId, { ...input, leaseIds: [...selection.keys()] });
     await queryClient.invalidateQueries({ queryKey: entityKeyPrefix('lease-endings', tenantId) });
     return result;
+  };
+
+  const generateNotices = async () => {
+    if (selection.size > BULK_DOCUMENTS_MAX_LEASES) {
+      message.warning(bulkDocumentsLimitMessage());
+      return;
+    }
+    const leaseNumbers = new Map(selection);
+    setGenerating(true);
+    try {
+      const result = await bulkGenerateLeaseEndingDocuments(tenantId, {
+        docType: 'LEASE_END_NOTICE',
+        leaseIds: [...leaseNumbers.keys()]
+      });
+      setNoticesResult({ result, leaseNumbers });
+      // Les baux générés quittent la sélection ; les échecs y restent pour un nouvel essai.
+      const failed = new Set(result.failed.map(item => item.leaseId));
+      setSelection(new Map([...leaseNumbers].filter(([id]) => failed.has(id))));
+    } catch (error) {
+      message.error(handleApiError(error));
+    } finally {
+      setGenerating(false);
+    }
   };
 
   const exportAll = () =>
@@ -732,7 +759,7 @@ export default function LeaseEndingsPage() {
 
       <FiltersBar tenantId={tenantId} filters={filters} onChange={next => list.setFilters(next)} />
 
-      {canEdit && selection.size > 0 && (
+      {canSelect && selection.size > 0 && (
         <div
           role="region"
           aria-label={t('Actions groupées')}
@@ -749,10 +776,28 @@ export default function LeaseEndingsPage() {
               ? t('{{count}} baux sélectionnés', { count: selection.size })
               : t('{{count}} bail sélectionné', { count: selection.size })}
           </Typography.Text>
-          {selection.size > BULK_MAX_LEASES && <Typography.Text type="danger">{bulkLimitMessage()}</Typography.Text>}
-          <Button type="primary" onClick={() => setBulkOpen(true)}>
-            {t('Qualifier la reconduction')}
-          </Button>
+          {canEdit && selection.size > BULK_MAX_LEASES && (
+            <Typography.Text type="danger">{bulkLimitMessage()}</Typography.Text>
+          )}
+          {canEdit && (
+            <Button type="primary" onClick={() => setBulkOpen(true)}>
+              {t('Qualifier la reconduction')}
+            </Button>
+          )}
+          {canGenerateDocuments && (
+            <>
+              {selection.size > BULK_DOCUMENTS_MAX_LEASES && (
+                <Typography.Text type="danger">{bulkDocumentsLimitMessage()}</Typography.Text>
+              )}
+              <Button
+                loading={generating}
+                disabled={selection.size > BULK_DOCUMENTS_MAX_LEASES}
+                onClick={() => void generateNotices()}
+              >
+                {t('Générer les avis d’échéance de la sélection')}
+              </Button>
+            </>
+          )}
           <Button onClick={() => setSelection(new Map())}>{t('Tout désélectionner')}</Button>
         </div>
       )}
@@ -796,12 +841,12 @@ export default function LeaseEndingsPage() {
                 <StatusTag
                   status={row.situation}
                   tone={SITUATION_TONES[row.situation]}
-                  label={SITUATION_LABELS[row.situation]}
+                  label={situationLabel(row.situation)}
                 />
               }
               highlight={<MoneyValue value={row.balanceDue} currency={row.currency} />}
               fields={[
-                ...(canEdit
+                ...(canSelect
                   ? [
                       {
                         label: t('Sélection'),
@@ -835,6 +880,13 @@ export default function LeaseEndingsPage() {
           )}
         />
       )}
+
+      <BulkNoticesResultModal
+        open={noticesResult !== null}
+        result={noticesResult?.result ?? null}
+        leaseNumbers={noticesResult?.leaseNumbers ?? new Map()}
+        onClose={() => setNoticesResult(null)}
+      />
 
       <BulkRenewalModeModal
         open={bulkOpen}

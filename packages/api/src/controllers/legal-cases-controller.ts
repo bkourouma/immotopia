@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { asyncHandler, BadRequestError, NotFoundError, UnauthorizedError } from '../middleware/error-middleware';
+import { asyncHandler, ForbiddenError, NotFoundError, UnauthorizedError } from '../middleware/error-middleware';
 import { t } from '../i18n';
 import { parsePagination } from '../utils/pagination-helper';
 import { getProcedureReference } from '../lib/lease-endings/procedure-reference';
@@ -54,8 +54,9 @@ import { enableOccupancyIndemnity, stopOccupancyIndemnity } from '../lib/lease-e
  */
 
 function tenantIdOf(req: Request): string {
-  const tenantId = req.tenantContext?.tenantId || req.params.tenantId;
-  if (!tenantId) throw new BadRequestError('Contexte agence requis.');
+  // Jamais `req.params.tenantId` : seul le contexte posé par `requireTenantAccess` fait foi.
+  const tenantId = req.tenantContext?.tenantId;
+  if (!tenantId) throw new ForbiddenError();
   return tenantId;
 }
 

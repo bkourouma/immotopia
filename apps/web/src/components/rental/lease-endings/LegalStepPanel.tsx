@@ -16,6 +16,7 @@ import {
 } from 'antd';
 import dayjs from 'dayjs';
 import { StatusTag, type StatusTone } from '../../primitives';
+import { saveBlob } from '../../../utils/save-blob';
 import { GenerateLeaseDocumentButton } from './GenerateLeaseDocumentButton';
 import { AttachmentUploadModal } from './AttachmentUploadModal';
 import { phaseLabel, stepStatusLabel } from './legal-case-labels';
@@ -74,6 +75,35 @@ function stepTone(status: StepStatus): StatusTone {
       return 'success';
     default:
       return 'neutral';
+  }
+}
+
+/** Source que le registre des documents exige pour un type (alignée sur `doc-type-registry.ts`). */
+export type LegalStepDocSource = { legalCaseId?: string; exitId?: string; paymentPlanId?: string };
+
+/**
+ * Source à envoyer pour un document proposé sur une étape du dossier, ou `null` quand elle n'est
+ * pas disponible ici (le bouton n'est alors pas proposé : l'API répondrait 400).
+ * - protocole d'accord : l'échéancier du dossier, seulement s'il y en a un seul en cours ;
+ * - décompte de sortie : le dossier de sortie, s'il existe ;
+ * - les autres types : le dossier de contentieux.
+ */
+export function legalStepDocSource(docType: DocumentType053, legalCase: LegalCaseDetail): LegalStepDocSource | null {
+  switch (docType) {
+    case 'PAYMENT_PLAN_AGREEMENT': {
+      const active = (legalCase.paymentPlans ?? []).filter(plan => plan.status === 'ACTIVE');
+      return active.length === 1 ? { paymentPlanId: active[0].id } : null;
+    }
+    case 'EXIT_FINAL_STATEMENT':
+      return legalCase.exitId ? { exitId: legalCase.exitId } : null;
+    case 'PAYMENT_FORMAL_NOTICE':
+    case 'TERMINATION_REQUEST_LETTER':
+    case 'VACATE_COMMITMENT':
+    case 'LEGAL_TRANSMITTAL_SLIP':
+    case 'LEGAL_CASE_FOLLOWUP_SHEET':
+      return { legalCaseId: legalCase.id };
+    default:
+      return null;
   }
 }
 
@@ -393,17 +423,6 @@ const StepEditModal: React.FC<{
 
 // ---------- Pièces d'une étape ----------
 
-function saveBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
-
 const StepDocuments: React.FC<{ tenantId: string; leaseId: string; documents: DocumentRef[] }> = ({
   tenantId,
   leaseId,
@@ -571,18 +590,23 @@ export const LegalStepPanel: React.FC<LegalStepPanelProps> = ({ tenantId, legalC
                         {t('Ajouter une pièce')}
                       </Button>
                     )}
-                    {step.suggestedDocTypes.map(docType => (
-                      <GenerateLeaseDocumentButton
-                        key={docType}
-                        tenantId={tenantId}
-                        leaseId={legalCase.lease.id}
-                        docType={docType}
-                        source={{ legalCaseId: legalCase.id }}
-                        label={docTypeLabel(docType)}
-                        disabled={readOnly}
-                        onGenerated={() => void refresh()}
-                      />
-                    ))}
+                    {step.suggestedDocTypes.map(docType => {
+                      const source = legalStepDocSource(docType, legalCase);
+                      if (!source) return null;
+                      return (
+                        <GenerateLeaseDocumentButton
+                          key={docType}
+                          tenantId={tenantId}
+                          leaseId={legalCase.lease.id}
+                          docType={docType}
+                          source={source}
+                          legalCaseStepId={step.id}
+                          label={docTypeLabel(docType)}
+                          disabled={readOnly}
+                          onGenerated={() => void refresh()}
+                        />
+                      );
+                    })}
                   </Space>
                 )}
               </Space>

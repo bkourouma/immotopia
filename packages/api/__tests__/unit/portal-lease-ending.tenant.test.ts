@@ -54,22 +54,30 @@ jest.mock('../../src/utils/database', () => ({
           l =>
             l.id === w.id &&
             l.tenant_id === w.tenant_id &&
-            w.OR.some(
-              (c: any) =>
-                (c.primary_renter_client_id && l.primary_renter_client_id === c.primary_renter_client_id) ||
-                (c.coRenters &&
-                  (l.coRenters ?? []).some((r: any) => r.renter_client_id === c.coRenters.some.renter_client_id))
-            )
+            // `assertLeaseWritable` relit le bail sans filtre de locataire (ni `OR`).
+            (!w.OR ||
+              w.OR.some(
+                (c: any) =>
+                  (c.primary_renter_client_id && l.primary_renter_client_id === c.primary_renter_client_id) ||
+                  (c.coRenters &&
+                    (l.coRenters ?? []).some((r: any) => r.renter_client_id === c.coRenters.some.renter_client_id))
+              ))
         );
-        return lease ?? null;
+        if (!lease) return null;
+        // Lecture de la garde : seule la clôture est sélectionnée.
+        if (args.select?.closed_at && Object.keys(args.select).length === 1)
+          return { closed_at: lease.closed_at ?? null };
+        return lease;
       })
     },
     leaseNotice: {
       findMany: jest.fn(async (args: any) =>
         db.notices
           .filter(n => {
-            const { status, ...rest } = args.where;
+            const { status, NOT, ...rest } = args.where;
             if (status?.not && n.status === status.not) return false;
+            // Retrait technique : retiré sans avoir jamais été notifié.
+            if (NOT && n.status === NOT.status && (n.notifiedAt ?? null) === NOT.notifiedAt) return false;
             return matches(n, rest);
           })
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
@@ -127,13 +135,15 @@ jest.mock('../../src/lib/lease-endings/settings', () => {
 });
 
 const notifyManagers = jest.fn();
-jest.mock('../../src/lib/lease-endings/portal/portal-shared', () => {
-  const actual = jest.requireActual('../../src/lib/lease-endings/portal/portal-shared');
-  return { ...actual, notifyManagersFromPortal: (...a: any[]) => notifyManagers(...a) };
+jest.mock('../../src/lib/lease-endings/manager-notify', () => {
+  const actual = jest.requireActual('../../src/lib/lease-endings/manager-notify');
+  return { ...actual, notifyLeaseManagers: (...a: any[]) => notifyManagers(...a) };
 });
 
-const logAuditEvent = jest.fn();
-jest.mock('../../src/services/audit-service', () => ({ logAuditEvent: (...a: any[]) => logAuditEvent(...a) }));
+const recordAuditEvent = jest.fn();
+jest.mock('../../src/services/audit-service', () => ({
+  recordAuditEvent: (...a: any[]) => recordAuditEvent(...a)
+}));
 jest.mock('../../src/utils/logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }
 }));
@@ -171,6 +181,7 @@ const TOP_KEYS = [
   'exit',
   'latestNoticeDateForEnd',
   'notices',
+  'readOnly',
   'renewalMode',
   'tenantNoticeMonths'
 ];
@@ -189,6 +200,7 @@ function seedLease(over: Row = {}) {
     renewal_mode: 'TACIT',
     lease_type: 'HABITATION',
     lease_number: 'BAIL-001',
+    landlord_notice_months: null,
     tenant_notice_months: null,
     ...over
   });
@@ -205,6 +217,7 @@ function notice(over: Row = {}): Row {
     effectiveDate: new Date(Date.UTC(2027, 5, 30)),
     isLate: false,
     receivedAt: new Date(Date.UTC(2027, 0, 5)),
+    notifiedAt: new Date('2027-01-05T10:00:00Z'),
     createdAt: new Date('2027-01-05T10:00:00Z'),
     reasonDetails: 'secret',
     warnings: [],
@@ -283,14 +296,55 @@ describe('getTenantLeaseEnding', () => {
     expect(JSON.stringify(res)).not.toMatch(/secret|reasonDetails|warnings|file_path|uploads/);
   });
 
-  it('autorise le dépôt sans préavis en cours et prend le délai du bail s’il existe', async () => {
-    db.leases[0]!.tenant_notice_months = 1;
+  it('autorise le dépôt sans préavis en cours et prend le délai du bail quand il dépasse le minimum légal', async () => {
+    db.leases[0]!.tenant_notice_months = 5;
     const res = await getTenantLeaseEnding(ctx());
     expect(res.canSubmitNotice).toBe(true);
-    expect(res.tenantNoticeMonths).toBe(1);
-    expect(res.latestNoticeDateForEnd).toBe('2027-11-30');
+    expect(res.readOnly).toBe(false);
+    expect(res.tenantNoticeMonths).toBe(5);
+    expect(res.latestNoticeDateForEnd).toBe('2027-07-31');
     expect(res.notices).toEqual([]);
     expect(res.exit).toBeNull();
+  });
+
+  it('applique le minimum légal comme le serveur : un délai de bail de 1 mois en habitation vaut 3 mois', async () => {
+    db.leases[0]!.tenant_notice_months = 1;
+    const res = await getTenantLeaseEnding(ctx());
+    expect(res.tenantNoticeMonths).toBe(3);
+    expect(res.latestNoticeDateForEnd).toBe('2027-09-30');
+  });
+
+  it('sans délai au bail, prend le délai des réglages d’agence, au moins le minimum légal', async () => {
+    db.leases[0]!.lease_type = 'PROFESSIONAL';
+    db.leases[0]!.tenant_notice_months = null;
+    const res = await getTenantLeaseEnding(ctx());
+    // Professionnel : aucun minimum légal pour le locataire, réglage d'agence par défaut.
+    expect(res.tenantNoticeMonths).toBe(
+      jest.requireActual('../../src/lib/lease-endings/settings').cloneDefaultSettings().noticeMonths.PROFESSIONAL.tenant
+    );
+  });
+
+  it('readOnly : portail en lecture seule ou bail clos', async () => {
+    expect((await getTenantLeaseEnding(ctx())).readOnly).toBe(false);
+    expect((await getTenantLeaseEnding(ctx({ readOnly: true }))).readOnly).toBe(true);
+    db.leases[0]!.closed_at = new Date();
+    const closed = await getTenantLeaseEnding(ctx());
+    expect(closed.readOnly).toBe(true);
+    expect(closed.canSubmitNotice).toBe(false);
+  });
+
+  it('ne liste pas un dépôt non abouti (retrait technique, jamais notifié), mais liste un retrait de l’agence', async () => {
+    db.notices.push(
+      notice({
+        id: '22222222-2222-4222-8222-0000000000f1',
+        status: 'WITHDRAWN',
+        notifiedAt: null,
+        withdrawnReason: 'Dépôt au portail non abouti.'
+      }),
+      notice({ id: '22222222-2222-4222-8222-0000000000f2', status: 'WITHDRAWN' })
+    );
+    const res = await getTenantLeaseEnding(ctx());
+    expect(res.notices.map(n => n.id)).toEqual(['22222222-2222-4222-8222-0000000000f2']);
   });
 
   it('sans terme, pas de date limite', async () => {
@@ -409,7 +463,7 @@ describe('submitTenantNotice', () => {
       return { document: { id: '33333333-3333-4333-8333-0000000000aa' } };
     });
     withdrawNotice.mockResolvedValue({});
-    notifyManagers.mockResolvedValue(1);
+    notifyManagers.mockResolvedValue({ recipients: 1, notified: 1 });
   });
 
   it('nominal : origine portail, notifié, accusé généré, gestionnaires et audit', async () => {
@@ -436,15 +490,46 @@ describe('submitTenantNotice', () => {
     expect(res.effectiveDate).toBe('2027-12-31');
     expect(res.acknowledgment?.documentId).toBe('33333333-3333-4333-8333-0000000000aa');
     expect(notifyManagers).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ key: 'TENANT_NOTICE_RECEIVED', relatedEntityId: NOTICE_ID, leaseId: LEASE })
+      expect.objectContaining({
+        key: 'TENANT_NOTICE_RECEIVED',
+        relatedEntity: { type: 'LeaseNotice', id: NOTICE_ID },
+        leaseId: LEASE
+      })
     );
-    expect(notifyManagers.mock.calls[0][1].body).toContain('BAIL-001');
-    expect(notifyManagers.mock.calls[0][1].body).toContain('2027-12-31');
-    expect(logAuditEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ entityType: 'RENTAL_LEASE', entityId: LEASE, actorType: 'PORTAL' })
-    );
+    expect(notifyManagers.mock.calls[0][0].body).toContain('BAIL-001');
+    expect(notifyManagers.mock.calls[0][0].body).toContain('2027-12-31');
+    // Journal : clé dédiée, aucune donnée personnelle ni texte libre dans la charge utile.
+    expect(recordAuditEvent).toHaveBeenCalledTimes(1);
+    const [, entry] = recordAuditEvent.mock.calls[0]!;
+    expect(entry).toMatchObject({
+      actionKey: 'LEASE_NOTICE_SUBMITTED',
+      entityType: 'RENTAL_LEASE',
+      entityId: LEASE,
+      actorType: 'PORTAL',
+      tenantId: TENANT,
+      payload: {
+        noticeId: NOTICE_ID,
+        status: 'NOTIFIED',
+        isLate: false,
+        requestedEffectiveDate: '2027-12-31',
+        effectiveDate: '2027-12-31',
+        origin: 'TENANT_PORTAL'
+      }
+    });
+    expect(entry.actionKey).not.toBe('RENTAL_LEASE_UPDATED');
+    expect(entry.payload).not.toHaveProperty('kind');
+    expect(entry.payload).not.toHaveProperty('event');
+    expect(JSON.stringify(entry.payload)).not.toMatch(/secret|reasonDetails|@/);
+    expect(res).not.toHaveProperty('attachmentSaved');
     expect(withdrawNotice).not.toHaveBeenCalled();
+  });
+
+  it('journal d’audit en échec : le préavis reste déposé', async () => {
+    recordAuditEvent.mockRejectedValueOnce(new Error('audit'));
+    const res = await submitTenantNotice(ctx(), payload);
+    expect(res.status).toBe('NOTIFIED');
+    expect(withdrawNotice).not.toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalled();
   });
 
   it('préavis tardif : enregistré avec isLate', async () => {
@@ -469,9 +554,32 @@ describe('submitTenantNotice', () => {
     await expect(submitTenantNotice(ctx(), payload)).rejects.toMatchObject({ statusCode: 409, code: 'LEASE_CLOSED' });
   });
 
+  it('bail clos (closed_at) : 409 LEASE_CLOSED par la garde, AVANT toute écriture, pièce comprise', async () => {
+    db.leases[0]!.closed_at = new Date('2027-01-10T00:00:00Z');
+    const good = { buffer: Buffer.from('%PDF-1.4\n%test\n'), mimetype: 'application/pdf', originalname: 'a.pdf' };
+    await expect(submitTenantNotice(ctx(), payload, good)).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'LEASE_CLOSED'
+    });
+    for (const spy of [
+      createLeaseNotice,
+      notifyNotice,
+      withdrawNotice,
+      generateLeaseEndingDocument,
+      uploadLeaseAttachment,
+      updateMany,
+      docUpdateMany,
+      notifyManagers,
+      recordAuditEvent
+    ]) {
+      expect(spy).not.toHaveBeenCalled();
+    }
+  });
+
   it('échec de la notification : brouillon retiré, erreur d’origine relancée', async () => {
     notifyNotice.mockRejectedValueOnce(new AppError('Doublon.', 409, 'NOTICE_STATE'));
     await expect(submitTenantNotice(ctx(), payload)).rejects.toMatchObject({ code: 'NOTICE_STATE' });
+    // Le motif stocké passe par t() (texte français en test).
     expect(withdrawNotice).toHaveBeenCalledWith(TENANT, NOTICE_ID, { reason: 'Dépôt au portail non abouti.' }, USER);
     expect(generateLeaseEndingDocument).not.toHaveBeenCalled();
   });
@@ -530,7 +638,9 @@ describe('submitTenantNotice', () => {
       lease_id: LEASE,
       origin: 'UPLOADED'
     });
-    await submitTenantNotice(ctx(), payload, good);
+    const withFile: any = await submitTenantNotice(ctx(), payload, good);
+    expect(withFile.attachmentSaved).toBe(true);
+    expect(recordAuditEvent.mock.calls[0]![1].payload.attachmentSaved).toBe(true);
     const args = uploadLeaseAttachment.mock.calls[0]!;
     expect(args[2]).toEqual({
       category: 'OTHER',
@@ -539,5 +649,29 @@ describe('submitTenantNotice', () => {
       visibleToOwner: false
     });
     expect(db.docs.find(d => d.id === '44444444-4444-4444-8444-000000000001')!.notice_id).toBe(NOTICE_ID);
+  });
+
+  const goodFile = { buffer: Buffer.from('%PDF-1.4\n%test\n'), mimetype: 'application/pdf', originalname: 'a.pdf' };
+
+  it('pièce jointe non enregistrée : le préavis est déposé et la réponse dit attachmentSaved: false', async () => {
+    uploadLeaseAttachment.mockRejectedValueOnce(new Error('disque plein'));
+    const res: any = await submitTenantNotice(ctx(), payload, goodFile);
+    expect(res.status).toBe('NOTIFIED');
+    expect(res.attachmentSaved).toBe(false);
+    expect(Object.keys(res).sort()).toEqual([...NOTICE_KEYS, 'attachmentSaved'].sort());
+    expect(withdrawNotice).not.toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalled();
+  });
+
+  it('pièce enregistrée mais non rattachée au préavis : attachmentSaved: false', async () => {
+    uploadLeaseAttachment.mockResolvedValueOnce({ id: '44444444-4444-4444-8444-0000000000ff' });
+    // aucune ligne de document correspondante : le rattachement ne touche rien
+    const res: any = await submitTenantNotice(ctx(), payload, goodFile);
+    expect(res.attachmentSaved).toBe(false);
+  });
+
+  it('sans pièce jointe, attachmentSaved est absent de la réponse', async () => {
+    const res = await submitTenantNotice(ctx(), payload);
+    expect(res).not.toHaveProperty('attachmentSaved');
   });
 });

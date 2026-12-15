@@ -54,6 +54,7 @@ function buildDb() {
   const hearings: Row[] = [];
   const costs: Row[] = [];
   const journal: Row[] = [];
+  const audit: Row[] = [];
   const legalCase = table(cases, () => ({
     status: 'OPEN',
     phase: 'AMICABLE',
@@ -99,11 +100,13 @@ function buildDb() {
     hearings,
     costs,
     journal,
+    audit,
     legalCase,
     legalCaseStep: table(steps),
     legalCaseHearing: table(hearings, () => ({ result: 'PENDING', resultNote: null, postponedFromId: null })),
     legalCaseCost: table(costs, () => ({ recoveredAmount: '0', recoverableFromTenant: true, currency: 'FCFA' })),
     legalCaseJournalEntry: table(journal, () => ({ occurredAt: new Date() })),
+    auditLog: table(audit),
     legalPartner: table([]),
     rentalInstallment: table([]),
     rentalDocument: table([]),
@@ -580,5 +583,111 @@ describe('isolation entre agences', () => {
     expect(page.pagination.total).toBe(1);
     expect(page.items[0]).toMatchObject({ kind: 'STEP_UPDATED', label: 'Étape mise à jour' });
     expect(page.items[0].user).toEqual({ id: 'u1', fullName: 'Gestionnaire' });
+  });
+});
+
+describe('audit des dossiers (C.3) : écrit dans la transaction, sans donnée personnelle', () => {
+  const keysOf = () => db.audit.map(a => a.actionKey);
+
+  it('ouverture : LEGAL_CASE_OPENED, identifiants et énumérations, sans note ni nom', async () => {
+    const detail = await service.openLegalCase(
+      TENANT,
+      LEASE,
+      { reason: 'UNPAID_RENT', note: 'Locataire Awa K. injoignable' },
+      actor
+    );
+    expect(keysOf()).toEqual(['LEGAL_CASE_OPENED']);
+    const row = db.audit[0];
+    expect(row).toMatchObject({ tenantId: TENANT, actorUserId: 'u1', entityType: 'LEGAL_CASE', entityId: detail.id });
+    expect(row.payload).toMatchObject({
+      caseId: detail.id,
+      leaseId: LEASE,
+      reason: 'UNPAID_RENT',
+      track: 'HABITATION',
+      phase: 'AMICABLE',
+      ownerConsentStatus: 'PENDING'
+    });
+    expect(JSON.stringify(row)).not.toMatch(/Awa|injoignable|a@x\.ci/);
+    // Même transaction que l'écriture : le faux `$transaction` passe le client de la transaction.
+    expect(mockPrisma.auditLog.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('ouverture refusée (doublon) : aucun événement', async () => {
+    await service.openLegalCase(TENANT, LEASE, { reason: 'UNPAID_RENT' }, actor);
+    db.audit.length = 0;
+    await service.openLegalCase(TENANT, LEASE, { reason: 'UNPAID_RENT' }, actor).catch(() => undefined);
+    expect(db.audit).toHaveLength(0);
+  });
+
+  it('changement de phase : LEGAL_CASE_PHASE_CHANGED seulement quand la phase change', async () => {
+    const caseId = seedCase();
+    await service.updateLegalCaseStep(TENANT, caseId, 'REMINDERS', { status: 'NOT_APPLICABLE', note: 'secret' }, actor);
+    expect(keysOf()).toEqual([]);
+
+    // La mise en demeure (étape obligatoire) est faite : la dernière étape amiable ferme la phase.
+    db.steps.find(step => step.code === 'FORMAL_NOTICE')!.status = 'DONE';
+    await service.updateLegalCaseStep(TENANT, caseId, 'PAYMENT_PLAN', { status: 'NOT_APPLICABLE' }, actor);
+    expect(keysOf()).toEqual(['LEGAL_CASE_PHASE_CHANGED']);
+    expect(db.audit[0]).toMatchObject({
+      tenantId: TENANT,
+      actorUserId: 'u1',
+      entityType: 'LEGAL_CASE',
+      entityId: caseId
+    });
+    expect(db.audit[0].payload).toEqual({
+      caseId,
+      leaseId: LEASE,
+      fromPhase: 'AMICABLE',
+      toPhase: 'PRELIMINARY',
+      stepCode: 'PAYMENT_PLAN',
+      stepStatus: 'NOT_APPLICABLE'
+    });
+    expect(JSON.stringify(db.audit)).not.toContain('secret');
+  });
+
+  it('accord du propriétaire : LEGAL_CASE_OWNER_CONSENT_RECORDED avec la décision, sans note', async () => {
+    const caseId = seedCase();
+    await service.recordOwnerConsent(
+      TENANT,
+      caseId,
+      { status: 'REFUSED', at: '2026-12-15', note: 'Le propriétaire Koné refuse' } as never,
+      actor
+    );
+    expect(keysOf()).toEqual(['LEGAL_CASE_OWNER_CONSENT_RECORDED']);
+    expect(db.audit[0].payload).toEqual({
+      caseId,
+      leaseId: LEASE,
+      decision: 'REFUSED',
+      previousStatus: 'PENDING',
+      via: 'AGENCY',
+      at: '2026-12-15',
+      documentId: null
+    });
+    expect(JSON.stringify(db.audit)).not.toMatch(/Koné|refuse/);
+  });
+
+  it("clôture : LEGAL_CASE_CLOSED avec l'issue et la sortie, sans note de clôture ; refus = rien", async () => {
+    const caseId = seedCase();
+    exitMock.mockResolvedValue({ id: 'exit-9', legalCaseId: caseId });
+    await service.closeLegalCase(
+      TENANT,
+      caseId,
+      { outcome: 'EVICTION_EXECUTED', exitAction: 'OPEN_EXIT', closingNote: 'PV huissier Traoré' },
+      actor
+    );
+    expect(keysOf()).toEqual(['LEGAL_CASE_CLOSED']);
+    expect(db.audit[0].payload).toEqual({
+      caseId,
+      leaseId: LEASE,
+      outcome: 'EVICTION_EXECUTED',
+      exitAction: 'OPEN_EXIT',
+      exitId: 'exit-9'
+    });
+    expect(JSON.stringify(db.audit)).not.toMatch(/Traoré|huissier/);
+
+    await service
+      .closeLegalCase(TENANT, caseId, { outcome: 'SETTLED', exitAction: 'NONE' }, actor)
+      .catch(() => undefined);
+    expect(db.audit).toHaveLength(1);
   });
 });

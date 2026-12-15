@@ -9,14 +9,24 @@
  */
 type Row = Record<string, any>;
 
-const db: { cases: Row[]; leases: Row[]; steps: Row[]; hearings: Row[]; costs: Row[]; docs: Row[]; journal: Row[] } = {
+const db: {
+  cases: Row[];
+  leases: Row[];
+  steps: Row[];
+  hearings: Row[];
+  costs: Row[];
+  docs: Row[];
+  journal: Row[];
+  audit: Row[];
+} = {
   cases: [],
   leases: [],
   steps: [],
   hearings: [],
   costs: [],
   docs: [],
-  journal: []
+  journal: [],
+  audit: []
 };
 
 function condMatches(value: unknown, cond: any): boolean {
@@ -128,6 +138,12 @@ jest.mock('../../src/utils/database', () => {
         db.journal.push(args.data);
         return args.data;
       })
+    },
+    auditLog: {
+      create: jest.fn(async (args: any) => {
+        db.audit.push(args.data);
+        return args.data;
+      })
     }
   };
   client.$transaction = jest.fn(async (fn: any) => fn(client));
@@ -137,9 +153,9 @@ jest.mock('../../src/utils/database', () => {
 jest.mock('../../src/utils/logger', () => ({
   logger: { error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() }
 }));
-jest.mock('../../src/lib/lease-endings/portal/portal-shared', () => ({
-  ...jest.requireActual('../../src/lib/lease-endings/portal/portal-shared'),
-  notifyManagersFromPortal: jest.fn(async () => 1)
+jest.mock('../../src/lib/lease-endings/manager-notify', () => ({
+  ...jest.requireActual('../../src/lib/lease-endings/manager-notify'),
+  notifyLeaseManagers: jest.fn(async () => ({ recipients: 1, notified: 1 }))
 }));
 jest.mock('../../src/lib/lease-endings/legal/claim', () => ({
   ...jest.requireActual('../../src/lib/lease-endings/legal/claim'),
@@ -153,7 +169,7 @@ jest.mock('../../src/lib/lease-endings/legal/claim', () => ({
   }))
 }));
 
-import { notifyManagersFromPortal } from '../../src/lib/lease-endings/portal/portal-shared';
+import { notifyLeaseManagers } from '../../src/lib/lease-endings/manager-notify';
 import { computeLegalClaim } from '../../src/lib/lease-endings/legal/claim';
 import { logger } from '../../src/utils/logger';
 import {
@@ -218,6 +234,7 @@ function caseRow(id: string, leaseId: string, over: Row = {}): Row {
 }
 
 const CASE_KEYS = [
+  'closed',
   'currency',
   'currentClaim',
   'currentStepLabel',
@@ -324,6 +341,7 @@ beforeEach(() => {
     }
   ];
   db.journal = [];
+  db.audit = [];
 });
 
 describe('listOwnerLegalCases', () => {
@@ -404,6 +422,11 @@ describe('listOwnerLegalCases', () => {
 });
 
 describe('getOwnerLegalCase', () => {
+  it('dit si le dossier est clos : false pour un dossier ouvert, true pour un dossier clos', async () => {
+    expect((await getOwnerLegalCase(ctx, C1)).closed).toBe(false);
+    expect((await getOwnerLegalCase(ctx, C_CLOSED)).closed).toBe(true);
+  });
+
   it('rend le détail avec étapes et audiences, sans champ interne', async () => {
     const detail = await getOwnerLegalCase(ctx, C1);
     expect(Object.keys(detail).sort()).toEqual([...CASE_KEYS, 'hearings', 'steps'].sort());
@@ -470,18 +493,53 @@ describe('submitOwnerConsent', () => {
         data: { via: 'OWNER_PORTAL' }
       }
     ]);
-    expect(notifyManagersFromPortal).toHaveBeenCalledWith(
-      expect.anything(),
+    expect(notifyLeaseManagers).toHaveBeenCalledWith(
       expect.objectContaining({
         key: 'OWNER_INSTRUCTION_RECEIVED',
-        relatedEntityType: 'LegalCase',
-        relatedEntityId: C1,
+        relatedEntity: { type: 'LegalCase', id: C1 },
         leaseId: LEASE1,
         tenantId: TENANT
       })
     );
     expect(Object.keys(result).sort()).toEqual(CASE_KEYS);
     expect(result.ownerConsentStatus).toBe('GRANTED');
+  });
+
+  it('écrit l’audit dans la transaction : identifiants et décision, aucune note libre', async () => {
+    await submitOwnerConsent(ctx, C1, { decision: 'GRANTED', note: 'Note confidentielle.', confirm: true });
+
+    expect(db.audit).toHaveLength(1);
+    expect(db.audit[0]).toMatchObject({
+      tenantId: TENANT,
+      actionKey: 'LEGAL_CASE_OWNER_CONSENT_RECORDED',
+      entityType: 'LEGAL_CASE',
+      entityId: C1,
+      actorUserId: 'user-owner'
+    });
+    expect(db.audit[0].payload).toEqual({
+      caseId: C1,
+      leaseId: LEASE1,
+      decision: 'GRANTED',
+      previousStatus: 'PENDING',
+      via: 'OWNER_PORTAL',
+      documentId: null
+    });
+    expect(JSON.stringify(db.audit[0])).not.toContain('Note confidentielle');
+  });
+
+  it('un refus est journalisé avec la décision REFUSED', async () => {
+    await submitOwnerConsent(ctx, C1, { decision: 'REFUSED', confirm: true });
+    expect(db.audit).toHaveLength(1);
+    expect(db.audit[0].payload).toMatchObject({ decision: 'REFUSED', previousStatus: 'PENDING' });
+  });
+
+  it('aucun audit quand l’accord est refusé (déjà donné)', async () => {
+    await submitOwnerConsent(ctx, C1, { decision: 'GRANTED', confirm: true });
+    db.audit = [];
+    await expect(submitOwnerConsent(ctx, C1, { decision: 'REFUSED', confirm: true })).rejects.toMatchObject({
+      statusCode: 409
+    });
+    expect(db.audit).toHaveLength(0);
   });
 
   it('enregistre un refus', async () => {
@@ -505,13 +563,16 @@ describe('submitOwnerConsent', () => {
       statusCode: 409
     });
     expect(db.journal).toHaveLength(0);
-    expect(notifyManagersFromPortal).not.toHaveBeenCalled();
+    expect(notifyLeaseManagers).not.toHaveBeenCalled();
   });
 
-  it('refuse (409) sur un dossier clos', async () => {
+  it('refuse (409) sur un dossier clos, avec un code distinct, sans audit', async () => {
     await expect(submitOwnerConsent(ctx, C_CLOSED, { decision: 'GRANTED', confirm: true })).rejects.toMatchObject({
-      statusCode: 409
+      statusCode: 409,
+      code: 'LEGAL_CASE_CLOSED',
+      message: 'Ce dossier est clos : il est en lecture seule.'
     });
+    expect(db.audit).toHaveLength(0);
   });
 
   it('refuse (409 LEASE_CLOSED) quand le bail est clos', async () => {
@@ -558,7 +619,7 @@ describe('submitOwnerConsent', () => {
   });
 
   it('n’annule pas l’accord quand la notification échoue', async () => {
-    (notifyManagersFromPortal as jest.Mock).mockRejectedValueOnce(new Error('boom'));
+    (notifyLeaseManagers as jest.Mock).mockRejectedValueOnce(new Error('boom'));
     const result = await submitOwnerConsent(ctx, C1, { decision: 'GRANTED', confirm: true });
     expect(result.ownerConsentStatus).toBe('GRANTED');
     expect(logger.error).toHaveBeenCalled();

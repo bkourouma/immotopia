@@ -2,8 +2,8 @@
  * Passe quotidienne « délais de restitution du dépôt de garantie » (spec 053, critère 7,
  * contracts.md §6 et §9).
  *
- * Pour une agence et un jour donnés, alerte le gestionnaire du bail (sinon les
- * administrateurs de l'agence) des sorties dont la date limite de restitution
+ * Pour une agence et un jour donnés, alerte le gestionnaire du bail (résolveur unique
+ * `manager-notify` : gestionnaire désigné, sinon créateur, sinon administrateurs) des sorties dont la date limite de restitution
  * (`depositRefundDeadline`) est à `depositRefundAlertDays` jours ou moins, ou
  * déjà dépassée, tant qu'un montant est détenu sur le dépôt de garantie.
  *
@@ -30,6 +30,7 @@ import { env } from '../../../config/env';
 import { alreadyMarkedEntityIds, markNotified, MARKER_KIND } from '../../notification-markers';
 import { notify } from '../../notifications';
 import { applyTemplate, escapeHtml } from '../../patrimoine/notification-channels';
+import { resolveLeaseManagerRecipients, type LeaseManager } from '../manager-notify';
 import { getLeaseEndingSettings } from '../settings';
 
 export interface DepositRefundAlertsInput {
@@ -53,10 +54,8 @@ interface AlertContext {
   tenantId: string;
   agencyName: string;
   config: { enabled: boolean; subjectOverride: string | null; bodyHtmlOverride: string | null };
-  /** Administrateurs de l'agence, lus au premier besoin. */
-  admins: Recipient[] | null;
-  /** Gestionnaires déjà résolus (identifiant du compte -> destinataire, ou null si inactif). */
-  managers: Map<string, Recipient | null>;
+  /** Repli quand aucun gestionnaire n'est résolu : e-mail de contact de l'agence, lu au premier besoin. */
+  contactFallback: Recipient[] | null;
 }
 
 /** Jour UTC (AAAA-MM-JJ) d'une date. */
@@ -78,76 +77,34 @@ function daysUntil(deadline: Date, today: Date): number {
   return Math.round((startOfUtcDay(deadline) - startOfUtcDay(today)) / DAY_MS);
 }
 
-function toRecipient(user: {
-  id: string;
-  email: string;
-  fullName: string | null;
-  preferredLanguage?: string | null;
-}): Recipient {
+function toRecipient(user: LeaseManager): Recipient {
   return {
-    userId: user.id,
+    userId: user.userId,
     email: user.email || null,
-    name: user.fullName?.trim() || user.email,
+    name: user.fullName?.trim() || user.email || '',
     language: isLanguage(user.preferredLanguage) ? user.preferredLanguage : DEFAULT_LANGUAGE
   };
 }
 
 /**
- * Gestionnaire du bail : le compte qui l'a créé (`created_by_user_id`), tant
- * qu'il est actif et membre ACTIF de l'agence. `select` explicite sur `User`.
+ * E-mail de contact de l'agence, quand aucun compte n'est résolu (même repli que
+ * `resolveAgencyAdminRecipients`, `lib/patrimoine/notifications.ts`).
  */
-async function resolveManager(ctx: AlertContext, userId: string | null): Promise<Recipient | null> {
-  if (!userId) return null;
-  if (ctx.managers.has(userId)) return ctx.managers.get(userId) ?? null;
-  const user = await prisma.user.findFirst({
-    where: { id: userId, isActive: true, memberships: { some: { tenantId: ctx.tenantId, status: 'ACTIVE' } } },
-    select: { id: true, email: true, fullName: true, preferredLanguage: true }
+async function resolveContactFallback(ctx: AlertContext): Promise<Recipient[]> {
+  if (ctx.contactFallback) return ctx.contactFallback;
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: ctx.tenantId },
+    select: { contactEmail: true, name: true }
   });
-  const recipient = user ? toRecipient(user) : null;
-  ctx.managers.set(userId, recipient);
-  return recipient;
+  ctx.contactFallback = tenant?.contactEmail
+    ? [{ userId: null, email: tenant.contactEmail, name: tenant.name, language: DEFAULT_LANGUAGE }]
+    : [];
+  return ctx.contactFallback;
 }
 
-/**
- * Administrateurs de l'agence (rôle TENANT_ADMIN), sinon l'e-mail de contact de
- * l'agence : même règle que `resolveAgencyAdminRecipients`
- * (`lib/patrimoine/notifications.ts`), avec en plus l'identifiant du compte pour
- * l'alerte dans l'application.
- */
-async function resolveAdmins(ctx: AlertContext): Promise<Recipient[]> {
-  if (ctx.admins) return ctx.admins;
-  let admins: Recipient[] = [];
-  const role = await prisma.role.findUnique({ where: { key: 'TENANT_ADMIN' }, select: { id: true } });
-  if (role) {
-    const links = await prisma.userRole.findMany({
-      where: { tenantId: ctx.tenantId, roleId: role.id },
-      select: { userId: true }
-    });
-    const ids = [...new Set(links.map(link => link.userId))];
-    if (ids.length > 0) {
-      const users = await prisma.user.findMany({
-        where: { id: { in: ids }, isActive: true, memberships: { some: { tenantId: ctx.tenantId, status: 'ACTIVE' } } },
-        select: { id: true, email: true, fullName: true, preferredLanguage: true }
-      });
-      admins = users.map(toRecipient);
-    }
-  }
-  if (admins.length === 0) {
-    const tenant = await prisma.tenant.findUnique({
-      where: { id: ctx.tenantId },
-      select: { contactEmail: true, name: true }
-    });
-    if (tenant?.contactEmail) {
-      admins = [{ userId: null, email: tenant.contactEmail, name: tenant.name, language: DEFAULT_LANGUAGE }];
-    }
-  }
-  ctx.admins = admins;
-  return admins;
-}
-
-async function resolveRecipients(ctx: AlertContext, managerUserId: string | null): Promise<Recipient[]> {
-  const manager = await resolveManager(ctx, managerUserId);
-  return manager ? [manager] : resolveAdmins(ctx);
+async function resolveRecipients(ctx: AlertContext, leaseId: string): Promise<Recipient[]> {
+  const managers = await resolveLeaseManagerRecipients(ctx.tenantId, leaseId);
+  return managers.length > 0 ? managers.map(toRecipient) : resolveContactFallback(ctx);
 }
 
 function leasePath(tenantId: string, leaseId: string): string {
@@ -322,8 +279,7 @@ export async function alertDepositRefundDeadlines({
     tenantId,
     agencyName: tenant?.name ?? '',
     config,
-    admins: null,
-    managers: new Map()
+    contactFallback: null
   };
 
   let count = 0;
@@ -331,7 +287,7 @@ export async function alertDepositRefundDeadlines({
     try {
       const lease = await prisma.rentalLease.findFirst({
         where: { id: exit.leaseId, tenant_id: tenantId },
-        select: { id: true, lease_number: true, created_by_user_id: true, property: { select: { title: true } } }
+        select: { id: true, lease_number: true, property: { select: { title: true } } }
       });
       if (!lease) continue;
       // Lecture seule : `getDeposit` créerait un dépôt absent.
@@ -352,7 +308,7 @@ export async function alertDepositRefundDeadlines({
         balance,
         currency: deposit.currency
       };
-      const recipients = await resolveRecipients(ctx, lease.created_by_user_id);
+      const recipients = await resolveRecipients(ctx, exit.leaseId);
       if (recipients.length === 0) {
         logger.warn('alertDepositRefundDeadlines: aucun destinataire', { tenantId, exitId: exit.id });
         continue;

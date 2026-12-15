@@ -17,7 +17,9 @@ const state = {
   events: [] as Row[],
   exits: [] as Row[],
   markers: new Set<string>(),
-  notifications: [] as Row[]
+  notifications: [] as Row[],
+  /** Lignes `audit_logs` écrites (annulées avec la transaction qui les a écrites). */
+  audits: [] as Row[]
 };
 let failExitOnce = false;
 let terminateFailFor: string | null = null;
@@ -113,6 +115,13 @@ const prismaMock: Row = {
         }))
     )
   },
+  auditLog: {
+    create: jest.fn(async ({ data }: Row, ctx: Ctx = ROOT) => {
+      state.audits.push(data);
+      ctx.undo?.push(() => void state.audits.splice(state.audits.indexOf(data), 1));
+    })
+  },
+  leaseManagementTerms: { findFirst: jest.fn(async () => null) },
   tenantClient: { findMany: jest.fn(async () => []) },
   rentalDocument: { findMany: jest.fn(async () => []) },
   user: {
@@ -196,6 +205,34 @@ jest.mock('../../src/lib/lease-endings/lease-guards', () => {
     }
   };
 });
+/** Faux `notify` : comme le vrai, il ne lève jamais ; il écrit par `userNotification.create` et ne compte que les écritures réussies. */
+jest.mock('../../src/lib/notifications/notify', () => ({
+  notify: async (input: Row) => {
+    const notifications: Row[] = [];
+    for (const recipient of input.recipients) {
+      try {
+        const created = await prismaMock.userNotification.create({
+          data: {
+            tenantId: input.tenantId,
+            recipientUserId: recipient.userId,
+            key: input.key,
+            title: input.title,
+            body: input.body,
+            link: input.link,
+            relatedEntityType: input.relatedEntity?.type ?? null,
+            relatedEntityId: input.relatedEntity?.id ?? null,
+            status: 'SENT',
+            deliveries: { create: { channel: input.channels[0] } }
+          }
+        });
+        notifications.push({ id: created.id });
+      } catch {
+        // comme le vrai `notify` : l'échec est consigné, jamais propagé
+      }
+    }
+    return { notifications };
+  }
+}));
 jest.mock('../../src/lib/notification-markers', () => ({
   MARKER_KIND: { leaseNoticeDeadline: 'LEASE_NOTICE_DEADLINE_ALERT_SENT' },
   alreadyMarkedEntityIds: async (_t: string, _k: string, _e: string, ids: string[]) =>
@@ -267,6 +304,7 @@ beforeEach(() => {
   state.exits = [];
   state.markers = new Set();
   state.notifications = [];
+  state.audits = [];
   failExitOnce = false;
   terminateFailFor = null;
   lockCalls.length = 0;
@@ -352,6 +390,8 @@ describe('applyEffectiveNotices : congé échu (H19)', () => {
       recipientUserId: 'u-active',
       key: 'LEASE_ENDING_MANAGER_ALERT',
       status: 'SENT',
+      relatedEntityType: 'LeaseNotice',
+      relatedEntityId: 'n1',
       link: `/tenant/${TENANT}/rental/leases/lease-1`
     });
     expect(state.notifications[0].deliveries.create.channel).toBe('IN_APP');
@@ -638,7 +678,7 @@ describe('applyNoticeEffect', () => {
     );
   });
 
-  it('openExit=false : pas de sortie ouverte ; keysReturnedAt n est pas transmis à terminateLease', async () => {
+  it('openExit=false : pas de sortie ouverte ; keysReturnedAt est transmis à terminateLease (ISO)', async () => {
     addNotice('n1');
     const result = await applyNoticeEffect({
       tenantId: TENANT,
@@ -650,8 +690,25 @@ describe('applyNoticeEffect', () => {
     expect(openLeaseExitTx).not.toHaveBeenCalled();
     expect(result.exitId).toBeNull();
     const body = terminateLease.mock.calls[0][2];
-    expect(Object.keys(body).sort()).toEqual(['effectiveDate', 'initiatedBy', 'noticeDate', 'summary']);
-    expect(JSON.stringify(terminateLease.mock.calls[0])).not.toContain('keys');
+    expect(Object.keys(body).sort()).toEqual([
+      'effectiveDate',
+      'initiatedBy',
+      'keysReturnedAt',
+      'noticeDate',
+      'summary'
+    ]);
+    expect(body.keysReturnedAt).toBe('2026-12-10T08:00:00.000Z');
+  });
+
+  it('sans keysReturnedAt : aucun champ de remise des clés envoyé à terminateLease', async () => {
+    addNotice('n1');
+    await applyNoticeEffect({ tenantId: TENANT, noticeId: 'n1', actorUserId: 'u1' });
+    expect(Object.keys(terminateLease.mock.calls[0][2]).sort()).toEqual([
+      'effectiveDate',
+      'initiatedBy',
+      'noticeDate',
+      'summary'
+    ]);
   });
 
   it('passage final à EFFECTIVE qui ne touche aucune ligne : 409, tx annulée, identifiant racine conservé', async () => {
@@ -1014,5 +1071,79 @@ describe('application, retrait et contestation : verrou par bail et reprise', ()
     expect(replay.renewalEventId).toBe('ren-1');
     expect(renewLease).toHaveBeenCalledTimes(1);
     expect(state.notices[0].status).toBe('EFFECTIVE');
+  });
+});
+
+describe('audit LEASE_NOTICE_EFFECT_APPLIED (C.3)', () => {
+  it('tâche quotidienne : un événement système par congé réellement appliqué, jamais deux', async () => {
+    addNotice('n1');
+    await applyEffectiveNotices({ tenantId: TENANT, today: TODAY });
+    expect(state.audits).toHaveLength(1);
+    const row = state.audits[0];
+    expect(row).toMatchObject({
+      actionKey: 'LEASE_NOTICE_EFFECT_APPLIED',
+      tenantId: TENANT,
+      actorUserId: null,
+      actorType: 'SYSTEM',
+      entityType: 'LEASE_NOTICE',
+      entityId: 'n1'
+    });
+    expect(row.payload).toEqual({
+      noticeId: 'n1',
+      leaseId: 'lease-1',
+      kind: 'LANDLORD_NOTICE',
+      mode: 'AUTOMATIC',
+      effectiveDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      terminationEventId: 'term-1',
+      renewalEventId: null,
+      exitId: 'exit-1'
+    });
+
+    // Seconde passe : le congé est déjà traité, aucun nouvel événement.
+    await applyEffectiveNotices({ tenantId: TENANT, today: TODAY });
+    expect(state.audits).toHaveLength(1);
+  });
+
+  it('route make-effective : événement au nom de l’utilisateur, mode MANUAL', async () => {
+    addNotice('c', { status: 'CONTESTED' });
+    await applyNoticeEffect({ tenantId: TENANT, noticeId: 'c', actorUserId: 'u1' });
+    expect(state.audits).toHaveLength(1);
+    expect(state.audits[0]).toMatchObject({
+      actionKey: 'LEASE_NOTICE_EFFECT_APPLIED',
+      actorUserId: 'u1',
+      entityId: 'c'
+    });
+    expect(state.audits[0].payload).toMatchObject({ mode: 'MANUAL', noticeId: 'c' });
+  });
+
+  it('renouvellement accepté : l’événement porte renewalEventId', async () => {
+    addNotice('r1', { kind: 'RENEWAL_REQUEST', reason: null, effectiveDate: null });
+    await applyNoticeEffect({ tenantId: TENANT, noticeId: 'r1', actorUserId: 'u1' });
+    expect(state.audits[0].payload).toMatchObject({ kind: 'RENEWAL_REQUEST', terminationEventId: null, exitId: null });
+  });
+
+  it('congé bloqué, déjà appliqué ou en échec en cours de route : aucun événement (annulé avec la transaction)', async () => {
+    addNotice('done', { status: 'EFFECTIVE' });
+    await applyNoticeEffect({ tenantId: TENANT, noticeId: 'done', actorUserId: 'u1' }).catch(() => undefined);
+    state.notices = [];
+    addNotice('late', { isLate: true, effectiveDate: null });
+    await applyNoticeEffect({
+      tenantId: TENANT,
+      noticeId: 'late',
+      actorUserId: null,
+      mode: 'AUTOMATIC',
+      today: TODAY
+    }).catch(() => undefined);
+    state.notices = [];
+    addNotice('boom');
+    failExitOnce = true;
+    await applyEffectiveNotices({ tenantId: TENANT, today: TODAY });
+    expect(state.audits).toHaveLength(0);
+  });
+
+  it('la charge utile ne contient ni nom, ni texte libre', async () => {
+    addNotice('n1', { reasonDetails: 'secret', beneficiaryName: 'Awa Traoré' });
+    await applyEffectiveNotices({ tenantId: TENANT, today: TODAY });
+    expect(JSON.stringify(state.audits)).not.toMatch(/secret|Awa|Traoré/);
   });
 });

@@ -8340,15 +8340,20 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
       seed.uploadedDocumentId,
       seed.caseDocumentId
     ];
+    // Donnees de B ajoutees par le groupe « lots 1, 7 et 8 » : identifiants et marqueurs de plus pour
+    // toute detection de trace de B (vides tant que le groupe n'a pas seme).
+    const extraB: { ids: string[]; markers: string[] } = { ids: [], markers: [] };
     const idsOfB = (): string[] => [
       ...idsOfSeed(seedB),
       closedB.leaseId,
       closedB.propertyId,
       closedB.installmentId,
       closedB.paymentId,
-      closedB.documentId
+      closedB.documentId,
+      ...extraB.ids
     ];
     const markersOfB = (): string[] => [
+      ...extraB.markers,
       seedB.fixture.leaseNumber,
       seedB.fixture.renterName,
       seedB.fixture.propertyReference,
@@ -9228,17 +9233,678 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
       expectNoTraceOfB(texts);
     });
 
-    it('export : sans RENTAL_LITIGATION_VIEW, l archive n a pas de dossier 08-procedure/ ; sans RENTAL_DOCUMENTS_VIEW -> 403', async () => {
+    it('export : sans RENTAL_LITIGATION_VIEW, l archive n a pas de dossier 08-procedure/ ni titre, nom ou piece du contentieux ; sans RENTAL_DOCUMENTS_VIEW -> 403', async () => {
+      const token = `ZXQ${randomUUID().slice(0, 8)}`;
+      const caseTitle = `Acte du contentieux ${token}`;
+      const openTitle = `Piece ouverte OPN${randomUUID().slice(0, 8)}`;
+      const caseUpload = await request(app)
+        .post(`${R(tenantA.id)}/leases/${seedA.fixture.leaseId}/attachments`)
+        .set(authed(managerA))
+        .field('payload', JSON.stringify({ category: 'SERVED_ACT', title: caseTitle, legalCaseId: seedA.legalCaseId }))
+        .attach('file', PDF, { filename: `acte-${token}.pdf`, contentType: 'application/pdf' });
+      expect(caseUpload.status).toBe(201);
+      const openUpload = await uploadOf(managerA, tenantA.id, seedA.fixture.leaseId, {
+        category: 'OTHER',
+        title: openTitle
+      });
+      expect(openUpload.status).toBe(201);
+
+      // Temoin : avec le droit, la piece du contentieux est dans 08-procedure/ et au sommaire.
+      const full = zipEntries((await fetchExport(managerA, seedA.fixture.leaseId)).body as Buffer);
+      expect(full.names.some(name => name.startsWith('08-procedure/') && name.includes('SERVED_ACT'))).toBe(true);
+      expect(full.texts).toContain(caseTitle);
+
       const res = await fetchExport(readerA, seedA.fixture.leaseId);
       expect(res.status).toBe(200);
       const { names, texts } = zipEntries(res.body as Buffer);
       expect(names.some(name => name.startsWith('08-procedure'))).toBe(false);
       expect(texts).not.toContain(seedA.caseReference);
+      // Ni le titre de la piece, ni son nom de fichier, ni aucun titre du contentieux, ni un nom du genre « acte signifie ».
+      for (const forbidden of [token, caseTitle, seedA.documentTitles[2], 'SERVED_ACT']) {
+        expect({ forbidden, inNames: names.join('\n').includes(forbidden) }).toEqual({ forbidden, inNames: false });
+        expect({ forbidden, inTexts: texts.includes(forbidden) }).toEqual({ forbidden, inTexts: false });
+      }
+      // La piece ouverte, elle, reste dans 09-pieces/ et au sommaire.
+      expect(names.some(name => name.startsWith('09-pieces/'))).toBe(true);
+      expect(texts).toContain(openTitle);
       expectNoTraceOfB(names.join('\n'));
       expectNoTraceOfB(texts);
 
       const refused = await call(archiverA, 'get', `${R(tenantA.id)}/leases/${seedA.fixture.leaseId}/dossier-export`);
       expect(refused.status).toBe(403);
+    });
+
+    // -- 6. Lots 1, 7 et 8 : tableau, termes, reglages, calendrier, remise en location, portails -----
+
+    describe('lots 1, 7 et 8 : A contre B', () => {
+      const DAY_MS = 24 * 60 * 60 * 1000;
+      const inDays = (n: number): Date => {
+        const d = new Date();
+        d.setUTCHours(0, 0, 0, 0);
+        return new Date(d.getTime() + n * DAY_MS);
+      };
+      const isoDay = (d: Date): string => d.toISOString().slice(0, 10);
+      const FROM = () => isoDay(inDays(-60));
+      const TO = () => isoDay(inDays(300));
+      const PERIOD = () => `period=custom&from=${FROM()}&to=${TO()}`;
+      const PORTAL_TENANT = '/api/portal/tenant';
+      const PORTAL_OWNER = '/api/portal/owner';
+
+      let relistA: TestUser;
+      let endingA: Seed; // terme dans 40 jours, conge, sortie et dossier ouverts
+      let endingA2: Seed; // autre bail de A (autre locataire, autre proprietaire)
+      let overdueA: RentalFixture;
+      let tenantLeaseA: RentalFixture; // bail de A dont le locataire depose un preavis
+      let endingB: Seed;
+      let overdueB: RentalFixture;
+      let renterA1: TestUser;
+      let renterA2: TestUser;
+      let renterB: TestUser;
+      let ownerA1: TestUser;
+      let ownerA2: TestUser;
+      let ownerB: TestUser;
+      let noticeA2Id: string;
+      let noticeBId: string;
+      let documentA2Id: string;
+      let documentBId: string;
+      let before: { table: string; counters: string; calendar: string; indicators: string };
+
+      const actors = (): string[] => [managerA.id, relistA.id, renterA1.id, renterA2.id, ownerA1.id, ownerA2.id];
+
+      const bearer = (id: string, email: string): TestUser => ({
+        id,
+        email,
+        authHeader: `Bearer ${generateAccessToken({ userId: id, email, globalRole: 'USER' })}`
+      });
+
+      async function renterOf(leaseId: string): Promise<TestUser> {
+        const lease = await prisma.rentalLease.findUniqueOrThrow({
+          where: { id: leaseId },
+          select: { primaryRenter: { select: { user: { select: { id: true, email: true } } } } }
+        });
+        return bearer(lease.primaryRenter.user.id, lease.primaryRenter.user.email);
+      }
+
+      async function ownerOf(tenantId: string, propertyId: string, label: string): Promise<TestUser> {
+        const email = `owner-${label.toLowerCase()}-${randomUUID().slice(0, 8)}@isolation-test.local`;
+        const user = await prisma.user.create({
+          data: {
+            email,
+            passwordHash: null,
+            fullName: `Proprietaire Secret ${label}`,
+            globalRole: 'USER',
+            emailVerified: true,
+            isActive: true
+          }
+        });
+        await prisma.tenantClient.create({ data: { userId: user.id, tenantId, clientType: 'OWNER' } });
+        await prisma.property.update({ where: { id: propertyId }, data: { ownerUserId: user.id } });
+        return bearer(user.id, email);
+      }
+
+      const setTerm = (leaseId: string, days: number) =>
+        prisma.rentalLease.update({
+          where: { id: leaseId },
+          data: { end_date: inDays(days), renewal_mode: null, duration_months: null }
+        });
+
+      /** Conge du locataire deja notifie, avec son accuse de reception visible du locataire. */
+      async function tenantNoticeWithDocument(tenantId: string, leaseId: string, userId: string) {
+        const notice = await prisma.leaseNotice.create({
+          data: {
+            tenantId,
+            leaseId,
+            kind: 'TENANT_NOTICE',
+            reason: 'TENANT_DEPARTURE',
+            deliveryMethod: 'PORTAL',
+            sentAt: inDays(-1),
+            receivedAt: inDays(-1),
+            notifiedAt: new Date(),
+            requestedEffectiveDate: inDays(40),
+            effectiveDate: inDays(40),
+            status: 'NOTIFIED',
+            origin: 'TENANT_PORTAL',
+            referenceVersion: 'test-053',
+            createdByUserId: userId
+          }
+        });
+        const document = await prisma.rentalDocument.create({
+          data: {
+            tenant_id: tenantId,
+            type: 'OTHER',
+            status: 'FINAL',
+            lease_id: leaseId,
+            origin: 'GENERATED',
+            generated_doc_type: 'TENANT_NOTICE_ACKNOWLEDGMENT',
+            document_number: `ACK053-${randomUUID().slice(0, 8)}`,
+            title: `Accuse secret ${randomUUID().slice(0, 8)}`,
+            notice_id: notice.id,
+            visible_to_tenant: true,
+            created_by_user_id: userId
+          }
+        });
+        return { noticeId: notice.id, documentId: document.id };
+      }
+
+      const readTable = (user: TestUser, tenantId: string) =>
+        call(user, 'get', `${R(tenantId)}/lease-endings?${PERIOD()}&limit=100`);
+      const readCounters = (user: TestUser, tenantId: string) =>
+        call(user, 'get', `${R(tenantId)}/lease-endings/counters?${PERIOD()}`);
+      const readCalendar = (user: TestUser, tenantId: string) =>
+        call(user, 'get', `${R(tenantId)}/lease-endings/calendar?from=${FROM()}&to=${TO()}`);
+      const readIcs = (user: TestUser, tenantId: string) =>
+        call(user, 'get', `${R(tenantId)}/lease-endings/calendar.ics?from=${FROM()}&to=${TO()}`);
+      const readIndicators = (user: TestUser, tenantId: string) =>
+        call(user, 'get', `${R(tenantId)}/lease-endings/indicators`);
+
+      /** Meme requete avec un identifiant au hasard : la reponse doit etre la meme 404. */
+      async function expectLikeMissingId(
+        user: TestUser,
+        method: Method,
+        build: (id: string) => string,
+        id: string,
+        body?: Record<string, unknown>
+      ): Promise<void> {
+        const route = `${method.toUpperCase()} ${build(id)}`;
+        const foreign = await call(user, method, build(id), body);
+        const missing = await call(user, method, build(randomUUID()), body);
+        expect({ route, status: foreign.status }).toEqual({ route, status: 404 });
+        expect({ route, ...shapeOf(missing) }).toEqual({ route, ...shapeOf(foreign) });
+        expectNoTraceOfB(JSON.stringify(foreign.body ?? {}));
+      }
+
+      /** Ecritures et lectures d'audit d'un acteur de A qui touchent B. */
+      const auditOfAInB = async () => {
+        await flushAuditEvents();
+        return prisma.auditLog.count({
+          where: {
+            actorUserId: { in: actors() },
+            OR: [{ tenantId: tenantB.id }, { entityId: { in: idsOfB() } }]
+          }
+        });
+      };
+
+      beforeAll(async () => {
+        relistA = await createTenantMemberUser(tenantA, 'fdb053-a-relist', 'FDB053_ISOLATION_RELIST', [
+          'RENTAL_LEASES_VIEW',
+          'RENTAL_LEASES_EDIT',
+          'PROPERTIES_EDIT'
+        ]);
+
+        // A d'abord : photographie de ses reponses avant l'arrivee des donnees de B.
+        endingA = await seedLeaseEnding(tenantA.id, managerA.id, 'A053-R2');
+        endingA2 = await seedLeaseEnding(tenantA.id, managerA.id, 'A053-R2B');
+        overdueA = await createRentalFixtureDirect(tenantA.id, managerA.id, 'A053-R2-ECHU');
+        tenantLeaseA = await createRentalFixtureDirect(tenantA.id, managerA.id, 'A053-R2-LOC');
+        await setTerm(endingA.fixture.leaseId, 40);
+        await setTerm(endingA2.fixture.leaseId, 45);
+        await setTerm(overdueA.leaseId, -20);
+        await setTerm(tenantLeaseA.leaseId, 40);
+        renterA1 = await renterOf(tenantLeaseA.leaseId);
+        renterA2 = await renterOf(endingA2.fixture.leaseId);
+        ownerA1 = await ownerOf(tenantA.id, endingA.fixture.propertyId, 'A1');
+        ownerA2 = await ownerOf(tenantA.id, endingA2.fixture.propertyId, 'A2');
+        const a2 = await tenantNoticeWithDocument(tenantA.id, endingA2.fixture.leaseId, managerA.id);
+        noticeA2Id = a2.noticeId;
+        documentA2Id = a2.documentId;
+
+        before = {
+          table: JSON.stringify((await readTable(managerA, tenantA.id)).body),
+          counters: JSON.stringify((await readCounters(managerA, tenantA.id)).body),
+          calendar: JSON.stringify((await readCalendar(managerA, tenantA.id)).body),
+          indicators: JSON.stringify((await readIndicators(managerA, tenantA.id)).body)
+        };
+
+        // Puis B, avec des marqueurs que rien de A ne doit reprendre.
+        endingB = await seedLeaseEnding(tenantB.id, managerB.id, 'B053-R2');
+        overdueB = await createRentalFixtureDirect(tenantB.id, managerB.id, 'B053-R2-ECHU');
+        await setTerm(endingB.fixture.leaseId, 40);
+        await setTerm(overdueB.leaseId, -20);
+        const secretAddress = `Rue secrete ${randomUUID().slice(0, 8)} de B`;
+        await prisma.property.updateMany({
+          where: { id: { in: [endingB.fixture.propertyId, overdueB.propertyId] } },
+          data: { address: secretAddress }
+        });
+        const titles = await prisma.property.findMany({
+          where: { id: { in: [endingB.fixture.propertyId, overdueB.propertyId] } },
+          select: { title: true }
+        });
+        renterB = await renterOf(endingB.fixture.leaseId);
+        ownerB = await ownerOf(tenantB.id, endingB.fixture.propertyId, 'B');
+        const b = await tenantNoticeWithDocument(tenantB.id, endingB.fixture.leaseId, managerB.id);
+        noticeBId = b.noticeId;
+        documentBId = b.documentId;
+
+        extraB.ids.push(
+          ...idsOfSeed(endingB),
+          overdueB.leaseId,
+          overdueB.propertyId,
+          overdueB.installmentId,
+          overdueB.paymentId,
+          overdueB.documentId,
+          noticeBId,
+          documentBId,
+          renterB.id,
+          ownerB.id
+        );
+        extraB.markers.push(
+          endingB.fixture.leaseNumber,
+          endingB.fixture.renterName,
+          endingB.fixture.propertyReference,
+          endingB.partnerName,
+          endingB.caseReference,
+          endingB.documentNumber,
+          ...endingB.documentTitles,
+          overdueB.leaseNumber,
+          overdueB.renterName,
+          overdueB.propertyReference,
+          secretAddress,
+          renterB.email,
+          ownerB.email,
+          ...titles.map(row => row.title)
+        );
+      });
+
+      afterAll(async () => {
+        await prisma.rentalLeaseEndingSettings.deleteMany({ where: { tenantId: { in: [tenantA.id, tenantB.id] } } });
+      });
+
+      it('tableau et compteurs de A : aucun bail de B, rien de change par ses donnees ; B voit les siens', async () => {
+        const table = await readTable(managerA, tenantA.id);
+        expect(table.status).toBe(200);
+        const text = JSON.stringify(table.body);
+        for (const own of [endingA.fixture.leaseNumber, endingA2.fixture.leaseNumber, overdueA.leaseNumber]) {
+          expect(text).toContain(own);
+        }
+        expectNoTraceOfB(text);
+        expect(text).toBe(before.table);
+
+        const counters = await readCounters(managerA, tenantA.id);
+        expect(counters.status).toBe(200);
+        expectNoTraceOfB(JSON.stringify(counters.body));
+        expect(JSON.stringify(counters.body)).toBe(before.counters);
+        expect(counters.body.data.counters.overdue).toBeGreaterThanOrEqual(1);
+        expect(counters.body.data.counters.noticesInProgress).toBeGreaterThanOrEqual(1);
+        expect(counters.body.data.counters.exitsInProgress).toBeGreaterThanOrEqual(1);
+        expect(counters.body.data.counters.inLitigation).toBeGreaterThanOrEqual(1);
+
+        // Filtres designant un objet de B : rien, et rien de B.
+        for (const filter of [
+          `propertyId=${endingB.fixture.propertyId}`,
+          `managerUserId=${managerB.id}`,
+          `search=${encodeURIComponent(endingB.fixture.leaseNumber)}`
+        ]) {
+          const filtered = await call(
+            managerA,
+            'get',
+            `${R(tenantA.id)}/lease-endings?${PERIOD()}&limit=100&${filter}`
+          );
+          expect({ filter, status: filtered.status }).toEqual({ filter, status: 200 });
+          expectNoTraceOfB(JSON.stringify(filtered.body).split(filter.split('=')[1]).join(''));
+          expect({ filter, rows: (filtered.body.data ?? []).length }).toEqual({ filter, rows: 0 });
+        }
+
+        // Temoin : B lit ses propres lignes, sans rien de A.
+        const own = await readTable(managerB, tenantB.id);
+        expect(own.status).toBe(200);
+        expect(JSON.stringify(own.body)).toContain(endingB.fixture.leaseNumber);
+        expect(JSON.stringify(own.body)).toContain(overdueB.leaseNumber);
+        expect(JSON.stringify(own.body)).not.toContain(endingA.fixture.leaseNumber);
+        expect(JSON.stringify(own.body)).not.toContain(overdueA.leaseNumber);
+      });
+
+      it('termes d un bail de B : lecture, modification et qualification en masse par A -> 404 ou ligne ignoree, rien d ecrit', async () => {
+        const leaseB = endingB.fixture.leaseId;
+        const leaseState2 = () =>
+          Promise.all([
+            prisma.rentalLease.findMany({
+              where: { id: { in: [leaseB, overdueB.leaseId] } },
+              orderBy: { id: 'asc' }
+            })
+          ]);
+        const unchanged = await freeze(leaseState2);
+        const auditBefore = await auditOfAInB();
+        const countsBefore = await rowCounts();
+
+        await expectLikeMissing(managerA, 'get', `${R(tenantA.id)}/leases/${leaseB}/ending-terms`);
+        await expectLikeMissing(managerA, 'patch', `${R(tenantA.id)}/leases/${leaseB}/ending-terms`, {
+          renewalMode: 'TACIT',
+          durationMonths: 99
+        });
+
+        const bulk = (ids: string[]) =>
+          call(managerA, 'post', `${R(tenantA.id)}/leases/ending-terms/bulk`, {
+            leaseIds: ids,
+            renewalMode: 'TACIT',
+            renewalTermMonths: 7
+          });
+        const foreign = await bulk([leaseB, overdueB.leaseId]);
+        const missing = await bulk([randomUUID(), randomUUID()]);
+        expect(foreign.status).toBe(missing.status);
+        expect([200, 404]).toContain(foreign.status);
+        if (foreign.status === 200) {
+          expect(foreign.body.data.updated).toBe(0);
+          expect(foreign.body.data.skipped).toHaveLength(2);
+          expect(foreign.body.data.skipped.map((row: { reason: string }) => row.reason)).toEqual(
+            missing.body.data.skipped.map((row: { reason: string }) => row.reason)
+          );
+        } else {
+          expect(shapeOf(foreign)).toEqual(shapeOf(missing));
+        }
+        // Seuls les identifiants fournis par l'appelant reviennent : rien d'autre de B.
+        let echoed = JSON.stringify(foreign.body);
+        for (const id of [leaseB, overdueB.leaseId]) echoed = echoed.split(id).join('<fourni>');
+        expectNoTraceOfB(echoed);
+
+        await unchanged();
+        expect(await rowCounts()).toEqual(countsBefore);
+        expect(await auditOfAInB()).toBe(auditBefore);
+
+        // Temoin : B qualifie son propre bail (la route existe et ecrit).
+        const own = await call(managerB, 'patch', `${R(tenantB.id)}/leases/${leaseB}/ending-terms`, {
+          renewalMode: 'EXPRESS_AGREEMENT'
+        });
+        expect(own.status).toBe(200);
+        const row = await prisma.rentalLease.findUnique({ where: { id: leaseB } });
+        expect(row?.renewal_mode).toBe('EXPRESS_AGREEMENT');
+      });
+
+      it('remise en location anticipee sur un bail de B par A -> 404, rien d ecrit', async () => {
+        const leaseB = endingB.fixture.leaseId;
+        const unchanged = await freeze(() =>
+          Promise.all([
+            leaseState(leaseB, endingB.fixture.propertyId),
+            leaseState(overdueB.leaseId, overdueB.propertyId)
+          ])
+        );
+        const auditBefore = await auditOfAInB();
+
+        for (const id of [leaseB, overdueB.leaseId]) {
+          const url = `${R(tenantA.id)}/leases/${id}/early-relisting`;
+          await expectLikeMissing(relistA, 'post', url, { availableFrom: isoDay(inDays(90)) });
+          await expectLikeMissing(relistA, 'delete', url);
+        }
+
+        await unchanged();
+        expect(await auditOfAInB()).toBe(auditBefore);
+        const row = await prisma.rentalLease.findUnique({ where: { id: leaseB } });
+        expect(row?.relisting_available_from).toBeNull();
+
+        // Temoin : sur son propre bail, relistA franchit les gardes (ni 403, ni 404).
+        const own = await call(relistA, 'post', `${R(tenantA.id)}/leases/${endingA.fixture.leaseId}/early-relisting`, {
+          availableFrom: isoDay(inDays(90))
+        });
+        expect([200, 400, 409]).toContain(own.status);
+      });
+
+      it('calendrier, fichier ICS et indicateurs de A : aucune trace de B', async () => {
+        const calendar = await readCalendar(managerA, tenantA.id);
+        expect(calendar.status).toBe(200);
+        const text = JSON.stringify(calendar.body);
+        expect(text).toContain(endingA.fixture.leaseId);
+        expect(text).toContain(endingA2.fixture.leaseId);
+        expectNoTraceOfB(text);
+        expect(text).toBe(before.calendar);
+
+        const ics = await readIcs(managerA, tenantA.id);
+        expect(ics.status).toBe(200);
+        expect(String(ics.headers['content-type'])).toContain('text/calendar');
+        const unfolded = String(ics.text ?? '').replace(/\r?\n[ \t]/g, '');
+        expect(unfolded).toContain('BEGIN:VCALENDAR');
+        expect(unfolded).toContain(endingA.fixture.leaseNumber);
+        expectNoTraceOfB(unfolded);
+
+        const indicators = await readIndicators(managerA, tenantA.id);
+        expect(indicators.status).toBe(200);
+        expectNoTraceOfB(JSON.stringify(indicators.body));
+        expect(JSON.stringify(indicators.body)).toBe(before.indicators);
+
+        // Temoin : B lit son calendrier et son ICS, sans rien de A.
+        const own = await readCalendar(managerB, tenantB.id);
+        expect(own.status).toBe(200);
+        expect(JSON.stringify(own.body)).toContain(endingB.fixture.leaseId);
+        expect(JSON.stringify(own.body)).not.toContain(endingA.fixture.leaseId);
+        const ownIcs = String((await readIcs(managerB, tenantB.id)).text ?? '').replace(/\r?\n[ \t]/g, '');
+        expect(ownIcs).toContain(endingB.fixture.leaseNumber);
+        expect(ownIcs).not.toContain(endingA.fixture.leaseNumber);
+      });
+
+      it('reglages d agence : A lit et ecrit les siens sans trace de B ni modification de la ligne de B', async () => {
+        const settingsOf = async (user: TestUser, tenantId: string) => {
+          const res = await call(user, 'get', `${R(tenantId)}/settings/lease-endings`);
+          expect(res.status).toBe(200);
+          return res.body.data.settings as Record<string, unknown>;
+        };
+        const put = (user: TestUser, tenantId: string, settings: Record<string, unknown>) =>
+          call(user, 'put', `${R(tenantId)}/settings/lease-endings`, settings);
+        const rowOfB = () => prisma.rentalLeaseEndingSettings.findUnique({ where: { tenantId: tenantB.id } });
+
+        const ofB = await settingsOf(managerB, tenantB.id);
+        expect((await put(managerB, tenantB.id, { ...ofB, retentionYears: 17, formalNoticeDays: 11 })).status).toBe(
+          200
+        );
+        const rowBefore = JSON.stringify(await rowOfB());
+        expect(rowBefore).not.toBe('null');
+
+        const readA = await call(managerA, 'get', `${R(tenantA.id)}/settings/lease-endings`);
+        expect(readA.status).toBe(200);
+        expect(readA.body.data.settings.retentionYears).not.toBe(17);
+        expect(readA.body.data.settings.formalNoticeDays).not.toBe(11);
+        expectNoTraceOfB(JSON.stringify(readA.body));
+
+        const written = await put(managerA, tenantA.id, { ...readA.body.data.settings, retentionYears: 23 });
+        expect(written.status).toBe(200);
+        expect(written.body.data.settings.retentionYears).toBe(23);
+        expectNoTraceOfB(JSON.stringify(written.body));
+        expect(JSON.stringify(await rowOfB())).toBe(rowBefore);
+        expect((await settingsOf(managerB, tenantB.id)).retentionYears).toBe(17);
+        expect((await settingsOf(managerA, tenantA.id)).retentionYears).toBe(23);
+
+        // Une cle d'agence glissee dans le corps est refusee, l'URL de B est interdite a A.
+        const forged = await put(managerA, tenantA.id, {
+          ...readA.body.data.settings,
+          retentionYears: 31,
+          tenantId: tenantB.id
+        });
+        expect(forged.status).toBe(400);
+        const foreignUrl = await put(managerA, tenantB.id, { ...readA.body.data.settings, retentionYears: 31 });
+        expect(foreignUrl.status).toBe(403);
+        const foreignRead = await call(managerA, 'get', `${R(tenantB.id)}/settings/lease-endings`);
+        expect(foreignRead.status).toBe(403);
+        expectNoTraceOfB(JSON.stringify(foreignRead.body));
+        expect(JSON.stringify(await rowOfB())).toBe(rowBefore);
+        expect((await settingsOf(managerA, tenantA.id)).retentionYears).toBe(23);
+      });
+
+      it('portail locataire : un locataire de A lit uniquement son bail, ni celui d un autre locataire de A ni de B', async () => {
+        const own = await call(renterA1, 'get', `${PORTAL_TENANT}/lease-ending`);
+        expect(own.status).toBe(200);
+        expect(own.body.data.endDate).toBe(isoDay(inDays(40)));
+        expect(own.body.data.notices).toEqual([]);
+        const ownText = JSON.stringify(own.body);
+        for (const other of [
+          noticeA2Id,
+          documentA2Id,
+          endingA2.fixture.leaseNumber,
+          endingA2.noticeId,
+          endingA2.exitId
+        ]) {
+          expect(ownText).not.toContain(other);
+        }
+        expectNoTraceOfB(ownText);
+
+        // Temoins : les autres locataires lisent chacun le leur, et seulement le leur.
+        const second = await call(renterA2, 'get', `${PORTAL_TENANT}/lease-ending`);
+        expect(second.status).toBe(200);
+        expect(second.body.data.endDate).toBe(isoDay(inDays(45)));
+        expect(JSON.stringify(second.body)).toContain(noticeA2Id);
+        expectNoTraceOfB(JSON.stringify(second.body));
+        const third = await call(renterB, 'get', `${PORTAL_TENANT}/lease-ending`);
+        expect(third.status).toBe(200);
+        expect(JSON.stringify(third.body)).toContain(noticeBId);
+        expect(JSON.stringify(third.body)).not.toContain(noticeA2Id);
+
+        // Choisir l'agence de B par l'en-tete : aucun compte de A dans B -> refus.
+        const header = { 'X-Portal-Tenant-Id': tenantB.id };
+        const crossRead = await request(app).get(`${PORTAL_TENANT}/lease-ending`).set(authed(renterA1)).set(header);
+        expect(crossRead.status).toBe(403);
+        expectNoTraceOfB(JSON.stringify(crossRead.body));
+
+        // Accuses de reception d'un autre locataire (meme agence, puis B) : 404 comme un id inexistant.
+        for (const documentId of [documentA2Id, documentBId]) {
+          await expectLikeMissingId(
+            renterA1,
+            'get',
+            id => `${PORTAL_TENANT}/lease-ending/documents/${id}/download`,
+            documentId
+          );
+        }
+      });
+
+      it('portail locataire : le depot d un preavis n ecrit que sur le bail du locataire, jamais sur celui d un autre', async () => {
+        const leaseIds = [endingA2.fixture.leaseId, endingB.fixture.leaseId, overdueB.leaseId];
+        const others = () =>
+          Promise.all([
+            prisma.leaseNotice.findMany({ where: { leaseId: { in: leaseIds } }, orderBy: { id: 'asc' } }),
+            prisma.rentalLease.findMany({ where: { id: { in: leaseIds } }, orderBy: { id: 'asc' } }),
+            prisma.rentalDocument.count({ where: { lease_id: { in: leaseIds } } })
+          ]);
+        const unchanged = await freeze(others);
+        const auditBefore = await auditOfAInB();
+        const payload = { requestedEffectiveDate: isoDay(inDays(40)), confirm: true };
+        const post = (body: Record<string, unknown>, headers: Record<string, string> = {}) =>
+          request(app).post(`${PORTAL_TENANT}/lease-ending/notice`).set(authed(renterA1)).set(headers).send(body);
+
+        // Un bail designe DANS la charge utile : refus, rien d'ecrit.
+        const named = await post({ payload: { ...payload, leaseId: endingA2.fixture.leaseId } });
+        expect(named.status).toBe(400);
+        const namedB = await post({ payload: { ...payload, leaseId: endingB.fixture.leaseId, tenantId: tenantB.id } });
+        expect(namedB.status).toBe(400);
+        // L'agence de B par l'en-tete : refus du portail.
+        const crossTenant = await post({ payload }, { 'X-Portal-Tenant-Id': tenantB.id });
+        expect(crossTenant.status).toBe(403);
+        await unchanged();
+        expect(await prisma.leaseNotice.count({ where: { leaseId: tenantLeaseA.leaseId } })).toBe(0);
+
+        // Un bail designe a cote de la charge utile est ignore : le depot va sur le bail du locataire.
+        const created = await post({
+          payload,
+          leaseId: endingA2.fixture.leaseId,
+          tenantId: tenantB.id
+        });
+        expect(created.status).toBe(201);
+        const written = await prisma.leaseNotice.findUniqueOrThrow({ where: { id: created.body.data.id } });
+        expect(written.leaseId).toBe(tenantLeaseA.leaseId);
+        expect(written.tenantId).toBe(tenantA.id);
+        await unchanged();
+        expect(await auditOfAInB()).toBe(auditBefore);
+
+        // Il ne lit ensuite que son propre depot.
+        const reread = await call(renterA1, 'get', `${PORTAL_TENANT}/lease-ending`);
+        expect(reread.status).toBe(200);
+        expect(JSON.stringify(reread.body)).toContain(created.body.data.id);
+        expect(JSON.stringify(reread.body)).not.toContain(noticeA2Id);
+        expectNoTraceOfB(JSON.stringify(reread.body));
+      });
+
+      it('portail proprietaire : fins de bail et dossiers de contentieux limites aux biens du proprietaire', async () => {
+        const list = async (user: TestUser, path: string) => {
+          const res = await call(user, 'get', `${PORTAL_OWNER}${path}`);
+          expect({ path, status: res.status }).toEqual({ path, status: 200 });
+          return JSON.stringify(res.body);
+        };
+
+        const endingsA1 = await list(ownerA1, '/lease-endings');
+        expect(endingsA1).toContain(endingA.fixture.leaseNumber);
+        expect(endingsA1).not.toContain(endingA2.fixture.leaseNumber);
+        expect(endingsA1).not.toContain(endingA2.fixture.leaseId);
+        expect(endingsA1).not.toContain(overdueA.leaseNumber);
+        expectNoTraceOfB(endingsA1);
+
+        const endingsA2 = await list(ownerA2, '/lease-endings');
+        expect(endingsA2).toContain(endingA2.fixture.leaseNumber);
+        expect(endingsA2).not.toContain(endingA.fixture.leaseNumber);
+        expectNoTraceOfB(endingsA2);
+
+        const casesA1 = await list(ownerA1, '/legal-cases');
+        expect(casesA1).toContain(endingA.caseReference);
+        expect(casesA1).not.toContain(endingA2.caseReference);
+        expect(casesA1).not.toContain(endingA2.legalCaseId);
+        expectNoTraceOfB(casesA1);
+
+        // Temoin : le proprietaire de B voit les siens, et rien de A.
+        const endingsB = await list(ownerB, '/lease-endings');
+        expect(endingsB).toContain(endingB.fixture.leaseNumber);
+        expect(endingsB).not.toContain(endingA.fixture.leaseNumber);
+        const casesB = await list(ownerB, '/legal-cases');
+        expect(casesB).toContain(endingB.caseReference);
+        expect(casesB).not.toContain(endingA.caseReference);
+
+        // Dossier : le sien (200), celui d'un autre proprietaire de A ou de B (404 comme un inexistant).
+        const own = await call(ownerA1, 'get', `${PORTAL_OWNER}/legal-cases/${endingA.legalCaseId}`);
+        expect(own.status).toBe(200);
+        for (const caseId of [endingA2.legalCaseId, endingB.legalCaseId]) {
+          await expectLikeMissingId(ownerA1, 'get', id => `${PORTAL_OWNER}/legal-cases/${id}`, caseId);
+        }
+        for (const documentId of [documentA2Id, documentBId, endingA2.caseDocumentId, endingB.caseDocumentId]) {
+          await expectLikeMissingId(
+            ownerA1,
+            'get',
+            id => `${PORTAL_OWNER}/lease-ending/documents/${id}/download`,
+            documentId
+          );
+        }
+
+        // Ni le locataire sur le portail proprietaire, ni l'inverse, ni l'agence de B par l'en-tete.
+        expect((await call(renterA1, 'get', `${PORTAL_OWNER}/lease-endings`)).status).toBe(403);
+        expect((await call(ownerA1, 'get', `${PORTAL_TENANT}/lease-ending`)).status).toBe(403);
+        const header = await request(app)
+          .get(`${PORTAL_OWNER}/lease-endings`)
+          .set(authed(ownerA1))
+          .set({ 'X-Portal-Tenant-Id': tenantB.id });
+        expect(header.status).toBe(403);
+        expectNoTraceOfB(JSON.stringify(header.body));
+      });
+
+      it('portail proprietaire : instruction et accord sur le bien d un autre proprietaire (A ou B) -> 404, rien d ecrit', async () => {
+        const targets = [endingA2, endingB];
+        const unchanged = await freeze(() =>
+          Promise.all([
+            ...targets.map(seed => stateOf(seed)),
+            prisma.rentalLease.findMany({
+              where: { id: { in: targets.map(seed => seed.fixture.leaseId) } },
+              orderBy: { id: 'asc' }
+            })
+          ])
+        );
+        const auditBefore = await auditOfAInB();
+        const countsBefore = await rowCounts();
+
+        for (const seed of targets) {
+          await expectLikeMissingId(
+            ownerA1,
+            'post',
+            id => `${PORTAL_OWNER}/leases/${id}/instruction`,
+            seed.fixture.leaseId,
+            { value: 'REPOSSESS', note: 'Instruction de test' }
+          );
+          await expectLikeMissingId(
+            ownerA1,
+            'post',
+            id => `${PORTAL_OWNER}/legal-cases/${id}/consent`,
+            seed.legalCaseId,
+            { decision: 'GRANTED', confirm: true }
+          );
+        }
+
+        await unchanged();
+        expect(await rowCounts()).toEqual(countsBefore);
+        expect(await auditOfAInB()).toBe(auditBefore);
+        for (const seed of targets) {
+          const lease = await prisma.rentalLease.findUniqueOrThrow({ where: { id: seed.fixture.leaseId } });
+          expect(lease.owner_instruction).toBeNull();
+        }
+      });
     });
   });
 });

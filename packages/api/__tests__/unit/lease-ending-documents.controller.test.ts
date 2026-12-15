@@ -24,6 +24,7 @@ import {
 const LEASE = '10000000-0000-4000-8000-000000000001';
 const NOTICE = '20000000-0000-4000-8000-000000000001';
 const DOC = '95000000-0000-4000-8000-000000000001';
+const STEP = '96000000-0000-4000-8000-000000000001';
 
 function run(handler: any, body: any, tenantId: string | null = 'agency-1', userId: string | null = 'user-1') {
   const req: any = {
@@ -147,7 +148,8 @@ describe('POST lease-ending-documents', () => {
       { docType: 'LEASE_END_NOTICE', leaseId: LEASE },
       null
     );
-    expect(noTenant.error).toMatchObject({ statusCode: 400 });
+    // Sans contexte d'agence : 403 (jamais de repli sur `req.params.tenantId`).
+    expect(noTenant.error).toMatchObject({ statusCode: 403 });
     const noUser = await run(
       generateLeaseEndingDocumentHandler,
       { docType: 'LEASE_END_NOTICE', leaseId: LEASE },
@@ -156,6 +158,65 @@ describe('POST lease-ending-documents', () => {
     );
     expect(noUser.error).toMatchObject({ statusCode: 401 });
     expect(mockGenerate).not.toHaveBeenCalled();
+  });
+});
+
+describe('contexte d’agence (E.5)', () => {
+  it('403 sans contexte d’agence, même avec un tenantId dans les paramètres de la route', async () => {
+    const req: any = {
+      body: { docType: 'LEASE_END_NOTICE', leaseId: LEASE },
+      params: { tenantId: 'agency-2' },
+      user: { userId: 'user-1' }
+    };
+    const res: any = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() };
+    const error: any = await new Promise(resolve => {
+      generateLeaseEndingDocumentHandler(req, res, resolve);
+      setImmediate(() => resolve(undefined));
+    });
+    expect(error).toMatchObject({ statusCode: 403 });
+    expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
+  it('403 sans contexte d’agence pour la génération en lot', async () => {
+    const { error } = await run(
+      generateLeaseEndingDocumentsBulkHandler,
+      { docType: 'LEASE_END_NOTICE', leaseIds: [LEASE] },
+      null
+    );
+    expect(error).toMatchObject({ statusCode: 403 });
+    expect(mockBulk).not.toHaveBeenCalled();
+  });
+});
+
+describe('étape de procédure (E.1)', () => {
+  it('transmet legalCaseStepId au service', async () => {
+    mockGenerate.mockResolvedValue({ document: storedDocument, signatureRequestId: null });
+    await run(generateLeaseEndingDocumentHandler, {
+      docType: 'LEGAL_CASE_FOLLOWUP_SHEET',
+      leaseId: LEASE,
+      legalCaseStepId: STEP
+    });
+    expect(mockGenerate).toHaveBeenCalledWith(expect.objectContaining({ legalCaseStepId: STEP, tenantId: 'agency-1' }));
+  });
+
+  it('400 : identifiant d’étape mal formé', async () => {
+    const { error } = await run(generateLeaseEndingDocumentHandler, {
+      docType: 'LEGAL_CASE_FOLLOWUP_SHEET',
+      leaseId: LEASE,
+      legalCaseStepId: 'pas-un-uuid'
+    });
+    expect(error.name).toBe('ZodError');
+    expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
+  it('400 : champ inconnu à côté de l’étape', async () => {
+    const { error } = await run(generateLeaseEndingDocumentHandler, {
+      docType: 'LEGAL_CASE_FOLLOWUP_SHEET',
+      leaseId: LEASE,
+      legalCaseStepId: STEP,
+      stepCode: 'FORMAL_NOTICE'
+    });
+    expect(error.name).toBe('ZodError');
   });
 });
 

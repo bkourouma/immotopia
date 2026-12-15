@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import { asyncHandler, BadRequestError } from '../middleware/error-middleware';
+import { asyncHandler, ForbiddenError } from '../middleware/error-middleware';
 import {
   contestNoticeSchema,
   makeNoticeEffectiveSchema,
@@ -30,8 +30,9 @@ import {
  * chemin sont vérifiés par le service (mal formé = 404).
  */
 function tenantIdOf(req: Request): string {
-  const tenantId = req.tenantContext?.tenantId || req.params.tenantId;
-  if (!tenantId) throw new BadRequestError('Contexte agence requis.');
+  // Jamais `req.params.tenantId` : seul le contexte posé par `requireTenantAccess` fait foi.
+  const tenantId = req.tenantContext?.tenantId;
+  if (!tenantId) throw new ForbiddenError();
   return tenantId;
 }
 

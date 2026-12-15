@@ -6,7 +6,7 @@ import { logger } from '../../../utils/logger';
 import { alreadyMarkedEntityIds, markNotified, MARKER_KIND } from '../../notification-markers';
 import { addDaysUtc, startOfUtcDay, toIsoDay } from '../term-dates';
 import { applyNoticeEffect } from './notice-effect';
-import { notifyLeaseManagers } from './notify-managers';
+import { notifyLeaseManagers } from '../manager-notify';
 
 /**
  * Passe quotidienne « congés et préavis devenus effectifs » (spec 053, contracts.md §9, H19).
@@ -42,20 +42,34 @@ function mondayOf(day: Date): Date {
   return addDaysUtc(day, -((day.getUTCDay() + 6) % 7));
 }
 
-/** Envoie sans jamais faire échouer la passe ni défaire l'effet du congé. */
-async function safeNotify(input: Parameters<typeof notifyLeaseManagers>[1]): Promise<boolean> {
-  try {
-    await notifyLeaseManagers(prisma, input);
-    return true;
-  } catch (error) {
+interface NoticeAlert {
+  tenantId: string;
+  leaseId: string;
+  title: string;
+  body: string;
+  noticeId: string;
+}
+
+/**
+ * Alerte du gestionnaire (module unique, qui ne lève jamais), rattachée au congé.
+ * Vrai si au moins une notification est écrite : sinon la marque anti-doublon n'est pas
+ * posée et le prochain passage réessaie.
+ */
+async function safeNotify(input: NoticeAlert): Promise<boolean> {
+  const { noticeId, ...rest } = input;
+  const result = await notifyLeaseManagers({
+    ...rest,
+    relatedEntity: { type: 'LeaseNotice', id: noticeId }
+  });
+  if (result.notified === 0) {
     logger.warn('Notification du gestionnaire non envoyée (congé)', {
       tenantId: input.tenantId,
       leaseId: input.leaseId,
-      noticeId: input.relatedEntityId,
-      error: error instanceof Error ? error.message : String(error)
+      noticeId,
+      recipients: result.recipients
     });
-    return false;
   }
+  return result.notified > 0;
 }
 
 function isIgnorable(error: unknown): boolean {
@@ -93,7 +107,7 @@ async function remindBlocked(tenantId: string, notice: BlockedNotice, reason: st
   const sent = await safeNotify({
     tenantId,
     leaseId: notice.leaseId,
-    key: 'LEASE_ENDING_MANAGER_ALERT',
+
     title: t('Congé à traiter'),
     body: t(
       "Le congé du bail {{leaseNumber}} (date d'effet {{date}}) ne peut pas être appliqué automatiquement : une action du gestionnaire est nécessaire. Motif : {{reason}}",
@@ -103,7 +117,7 @@ async function remindBlocked(tenantId: string, notice: BlockedNotice, reason: st
         reason
       }
     ),
-    relatedEntityId: notice.id
+    noticeId: notice.id
   });
   if (sent) {
     await markNotified(tenantId, MARKER_KIND.leaseNoticeDeadline, MARKER_ENTITY_TYPE, entityId, {
@@ -172,13 +186,13 @@ export async function applyEffectiveNotices(
     await safeNotify({
       tenantId,
       leaseId: notice.leaseId,
-      key: 'LEASE_ENDING_MANAGER_ALERT',
+
       title: t('Congé rendu effectif'),
       body: t(
         'Le congé du bail {{leaseNumber}} est devenu effectif le {{date}} : le bail est résilié et le dossier de sortie est ouvert.',
         { leaseNumber: notice.lease.lease_number, date: notice.effectiveDate ? toIsoDay(notice.effectiveDate) : '' }
       ),
-      relatedEntityId: notice.id
+      noticeId: notice.id
     });
   }
 
@@ -243,10 +257,10 @@ export async function applyEffectiveNotices(
       const sent = await safeNotify({
         tenantId,
         leaseId: notice.leaseId,
-        key: 'LEASE_ENDING_MANAGER_ALERT',
+
         title: t('Congé à traiter'),
         body,
-        relatedEntityId: notice.id
+        noticeId: notice.id
       });
       if (sent) {
         await markNotified(tenantId, MARKER_KIND.leaseNoticeDeadline, MARKER_ENTITY_TYPE, entityId, {

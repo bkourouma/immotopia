@@ -27,6 +27,33 @@ const INDEMNITY_KEYS = [
   'LEASE_OCCUPANCY_INDEMNITY_REACTIVATED'
 ];
 
+const R2_KEYS = [
+  'RENTAL_LEASE_CLOSED',
+  'RENTAL_LEASE_REOPENED',
+  'RENTAL_LEASE_ARCHIVED',
+  'RENTAL_LEASE_UNARCHIVED',
+  'RENTAL_LEASE_DOSSIER_EXPORTED',
+  'LEASE_NOTICE_SUBMITTED',
+  'OWNER_INSTRUCTION_GIVEN',
+  'LEASE_NOTICE_CREATED',
+  'LEASE_NOTICE_UPDATED',
+  'LEASE_NOTICE_NOTIFIED',
+  'LEASE_NOTICE_CONTESTED',
+  'LEASE_NOTICE_WITHDRAWN',
+  'LEASE_NOTICE_EFFECT_APPLIED',
+  'LEGAL_CASE_OPENED',
+  'LEGAL_CASE_PHASE_CHANGED',
+  'LEGAL_CASE_CLOSED',
+  'LEGAL_CASE_OWNER_CONSENT_RECORDED',
+  'PAYMENT_PLAN_CREATED',
+  'PAYMENT_PLAN_DEFAULTED',
+  'PAYMENT_PLAN_COMPLETED',
+  'LEGAL_PARTNER_CREATED',
+  'LEGAL_PARTNER_UPDATED',
+  'LEGAL_PARTNER_DEACTIVATED'
+];
+const R2_CRITICAL = ['RENTAL_LEASE_CLOSED', 'RENTAL_LEASE_REOPENED'];
+
 describe('clés d’audit de la fin de bail', () => {
   it.each([
     ...EXIT_KEYS,
@@ -47,6 +74,12 @@ describe('clés d’audit de la fin de bail', () => {
     for (const key of ['LEASE_EXIT_DEPOSIT_REFUND', 'LEASE_EXIT_FINAL_STATEMENT_LOCKED', 'LEASE_EXIT_COMPLETED']) {
       expect(AUDIT_CATALOG[key as AuditActionKey].critical).toBe(true);
     }
+  });
+
+  it.each(R2_KEYS)('%s (lot R2) existe dans l’enum et dans le catalogue', key => {
+    expect((AuditActionKey as Record<string, string>)[key]).toBe(key);
+    expect(AUDIT_CATALOG).toHaveProperty(key);
+    expect(AUDIT_CATALOG[key as AuditActionKey].critical === true).toBe(R2_CRITICAL.includes(key));
   });
 
   it.each([

@@ -6,6 +6,7 @@ const mockTx = {
   leaseExit: { findFirst: jest.fn(), update: jest.fn() },
   leaseExitStep: { updateMany: jest.fn() },
   rentalLease: { findFirst: jest.fn(), update: jest.fn() },
+  property: { findUnique: jest.fn() },
   $queryRaw: jest.fn()
 };
 const mockPrisma = {
@@ -110,10 +111,10 @@ function setup(
     return result;
   });
   mockPrisma.rentalLease.count.mockResolvedValue(opts.otherActiveLeases ?? 0);
-  getProperty.mockResolvedValue({
-    id: PROPERTY,
-    ...(opts.property ?? { status: 'RENTED', availability: 'UNAVAILABLE' })
-  });
+  const propertyRow = opts.property ?? { status: 'RENTED', availability: 'UNAVAILABLE' };
+  getProperty.mockResolvedValue({ id: PROPERTY, ...propertyRow });
+  // Relecture du bien SOUS le verrou (libération du bien, G.1).
+  mockTx.property.findUnique.mockResolvedValue({ ...propertyRow });
   setStatus.mockImplementation(async () => {
     order.push('updatePropertyStatus');
     return {};
@@ -228,11 +229,39 @@ describe('recordKeysHandoverForExit', () => {
     const { order } = setup();
     await recordKeysHandoverForExit(baseInput);
     expect(setStatus).toHaveBeenCalledTimes(1);
-    expect(setStatus).toHaveBeenCalledWith(PROPERTY, 'AVAILABLE', TENANT, undefined, ACTOR, expect.any(String));
+    expect(setStatus).toHaveBeenCalledWith(PROPERTY, 'AVAILABLE', TENANT, undefined, ACTOR, expect.any(String), mockTx);
     expect(order.indexOf('updatePropertyStatus')).toBeGreaterThan(order.indexOf('tx:commit'));
     expect(mockPrisma.rentalLease.count).toHaveBeenCalledWith({
       where: { tenant_id: TENANT, property_id: PROPERTY, status: 'ACTIVE', id: { not: LEASE } }
     });
+  });
+
+  it('G.1 : bail puis bien verrouillés (FOR UPDATE) avant la relecture du statut, transition écrite dans la transaction', async () => {
+    const { order } = setup();
+    await recordKeysHandoverForExit(baseInput);
+    // 1re transaction : remise ; 2e transaction : libération du bien.
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.$transaction.mock.calls[1][1]).toBe(EXIT_TX_OPTIONS);
+    const sqls = mockTx.$queryRaw.mock.calls.map(call => (call[0] as string[]).join('?'));
+    expect(sqls).toHaveLength(3);
+    expect(sqls[1]).toContain('rental_leases');
+    expect(sqls[2]).toContain('properties');
+    expect(sqls[2]).toContain('FOR UPDATE');
+    expect(mockTx.$queryRaw.mock.invocationCallOrder[2]).toBeLessThan(
+      mockTx.property.findUnique.mock.invocationCallOrder[0]
+    );
+    expect(mockTx.property.findUnique.mock.invocationCallOrder[0]).toBeLessThan(setStatus.mock.invocationCallOrder[0]);
+    expect(order.filter(entry => entry === 'tx:commit')).toHaveLength(2);
+  });
+
+  it('G.1 : statut déjà « Disponible » à la relecture sous verrou (appel simultané gagnant) : aucune seconde transition', async () => {
+    setup();
+    // Lecture d'accès : encore « loué » ; sous verrou : un autre appel l'a déjà libéré.
+    mockTx.property.findUnique.mockResolvedValue({ status: 'AVAILABLE', availability: 'AVAILABLE' });
+    const result = await recordKeysHandoverForExit(baseInput);
+    expect(setStatus).not.toHaveBeenCalled();
+    expect(editProperty).not.toHaveBeenCalled();
+    expect(result.propertyRelisting).toBe('ALREADY_AVAILABLE');
   });
 
   it("ne libère pas le bien quand un autre bail ACTIF l'occupe", async () => {
@@ -396,7 +425,15 @@ describe('recordKeysHandoverForExit', () => {
       const result = await recordKeysHandoverForExit({ ...baseInput, meters: undefined, tenantNewAddress: undefined });
       expectNothingWritten();
       expect(setStatus).toHaveBeenCalledTimes(1);
-      expect(setStatus).toHaveBeenCalledWith(PROPERTY, 'AVAILABLE', TENANT, undefined, ACTOR, expect.any(String));
+      expect(setStatus).toHaveBeenCalledWith(
+        PROPERTY,
+        'AVAILABLE',
+        TENANT,
+        undefined,
+        ACTOR,
+        expect.any(String),
+        mockTx
+      );
       expect(result).toMatchObject({
         exitId: EXIT,
         leaseId: LEASE,

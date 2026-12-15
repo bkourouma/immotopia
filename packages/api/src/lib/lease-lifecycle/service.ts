@@ -1037,6 +1037,26 @@ export async function terminateLease(tenantId: string, leaseId: string, body: un
   }
 
   const event = await prisma.$transaction(async tx => {
+    // Verrou de ligne en tête (même schéma que `renewLease`) : deux résiliations
+    // simultanées s'exécutent l'une après l'autre ; la seconde relit le statut et
+    // l'événement de résiliation SOUS le verrou et est refusée (409). Ordre des
+    // verrous : le verrou consultatif du congé (`withLeaseNoticeLock`) est toujours
+    // pris AVANT la ligne du bail, jamais l'inverse.
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM rental_leases WHERE id = ${leaseId}::uuid AND tenant_id = ${tenantId} FOR UPDATE`;
+    if (locked.length === 0) throw notFound('Bail introuvable');
+    const current = await tx.rentalLease.findFirst({
+      where: { id: leaseId, tenant_id: tenantId },
+      select: { status: true }
+    });
+    if (!current) throw notFound('Bail introuvable');
+    if (current.status === RentalLeaseStatus.ENDED) throw conflict('Ce bail est déjà résilié.');
+    if (current.status === RentalLeaseStatus.CANCELED) throw conflict('Ce bail est annulé.');
+    const alreadyTerminated = await tx.leaseEvent.count({
+      where: { tenantId, leaseId, type: LeaseEventType.TERMINATION }
+    });
+    if (alreadyTerminated > 0) throw conflict('Ce bail est déjà résilié.');
+
     // Non réglées : annulées, et leur facturation contre-passée au compte du
     // locataire (ajustements de révision compris, voir `soldePieceTx`).
     const toCancel = await tx.rentalInstallment.findMany({

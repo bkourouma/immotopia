@@ -362,6 +362,11 @@ function buildNavigation(): Record<PersonaId, PersonaNav> {
               key: 'rental-lease-indicators',
               label: t('Indicateurs'),
               href: '/tenant/:tenantId/rental/lease-endings/indicators'
+            },
+            {
+              key: 'rental-lease-retention',
+              label: t('Conservation des baux'),
+              href: '/tenant/:tenantId/rental/lease-retention'
             }
           ]
         },

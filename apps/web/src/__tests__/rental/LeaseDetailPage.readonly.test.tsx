@@ -1,6 +1,8 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { queryKey } from '../../lib/query-keys';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { App as AntApp } from 'antd';
@@ -55,8 +57,8 @@ vi.mock('../../components/rental/lease-endings/LeaseClosureBanner', () => ({
     lease.closed_at ? <div>bannière-bail-clos</div> : null
 }));
 
-function renderPage(search = '') {
-  return render(
+function renderPage(search = '', client?: QueryClient) {
+  const page = (
     <AntApp>
       <MemoryRouter initialEntries={[`/tenant/t1/rental/leases/l1${search}`]}>
         <Routes>
@@ -65,6 +67,7 @@ function renderPage(search = '') {
       </MemoryRouter>
     </AntApp>
   );
+  return render(client ? <QueryClientProvider client={client}>{page}</QueryClientProvider> : page);
 }
 
 function mockLease(extra: Record<string, unknown> = {}) {
@@ -142,5 +145,21 @@ describe('fiche du bail : bail clos et onglets de fin de bail', () => {
     permissions = new Set(['RENTAL_LEASES_EDIT', 'RENTAL_LITIGATION_VIEW']);
     renderPage();
     expect(await screen.findByRole('tab', { name: /Contentieux/ })).toBeInTheDocument();
+  });
+});
+
+describe('fiche du bail : relecture après une annonce « bientôt disponible »', () => {
+  it("relit le bail quand la lecture de l'annonce se renouvelle", async () => {
+    const client = new QueryClient();
+    renderPage('', client);
+    await screen.findByRole('combobox', { name: 'Statut du bail' });
+    expect(getLease).toHaveBeenCalledTimes(1);
+
+    const key = queryKey('leases', 't1', { leaseId: 'l1', view: 'early-relisting' });
+    // Première lecture de la carte : pas de relecture ; la suivante (après écriture) en déclenche une.
+    act(() => void client.setQueryData(key, { id: 'l1' }));
+    expect(getLease).toHaveBeenCalledTimes(1);
+    act(() => void client.setQueryData(key, { id: 'l1', status: 'ACTIVE' }));
+    await waitFor(() => expect(getLease).toHaveBeenCalledTimes(2));
   });
 });

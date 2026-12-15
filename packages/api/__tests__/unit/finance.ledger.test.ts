@@ -232,6 +232,13 @@ jest.mock('@prisma/client', () => {
   };
 });
 
+// Le libellé « Loyer » / « Indemnité d'occupation » vient du service des échéances, que ce test ne
+// charge pas (son `@prisma/client` simulé n'a pas les énumérations que ce service lit au chargement) :
+// substitut minimal ; le vrai libellé est vérifié par finance.ledger-occupancy-label.test.ts.
+jest.mock('../../src/services/rental-installment-service', () => ({
+  libelleLigneEcheance: (_kind: unknown, periode: string | null) => (periode ? `Loyer ${periode}` : 'Loyer')
+}));
+
 import {
   appendThirdPartyMovementTx,
   getOrCreateTenantAccountTx,
