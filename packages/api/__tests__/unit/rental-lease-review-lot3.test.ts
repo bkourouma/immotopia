@@ -40,6 +40,7 @@ const mockPrisma: Row = {
     )
   },
   rentalInstallment: { findFirst: jest.fn(async () => null) },
+  leaseEvent: { count: jest.fn(async () => 0) },
   rentalPayment: { count: jest.fn(async () => store.payments) },
   rentalSecurityDeposit: { findFirst: jest.fn(async () => store.deposit) },
   rentalDepositMovement: { count: jest.fn(async () => store.depositMovements) },
@@ -68,7 +69,10 @@ jest.mock('../../src/services/own-assets-barrier-service', () => ({
   assertThirdPartyAllowedForTenant: jest.fn(async () => undefined)
 }));
 jest.mock('../../src/lib/lease-lifecycle/period-overlap', () => ({ assertNoLeaseOverlapTx: jest.fn() }));
-jest.mock('../../src/lib/lease-lifecycle/service', () => ({ repriceUnstartedInstallmentsTx: jest.fn() }));
+jest.mock('../../src/lib/lease-lifecycle/service', () => ({
+  repriceUnstartedInstallmentsTx: jest.fn(),
+  terminateLease: jest.fn(async () => ({}))
+}));
 jest.mock('../../src/lib/signature/cancel', () => ({
   cancelOpenRequestsForTarget: (...a: any[]) => (cancelOpen as any)(...a)
 }));

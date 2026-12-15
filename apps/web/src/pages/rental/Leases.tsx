@@ -21,6 +21,11 @@ import {
   useConfirmAction
 } from '../../components/primitives';
 import { t } from '../../i18n/t';
+import {
+  daysRemainingLabel,
+  daysUntil,
+  renewalModeLabel
+} from '../../components/rental/lease-endings/lease-ending-labels';
 import { helpAnchor } from '../../help';
 import { localizedList } from '../../i18n/localized';
 
@@ -63,6 +68,20 @@ function dateCourte(iso?: string | null): string {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString(activeLocale());
 }
 
+/** Paramètres de la liste : recherche texte => archivés inclus (contrat §1.7), tri serveur sur le terme. */
+function parametresDeListe(
+  base: Record<string, string | number>,
+  sort: { field: string; order: 'asc' | 'desc' } | null
+) {
+  const params: Record<string, string | number> = { ...base };
+  if (params.search && !params.archived) params.archived = 'include';
+  if (sort?.field === 'endDate') {
+    params.sort = 'endDate';
+    params.order = sort.order;
+  }
+  return params;
+}
+
 /**
  * Montant de référence du bail.
  *
@@ -82,6 +101,30 @@ function montantDeReference(bail: RentalLease): { montant: number; devise: strin
   };
 }
 
+/** Terme d'un bail : date de fin (ou durée indéterminée), jours restants, reconduction. */
+const TermeDuBail: React.FC<{ bail: RentalLease }> = ({ bail }) => {
+  const enCours = bail.status === 'ACTIVE' || bail.status === 'SUSPENDED';
+  const jours = enCours && !bail.closed_at ? daysUntil(bail.end_date) : null;
+  return (
+    <>
+      <div>{bail.end_date ? dateCourte(bail.end_date) : t('Durée indéterminée')}</div>
+      {jours !== null && (
+        <div
+          style={{
+            color: jours < 0 ? 'var(--color-error, #cf1322)' : 'var(--text-secondary)',
+            fontSize: 'var(--font-size-sm)'
+          }}
+        >
+          {daysRemainingLabel(jours)}
+        </div>
+      )}
+      <div style={{ color: 'var(--text-secondary)', fontSize: 'var(--font-size-sm)' }}>
+        {t('Reconduction : {{mode}}', { mode: renewalModeLabel(bail.renewal_mode) })}
+      </div>
+    </>
+  );
+};
+
 export const Leases: React.FC = () => {
   const { message } = App.useApp();
   const { tenantId } = useParams<{ tenantId: string }>();
@@ -96,10 +139,27 @@ export const Leases: React.FC = () => {
       { key: 'q', type: 'text', label: t('Rechercher'), placeholder: t('N° de bail, bien, locataire…'), api: 'search' },
       { key: 'status', type: 'select', label: t('Statut'), primary: true, options: STATUTS },
       renterCriterion(tenantId, { api: 'primaryRenterClientId', primary: true }),
-      propertyCriterion(tenantId, { api: 'propertyId' })
+      propertyCriterion(tenantId, { api: 'propertyId' }),
+      {
+        key: 'end',
+        type: 'dateRange',
+        label: t('Période de fin'),
+        urlKeys: ['endFrom', 'endTo'],
+        api: ['endFrom', 'endTo']
+      },
+      {
+        key: 'archived',
+        type: 'select',
+        label: t('Archivés'),
+        options: [
+          { value: 'only', label: t('Archivés seulement') },
+          { value: 'include', label: t('Inclure les archivés') }
+        ]
+      }
     ]
   });
 
+  const paramsListe = parametresDeListe(search.apiParams, search.sort);
   const {
     data,
     isPending,
@@ -107,8 +167,8 @@ export const Leases: React.FC = () => {
     error: erreur,
     refetch
   } = useQuery({
-    queryKey: queryKey('leases', tenantId, search.apiParams),
-    queryFn: () => listLeases(tenantId as string, search.apiParams as LeaseFilters),
+    queryKey: queryKey('leases', tenantId, paramsListe),
+    queryFn: () => listLeases(tenantId as string, paramsListe as LeaseFilters),
     enabled: Boolean(tenantId),
     staleTime: STALE_TIME.list,
     placeholderData: keepPreviousData
@@ -181,6 +241,15 @@ export const Leases: React.FC = () => {
       render: (_, bail) => `${dateCourte(bail.start_date)} → ${dateCourte(bail.end_date)}`
     },
     {
+      title: t('Terme'),
+      key: 'endDate',
+      dataIndex: 'endDate',
+      sorter: true,
+      sortOrder: search.sort?.field === 'endDate' ? (search.sort.order === 'asc' ? 'ascend' : 'descend') : null,
+      exportValue: bail => (bail.end_date ? dateCourte(bail.end_date) : t('Durée indéterminée')),
+      render: (_, bail) => <TermeDuBail bail={bail} />
+    },
+    {
       title: t('Montant'),
       key: 'montant',
       align: 'end',
@@ -242,13 +311,17 @@ export const Leases: React.FC = () => {
             filename: t('Baux'),
             fetchAll: () =>
               collectAllPages<RentalLease>(async (page, limit) => {
-                const reponse = await listLeases(tenantId, { ...search.filterParams, page, limit } as LeaseFilters);
+                const reponse = await listLeases(tenantId, {
+                  ...parametresDeListe(search.filterParams, search.sort),
+                  page,
+                  limit
+                } as LeaseFilters);
                 return { items: reponse.data ?? [], total: reponse.pagination?.total ?? 0 };
               })
           }}
           // Six colonnes depuis que le locataire a la sienne : elles ne tiennent
           // plus dans les ~690 px utiles au plancher du desktop.
-          scrollX={1080}
+          scrollX={1240}
           items={baux}
           total={total}
           search={search.searchProps}
@@ -279,7 +352,8 @@ export const Leases: React.FC = () => {
                 status={<StatusTag status={bail.status} />}
                 highlight={<MoneyValue value={montant} currency={devise} />}
                 fields={[
-                  { label: t('Période'), value: `${dateCourte(bail.start_date)} → ${dateCourte(bail.end_date)}` }
+                  { label: t('Période'), value: `${dateCourte(bail.start_date)} → ${dateCourte(bail.end_date)}` },
+                  { label: t('Terme'), value: <TermeDuBail bail={bail} /> }
                 ]}
                 onOpen={() => navigate(cheminDetail(bail.id))}
                 secondaryActions={actionsSecondaires(bail)}

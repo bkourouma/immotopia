@@ -52,6 +52,7 @@ const mockPrisma: Row = {
   },
   rentalInstallmentItem: { updateMany: jest.fn(async () => ({ count: 1 })) },
   user: { findMany: jest.fn(async () => []) },
+  $queryRaw: jest.fn(async () => [{ id: 'lease-1' }]),
   $transaction: jest.fn(async (cb: (tx: Row) => Promise<any>) => cb(mockPrisma))
 };
 

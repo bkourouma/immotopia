@@ -50,6 +50,7 @@ const mockPrisma: Row = {
   rentalSecurityDeposit: { findFirst: jest.fn(async () => null) },
   leaseInspection: { findFirst: jest.fn(async () => null) },
   user: { findMany: jest.fn(async () => []) },
+  $queryRaw: jest.fn(async () => [{ id: 'lease-1' }]),
   $transaction: jest.fn(async (cb: (tx: Row) => Promise<any>) => cb(mockPrisma))
 };
 

@@ -17,6 +17,7 @@ interface TerminationFormValues {
   effectiveDate: Dayjs;
   initiatedBy: LeaseEventInitiator;
   moveOutDate?: Dayjs;
+  keysReturnedAt?: Dayjs;
   summary?: string;
 }
 
@@ -52,7 +53,8 @@ export const TerminationModal: React.FC<TerminationModalProps> = ({ open, onCanc
         effectiveDate: values.effectiveDate.format('YYYY-MM-DD'),
         initiatedBy: values.initiatedBy,
         moveOutDate: values.moveOutDate ? values.moveOutDate.format('YYYY-MM-DD') : undefined,
-        summary: values.summary?.trim() || undefined
+        summary: values.summary?.trim() || undefined,
+        ...(values.keysReturnedAt ? { keysReturnedAt: values.keysReturnedAt.toISOString() } : {})
       });
       form.resetFields();
     } catch (e: any) {
@@ -130,6 +132,14 @@ export const TerminationModal: React.FC<TerminationModalProps> = ({ open, onCanc
 
         <Form.Item label={t('Date de sortie des lieux')} name="moveOutDate">
           <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
+        </Form.Item>
+
+        <Form.Item
+          label={t('Clés restituées le')}
+          name="keysReturnedAt"
+          extra={t("Le bien ne redevient disponible qu'à la remise des clés.")}
+        >
+          <DatePicker style={{ width: '100%' }} showTime format="DD/MM/YYYY HH:mm" />
         </Form.Item>
 
         <Form.Item label={t('Motif')} name="summary">

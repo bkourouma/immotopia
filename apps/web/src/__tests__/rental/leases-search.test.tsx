@@ -102,6 +102,7 @@ describe('Baux : recherche multicritères', () => {
     await screen.findByText('BAIL-2026-0001', undefined, T);
     expect(appelsDeLaListe()[0][1]).toEqual({
       search: '2026',
+      archived: 'include',
       status: 'ACTIVE',
       primaryRenterClientId: 'c1',
       propertyId: 'prop-1',

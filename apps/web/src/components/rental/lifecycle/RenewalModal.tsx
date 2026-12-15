@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, Form, Input, InputNumber, Modal, DatePicker } from 'antd';
+import { Alert, Checkbox, Form, Input, InputNumber, Modal, DatePicker } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
 import { RenewLeaseRequest } from '../../../services/lease-lifecycle-service';
 import { t } from '../../../i18n/t';
@@ -17,13 +17,16 @@ interface RenewalFormValues {
   newRent?: number;
   newCharges?: number;
   summary?: string;
+  generateAddendum?: boolean;
+  sendForSignature?: boolean;
 }
 
-/** Renouvellement du bail. */
+/** Renouvellement du bail, avec avenant de renouvellement et envoi en signature (spec 053). */
 export const RenewalModal: React.FC<RenewalModalProps> = ({ open, currentEndDate, onCancel, onSubmit }) => {
   const [form] = Form.useForm<RenewalFormValues>();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const generateAddendum = Form.useWatch('generateAddendum', form);
 
   useEffect(() => {
     if (open) {
@@ -38,11 +41,14 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({ open, currentEndDate
     setSubmitting(true);
     setError(null);
     try {
+      const addendum = values.generateAddendum === true;
       await onSubmit({
         newEndDate: values.newEndDate.format('YYYY-MM-DD'),
         newRent: values.newRent ?? undefined,
         newCharges: values.newCharges ?? undefined,
-        summary: values.summary?.trim() || undefined
+        summary: values.summary?.trim() || undefined,
+        ...(addendum ? { generateAddendum: true } : {}),
+        ...(addendum && values.sendForSignature === true ? { sendForSignature: true } : {})
       });
       form.resetFields();
     } catch (e: any) {
@@ -110,6 +116,13 @@ export const RenewalModal: React.FC<RenewalModalProps> = ({ open, currentEndDate
 
         <Form.Item label={t('Observations')} name="summary">
           <Input.TextArea rows={2} />
+        </Form.Item>
+
+        <Form.Item name="generateAddendum" valuePropName="checked">
+          <Checkbox>{t('Générer l’avenant de renouvellement')}</Checkbox>
+        </Form.Item>
+        <Form.Item name="sendForSignature" valuePropName="checked">
+          <Checkbox disabled={!generateAddendum}>{t('Envoyer en signature électronique')}</Checkbox>
         </Form.Item>
       </Form>
     </Modal>

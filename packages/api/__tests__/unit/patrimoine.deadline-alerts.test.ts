@@ -85,6 +85,12 @@ jest.mock('../../src/services/whatsapp-notification-send-service', () => ({
   sendWhatsappNotification: (...a: any[]) => sendWhatsappNotification(...a)
 }));
 
+// Spec 053 (H20) : ces tests couvrent l'ancienne alerte à 30 jours, celle des agences que la
+// tâche des fins de bail ne traite pas ; le remplacement a son test (lease-endings.alerts).
+jest.mock('../../src/lib/lease-endings/alerts/handled-by-job', () => ({
+  isTenantHandledByLeaseEndingsJob: jest.fn(async () => false)
+}));
+
 import { alertExpiringLeases, alertLoanMaturity, alertUpcomingWorks } from '../../src/lib/patrimoine/notifications';
 
 const TENANT = 'tenant-1';

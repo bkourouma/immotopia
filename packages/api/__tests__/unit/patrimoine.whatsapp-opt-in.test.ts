@@ -67,6 +67,11 @@ jest.mock('../../src/services/audit-service', () => ({
   flushAuditEvents: jest.fn().mockResolvedValue(0)
 }));
 
+// Spec 053 (H20) : ces tests couvrent l'ancienne alerte à 30 jours (agences non traitées par la tâche des fins de bail).
+jest.mock('../../src/lib/lease-endings/alerts/handled-by-job', () => ({
+  isTenantHandledByLeaseEndingsJob: jest.fn(async () => false)
+}));
+
 import { alertExpiringDocuments, alertExpiringLeases } from '../../src/lib/patrimoine/notifications';
 import {
   getWhatsappNotificationConfig,

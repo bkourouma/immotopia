@@ -67,6 +67,7 @@ const mockPrisma: Row = {
   rentalSecurityDeposit: { findFirst: jest.fn(async () => null) },
   leaseInspection: { findFirst: jest.fn(async () => null) },
   user: { findMany: jest.fn(async () => []) },
+  $queryRaw: jest.fn(async () => [{ id: 'lease-1' }]),
   $transaction: jest.fn(async (cb: (tx: Row) => Promise<any>) => cb(mockPrisma))
 };
 
@@ -159,11 +160,12 @@ describe('renewLease — loyer effectif des échéances', () => {
 });
 
 describe('terminateLease — libération du bien', () => {
-  it('résiliation à une date passée : le bien redevient Disponible', async () => {
+  it('résiliation passée avec remise des clés : le bien redevient Disponible', async () => {
     await terminateLease('tenant-A', 'lease-1', {
       noticeDate: '2026-08-01',
       effectiveDate: '2026-10-31',
-      initiatedBy: 'TENANT'
+      initiatedBy: 'TENANT',
+      keysReturnedAt: '2026-11-01T09:00:00.000Z'
     });
     expect(updatePropertyStatus).toHaveBeenCalledTimes(1);
     expect((updatePropertyStatus.mock.calls[0] as any)[0]).toBe('prop-1');
@@ -184,7 +186,8 @@ describe('terminateLease — libération du bien', () => {
     await terminateLease('tenant-A', 'lease-1', {
       noticeDate: '2026-08-01',
       effectiveDate: '2026-10-31',
-      initiatedBy: 'TENANT'
+      initiatedBy: 'TENANT',
+      keysReturnedAt: '2026-11-01T09:00:00.000Z'
     });
     expect(updatePropertyStatus).not.toHaveBeenCalled();
   });

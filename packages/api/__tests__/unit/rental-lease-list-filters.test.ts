@@ -49,12 +49,18 @@ describe('listLeases : where', () => {
 
   it('sans filtre : seulement l agence', async () => {
     await listLeases('T1');
-    expect(whereOf()).toEqual({ tenant_id: 'T1' });
+    // Les baux archivés sont exclus par défaut (spec 053).
+    expect(whereOf()).toEqual({ tenant_id: 'T1', archived_at: null });
   });
 
   it('un identifiant reçu reste dans le where de l agence', async () => {
     await listLeases('T1', { propertyId: 'P9', primaryRenterClientId: 'C3' });
-    expect(whereOf()).toEqual({ tenant_id: 'T1', property_id: 'P9', primary_renter_client_id: 'C3' });
+    expect(whereOf()).toEqual({
+      tenant_id: 'T1',
+      property_id: 'P9',
+      primary_renter_client_id: 'C3',
+      archived_at: null
+    });
   });
 
   it('la recherche couvre n° de bail, bien et locataire, sans OR racine', async () => {

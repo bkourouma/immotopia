@@ -16,6 +16,8 @@ import {
 import { syncLotActivationsTx } from '../../services/lot-registry-service';
 import { logger } from '../../utils/logger';
 import { updatePropertyStatus } from '../../services/property-status-service';
+import { assertLeaseWritable } from '../lease-endings/lease-guards';
+import { generateLeaseEndingDocument } from '../lease-endings/documents/generate';
 import { runWithTenantContext } from '../../utils/tenant-context';
 import { effectiveRentAt } from './effective-rent';
 import { assertNoLeaseOverlapTx } from './period-overlap';
@@ -115,7 +117,13 @@ async function loadLease(tenantId: string, leaseId: string) {
   return lease;
 }
 
-async function isTerminated(tenantId: string, leaseId: string) {
+/**
+ * Une seule règle (spec 053, correction 3) : un bail est « terminé » s'il porte un
+ * événement `TERMINATION` OU si son statut est `ENDED` (posé à la main ou par la
+ * tâche quotidienne). `status` est le statut du bail déjà chargé par l'appelant.
+ */
+async function isTerminated(tenantId: string, leaseId: string, status?: RentalLeaseStatus) {
+  if (status === RentalLeaseStatus.ENDED) return true;
   return (await prisma.leaseEvent.count({ where: { tenantId, leaseId, type: LeaseEventType.TERMINATION } })) > 0;
 }
 
@@ -216,7 +224,7 @@ export async function getLeaseEvents(tenantId: string, leaseId: string) {
       rentAmount: Number(lease.rent_amount),
       serviceChargeAmount: Number(lease.service_charge_amount),
       moveOutDate: iso(lease.move_out_date),
-      terminated: events.some(e => e.type === LeaseEventType.TERMINATION)
+      terminated: lease.status === RentalLeaseStatus.ENDED || events.some(e => e.type === LeaseEventType.TERMINATION)
     }
   };
 }
@@ -513,8 +521,10 @@ export async function repriceUnstartedInstallmentsTx(
 
 export async function reviseRent(tenantId: string, leaseId: string, body: unknown, actorUserId?: string) {
   const input = parseInput(revisionSchema, body);
+  await assertLeaseWritable(prisma, tenantId, leaseId);
   const lease = await loadLease(tenantId, leaseId);
-  if (await isTerminated(tenantId, leaseId)) throw conflict('Ce bail est résilié : son loyer ne se révise plus.');
+  if (await isTerminated(tenantId, leaseId, lease.status))
+    throw conflict('Ce bail est résilié : son loyer ne se révise plus.');
   if (lease.status === RentalLeaseStatus.CANCELED) throw conflict('Ce bail est annulé.');
 
   const [year, monthNumber] = input.effectiveMonth.split('-').map(Number);
@@ -628,13 +638,24 @@ const renewalSchema = z.object({
   newEndDate: day,
   newRent: positiveMoney.optional(),
   newCharges: money.optional(),
-  summary: optionalText
+  summary: optionalText,
+  /** `TACIT` : reconduction appliquée par la tâche quotidienne ; défaut `EXPRESS`. */
+  mode: z.enum(['TACIT', 'EXPRESS']).optional(),
+  /** Produit l'avenant de renouvellement (`RENEWAL_ADDENDUM`) après l'enregistrement. */
+  generateAddendum: z.boolean().optional(),
+  /** Crée une demande de signature sur l'avenant : exige `generateAddendum`. */
+  sendForSignature: z.boolean().optional()
 });
 
 export async function renewLease(tenantId: string, leaseId: string, body: unknown, actorUserId?: string) {
   const input = parseInput(renewalSchema, body);
+  if (input.sendForSignature && !input.generateAddendum) {
+    throw badRequest('L’envoi pour signature exige la génération de l’avenant.');
+  }
+  await assertLeaseWritable(prisma, tenantId, leaseId);
   const lease = await loadLease(tenantId, leaseId);
-  if (await isTerminated(tenantId, leaseId)) throw conflict('Ce bail est résilié : il ne se renouvelle plus.');
+  if (await isTerminated(tenantId, leaseId, lease.status))
+    throw conflict('Ce bail est résilié : il ne se renouvelle plus.');
   if (lease.status === RentalLeaseStatus.CANCELED) throw conflict('Ce bail est annulé.');
   if (!lease.end_date) {
     throw badRequest('Ce bail est à durée indéterminée : il n’a pas de fin à repousser.');
@@ -661,7 +682,23 @@ export async function renewLease(tenantId: string, leaseId: string, body: unknow
   const plannedPrice = priceChanges && renewalEffective.getTime() > Date.now();
 
   const result = await prisma.$transaction(async tx => {
-    // La fin repoussée (ou le bail terminé qui repart) ne doit pas empiéter sur un autre bail du bien (H39).
+    // Verrou de ligne en tête : deux renouvellements simultanés (tâche quotidienne et
+    // gestionnaire) s'exécutent l'un après l'autre et ne repoussent pas deux fois la même fin.
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM rental_leases WHERE id = ${leaseId}::uuid AND tenant_id = ${tenantId} FOR UPDATE`;
+    if (locked.length === 0) throw notFound('Bail introuvable');
+    // Relecture de la fin et du statut sous verrou.
+    const current = await tx.rentalLease.findFirst({
+      where: { id: leaseId, tenant_id: tenantId },
+      select: { end_date: true, status: true }
+    });
+    if (!current) throw notFound('Bail introuvable');
+    if (current.status === RentalLeaseStatus.ENDED) throw conflict('Ce bail est résilié : il ne se renouvelle plus.');
+    if (current.status === RentalLeaseStatus.CANCELED) throw conflict('Ce bail est annulé.');
+    if (current.end_date && newEnd.getTime() <= current.end_date.getTime()) {
+      throw badRequest('La nouvelle date de fin doit être postérieure à la fin actuelle du bail.');
+    }
+    // La fin repoussée ne doit pas empiéter sur un autre bail du bien (H39).
     await assertNoLeaseOverlapTx(tx, {
       tenantId,
       propertyId: lease.property_id,
@@ -673,13 +710,13 @@ export async function renewLease(tenantId: string, leaseId: string, body: unknow
       where: { id: leaseId, tenant_id: tenantId },
       data: {
         end_date: newEnd,
-        status: lease.status === RentalLeaseStatus.ENDED ? RentalLeaseStatus.ACTIVE : undefined,
         ...(plannedPrice
           ? {}
           : { rent_amount: new Prisma.Decimal(rent), service_charge_amount: new Prisma.Decimal(charges) })
       }
     });
-    // Un bail termine qui repart redevient ACTIVE : le logement recompte (D1).
+    // Un bail termine qui repart redevient ACTIVE : le logement recompte (D1). Le garde-fou
+    // `isTerminated` écarte déjà les baux ENDED ; le bloc reste pour le registre des lots.
     if (lease.status === RentalLeaseStatus.ENDED) {
       await syncLotActivationsTx(
         tx,
@@ -841,6 +878,7 @@ export async function renewLease(tenantId: string, leaseId: string, body: unknow
         newCharges: new Prisma.Decimal(charges),
         summary: input.summary,
         details: {
+          mode: input.mode ?? 'EXPRESS',
           installmentsCreated: created,
           ...(proratedMonthCompleted ? { proratedMonthCompleted: true } : {}),
           // Mois de l'ancienne fin facturé au prorata mais déjà réglé (même en
@@ -877,10 +915,39 @@ export async function renewLease(tenantId: string, leaseId: string, body: unknow
   // recalculé, ce qui les inscrit au compte du locataire comme à la génération.
   await recalculateInstallmentStatuses(tenantId, leaseId);
   audit(actorUserId, tenantId, leaseId, 'RENTAL_LEASE_RENEWED', input);
+  let addendumDocumentId: string | null = null;
+  let signatureRequestId: string | null = null;
+  if (input.generateAddendum) {
+    if (!actorUserId) {
+      logger.warn('Renewal addendum not generated: no acting user', { tenantId, leaseId });
+    } else {
+      try {
+        const generated = await generateLeaseEndingDocument({
+          tenantId,
+          leaseId,
+          actorUserId,
+          docType: 'RENEWAL_ADDENDUM',
+          leaseEventId: result.renewal.id,
+          sendForSignature: input.sendForSignature === true
+        });
+        addendumDocumentId = generated.document.id;
+        signatureRequestId = generated.signatureRequestId ?? null;
+      } catch (err) {
+        // Le renouvellement est enregistré : l'avenant se régénère depuis le bail.
+        logger.warn('Renewal addendum generation failed', {
+          tenantId,
+          leaseId,
+          error: err instanceof Error ? err.message : String(err)
+        });
+      }
+    }
+  }
   const names = await namesOf([actorUserId ?? null]);
   return {
     renewal: toDto(result.renewal, names),
-    revision: result.revision ? toDto(result.revision, names) : null
+    revision: result.revision ? toDto(result.revision, names) : null,
+    addendumDocumentId,
+    signatureRequestId
   };
 }
 
@@ -895,6 +962,7 @@ const amendmentSchema = z.object({
 
 export async function recordAmendment(tenantId: string, leaseId: string, body: unknown, actorUserId?: string) {
   const input = parseInput(amendmentSchema, body);
+  await assertLeaseWritable(prisma, tenantId, leaseId);
   await loadLease(tenantId, leaseId);
   const event = await prisma.leaseEvent.create({
     data: {
@@ -907,6 +975,27 @@ export async function recordAmendment(tenantId: string, leaseId: string, body: u
     }
   });
   audit(actorUserId, tenantId, leaseId, 'RENTAL_LEASE_AMENDED', input);
+  // Correction 6 : l'avenant est aussi produit en document. Toute erreur (501 compris,
+  // tant que le générateur n'est pas livré) est journalisée : l'avenant reste enregistré.
+  if (actorUserId) {
+    try {
+      await generateLeaseEndingDocument({
+        tenantId,
+        leaseId,
+        actorUserId,
+        docType: 'LEASE_AMENDMENT',
+        leaseEventId: event.id
+      });
+    } catch (err) {
+      logger.warn('Amendment document generation failed', {
+        tenantId,
+        leaseId,
+        error: err instanceof Error ? err.message : String(err)
+      });
+    }
+  } else {
+    logger.warn('Amendment document not generated: no acting user', { tenantId, leaseId });
+  }
   return eventDto(event);
 }
 
@@ -919,18 +1008,22 @@ const terminationSchema = z.object({
   effectiveDate: day,
   initiatedBy: z.enum(['TENANT', 'LANDLORD', 'MUTUAL']),
   moveOutDate: day.nullish(),
-  summary: optionalText
+  summary: optionalText,
+  /** Remise des clés (Instant ISO, H4) : seule elle libère le bien. */
+  keysReturnedAt: z.string().datetime().nullish()
 });
 
 export async function terminateLease(tenantId: string, leaseId: string, body: unknown, actorUserId?: string) {
   const input = parseInput(terminationSchema, body);
+  await assertLeaseWritable(prisma, tenantId, leaseId);
   const lease = await loadLease(tenantId, leaseId);
-  if (await isTerminated(tenantId, leaseId)) throw conflict('Ce bail est déjà résilié.');
+  if (await isTerminated(tenantId, leaseId, lease.status)) throw conflict('Ce bail est déjà résilié.');
   if (lease.status === RentalLeaseStatus.CANCELED) throw conflict('Ce bail est annulé.');
 
   const notice = parseDay(input.noticeDate, 'La date de préavis');
   const end = parseDay(input.effectiveDate, 'La date de fin');
   const moveOut = input.moveOutDate ? parseDay(input.moveOutDate, 'La date de sortie') : null;
+  const keysReturnedAt = input.keysReturnedAt ? new Date(input.keysReturnedAt) : null;
   if (end.getTime() < lease.start_date.getTime()) throw badRequest('La date de fin précède le début du bail.');
   if (notice.getTime() > end.getTime()) throw badRequest('Le préavis ne peut pas être postérieur à la date de fin.');
 
@@ -1048,6 +1141,7 @@ export async function terminateLease(tenantId: string, leaseId: string, body: un
       data: {
         end_date: end,
         move_out_date: moveOut ?? undefined,
+        ...(keysReturnedAt ? { keys_returned_at: keysReturnedAt } : {}),
         status: endedNow ? RentalLeaseStatus.ENDED : undefined
       }
     });
@@ -1091,10 +1185,11 @@ export async function terminateLease(tenantId: string, leaseId: string, body: un
     return terminationEvent;
   });
 
-  // Résiliation effective : le bien redevient « Disponible » comme au changement
-  // de statut manuel du bail (sauf si un autre bail actif l'occupe). Une
-  // résiliation future ne libère rien tout de suite.
+  // Résiliation effective ET clés remises (H4) : le bien redevient « Disponible »
+  // (sauf si un autre bail actif l'occupe). Sans remise des clés, ou pour une
+  // résiliation future, le bien reste occupé.
   if (
+    keysReturnedAt &&
     end.getTime() <= Date.now() &&
     (lease.status === RentalLeaseStatus.ACTIVE || lease.status === RentalLeaseStatus.SUSPENDED)
   ) {
