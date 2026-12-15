@@ -165,13 +165,20 @@ describe('modeles DOCX standard : structure', () => {
   });
 
   it('les fichiers livres dans assets/modeles_standard sont a jour', () => {
-    // Les 20 modeles de fin de bail ne sont livres qu'apres `build-standard-docx-templates` (lot 0, chef de lot) :
-    // present, un fichier doit etre a jour ; son existence est verifiee par le test suivant.
+    // Les 28 modeles (dont les 20 de fin de bail, lot 5) sont livres et a jour : un contenu modifie
+    // sans relancer `build-standard-docx-templates` fait echouer ce test.
     for (const info of STANDARD_TEMPLATES) {
       const file = path.join(STANDARD_DIR, info.fileName);
-      if (info.docType && LEASE_ENDING_DOC_TYPES.includes(info.docType as never) && !fs.existsSync(file)) continue;
       expect(fs.readFileSync(file).equals(buildStandardTemplate(info.key))).toBe(true);
     }
+  });
+
+  it('les vingt modeles de fin de bail sont livres', () => {
+    const leaseEnding = STANDARD_TEMPLATES.filter(info =>
+      LEASE_ENDING_DOC_TYPES.includes((info.docType ?? '') as never)
+    );
+    expect(leaseEnding).toHaveLength(20);
+    for (const info of leaseEnding) expect(fs.existsSync(path.join(STANDARD_DIR, info.fileName))).toBe(true);
   });
 
   it('les huit modeles d origine sont toujours livres', () => {

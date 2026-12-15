@@ -2,7 +2,8 @@
 /**
  * Spec 053, lot 0 : câblage des 20 documents de fin de bail dans le pipeline de génération
  * existant (numérotation, type de pièce, régénération, route générique, contexte).
- * La génération elle-même est au lot 5 : le squelette répond 501. Prisma est simulé.
+ * La génération elle-même est au lot 5 (tests dans lease-ending-documents.generate.test.ts) : ici,
+ * seul le câblage est vérifié, sur un bail introuvable (404). Prisma est simulé.
  */
 const documentCounterUpsert = jest.fn();
 const rentalDocumentFindFirst = jest.fn();
@@ -155,7 +156,7 @@ describe('régénération', () => {
     });
   });
 
-  it('un document 053 passe par le générateur de fin de bail (501 au lot 0)', async () => {
+  it('un document 053 passe par le générateur de fin de bail (bail introuvable : 404)', async () => {
     rentalDocumentFindFirst.mockResolvedValue({
       id: 'doc-2',
       origin: 'GENERATED',
@@ -165,8 +166,7 @@ describe('régénération', () => {
     });
     const error: any = await regenerateDocument('agency-1', 'doc-2', undefined, 'u').catch(e => e);
     expect(error).toBeInstanceOf(AppError);
-    expect(error.statusCode).toBe(501);
-    expect(error.code).toBe('NOT_IMPLEMENTED');
+    expect(error.statusCode).toBe(404);
   });
 });
 
@@ -180,8 +180,8 @@ describe('route générique POST /documents/generate', () => {
   });
 });
 
-describe('squelettes du lot 5', () => {
-  it('generateLeaseEndingDocument : 501 NOT_IMPLEMENTED', async () => {
+describe('générateur du lot 5 : câblage', () => {
+  it('generateLeaseEndingDocument : bail introuvable = 404', async () => {
     const error: any = await generateLeaseEndingDocument({
       tenantId: 't',
       actorUserId: 'u',
@@ -189,19 +189,19 @@ describe('squelettes du lot 5', () => {
       leaseId: UUID
     }).catch(e => e);
     expect(error).toBeInstanceOf(AppError);
-    expect([error.statusCode, error.code]).toEqual([501, 'NOT_IMPLEMENTED']);
+    expect(error.statusCode).toBe(404);
   });
 
-  it('buildLeaseEndingContext : 501 NOT_IMPLEMENTED', async () => {
+  it('buildLeaseEndingContext : bail introuvable = 404', async () => {
     const error: any = await buildLeaseEndingContext('t', DocumentType.LEASE_END_NOTICE, { leaseId: UUID }).catch(
       e => e
     );
-    expect([error.statusCode, error.code]).toEqual([501, 'NOT_IMPLEMENTED']);
+    expect(error.statusCode).toBe(404);
   });
 
   it('buildDocumentContext délègue les types 053', async () => {
     const error: any = await buildDocumentContext('t', DocumentType.NON_RENEWAL_NOTICE, UUID).catch(e => e);
-    expect([error.statusCode, error.code]).toEqual([501, 'NOT_IMPLEMENTED']);
+    expect(error.statusCode).toBe(404);
   });
 });
 
