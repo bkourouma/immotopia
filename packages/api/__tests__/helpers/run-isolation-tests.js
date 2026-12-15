@@ -76,6 +76,7 @@ const groups = [
     name: 'inventaire WhatsApp',
     files: ['stock-whatsapp-inventaire.test.ts', 'stock-whatsapp-quota-concurrence.test.ts']
   },
+  { name: 'concurrence des fins de bail', files: ['lease-endings-concurrency.db.test.ts'] },
   { name: 'integrite du journal d’audit', files: ['audit-integrity.test.ts'] }
 ];
 
