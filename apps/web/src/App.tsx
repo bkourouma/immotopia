@@ -717,6 +717,17 @@ const DocumentTemplates = lazy(() =>
     default: m.DocumentTemplates
   }))
 );
+// Générateur de documents : catalogue + historique, puis assistant pas-à-pas.
+const DocumentGeneratorPage = lazy(() =>
+  import(/* webpackChunkName: "document-generator" */ './pages/documents/generator/DocumentGeneratorPage').then(m => ({
+    default: m.DocumentGeneratorPage
+  }))
+);
+const DocumentGeneratorWizardPage = lazy(() =>
+  import(/* webpackChunkName: "document-generator" */ './pages/documents/generator/DocumentGeneratorWizardPage').then(
+    m => ({ default: m.DocumentGeneratorWizardPage })
+  )
+);
 const SignaturesPage = lazy(() => import(/* webpackChunkName: "signatures" */ './pages/signatures/SignaturesPage'));
 // Notifications persistantes et messagerie interne (lot 3).
 const NotificationsPage = lazy(
@@ -1152,6 +1163,11 @@ function App() {
                           <Route path="/tenant/:tenantId/settings/formulaires" element={<FormFieldSettingsPage />} />
                           <Route path="/tenant/:tenantId/settings/facturation" element={<TenantBillingSettings />} />
                           <Route path="/tenant/:tenantId/documents/templates" element={<DocumentTemplates />} />
+                          <Route path="/tenant/:tenantId/document-generator" element={<DocumentGeneratorPage />} />
+                          <Route
+                            path="/tenant/:tenantId/document-generator/new/:typeKey"
+                            element={<DocumentGeneratorWizardPage />}
+                          />
                           <Route path="/tenant/:tenantId/signatures" element={<SignaturesPage />} />
                           <Route path="/tenant/:tenantId/notifications-journal" element={<NotificationJournalPage />} />
                           <Route path="/tenant/:tenantId/crm/contacts" element={<Contacts />} />

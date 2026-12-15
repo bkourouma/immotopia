@@ -60,6 +60,8 @@ function buildRouteLabels(): Record<string, string> {
     deposits: t('Dépôts de garantie'),
     documents: t('Documents'),
     templates: t('Modèles'),
+    // Générateur de documents (`/tenant/:id/document-generator[/new/:typeKey]`).
+    'document-generator': t('Générateur de documents'),
 
     // Syndic
     syndics: t('Copropriétés'),
@@ -225,9 +227,11 @@ function currentRouteLabels(): Record<string, string> {
  * Segments dont le sens dépend du segment qui les précède. Sous
  * `comptabilite`, « balance » est la balance générale (et non celle des
  * fournisseurs) et « mandants » les soldes de mandants (et non les agences
- * mandantes du syndic).
+ * mandantes du syndic). Sous `document-generator`, « new » est « Nouveau document ».
  */
 function contextualLabel(segment: string, parent: string | undefined): string | null {
+  // Assistant du générateur : « Nouveau document », et non le « Nouveau » générique.
+  if (parent === 'document-generator' && segment === 'new') return t('Nouveau document');
   if (parent !== 'comptabilite') return null;
   if (segment === 'balance') return t('Balance générale');
   if (segment === 'mandants') return t('Mandants');

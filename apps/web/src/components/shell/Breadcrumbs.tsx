@@ -141,6 +141,16 @@ export function buildCrumbs(pathname: string): Crumb[] {
 
     if (isIdSegment(segment)) return;
 
+    // Assistant du générateur de documents : `/document-generator/new/:typeKey`.
+    //   - `new` n'est pas routé seul (`/document-generator/new` n'existe pas) : crumb de page, sans lien ;
+    //   - la clé de type (`lease-habitation`) n'est pas un identifiant reconnu par `isIdSegment`,
+    //     mais n'apporte rien au fil : elle est absorbée, comme un identifiant.
+    if (segment === 'new' && segments[index - 1] === 'document-generator') {
+      crumbs.push({ label: labelForSegment(segment, segments[index - 1]), to: undefined });
+      return;
+    }
+    if (segments[index - 1] === 'new' && segments[index - 2] === 'document-generator') return;
+
     // « commissions » désigne déjà les commissions des agents
     // (`/finance/commissions`, lot 2) : sous `/sales`, c'est le lot 9 des
     // commissions de vente, un libellé différent pour le même segment.
