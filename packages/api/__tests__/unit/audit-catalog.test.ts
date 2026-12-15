@@ -264,7 +264,9 @@ describe('catalogue d’audit', () => {
       // Profils d'utilisateurs créés par l'agence (lot 1) : ajoutés après la migration.
       'TENANT_ROLE_CREATED',
       'TENANT_ROLE_UPDATED',
-      'TENANT_ROLE_DELETED'
+      'TENANT_ROLE_DELETED',
+      // Générateur de documents (lot 0) : annulation d'un document généré.
+      'DOCUMENT_VOIDED'
     ];
     const fromCatalog = Object.fromEntries(
       Object.entries(AUDIT_CATALOG)

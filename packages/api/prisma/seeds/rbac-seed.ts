@@ -9,6 +9,7 @@ import { seedStockPermissions } from './stock-permissions-seed';
 import { seedSiteManagerRole } from './site-manager-role-seed';
 import { seedSyndicPermissions } from './syndic-permissions-seed';
 import { seedAuditPermissions } from './audit-permissions-seed';
+import { seedDocumentGeneratorPermissions } from './document-generator-permissions-seed';
 import { seedNotificationsPermissions } from './notifications-permissions-seed';
 import { seedPatrimoinePersonalPermissions } from './patrimoine-personal-permissions-seed';
 
@@ -139,6 +140,10 @@ async function seedRBAC() {
   // Lot 041 : role Chef de chantier (STOCK_COUNT + FINANCE_SITE_PROGRESS_RECORD),
   // apres les droits du stock et les droits financiers (deja seedes ci-dessus).
   await seedSiteManagerRole();
+  // Generateur de documents : droit accorde a TOUS les roles d'agence (scope
+  // TENANT) et au super-admin. Apres la creation des roles standards et des roles
+  // Magasinier / Chef de chantier, pour qu'ils l'obtiennent aussi.
+  await seedDocumentGeneratorPermissions();
   await seedSyndicPermissions();
 
   // Journal d'activite de l'agence (ADR-006) : cree la permission AVANT que

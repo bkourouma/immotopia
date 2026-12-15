@@ -239,6 +239,9 @@ const MENU_REQUIREMENTS: Record<string, string[]> = {
   'newsletter-templates': ['COMMUNICATION_VIEW'],
 
   // Paramétrage.
+  // Générateur de documents : droit du socle, accordé par défaut à tous les rôles d'agence ; chaque type
+  // de document re-vérifie sa propre permission côté API.
+  'document-generator': ['DOCUMENT_GENERATOR_USE'],
   documents: ['RENTAL_DOCUMENTS_VIEW'],
   'documents-templates': ['RENTAL_DOCUMENTS_VIEW'],
   // Signatures : l'API ne renvoie que les types de documents que l'utilisateur peut lire (bail, mandat, vente).
