@@ -63,6 +63,7 @@ const RENTAL_TOOLS = [
   'list_lease_documents',
   'propose_rental_document',
   'lease_portfolio',
+  'lease_endings',
   'prepare_lease_expiry_alert'
 ];
 const CORE_TOOLS = [
