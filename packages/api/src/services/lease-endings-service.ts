@@ -289,7 +289,7 @@ export function sortCandidates(
 // ---------------------------------------------------------------------------
 
 /** Superset en base du périmètre (le calcul exact se fait en mémoire). */
-function perimeterWhere(period: ResolvedPeriod, today: Date): Prisma.RentalLeaseWhereInput {
+export function perimeterWhere(period: ResolvedPeriod, today: Date): Prisma.RentalLeaseWhereInput {
   return {
     closed_at: null,
     OR: [

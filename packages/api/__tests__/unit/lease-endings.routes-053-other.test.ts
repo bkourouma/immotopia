@@ -161,9 +161,7 @@ describe.each([
     expectNoShadowing(entries);
   });
 
-  it('chaque handler répond 501 NOT_IMPLEMENTED', async () => {
-    await expectNotImplemented(entries);
-  });
+  // Les trois routeurs d'agence sont livrés (lots 3, 5 et 8) : plus de réponse 501 à vérifier ici.
 
   it('un handler distinct par route', () => {
     const handlers = entries.map(e => e.handles[e.handles.length - 1]);
