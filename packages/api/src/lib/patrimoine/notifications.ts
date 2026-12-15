@@ -12,6 +12,7 @@ import { logAuditEvent, flushAuditEvents } from '../../services/audit-service';
 import { AuditActionKey } from '../../types/audit-types';
 import { MARKER_KIND, alreadyMarkedEntityIds, markNotified } from '../notification-markers';
 import { createSecureLink, revokeSecureLink } from '../secure-links';
+import { isTenantHandledByLeaseEndingsJob } from '../lease-endings/alerts/handled-by-job';
 import {
   CHANNEL_RECIPIENT_SELECT,
   anyChannelEnabled,
@@ -72,12 +73,12 @@ const PROPERTY_DOCUMENT_TYPE_LABELS: Record<PropertyDocumentType, string> = {
  * routeur de canaux (consentements, adresse, numero, canal prefere) + le nom
  * a afficher. `email` est `null` quand le contact n'en a pas.
  */
-interface ExpiringDocumentRecipient extends ChannelRecipient {
+export interface ExpiringDocumentRecipient extends ChannelRecipient {
   name: string;
 }
 
 /** Cles d'evenement des alertes proprietaire : l'e-mail garde sa cle historique, WhatsApp a la sienne. */
-const LEASE_ALERT_TARGETS: ChannelTargets = { email: 'LEASE_ENDING_SOON', whatsapp: 'OWNER_LEASE_ENDING_SOON' };
+export const LEASE_ALERT_TARGETS: ChannelTargets = { email: 'LEASE_ENDING_SOON', whatsapp: 'OWNER_LEASE_ENDING_SOON' };
 const DOCUMENT_ALERT_TARGETS: ChannelTargets = {
   email: 'DOCUMENT_EXPIRY_ALERT',
   whatsapp: 'OWNER_DOCUMENT_EXPIRY_ALERT'
@@ -102,7 +103,7 @@ const DOCUMENT_ALERT_TARGETS: ChannelTargets = {
  * `services/rental-lease-service.ts`), independamment de toute indivision
  * declaree sur le bien.
  */
-async function resolveDocumentOwnerRecipients(
+export async function resolveDocumentOwnerRecipients(
   tenantId: string,
   property: { id: string; ownerUserId: string | null },
   extraTenantClientIds: string[] = []
@@ -185,7 +186,7 @@ async function resolveDocumentOwnerRecipients(
  * (rien n'a ete tente), et pour un document la marque `warningSentAt` serait
  * posee puis retiree pour rien.
  */
-function deliverableRecipients(
+export function deliverableRecipients(
   recipients: ExpiringDocumentRecipient[],
   configs: ChannelConfigs,
   targets: ChannelTargets
@@ -449,7 +450,31 @@ function dateAlertKey(entityId: string, date: Date): string {
  * normalement (proprietaire assigne au bail, pas au bien) n'aurait jamais de
  * destinataire eligible.
  */
-export async function alertExpiringLeases(tenantId: string, options?: { daysAhead?: number; now?: Date }) {
+export async function alertExpiringLeases(
+  tenantId: string,
+  options?: { daysAhead?: number; now?: Date }
+): Promise<{
+  matched: number;
+  sent: number;
+  skippedNoRecipient: number;
+  skippedAlreadySent: number;
+  failed: number;
+  /** Vrai quand l'agence est traitée par la tâche des fins de bail (spec 053, H20) : aucun envoi ici. */
+  skippedHandledByLeaseEndings?: boolean;
+}> {
+  // Spec 053 (H20, correction 4) : les agences qui ont la gestion locative reçoivent les
+  // paliers de la tâche des fins de bail ; l'ancienne alerte à 30 jours serait un doublon.
+  if (await isTenantHandledByLeaseEndingsJob(tenantId)) {
+    return {
+      matched: 0,
+      sent: 0,
+      skippedNoRecipient: 0,
+      skippedAlreadySent: 0,
+      failed: 0,
+      skippedHandledByLeaseEndings: true
+    };
+  }
+
   const daysAhead = options?.daysAhead ?? 30;
   const now = options?.now ?? new Date();
   const maxDate = new Date(now);
@@ -469,7 +494,9 @@ export async function alertExpiringLeases(tenantId: string, options?: { daysAhea
       end_date: true,
       property_id: true,
       owner_client_id: true,
-      property: { select: { internalReference: true, ownerUserId: true } }
+      property: { select: { internalReference: true, ownerUserId: true, title: true } },
+      // Select explicite : jamais l'objet User complet (il porte passwordHash).
+      primaryRenter: { select: { user: { select: { fullName: true } } } }
     }
   });
 
@@ -522,6 +549,10 @@ export async function alertExpiringLeases(tenantId: string, options?: { daysAhea
 
     const leaseLabel = `${lease.lease_number} — ${lease.property?.internalReference ?? ''}`;
     const leaseEndDate = new Date(lease.end_date).toLocaleDateString('fr-FR', { timeZone: 'UTC' });
+    // Variables complètes du gabarit propriétaire : sans elles, trois lignes resteraient vides.
+    const tenantName = lease.primaryRenter?.user?.fullName?.trim() || '';
+    const propertyTitle = lease.property?.title ?? '';
+    const nextStep = t('Le bail arrive à échéance, contactez l’agence pour préparer la suite.');
 
     let deliveredCount = 0;
     for (const recipient of deliverable) {
@@ -530,7 +561,16 @@ export async function alertExpiringLeases(tenantId: string, options?: { daysAhea
         recipient,
         configs,
         targets: LEASE_ALERT_TARGETS,
-        variables: { contactName: recipient.name, ownerName: recipient.name, leaseLabel, leaseEndDate, agencyName },
+        variables: {
+          contactName: recipient.name,
+          ownerName: recipient.name,
+          leaseLabel,
+          leaseEndDate,
+          agencyName,
+          tenantName,
+          propertyTitle,
+          nextStep
+        },
         journal: { relatedEntity: { type: 'RentalLease', id: lease.id } }
       });
       if (delivery.sent) {

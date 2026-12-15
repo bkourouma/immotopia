@@ -34,6 +34,8 @@ jest.mock('../../src/utils/database', () => ({
 }));
 jest.mock('../../src/services/audit-service', () => ({ logAuditEvent: jest.fn(), recordAuditEvent: jest.fn() }));
 jest.mock('../../src/lib/signature/cancel', () => ({ cancelOpenRequestsForTarget: jest.fn() }));
+// Le contrôleur lit le droit RENTAL_LITIGATION_VIEW (pièces de contentieux, spec 053).
+jest.mock('../../src/services/permission-service', () => ({ hasPermission: jest.fn(async () => false) }));
 
 import { updateLeaseHandler } from '../../src/controllers/rental-controller';
 import { generateDocument } from '../../src/services/rental-document-service';

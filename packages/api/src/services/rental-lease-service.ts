@@ -9,7 +9,10 @@ import {
   PropertyStatus,
   PropertyTransactionMode,
   RentalBillingFrequency,
-  CrmContactType
+  CrmContactType,
+  RentalLeaseType,
+  LeaseRenewalMode,
+  LeaseEventType
 } from '@prisma/client';
 import { emailService } from './email-service';
 import { getEmailNotificationConfig } from './email-notification-config-service';
@@ -25,6 +28,9 @@ import { repriceUnstartedInstallmentsTx } from '../lib/lease-lifecycle/service';
 import { cancelOpenRequestsForTarget } from '../lib/signature/cancel';
 import { assertNoLeaseOverlapTx } from '../lib/lease-lifecycle/period-overlap';
 import { env } from '../config/env';
+import { assertLeaseWritable } from '../lib/lease-endings/lease-guards';
+import { computeDurationMonths } from '../lib/lease-endings/lease-duration';
+import { terminateLease } from '../lib/lease-lifecycle/service';
 
 /**
  * Les documents d'un bail sortent via `toRentalDocumentDto` : jamais de chemin
@@ -34,6 +40,31 @@ function withPublicDocuments<T>(lease: T): T {
   const documents = (lease as { documents?: Array<Record<string, unknown>> } | null)?.documents;
   if (!lease || !Array.isArray(documents)) return lease;
   return { ...lease, documents: documents.map(toRentalDocumentDto) } as T;
+}
+
+/** Types de bien dont la location relève du bail professionnel (même règle que `resolveLeaseDocumentType`). */
+const PROFESSIONAL_PROPERTY_TYPES = ['BUREAU', 'BOUTIQUE_COMMERCIAL', 'ENTREPOT_INDUSTRIEL'];
+
+/**
+ * Valeurs par défaut de fin de bail à la création (spec 053, H2) : type déduit du bien,
+ * reconduction prérenseignée (tacite en habitation, accord exprès en professionnel),
+ * durée en mois. Tolérant : un bien sans type donne HABITATION.
+ */
+function defaultEndingTerms(propertyType: unknown, startDate: Date, endDate: Date | null | undefined) {
+  const professional = PROFESSIONAL_PROPERTY_TYPES.includes(String(propertyType));
+  return {
+    lease_type: professional ? RentalLeaseType.PROFESSIONAL : RentalLeaseType.HABITATION,
+    renewal_mode: professional ? LeaseRenewalMode.EXPRESS_AGREEMENT : LeaseRenewalMode.TACIT,
+    duration_months: computeDurationMonths(startDate, endDate)
+  };
+}
+
+/**
+ * Filtre des documents inclus dans un bail : les pièces de contentieux
+ * (`legal_case_id` non nul) exigent RENTAL_LITIGATION_VIEW (spec 053, sécurité).
+ */
+function documentsInclude(canViewLitigation: boolean, extra: Record<string, unknown> = {}) {
+  return { ...extra, where: canViewLitigation ? undefined : { legal_case_id: null } };
 }
 
 /**
@@ -46,7 +77,8 @@ function withPublicDocuments<T>(lease: T): T {
 export async function createLease(
   tenantId: string,
   data: CreateLeaseRequest,
-  actorUserId: string
+  actorUserId: string,
+  canViewLitigation: boolean = false
 ): Promise<LeaseDetail> {
   // Generate lease number if not provided
   // Annotation explicite : sans elle, la reaffectation dans la boucle plus bas
@@ -290,6 +322,7 @@ export async function createLease(
             penalty_cap_amount: data.penaltyCapAmount || null,
             notes: data.notes || null,
             terms_json: (data.termsJson || null) as any,
+            ...defaultEndingTerms(property.propertyType, data.startDate, data.endDate),
             created_by_user_id: actorUserId
           },
           include: {
@@ -309,7 +342,7 @@ export async function createLease(
             },
             coRenters: true,
             deposit: true,
-            documents: true
+            documents: documentsInclude(canViewLitigation)
           }
         });
         await syncLotActivationsTx(tx, tenantId, { propertyIds: [data.propertyId] }, { actorUserId });
@@ -700,7 +733,11 @@ export async function createLease(
  * @param leaseId - Lease ID
  * @returns Lease detail or null if not found
  */
-export async function getLeaseById(tenantId: string, leaseId: string): Promise<LeaseDetail | null> {
+export async function getLeaseById(
+  tenantId: string,
+  leaseId: string,
+  canViewLitigation: boolean = false
+): Promise<LeaseDetail | null> {
   const lease = await prisma.rentalLease.findFirst({
     where: {
       id: leaseId,
@@ -774,6 +811,8 @@ export async function getLeaseById(tenantId: string, leaseId: string): Promise<L
       },
       deposit: true,
       documents: {
+        // Pièces de contentieux : réservées à RENTAL_LITIGATION_VIEW.
+        where: canViewLitigation ? undefined : { legal_case_id: null },
         orderBy: {
           created_at: 'desc'
         },
@@ -864,6 +903,11 @@ export async function listLeases(
     propertyId?: string;
     primaryRenterClientId?: string;
     search?: string;
+    endFrom?: Date;
+    endTo?: Date;
+    archived?: 'exclude' | 'only' | 'include';
+    sort?: 'leaseNumber' | 'endDate';
+    order?: 'asc' | 'desc';
   },
   pagination?: {
     page?: number;
@@ -890,6 +934,29 @@ export async function listLeases(
   if (search) {
     applyLeaseSearch(where, search);
   }
+
+  // Échéance : `end_date` dans l'intervalle (bornes incluses, jours UTC).
+  if (filters?.endFrom || filters?.endTo) {
+    where.end_date = {
+      ...(filters.endFrom ? { gte: filters.endFrom } : {}),
+      ...(filters.endTo ? { lte: filters.endTo } : {})
+    };
+  }
+
+  // Baux archivés : exclus par défaut (spec 053, critère 11).
+  const archived = filters?.archived ?? 'exclude';
+  if (archived === 'exclude') {
+    where.archived_at = null;
+  } else if (archived === 'only') {
+    where.archived_at = { not: null };
+  }
+
+  const order = filters?.order ?? 'desc';
+  // Tri par fin : les baux sans fin (durée indéterminée) en dernier dans les deux sens.
+  const orderBy: any[] =
+    filters?.sort === 'endDate'
+      ? [{ end_date: { sort: order, nulls: 'last' } }, { lease_number: order }]
+      : [{ lease_number: order }];
 
   const page = pagination?.page || 1;
   const limit = pagination?.limit || 50;
@@ -925,9 +992,7 @@ export async function listLeases(
           }
         }
       },
-      orderBy: {
-        lease_number: 'desc'
-      },
+      orderBy,
       skip,
       take: limit
     }),
@@ -957,8 +1022,12 @@ export async function updateLease(
   tenantId: string,
   leaseId: string,
   data: UpdateLeaseRequest,
-  actorUserId: string
+  actorUserId: string,
+  canViewLitigation: boolean = false
 ): Promise<LeaseDetail & { installmentsRepriced: number }> {
+  // Bail clos : lecture seule, avant toute écriture.
+  await assertLeaseWritable(prisma, tenantId, leaseId);
+
   // Verify lease exists and belongs to tenant
   const existingLease = await prisma.rentalLease.findFirst({
     where: {
@@ -1035,7 +1104,7 @@ export async function updateLease(
         },
         coRenters: true,
         deposit: true,
-        documents: true
+        documents: documentsInclude(canViewLitigation)
       }
     });
 
@@ -1122,8 +1191,13 @@ export async function updateLeaseStatus(
   tenantId: string,
   leaseId: string,
   newStatus: RentalLeaseStatus,
-  actorUserId: string
+  actorUserId: string,
+  canViewLitigation: boolean = false,
+  options?: { keysReturnedAt?: string }
 ): Promise<LeaseDetail> {
+  // Bail clos : lecture seule, avant toute écriture.
+  await assertLeaseWritable(prisma, tenantId, leaseId);
+
   // Get existing lease
   const existingLease = await prisma.rentalLease.findFirst({
     where: {
@@ -1147,12 +1221,45 @@ export async function updateLeaseStatus(
 
   const allowedStatuses = validTransitions[existingLease.status];
   if (!allowedStatuses.includes(newStatus)) {
+    // Un bail qui n'a pas commencé ne se termine pas : on l'annule.
+    if (existingLease.status === RentalLeaseStatus.DRAFT && newStatus === RentalLeaseStatus.ENDED) {
+      throw new BadRequestError(t("Ce bail n'a pas encore commencé : annulez-le."));
+    }
     throw new BadRequestError(
       t('Changement de statut invalide : de {{from}} à {{to}}', {
         from: leaseStatusLabel(existingLease.status),
         to: leaseStatusLabel(newStatus)
       })
     );
+  }
+
+  // Fin posée à la main (correction 2, spec 053) : c'est une résiliation. Elle passe par le
+  // service de cycle de vie (événement TERMINATION, échéances annulées, prorata, solde de
+  // tout compte). Une résiliation déjà enregistrée (date future) n'est pas refaite : seul le
+  // statut change, comme avant.
+  // Hypothèse métier : faute de saisie, date d'effet = aujourd'hui et initiative « d'un commun accord ».
+  // `terminateLease` libère lui-même le bien quand `keysReturnedAt` est fourni.
+  let terminationAlreadyRecorded = false;
+  if (newStatus === RentalLeaseStatus.ENDED) {
+    const alreadyTerminated = await prisma.leaseEvent.count({
+      where: { tenantId, leaseId, type: LeaseEventType.TERMINATION }
+    });
+    terminationAlreadyRecorded = alreadyTerminated > 0;
+    if (alreadyTerminated === 0) {
+      const today = new Date().toISOString().slice(0, 10);
+      await terminateLease(
+        tenantId,
+        leaseId,
+        {
+          noticeDate: today,
+          effectiveDate: today,
+          initiatedBy: 'MUTUAL',
+          summary: 'Bail terminé manuellement',
+          ...(options?.keysReturnedAt ? { keysReturnedAt: options.keysReturnedAt } : {})
+        },
+        actorUserId
+      );
+    }
   }
 
   // Update status — activation ou fin du bail : decompte du logement (D1)
@@ -1175,7 +1282,10 @@ export async function updateLeaseStatus(
         tenant_id: tenantId
       },
       data: {
-        status: newStatus
+        status: newStatus,
+        ...(terminationAlreadyRecorded && options?.keysReturnedAt
+          ? { keys_returned_at: new Date(options.keysReturnedAt) }
+          : {})
       },
       include: {
         property: {
@@ -1194,7 +1304,7 @@ export async function updateLeaseStatus(
         },
         coRenters: true,
         deposit: true,
-        documents: true
+        documents: documentsInclude(canViewLitigation)
       }
     });
     await syncLotActivationsTx(
@@ -1221,9 +1331,12 @@ export async function updateLeaseStatus(
     await cancelSignatureRequestsOfLease(tenantId, leaseId, actorUserId);
   }
 
-  // When lease ends or is canceled, revert property status to AVAILABLE if no other active leases
+  // Annulation : le bien est libéré. Fin de bail : il ne l'est qu'à la remise des clés (H4),
+  // c'est-à-dire seulement si `keysReturnedAt` est fourni. Quand `terminateLease` vient d'être
+  // appelé, c'est lui qui a libéré le bien : une seule libération par appel.
   if (
-    (newStatus === RentalLeaseStatus.ENDED || newStatus === RentalLeaseStatus.CANCELED) &&
+    (newStatus === RentalLeaseStatus.CANCELED ||
+      (newStatus === RentalLeaseStatus.ENDED && options?.keysReturnedAt && terminationAlreadyRecorded)) &&
     (existingLease.status === RentalLeaseStatus.ACTIVE || existingLease.status === RentalLeaseStatus.SUSPENDED)
   ) {
     const otherActiveLeases = await prisma.rentalLease.count({
@@ -1283,6 +1396,9 @@ export async function addCoRenter(
   renterClientId: string,
   actorUserId: string
 ): Promise<LeaseDetail> {
+  // Bail clos : lecture seule, avant toute écriture.
+  await assertLeaseWritable(prisma, tenantId, leaseId);
+
   // Verify lease exists and belongs to tenant
   const lease = await prisma.rentalLease.findFirst({
     where: {
@@ -1380,6 +1496,9 @@ export async function removeCoRenter(
   renterClientId: string,
   actorUserId: string
 ): Promise<void> {
+  // Bail clos : lecture seule, avant toute écriture.
+  await assertLeaseWritable(prisma, tenantId, leaseId);
+
   // Verify lease exists and belongs to tenant
   const lease = await prisma.rentalLease.findFirst({
     where: {
@@ -1465,6 +1584,9 @@ export async function listCoRenters(tenantId: string, leaseId: string) {
  * @param actorUserId - User deleting the lease
  */
 export async function deleteLease(tenantId: string, leaseId: string, actorUserId: string): Promise<void> {
+  // Bail clos : lecture seule, avant toute écriture.
+  await assertLeaseWritable(prisma, tenantId, leaseId);
+
   // Verify lease exists and belongs to tenant
   const lease = await prisma.rentalLease.findFirst({
     where: {

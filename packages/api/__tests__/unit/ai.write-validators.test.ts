@@ -14,6 +14,7 @@ const mockCreateLease = jest.fn();
 const mockLoggerWarn = jest.fn();
 
 jest.mock('../../src/utils/database', () => ({ prisma: {} }));
+jest.mock('../../src/services/permission-service', () => ({ hasPermission: jest.fn(async () => false) }));
 jest.mock('../../src/utils/logger', () => ({
   logger: { info: jest.fn(), warn: (...a: unknown[]) => mockLoggerWarn(...a), error: jest.fn(), debug: jest.fn() }
 }));

@@ -50,6 +50,9 @@ describe('listLeases — recherche', () => {
 
   it('sans recherche (ou recherche vide), aucun filtre OR', async () => {
     await listLeases('tenant-A', { search: '   ' });
-    expect(mockPrisma.rentalLease.findMany.mock.calls[0][0].where).toEqual({ tenant_id: 'tenant-A' });
+    expect(mockPrisma.rentalLease.findMany.mock.calls[0][0].where).toEqual({
+      tenant_id: 'tenant-A',
+      archived_at: null
+    });
   });
 });

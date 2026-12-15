@@ -18,14 +18,25 @@ import { parsePagination } from '../utils/pagination-helper';
 import { parseEnumParam } from '../utils/query-params';
 import { createLeaseSchema, updateLeaseSchema } from '../lib/rental/schemas';
 import { parseLeaseListExtras } from '../lib/rental/lease-list-filters';
+import { dayEnd, dayStart } from '../utils/list-query-schemas';
+import { hasPermission } from '../services/permission-service';
 
 const updateLeaseStatusSchema = z.object({
-  status: z.enum(['DRAFT', 'ACTIVE', 'SUSPENDED', 'ENDED', 'CANCELED'])
+  status: z.enum(['DRAFT', 'ACTIVE', 'SUSPENDED', 'ENDED', 'CANCELED']),
+  /** Remise des clés (H4) : libère le bien à la fin du bail. */
+  keysReturnedAt: z.string().datetime().optional()
 });
 
 const addCoRenterSchema = z.object({
   renterClientId: z.string().min(1)
 });
+
+/** Pièces de contentieux (053) : visibles seulement avec RENTAL_LITIGATION_VIEW. */
+async function canViewLitigation(req: Request, tenantId: string): Promise<boolean> {
+  const userId = req.user?.userId;
+  if (!userId) return false;
+  return hasPermission(userId, 'RENTAL_LITIGATION_VIEW', tenantId);
+}
 
 function requireActorUserId(req: Request): string {
   const actorUserId = req.user?.userId;
@@ -69,7 +80,7 @@ export const createLeaseHandler = asyncHandler(async (req: Request, res: Respons
     throw new BadRequestError('Date de déménagement invalide');
   }
 
-  const lease = await createLease(tenantId, leaseData, actorUserId);
+  const lease = await createLease(tenantId, leaseData, actorUserId, await canViewLitigation(req, tenantId));
 
   res.status(201).json({
     success: true,
@@ -85,7 +96,7 @@ export const getLeaseHandler = asyncHandler(async (req: Request, res: Response) 
   const tenantId = getTenantIdFromRequest(req);
   const { leaseId } = req.params;
 
-  const lease = await getLeaseById(tenantId, leaseId);
+  const lease = await getLeaseById(tenantId, leaseId, await canViewLitigation(req, tenantId));
 
   if (!lease) {
     throw new NotFoundError('Bail non trouvé');
@@ -103,7 +114,7 @@ export const getLeaseHandler = asyncHandler(async (req: Request, res: Response) 
  */
 export const listLeasesHandler = asyncHandler(async (req: Request, res: Response) => {
   const tenantId = getTenantIdFromRequest(req);
-  const { status, propertyId, primaryRenterClientId, search } = req.query;
+  const { status, propertyId, primaryRenterClientId } = req.query;
 
   const filters: any = {};
   const statusFilter = parseEnumParam(status, RentalLeaseStatus, 'status');
@@ -116,9 +127,14 @@ export const listLeasesHandler = asyncHandler(async (req: Request, res: Response
   if (primaryRenterClientId) {
     filters.primaryRenterClientId = primaryRenterClientId as string;
   }
-  if (search) {
-    filters.search = parseLeaseListExtras(req.query).search;
-  }
+  // Paramètres de recherche, d'échéance, d'archivage et de tri : 400 si l'un est invalide.
+  const extras = parseLeaseListExtras(req.query);
+  if (extras.search) filters.search = extras.search;
+  if (extras.endFrom) filters.endFrom = dayStart(extras.endFrom);
+  if (extras.endTo) filters.endTo = dayEnd(extras.endTo);
+  if (extras.archived) filters.archived = extras.archived;
+  if (extras.sort) filters.sort = extras.sort;
+  if (extras.order) filters.order = extras.order;
 
   const { page, limit } = parsePagination(req.query);
 
@@ -172,7 +188,7 @@ export const updateLeaseHandler = asyncHandler(async (req: Request, res: Respons
     }
   }
 
-  const lease = await updateLease(tenantId, leaseId, updateData, actorUserId);
+  const lease = await updateLease(tenantId, leaseId, updateData, actorUserId, await canViewLitigation(req, tenantId));
 
   res.json({
     success: true,
@@ -194,7 +210,14 @@ export const updateLeaseStatusHandler = asyncHandler(async (req: Request, res: R
   // Validate request body
   const validatedData = updateLeaseStatusSchema.parse(req.body);
 
-  const lease = await updateLeaseStatus(tenantId, leaseId, validatedData.status as RentalLeaseStatus, actorUserId);
+  const lease = await updateLeaseStatus(
+    tenantId,
+    leaseId,
+    validatedData.status as RentalLeaseStatus,
+    actorUserId,
+    await canViewLitigation(req, tenantId),
+    { keysReturnedAt: validatedData.keysReturnedAt }
+  );
 
   res.json({
     success: true,

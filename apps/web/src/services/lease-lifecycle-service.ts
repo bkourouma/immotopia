@@ -72,11 +72,18 @@ export interface RenewLeaseRequest {
   newRent?: number;
   newCharges?: number;
   summary?: string;
+  /** Spec 053 : produit l'avenant de renouvellement. */
+  generateAddendum?: boolean;
+  /** Spec 053 : envoi en signature électronique (exige `generateAddendum`). */
+  sendForSignature?: boolean;
 }
 
 export interface RenewLeaseData {
   renewal: LeaseEvent;
   revision: LeaseEvent | null;
+  /** Spec 053 : null si l'avenant n'a pas été demandé ou n'a pas pu être généré. */
+  addendumDocumentId?: string | null;
+  signatureRequestId?: string | null;
 }
 
 export interface AddAmendmentRequest {
@@ -93,6 +100,8 @@ export interface TerminateLeaseRequest {
   initiatedBy: LeaseEventInitiator;
   moveOutDate?: string;
   summary?: string;
+  /** Spec 053 (H4) : remise des clés, ISO 8601. Absent : le bien reste occupé. */
+  keysReturnedAt?: string;
 }
 
 export type ExitInspectionStatus = 'NONE' | 'DRAFT' | 'FINALIZED';

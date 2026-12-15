@@ -140,9 +140,14 @@ export const LeaseLifecyclePanel: React.FC<LeaseLifecyclePanelProps> = ({
   };
 
   const handleRenewal = async (data: RenewLeaseRequest) => {
-    await renewLease(tenantId, leaseId, data);
+    const result = await renewLease(tenantId, leaseId, data);
     setRenewalOpen(false);
     message.success(t('Bail renouvelé'));
+    if (data.generateAddendum && !result?.addendumDocumentId) {
+      message.warning(t("Le renouvellement est enregistré, mais l'avenant n'a pas pu être généré."));
+    } else if (result?.signatureRequestId) {
+      message.success(t('L’avenant a été envoyé en signature électronique.'));
+    }
     await refreshAfterAction();
   };
 

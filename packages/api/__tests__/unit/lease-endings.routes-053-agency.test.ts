@@ -111,7 +111,7 @@ function mockRes() {
   return res;
 }
 
-describe.each(SUITES)('spec 053 — routeur $name', ({ router, expected }) => {
+describe.each(SUITES)('spec 053 — routeur $name', ({ name, router, expected }) => {
   const found = routesOf(router);
 
   it('déclare exactement les routes attendues', () => {
@@ -144,7 +144,9 @@ describe.each(SUITES)('spec 053 — routeur $name', ({ router, expected }) => {
     });
   });
 
-  it('chaque handler squelette répond 501 NOT_IMPLEMENTED', async () => {
+  // Le routeur « lease-endings » est livré (lot 1) : ses handlers ne sont plus des squelettes.
+  const skeletonIt = name === 'lease-endings' ? it.skip : it;
+  skeletonIt('chaque handler squelette répond 501 NOT_IMPLEMENTED', async () => {
     for (const f of found) {
       const handler = f.handlers[f.handlers.length - 1];
       const next = jest.fn();

@@ -11,6 +11,14 @@ import {
   UpdateLeaseRequest,
   RentalLease
 } from '../../services/rental-service';
+import {
+  getLeaseEndingTerms,
+  updateLeaseEndingTerms,
+  type LeaseEndingTerms,
+  type UpdateLeaseEndingTermsInput
+} from '../../services/lease-endings-service';
+import { LeaseEndingTermsForm } from '../../components/rental/lease-endings/LeaseEndingTermsForm';
+import { diffTerms, termsToInput } from '../../components/rental/lease-endings/lease-ending-labels';
 import { t } from '../../i18n/t';
 import { PageHeader } from '../../components/primitives/PageHeader';
 import { SkeletonDetail } from '../../components/primitives/Skeleton';
@@ -23,10 +31,21 @@ export const LeaseFormPage: React.FC = () => {
   const initialPropertyId = (location.state as { propertyId?: string })?.propertyId;
   const [lease, setLease] = useState<RentalLease | null>(null);
   const [loading, setLoading] = useState(false);
+  // Bloc « Durée et fin du bail » : en création, seuls les champs modifiés sont envoyés
+  // (le serveur préremplit type, reconduction et durée) ; en modification, `endingBase`
+  // est l'état chargé et seul l'écart est envoyé.
+  const [endingTerms, setEndingTerms] = useState<LeaseEndingTerms | null>(null);
+  const [endingValue, setEndingValue] = useState<UpdateLeaseEndingTermsInput>({});
 
   useEffect(() => {
     if (leaseId && tenantId) {
       loadLease();
+      getLeaseEndingTerms(tenantId, leaseId)
+        .then(data => {
+          setEndingTerms(data);
+          setEndingValue(termsToInput(data));
+        })
+        .catch(err => console.error('Error loading lease ending terms:', err));
     }
   }, [leaseId, tenantId]);
 
@@ -54,9 +73,34 @@ export const LeaseFormPage: React.FC = () => {
   const handleSubmit = async (data: CreateLeaseRequest | UpdateLeaseRequest) => {
     if (!tenantId) return;
 
+    const endingBody = diffTerms(endingTerms ? termsToInput(endingTerms) : {}, endingValue);
+    const hasEndingChanges = Object.keys(endingBody).length > 0;
+    const endingFailed = () =>
+      message.warning(
+        t(
+          "Le bail est créé, mais les informations de fin de bail n'ont pas pu être enregistrées : complétez-les depuis sa fiche."
+        ),
+        8
+      );
+
     // Errors propagate to LeaseForm, which renders them.
     if (leaseId) {
       const response = await updateLease(tenantId, leaseId, data as UpdateLeaseRequest);
+      if (hasEndingChanges) {
+        try {
+          await updateLeaseEndingTerms(tenantId, leaseId, endingBody);
+        } catch (err) {
+          console.error('Error saving lease ending terms:', err);
+          message.warning(
+            t(
+              "Le bail est enregistré, mais les informations de fin de bail n'ont pas pu être enregistrées : réessayez depuis sa fiche."
+            ),
+            8
+          );
+          navigate(`/tenant/${tenantId}/rental/leases/${leaseId}`);
+          return;
+        }
+      }
       // Dit combien d'échéances à venir ont suivi le nouveau loyer (BUG-2026-11-03-018).
       const recalculees = response?.installmentsRepriced ?? 0;
       if (recalculees > 0) {
@@ -72,7 +116,18 @@ export const LeaseFormPage: React.FC = () => {
         message.success(t('Bail enregistré'));
       }
     } else {
-      await createLease(tenantId, data as CreateLeaseRequest);
+      const created = await createLease(tenantId, data as CreateLeaseRequest);
+      const createdId = created?.data?.id;
+      if (hasEndingChanges && createdId) {
+        try {
+          await updateLeaseEndingTerms(tenantId, createdId, endingBody);
+        } catch (err) {
+          console.error('Error saving lease ending terms:', err);
+          endingFailed();
+          navigate(`/tenant/${tenantId}/rental/leases/${createdId}`);
+          return;
+        }
+      }
       message.success(t('Bail créé'));
     }
     navigate(`/tenant/${tenantId}/rental/leases`);
@@ -115,6 +170,20 @@ export const LeaseFormPage: React.FC = () => {
             onClose={() => setError(null)}
           />
         )}
+
+        <Card title={t('Durée et fin du bail')}>
+          <LeaseEndingTermsForm
+            idPrefix="lease-form-ending"
+            value={endingValue}
+            onChange={setEndingValue}
+            readOnly={Boolean(leaseId && lease?.closed_at)}
+            warnings={endingTerms?.warnings}
+            startDate={leaseId ? lease?.start_date?.slice(0, 10) : undefined}
+            endDate={leaseId && lease ? (lease.end_date ? lease.end_date.slice(0, 10) : null) : undefined}
+            effectiveLandlordNoticeMonths={endingTerms?.effectiveLandlordNoticeMonths}
+            effectiveTenantNoticeMonths={endingTerms?.effectiveTenantNoticeMonths}
+          />
+        </Card>
 
         {leaseId ? (
           <Card>
