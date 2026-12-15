@@ -4783,6 +4783,7 @@
   "Le numéro de réception et l'opérateur ne s'appliquent qu'au paiement mobile money.": "The receiving number and operator only apply to mobile money payments.",
   "Le numéro de téléphone du payeur n'est pas un numéro mobile ivoirien valide.": "The payer’s phone number is not a valid Ivorian mobile number.",
   "Le numéro de téléphone est obligatoire pour payer.": "A phone number is required to pay.",
+  "Le numéro du document est déjà utilisé. Veuillez réessayer.": "The document number is already in use. Please try again.",
   "Le pack indiqué n'autorise pas cette extension.": "The selected pack does not allow this extension.",
   "Le pack Patrimoine couvre les biens détenus en propre : la création d’un mandat exige le pack Agence.": "The Patrimoine pack covers wholly-owned properties: creating a mandate requires the Agence pack.",
   "Le pack Patrimoine couvre les biens détenus en propre : les commissions de négociateurs sur mandat exigent le pack Agence.": "The Patrimoine pack covers wholly-owned properties: negotiator commissions on mandates require the Agence pack.",
