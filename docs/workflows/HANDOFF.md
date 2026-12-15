@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Générateur de documents (`orch/2026-12-15-generateur-documents`) — 2026-12-15
+
+**État** — Branche d'intégration poussée, PR vers `main` ouverte, à fusionner par l'utilisateur ; rien n'est déployé. Deux migrations additives (`20261215090000_generated_documents`, `20261215090100_document_generator_permission`) à appliquer au déploiement. Les lots de travail sont des branches `orch/2026-12-15-gendoc-lot-*` (conservées). Worktrees sous `D:\APP\Immobillier-worktrees\gendoc-*` (jonctions `node_modules` à retirer avec `cmd /c rmdir` avant tout `git worktree remove`).
+
+**Fait** — Menu « Générateur de documents » (`/tenant/:tenantId/document-generator`, assistant `/new/:typeKey`) : catalogue de 241 types en 12 catégories (définitions TypeScript dans `packages/api/src/services/document-generator/definitions/`), moteur PDF/DOCX, préremplissage depuis les données de l'agence, historique numéroté `DG-AAAA-NNNN` avec annulation. Permission `DOCUMENT_GENERATOR_USE` (tous les rôles d'agence sauf réservés), chaque type revérifie sa permission. Recherche documentaire : `docs/generateur-documents/` (CATALOGUE, SOURCES, README). Traductions en/ar, classeur des fonctionnalités (+19 lignes), aide intégrée.
+
+**Reste / pièges** — Non vérifié : migrations contre une vraie base, `npm run test:isolation`, SQL brut de `nextGeneratedNumber` (mocké), recette navigateur. Arabe saisi dans un PDF sort en « ? » ; gabarits en français seulement ; traductions arabes non relues par un humain. Ne jamais lancer `i18n:extract --prune` côté API (supprimerait ~5 000 traductions du catalogue). Hypothèses métier à valider : gabarits génériques Côte d'Ivoire/OHADA marqués « Modèle indicatif », points juridiques « à vérifier » dans SOURCES.md, permissions des documents d'assurance (`MAINTENANCE_ADMIN`).
+
 ## Profils d'utilisateurs de l'agence, défauts de recette et menu sans droits lisibles — fusionnés (2026-12-14)
 
 **État** — PR #280 (profils, `ec755834`), #282 (menu quand les droits ne se lisent pas, `6b83d513`) et #281 (journal des invitations, messages 429 traduits, rôles de la fiche admin) fusionnées dans `main` le 2026-12-14 sur accord explicite de l'utilisateur, CI verte (8 contrôles) avant chaque fusion. **Rien n'est déployé.** Le déploiement attend l'accord de l'utilisateur : une migration additive `20261212090000_tenant_custom_roles`, aucun seed, aucune variable. Spec `specs/052-profils-utilisateurs/spec.md` ; dossier du chantier hors git dans le checkout principal : `.orchestration/2026-12-12-profils-utilisateurs/` (suivi, contrat d'API, rapport de recette) ; fiches `BUG-2026-12-12-001` à `-018` dans `.agent-bus/bugs/`.

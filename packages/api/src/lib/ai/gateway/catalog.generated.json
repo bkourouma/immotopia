@@ -244,6 +244,50 @@
       "sensitive": false
     },
     {
+      "id": "GET /api/tenants/:tenantId/document-generator/catalog",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/document-generator/catalog",
+      "pathParams": [],
+      "module": "document-generator",
+      "summary": "document-generator / catalog",
+      "permissions": ["DOCUMENT_GENERATOR_USE"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "GET /api/tenants/:tenantId/document-generator/entities/:entity",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/document-generator/entities/:entity",
+      "pathParams": ["entity"],
+      "module": "document-generator",
+      "summary": "document-generator / entities / {entity}",
+      "permissions": ["DOCUMENT_GENERATOR_USE"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "GET /api/tenants/:tenantId/document-generator/history",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/document-generator/history",
+      "pathParams": [],
+      "module": "document-generator",
+      "summary": "document-generator / history",
+      "permissions": ["DOCUMENT_GENERATOR_USE"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "GET /api/tenants/:tenantId/document-generator/history/:id/download",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/document-generator/history/:id/download",
+      "pathParams": ["id"],
+      "module": "document-generator",
+      "summary": "document-generator / history / {id} / download",
+      "permissions": ["DOCUMENT_GENERATOR_USE"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
       "id": "GET /api/tenants/:tenantId/document-identity",
       "method": "GET",
       "path": "/api/tenants/:tenantId/document-identity",
@@ -5310,6 +5354,28 @@
       "module": "crm",
       "summary": "create tag (crm / tags)",
       "permissions": ["CRM_CONTACTS_EDIT"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "POST /api/tenants/:tenantId/document-generator/generate",
+      "method": "POST",
+      "path": "/api/tenants/:tenantId/document-generator/generate",
+      "pathParams": [],
+      "module": "document-generator",
+      "summary": "document-generator / generate",
+      "permissions": ["DOCUMENT_GENERATOR_USE"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "POST /api/tenants/:tenantId/document-generator/prefill",
+      "method": "POST",
+      "path": "/api/tenants/:tenantId/document-generator/prefill",
+      "pathParams": [],
+      "module": "document-generator",
+      "summary": "document-generator / prefill",
+      "permissions": ["DOCUMENT_GENERATOR_USE"],
       "anyOfPermissions": null,
       "sensitive": false
     },

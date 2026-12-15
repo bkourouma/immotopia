@@ -840,6 +840,25 @@ export const receiptResendRateLimiter = rateLimit({
   legacyHeaders: false
 });
 
+/**
+ * Générateur de documents : génération (rendu PDF/DOCX + écriture de fichier + numéro). 30 par minute
+ * par utilisateur et par agence ; posé APRÈS `authenticate` / `requireTenantAccess` (clé disponible).
+ */
+export const documentGenerateRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  keyGenerator: req => `document-generate:${userTenantKey(req)}`,
+  handler: (_req, res) => {
+    res.status(429).json({
+      success: false,
+      code: 'RATE_LIMITED',
+      message: t('Trop de documents générés en peu de temps. Réessayez dans une minute.')
+    });
+  },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
 /** Lot S4 : exécution manuelle d'une programmation d'appels de charges (relit et réécrit les répartitions budgétaires). 10 par minute. */
 export const chargeScheduleExecuteRateLimiter = rateLimit({
   windowMs: 60 * 1000,
