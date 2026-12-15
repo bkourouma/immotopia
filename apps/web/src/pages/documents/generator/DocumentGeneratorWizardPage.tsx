@@ -46,11 +46,7 @@ export const DocumentGeneratorWizardPage: React.FC = () => {
 
   return (
     <div>
-      <PageHeader
-        title={type.label}
-        subtitle={type.description}
-        breadcrumbs={[{ label: t('Générateur de documents'), to: catalogPath }, { label: type.label }]}
-      />
+      <PageHeader title={type.label} subtitle={type.description} />
       <GeneratorWizard key={type.key} tenantId={tenantId} type={type} />
     </div>
   );

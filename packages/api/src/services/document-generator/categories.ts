@@ -11,7 +11,11 @@ export const CATEGORY_LABELS: Record<string, string> = {
   travaux: 'Travaux et maintenance',
   administratif: 'Administratif',
   financier: 'Financier',
-  juridique: 'Juridique'
+  juridique: 'Juridique',
+  'etat-des-lieux': 'États des lieux et inventaires',
+  promotion: 'Promotion et commercial',
+  assurance: 'Assurance et sinistres',
+  diagnostics: 'Diagnostics et conformité'
 };
 
 /** Ordre d'affichage des catégories dans le catalogue. */
