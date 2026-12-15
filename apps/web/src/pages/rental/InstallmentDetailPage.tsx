@@ -1,6 +1,6 @@
 ﻿import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Card, Row, Col, Typography, Descriptions, Space, Table } from 'antd';
+import { Button, Card, Row, Col, Typography, Descriptions, Space, Table } from 'antd';
 import { DollarOutlined, CalendarOutlined } from '@ant-design/icons';
 import { getInstallment, RentalInstallment, AffectationEcheance } from '../../services/rental-service';
 import { InstallmentPaymentLinksPanel } from '../../components/rental/InstallmentPaymentLinksPanel';
@@ -16,6 +16,7 @@ import { StatusTag } from '../../components/primitives';
 import { libelleMethodePaiement } from '../../lib/rental-payment-status';
 import { deviseAffichee, libellePeriodeEcheance } from '../../lib/rental-labels';
 import { useMyMenuAccess } from '../../hooks/useMenuAccess';
+import OpenLegalCaseModal from '../../components/rental/lease-endings/OpenLegalCaseModal';
 
 import { activeLocale } from '../../i18n/format';
 const { Text } = Typography;
@@ -28,6 +29,7 @@ export const InstallmentDetailPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [remindersRefresh, setRemindersRefresh] = useState(0);
+  const [legalModalOpen, setLegalModalOpen] = useState(false);
 
   useEffect(() => {
     if (tenantId && installmentId) {
@@ -98,6 +100,12 @@ export const InstallmentDetailPage: React.FC = () => {
     String(installment.status) === 'CANCELED'
       ? 0
       : Math.round((totalDue - Number(installment.amount_paid || 0)) * 100) / 100;
+  // Échéance impayée : ni soldée ni annulée, avec un reste dû ; ouverture réservée à RENTAL_LITIGATION_MANAGE.
+  const canOpenLegalCase =
+    ready &&
+    (permissions === null || permissions.has('RENTAL_LITIGATION_MANAGE')) &&
+    !['PAID', 'CANCELED'].includes(String(installment.status)) &&
+    remaining > 0;
   const affectations = (installment.payments ?? [])
     .slice()
     .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
@@ -127,16 +135,21 @@ export const InstallmentDetailPage: React.FC = () => {
           ]}
           extra={
             tenantId && installmentId && ready ? (
-              <InstallmentReminderButton
-                tenantId={tenantId}
-                installmentId={installmentId}
-                periodLabel={libellePeriodeEcheance(installment.period_month, installment.period_year)}
-                remaining={remaining}
-                status={installment.status}
-                leaseStatus={installment.lease?.status}
-                canAllocate={permissions === null || permissions.has('RENTAL_PAYMENTS_ALLOCATE')}
-                onSent={() => setRemindersRefresh(k => k + 1)}
-              />
+              <Space wrap>
+                {canOpenLegalCase && (
+                  <Button onClick={() => setLegalModalOpen(true)}>{t('Ouvrir un dossier contentieux')}</Button>
+                )}
+                <InstallmentReminderButton
+                  tenantId={tenantId}
+                  installmentId={installmentId}
+                  periodLabel={libellePeriodeEcheance(installment.period_month, installment.period_year)}
+                  remaining={remaining}
+                  status={installment.status}
+                  leaseStatus={installment.lease?.status}
+                  canAllocate={permissions === null || permissions.has('RENTAL_PAYMENTS_ALLOCATE')}
+                  onSent={() => setRemindersRefresh(k => k + 1)}
+                />
+              </Space>
             ) : undefined
           }
         />
@@ -266,6 +279,20 @@ export const InstallmentDetailPage: React.FC = () => {
           />
         )}
       </Space>
+      {tenantId && canOpenLegalCase && (
+        <OpenLegalCaseModal
+          tenantId={tenantId}
+          leaseId={installment.lease_id}
+          open={legalModalOpen}
+          sourceInstallmentId={installment.id}
+          defaultReason="UNPAID_RENT"
+          onClose={() => setLegalModalOpen(false)}
+          onOpened={legalCase => {
+            setLegalModalOpen(false);
+            navigate(`/tenant/${tenantId}/rental/legal-cases/${legalCase.id}`);
+          }}
+        />
+      )}
     </>
   );
 };
