@@ -1,51 +1,91 @@
-import { asyncHandler, AppError } from '../middleware/error-middleware';
+import type { Request, Response } from 'express';
+import { asyncHandler, BadRequestError } from '../middleware/error-middleware';
+import {
+  contestNoticeSchema,
+  makeNoticeEffectiveSchema,
+  noticeInputSchema,
+  noticeRegisterQuerySchema,
+  noticeUpdateSchema,
+  notifyNoticeSchema,
+  withdrawNoticeSchema
+} from '../lib/lease-endings/notices/notice-schemas';
+import {
+  checkLeaseNotice,
+  contestNotice,
+  createLeaseNotice,
+  getNotice,
+  listLeaseNotices,
+  listNotices,
+  makeNoticeEffective,
+  notifyNotice,
+  updateNotice,
+  withdrawNotice
+} from '../services/lease-notices-service';
 
 /**
- * Congés et préavis, registre — spec 053, lot 2 (contrats : contracts.md §2).
+ * Congés et préavis, registre — spec 053, lot 2 (contracts.md §2).
  *
- * SQUELETTE du lot 0 : chaque handler répond 501. Le lot 2 remplit les
- * corps ; les noms exportés sont figés (le routeur les importe tels quels).
+ * Schéma zod strict appelé en tête (`.parse()`), erreurs typées du service
+ * remontées par `asyncHandler` : aucun `try/catch` ici. Les identifiants de
+ * chemin sont vérifiés par le service (mal formé = 404).
  */
-const notImplemented = (): never => {
-  throw new AppError('Fonction non disponible.', 501, 'NOT_IMPLEMENTED');
-};
+function tenantIdOf(req: Request): string {
+  const tenantId = req.tenantContext?.tenantId || req.params.tenantId;
+  if (!tenantId) throw new BadRequestError('Contexte agence requis.');
+  return tenantId;
+}
 
-export const listNoticesHandler = asyncHandler(async (_req, _res) => {
-  notImplemented();
+const actorOf = (req: Request): string | undefined => req.user?.userId;
+
+export const listNoticesHandler = asyncHandler(async (req: Request, res: Response) => {
+  const query = noticeRegisterQuerySchema.parse(req.query ?? {});
+  const result = await listNotices(tenantIdOf(req), query);
+  res.json({ success: true, data: result.items, pagination: result.pagination });
 });
 
-export const listLeaseNoticesHandler = asyncHandler(async (_req, _res) => {
-  notImplemented();
+export const listLeaseNoticesHandler = asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await listLeaseNotices(tenantIdOf(req), req.params.leaseId) });
 });
 
-export const createLeaseNoticeHandler = asyncHandler(async (_req, _res) => {
-  notImplemented();
+export const createLeaseNoticeHandler = asyncHandler(async (req: Request, res: Response) => {
+  const body = noticeInputSchema.parse(req.body ?? {});
+  const data = await createLeaseNotice(tenantIdOf(req), req.params.leaseId, body, actorOf(req));
+  res.status(201).json({ success: true, data });
 });
 
-export const checkLeaseNoticeHandler = asyncHandler(async (_req, _res) => {
-  notImplemented();
+export const checkLeaseNoticeHandler = asyncHandler(async (req: Request, res: Response) => {
+  const body = noticeInputSchema.parse(req.body ?? {});
+  res.json({ success: true, data: await checkLeaseNotice(tenantIdOf(req), req.params.leaseId, body) });
 });
 
-export const getNoticeHandler = asyncHandler(async (_req, _res) => {
-  notImplemented();
+export const getNoticeHandler = asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await getNotice(tenantIdOf(req), req.params.noticeId) });
 });
 
-export const updateNoticeHandler = asyncHandler(async (_req, _res) => {
-  notImplemented();
+export const updateNoticeHandler = asyncHandler(async (req: Request, res: Response) => {
+  const body = noticeUpdateSchema.parse(req.body ?? {});
+  res.json({ success: true, data: await updateNotice(tenantIdOf(req), req.params.noticeId, body, actorOf(req)) });
 });
 
-export const notifyNoticeHandler = asyncHandler(async (_req, _res) => {
-  notImplemented();
+export const notifyNoticeHandler = asyncHandler(async (req: Request, res: Response) => {
+  const body = notifyNoticeSchema.parse(req.body ?? {});
+  res.json({ success: true, data: await notifyNotice(tenantIdOf(req), req.params.noticeId, body, actorOf(req)) });
 });
 
-export const contestNoticeHandler = asyncHandler(async (_req, _res) => {
-  notImplemented();
+export const contestNoticeHandler = asyncHandler(async (req: Request, res: Response) => {
+  const body = contestNoticeSchema.parse(req.body ?? {});
+  res.json({ success: true, data: await contestNotice(tenantIdOf(req), req.params.noticeId, body, actorOf(req)) });
 });
 
-export const withdrawNoticeHandler = asyncHandler(async (_req, _res) => {
-  notImplemented();
+export const withdrawNoticeHandler = asyncHandler(async (req: Request, res: Response) => {
+  const body = withdrawNoticeSchema.parse(req.body ?? {});
+  res.json({ success: true, data: await withdrawNotice(tenantIdOf(req), req.params.noticeId, body, actorOf(req)) });
 });
 
-export const makeNoticeEffectiveHandler = asyncHandler(async (_req, _res) => {
-  notImplemented();
+export const makeNoticeEffectiveHandler = asyncHandler(async (req: Request, res: Response) => {
+  const body = makeNoticeEffectiveSchema.parse(req.body ?? {});
+  res.json({
+    success: true,
+    data: await makeNoticeEffective(tenantIdOf(req), req.params.noticeId, body, actorOf(req))
+  });
 });
