@@ -249,6 +249,13 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
     return num.toLocaleString(activeLocale(), { useGrouping: true, maximumFractionDigits: 0 });
   };
 
+  const refuserNegatif = (_rule: unknown, value: unknown) => {
+    const nombre = Number(String(value ?? '').replace(/\s/g, ''));
+    return value !== undefined && value !== null && value !== '' && nombre < 0
+      ? Promise.reject(new Error(t('Cette valeur ne peut pas être négative.')))
+      : Promise.resolve();
+  };
+
   const parseNumber = (value: string): string => {
     return value.replace(/\s/g, '');
   };
@@ -694,15 +701,23 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
           <Row gutter={16}>
             {selectedType !== PropertyType.TERRAIN && (
               <Col xs={24} sm={12}>
-                <Form.Item label={t('Surface principale (m²)')} name="surfaceArea">
-                  <InputNumber inputMode="decimal" style={{ width: '100%' }} placeholder={t('Ex: 75')} />
+                <Form.Item
+                  label={t('Surface principale (m²)')}
+                  name="surfaceArea"
+                  rules={[{ type: 'number', min: 0, message: t('Cette valeur ne peut pas être négative.') }]}
+                >
+                  <InputNumber inputMode="decimal" min={0} style={{ width: '100%' }} placeholder={t('Ex: 75')} />
                 </Form.Item>
               </Col>
             )}
             {shouldShowUsefulSurface(selectedType || property?.propertyType || PropertyType.APPARTEMENT) && (
               <Col xs={24} sm={12}>
-                <Form.Item label={t('Surface utile (m²)')} name="surfaceUseful">
-                  <InputNumber inputMode="decimal" style={{ width: '100%' }} placeholder={t('Ex: 65')} />
+                <Form.Item
+                  label={t('Surface utile (m²)')}
+                  name="surfaceUseful"
+                  rules={[{ type: 'number', min: 0, message: t('Cette valeur ne peut pas être négative.') }]}
+                >
+                  <InputNumber inputMode="decimal" min={0} style={{ width: '100%' }} placeholder={t('Ex: 65')} />
                 </Form.Item>
               </Col>
             )}
@@ -792,7 +807,11 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                   {!hideRentAndFees && (
                     <>
                       <Col xs={24} sm={8}>
-                        <Form.Item label={isSale ? t('Prix de vente') : t('Loyer mensuel')} name="price">
+                        <Form.Item
+                          label={isSale ? t('Prix de vente') : t('Loyer mensuel')}
+                          name="price"
+                          rules={[{ validator: refuserNegatif }]}
+                        >
                           <Input
                             inputMode="numeric"
                             autoComplete="off"
@@ -809,6 +828,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                         <Form.Item
                           label={isSale ? t('Charges de copropriété') : t('Charges (provision mensuelle)')}
                           name="fees"
+                          rules={[{ validator: refuserNegatif }]}
                         >
                           <Input
                             inputMode="numeric"
@@ -829,7 +849,7 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
                       l'API — c'est le choix qui disparaît, pas la donnée. */}
                   {isRental && (
                     <Col xs={24} sm={8}>
-                      <Form.Item label={t('Dépôt de garantie')} name="deposit">
+                      <Form.Item label={t('Dépôt de garantie')} name="deposit" rules={[{ validator: refuserNegatif }]}>
                         <Input
                           inputMode="numeric"
                           autoComplete="off"
@@ -858,24 +878,67 @@ export const PropertyForm: React.FC<PropertyFormProps> = ({
           <Card title={t('5. Caractéristiques physiques')}>
             <Row gutter={16}>
               <Col xs={24} sm={12}>
-                <Form.Item label={t('Nombre de pièces')} name="rooms">
-                  <InputNumber inputMode="numeric" style={{ width: '100%' }} placeholder={t('Ex: 3')} />
+                <Form.Item
+                  label={t('Nombre de pièces')}
+                  name="rooms"
+                  rules={[
+                    { type: 'number', min: 0, message: t('Cette valeur ne peut pas être négative.') },
+                    { type: 'integer', message: t('Cette valeur doit être un nombre entier.') }
+                  ]}
+                >
+                  <InputNumber
+                    inputMode="numeric"
+                    min={0}
+                    precision={0}
+                    style={{ width: '100%' }}
+                    placeholder={t('Ex: 3')}
+                  />
                 </Form.Item>
               </Col>
               <Col xs={24} sm={12}>
-                <Form.Item label={t('Chambres')} name="bedrooms">
-                  <InputNumber inputMode="numeric" style={{ width: '100%' }} placeholder={t('Ex: 2')} />
+                <Form.Item
+                  label={t('Chambres')}
+                  name="bedrooms"
+                  rules={[
+                    { type: 'number', min: 0, message: t('Cette valeur ne peut pas être négative.') },
+                    { type: 'integer', message: t('Cette valeur doit être un nombre entier.') }
+                  ]}
+                >
+                  <InputNumber
+                    inputMode="numeric"
+                    min={0}
+                    precision={0}
+                    style={{ width: '100%' }}
+                    placeholder={t('Ex: 2')}
+                  />
                 </Form.Item>
               </Col>
               <Col xs={24} sm={12}>
-                <Form.Item label={t('Salles de bain / WC')} name="bathrooms">
-                  <InputNumber inputMode="numeric" style={{ width: '100%' }} placeholder={t('Ex: 1')} />
+                <Form.Item
+                  label={t('Salles de bain / WC')}
+                  name="bathrooms"
+                  rules={[
+                    { type: 'number', min: 0, message: t('Cette valeur ne peut pas être négative.') },
+                    { type: 'integer', message: t('Cette valeur doit être un nombre entier.') }
+                  ]}
+                >
+                  <InputNumber
+                    inputMode="numeric"
+                    min={0}
+                    precision={0}
+                    style={{ width: '100%' }}
+                    placeholder={t('Ex: 1')}
+                  />
                 </Form.Item>
               </Col>
               {selectedType === PropertyType.MAISON_VILLA && (
                 <Col xs={24} sm={12}>
-                  <Form.Item label={t('Surface terrain (m²)')} name="surfaceTerrain">
-                    <InputNumber inputMode="decimal" style={{ width: '100%' }} placeholder={t('Ex: 500')} />
+                  <Form.Item
+                    label={t('Surface terrain (m²)')}
+                    name="surfaceTerrain"
+                    rules={[{ type: 'number', min: 0, message: t('Cette valeur ne peut pas être négative.') }]}
+                  >
+                    <InputNumber inputMode="decimal" min={0} style={{ width: '100%' }} placeholder={t('Ex: 500')} />
                   </Form.Item>
                 </Col>
               )}

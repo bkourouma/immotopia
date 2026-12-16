@@ -43,10 +43,10 @@ export const createTicketSchema = z.object({
     .min(3, 'Le titre doit contenir au moins 3 caractères')
     .max(200, 'Le titre ne peut pas dépasser 200 caractères'),
   category: z.enum(['PLUMBING', 'ELECTRICITY', 'AC', 'OTHER'], {
-    error: () => ({ message: 'Catégorie invalide. Valeurs autorisées: PLUMBING, ELECTRICITY, AC, OTHER' })
+    error: () => ({ message: 'Catégorie invalide. Valeurs autorisées : Plomberie, Électricité, Climatisation, Autre.' })
   }),
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'], {
-    error: () => ({ message: 'Priorité invalide. Valeurs autorisées: LOW, MEDIUM, HIGH, URGENT' })
+    error: () => ({ message: 'Priorité invalide. Valeurs autorisées : Faible, Moyenne, Élevée, Urgente.' })
   }),
   description: z
     .string()
@@ -82,12 +82,14 @@ export const updateTenantTicketSchema = z.object({
     .optional(),
   category: z
     .enum(['PLUMBING', 'ELECTRICITY', 'AC', 'OTHER'], {
-      error: () => ({ message: 'Catégorie invalide. Valeurs autorisées: PLUMBING, ELECTRICITY, AC, OTHER' })
+      error: () => ({
+        message: 'Catégorie invalide. Valeurs autorisées : Plomberie, Électricité, Climatisation, Autre.'
+      })
     })
     .optional(),
   priority: z
     .enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'], {
-      error: () => ({ message: 'Priorité invalide. Valeurs autorisées: LOW, MEDIUM, HIGH, URGENT' })
+      error: () => ({ message: 'Priorité invalide. Valeurs autorisées : Faible, Moyenne, Élevée, Urgente.' })
     })
     .optional(),
   description: z
@@ -108,6 +110,9 @@ export const createCommentSchema = z.object({
     .max(5000, 'Le commentaire ne peut pas dépasser 5000 caractères')
 });
 
+/** Numéro de téléphone : chiffres, espaces, +, -, ., parenthèses (6 à 30 caractères), jamais de lettres, au moins un chiffre. */
+const PHONE_PATTERN = /^\+?(?=.*\d)[\d\s().-]{6,30}$/;
+
 /**
  * Schema for creating a maintenance vendor
  */
@@ -116,7 +121,13 @@ export const createVendorSchema = z.object({
     .string()
     .min(2, 'Le nom doit contenir au moins 2 caractères')
     .max(200, 'Le nom ne peut pas dépasser 200 caractères'),
-  phone: z.string().max(50, 'Le numéro de téléphone ne peut pas dépasser 50 caractères').optional(),
+  phone: z
+    .string()
+    .trim()
+    .max(50, 'Le numéro de téléphone ne peut pas dépasser 50 caractères')
+    .regex(PHONE_PATTERN, 'Numéro de téléphone invalide.')
+    .optional()
+    .or(z.literal('')),
   email: z
     .string()
     .email("L'adresse email doit être valide")
@@ -139,7 +150,13 @@ export const updateVendorSchema = z.object({
     .min(2, 'Le nom doit contenir au moins 2 caractères')
     .max(200, 'Le nom ne peut pas dépasser 200 caractères')
     .optional(),
-  phone: z.string().max(50, 'Le numéro de téléphone ne peut pas dépasser 50 caractères').optional(),
+  phone: z
+    .string()
+    .trim()
+    .max(50, 'Le numéro de téléphone ne peut pas dépasser 50 caractères')
+    .regex(PHONE_PATTERN, 'Numéro de téléphone invalide.')
+    .optional()
+    .or(z.literal('')),
   email: z
     .string()
     .email("L'adresse email doit être valide")

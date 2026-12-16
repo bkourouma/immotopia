@@ -66,20 +66,26 @@ const transactionModesSchema = z
 const titleSchema = z
   .string({ error: typeErrors({ required: 'Le titre du bien est requis.' }) })
   .trim()
-  .min(1, 'Le titre du bien est requis.');
+  .min(1, 'Le titre du bien est requis.')
+  .max(200);
 
 const addressSchema = z
   .string({ error: typeErrors({ invalid: "L'adresse du bien doit être un texte." }) })
+  .max(500)
   .nullable()
   .optional();
 
 const descriptionSchema = z
   .string({ error: typeErrors({ invalid: 'La description du bien doit être un texte.' }) })
+  .max(10000)
   .nullable()
   .optional();
 
 const uuidOptional = z.string().guid().optional();
-const numberOptional = z.number().nullable().optional();
+/** Montant ou mesure : jamais négatif (surface, prix, charges, nombre de pièces). */
+const nonNegativeOptional = z.number().min(0).nullable().optional();
+/** Nombre de pièces, de chambres ou de salles de bain : entier positif ou nul. */
+const countOptional = z.number().int().min(0).nullable().optional();
 
 /** Champs communs a la creation et a la mise a jour (tous facultatifs). */
 const writablePropertyFields = {
@@ -88,19 +94,22 @@ const writablePropertyFields = {
   ownerEmail: z.string().email().optional(),
   description: descriptionSchema,
   address: addressSchema,
-  locationZone: z.string().nullable().optional(),
-  latitude: numberOptional,
-  longitude: numberOptional,
+  locationZone: z.string().max(200).nullable().optional(),
+  latitude: z.number().min(-90).max(90).nullable().optional(),
+  longitude: z.number().min(-180).max(180).nullable().optional(),
   transactionModes: transactionModesSchema,
-  price: numberOptional,
-  fees: numberOptional,
-  currency: z.string().optional(),
-  surfaceArea: numberOptional,
-  surfaceUseful: numberOptional,
-  surfaceTerrain: numberOptional,
-  rooms: numberOptional,
-  bedrooms: numberOptional,
-  bathrooms: numberOptional,
+  price: nonNegativeOptional,
+  fees: nonNegativeOptional,
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3,4}$/)
+    .optional(),
+  surfaceArea: nonNegativeOptional,
+  surfaceUseful: nonNegativeOptional,
+  surfaceTerrain: nonNegativeOptional,
+  rooms: countOptional,
+  bedrooms: countOptional,
+  bathrooms: countOptional,
   // Colonne facultative : un bien cree sans « Meuble » est stocke a null et le
   // formulaire renvoie cette valeur telle quelle a la mise a jour.
   furnishingStatus: z.nativeEnum(PropertyFurnishingStatus).nullable().optional(),

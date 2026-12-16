@@ -68,4 +68,15 @@ describe('createMandateHandler', () => {
     const payload = JSON.stringify(res.json.mock.calls[0][0]);
     expect(payload).not.toMatch(/prisma|property-mandate-service|D:\/APP/i);
   });
+
+  it('rejette une date de fin antérieure à la date de début en 400 sans toucher au service', async () => {
+    const { res } = await run({
+      propertyId: '7252991d-9621-4d28-b54b-790da8477df5',
+      startDate: '2027-01-10',
+      endDate: '2027-01-01'
+    });
+    expect(createMandate).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json.mock.calls[0][0]).toMatchObject({ success: false, code: 'VALIDATION_ERROR' });
+  });
 });
