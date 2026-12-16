@@ -29,6 +29,8 @@ import {
   supplierReturn,
   transfer
 } from './promoteur-extras-stock';
+import { fundPaymentTx } from './treasury-funding';
+import { fundCashOutflowForTx } from './treasury-funding';
 
 interface ExtraSiteSpec {
   code: 'ORC' | 'LAG';
@@ -457,7 +459,10 @@ async function prepareSite(env: Env, book: StockBook, spec: ExtraSiteSpec, siteN
         createdByUserId: admin
       })
     );
-    await env.run(tx => suppliers.validateSupplierPaymentTx(tx, tenantId, pay.id, admin));
+    await env.run(async tx => {
+      await fundPaymentTx(tx, tenantId, pay.id);
+      return suppliers.validateSupplierPaymentTx(tx, tenantId, pay.id, admin);
+    });
     await prisma.supplierPayment.update({ where: { id: pay.id }, data: { validatedAt: payDate } });
   };
 
@@ -483,7 +488,10 @@ async function prepareSite(env: Env, book: StockBook, spec: ExtraSiteSpec, siteN
             createdByUserId: admin
           })
         );
-        await env.run(tx => contractors.validateContractorPaymentTx(tx, tenantId, pay.id, admin));
+        await env.run(async tx => {
+          await fundCashOutflowForTx(tx, tenantId, 'contractorPayment', pay.id);
+          return contractors.validateContractorPaymentTx(tx, tenantId, pay.id, admin);
+        });
         await prisma.contractorPayment.update({ where: { id: pay.id }, data: { validatedAt: pending.date } });
       }
     }

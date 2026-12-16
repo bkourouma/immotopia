@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { uuidPathParamSchema as sharedUuidPathParamSchema } from './schemas';
+import { MAX_MONEY_AMOUNT } from './schemas-suppliers';
 
 /**
  * Validation Zod des onze points d'entrée des tâcherons — lot 4, quatrième
@@ -94,7 +95,10 @@ export const createContractorContractSchema = z
     // (types-lot4-contractors.ts) et `contractors.ts`, `createContractorContractTx`.
     costCategoryId: z.string().guid('Identifiant de poste de dépense invalide.'),
     reference: z.string().min(1, 'La référence du marché est obligatoire.'),
-    agreedAmount: z.number().positive('Le montant convenu du marché doit être strictement positif.'),
+    agreedAmount: z
+      .number()
+      .positive('Le montant convenu du marché doit être strictement positif.')
+      .max(MAX_MONEY_AMOUNT, 'Le montant est trop élevé.'),
     signedDate: z.coerce.date({ error: () => ({ message: 'Date de signature du marché invalide.' }) })
   })
   .strict();
@@ -114,7 +118,10 @@ export const createProgressStatementSchema = z
     // Positif, jamais borné par le marché : un dépassement est accepté, pas
     // refusé (contrat, en-tête). La borne « > 0 » n'est qu'une contrainte de
     // forme, la seule que ce niveau doit poser.
-    amount: z.number().positive('Le montant de la situation doit être strictement positif.'),
+    amount: z
+      .number()
+      .positive('Le montant de la situation doit être strictement positif.')
+      .max(MAX_MONEY_AMOUNT, 'Le montant est trop élevé.'),
     description: z.string().min(1, 'La description de la situation est obligatoire.')
   })
   .strict();
@@ -131,7 +138,10 @@ export type CreateProgressStatementInput = z.infer<typeof createProgressStatemen
 export const createContractorPaymentSchema = z
   .object({
     paymentDate: z.coerce.date({ error: () => ({ message: 'Date de règlement invalide.' }) }),
-    amount: z.number().positive('Le montant du règlement doit être strictement positif.')
+    amount: z
+      .number()
+      .positive('Le montant du règlement doit être strictement positif.')
+      .max(MAX_MONEY_AMOUNT, 'Le montant est trop élevé.')
   })
   .strict();
 

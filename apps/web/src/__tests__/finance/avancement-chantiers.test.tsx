@@ -35,9 +35,18 @@ const LIGNES = [
     zone: 'Angré',
     status: 'IN_PROGRESS',
     progressPercent: 70,
+    closedAt: null,
     lastEntryDate: '2026-09-15T00:00:00.000Z'
   },
-  { id: 's2', name: 'Résidence Palmiers', zone: null, status: 'PLANNED', progressPercent: 0, lastEntryDate: null }
+  {
+    id: 's2',
+    name: 'Résidence Palmiers',
+    zone: null,
+    status: 'PLANNED',
+    progressPercent: 0,
+    closedAt: null,
+    lastEntryDate: null
+  }
 ];
 const RELEVE = {
   id: 'r1',

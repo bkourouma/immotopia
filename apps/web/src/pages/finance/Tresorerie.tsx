@@ -49,6 +49,7 @@ import {
   PageHeader,
   StateBlock,
   MoneyValue,
+  formatMoney,
   StatCard,
   DataView,
   DataCard,
@@ -639,12 +640,16 @@ export const Tresorerie: React.FC = () => {
     staleTime: STALE_TIME.list
   });
 
+  // Doit précéder le retour anticipé ci-dessous (règle des hooks).
+  const idCompteDepart = Form.useWatch('fromTreasuryAccountId', formulaireVirement);
+
   if (!tenantId) {
     return <StateBlock variant="empty" title={t('Aucune agence sélectionnée')} />;
   }
 
   const comptes = comptesQuery.data ?? [];
   const comptesActifs = comptes.filter(c => c.isActive);
+  const compteDepart = comptes.find(c => c.id === idCompteDepart);
 
   // --- Comptes : création et modification ----------------------------------
 
@@ -763,7 +768,7 @@ export const Tresorerie: React.FC = () => {
       fermerModalVirement();
     } catch (err: any) {
       if (err?.errorFields) return;
-      message.error(err?.response?.data?.message || t('L’enregistrement du virement a échoué.'));
+      message.error(err?.response?.data?.message || t('L’enregistrement du virement a échoué.'), 8);
     } finally {
       setEnregistrementVirement(false);
     }
@@ -784,7 +789,7 @@ export const Tresorerie: React.FC = () => {
       setVirementAAnnuler(null);
       setMotifAnnulationVirement('');
     } catch (err: any) {
-      message.error(err?.response?.data?.message || t("L'annulation du virement a échoué."));
+      message.error(err?.response?.data?.message || t("L'annulation du virement a échoué."), 8);
     } finally {
       setAnnulationVirementEnCours(false);
     }
@@ -832,7 +837,7 @@ export const Tresorerie: React.FC = () => {
       fermerModalVersement();
     } catch (err: any) {
       if (err?.errorFields) return;
-      message.error(err?.response?.data?.message || t('L’enregistrement du versement a échoué.'));
+      message.error(err?.response?.data?.message || t('L’enregistrement du versement a échoué.'), 8);
     } finally {
       setEnregistrementVersement(false);
     }
@@ -1074,6 +1079,13 @@ export const Tresorerie: React.FC = () => {
             name="fromTreasuryAccountId"
             label={t('Compte de départ')}
             rules={[{ required: true, message: t('Le compte de départ est obligatoire.') }]}
+            extra={
+              compteDepart
+                ? t('Solde disponible : {{solde}}. Un virement supérieur au solde est refusé.', {
+                    solde: formatMoney(compteDepart.balance)
+                  })
+                : t('Un virement supérieur au solde du compte de départ est refusé.')
+            }
           >
             <Select
               showSearch

@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { resolveRange, uuidPathParamSchema as sharedUuidPathParamSchema } from './schemas';
+
 import { zCsvEnum, zSearch } from '../../utils/list-query-schemas';
+
+/** Plafond d'un montant saisi : la colonne est un Decimal(14,2), au-dela la base leve une erreur 500 (FIN-01). */
+export const MAX_MONEY_AMOUNT = 999_999_999_999;
 
 /**
  * Validation Zod des dix points d'entrée fournisseurs — lot 2, dernière
@@ -115,9 +119,16 @@ export type SuppliersBalanceQuery = z.infer<typeof suppliersBalanceQuerySchema>;
  */
 const supplierInvoiceLineSchema = z.object({
   label: z.string().min(1, 'Le libellé de la ligne est obligatoire.'),
-  amount: z.number().positive('Le montant de la ligne doit être positif.'),
+  amount: z
+    .number()
+    .positive('Le montant de la ligne doit être positif.')
+    .max(MAX_MONEY_AMOUNT, 'Le montant est trop élevé.'),
   quantity: z.number().positive('La quantité doit être positive.').nullish(),
-  unitPrice: z.number().nonnegative('Le prix unitaire ne peut pas être négatif.').nullish()
+  unitPrice: z
+    .number()
+    .nonnegative('Le prix unitaire ne peut pas être négatif.')
+    .max(MAX_MONEY_AMOUNT, 'Le montant est trop élevé.')
+    .nullish()
 });
 
 const costAllocationInputSchema = z.object({
@@ -126,7 +137,10 @@ const costAllocationInputSchema = z.object({
   // `siteId` unique de la requete reste accepte, et sert de repli.
   siteId: z.string().guid('Identifiant de chantier invalide.').optional(),
   costCategoryId: z.string().guid('Identifiant de poste de dépense invalide.'),
-  amount: z.number().positive('Le montant imputé doit être positif.')
+  amount: z
+    .number()
+    .positive('Le montant imputé doit être positif.')
+    .max(MAX_MONEY_AMOUNT, 'Le montant est trop élevé.')
 });
 
 /**
@@ -146,7 +160,11 @@ export const createSupplierInvoiceSchema = z
     // l'affichait, et ne le transmettait pas — un refus silencieux pour une
     // redondance. Fourni, il est verifie contre la somme des lignes plutot que
     // cru sur parole.
-    amount: z.number().positive('Le montant de la facture doit être positif.').optional(),
+    amount: z
+      .number()
+      .positive('Le montant de la facture doit être positif.')
+      .max(MAX_MONEY_AMOUNT, 'Le montant est trop élevé.')
+      .optional(),
     siteId: z.string().guid('Identifiant de chantier invalide.').nullable().optional(),
     lines: z.array(supplierInvoiceLineSchema).optional().default([]),
     allocations: z.array(costAllocationInputSchema).optional().default([])
@@ -205,18 +223,28 @@ export type VoidSupplierInvoiceInput = z.infer<typeof voidSupplierInvoiceSchema>
 
 const supplierPaymentAllocationSchema = z.object({
   invoiceId: z.string().guid('Identifiant de facture invalide.'),
-  amount: z.number().positive('Le montant imputé doit être positif.')
+  amount: z
+    .number()
+    .positive('Le montant imputé doit être positif.')
+    .max(MAX_MONEY_AMOUNT, 'Le montant est trop élevé.')
 });
 
 export const createSupplierPaymentSchema = z.object({
   paymentDate: z.coerce.date({ error: () => ({ message: 'Date de règlement invalide.' }) }),
-  amount: z.number().positive('Le montant du règlement doit être positif.'),
+  amount: z
+    .number()
+    .positive('Le montant du règlement doit être positif.')
+    .max(MAX_MONEY_AMOUNT, 'Le montant est trop élevé.'),
   // Colonne obligatoire en base (`SupplierPayment.method`), absente du
   // contrat gelé de `CreateSupplierPaymentTx` (voir l'en-tête de
   // `lib/finance/suppliers.ts`) : le domaine écrit toujours 'OTHER' à sa
   // place. Le champ reste exigé ici pour respecter `openapi.yaml`, même s'il
   // n'est pas transmis au domaine.
-  method: z.string().min(1, 'Le mode de règlement est obligatoire.'),
+  // Valeurs connues seulement (FIN-02) : une chaîne libre ("FOO", ou "CASH@<id>"
+  // qui s'imbriquerait dans le codage `MODE@compte` de la colonne) n'a aucun sens.
+  method: z.enum(['CASH', 'BANK_TRANSFER', 'CHECK', 'MOBILE_MONEY', 'CARD', 'OTHER'], {
+    error: () => ({ message: 'Le mode de règlement est invalide.' })
+  }),
   // Compte de trésorerie qui paie (caisse, banque, Mobile Money). Facultatif :
   // à défaut, le compte par défaut de la nature qui correspond au mode. Le
   // serveur le vérifie (agence, actif, nature compatible avec le mode).

@@ -10,6 +10,7 @@
 import { addDays, between, pick } from './types';
 import type { Env } from './promoteur-extras-shared';
 import { round1k } from './promoteur-extras-shared';
+import { fundCashOutflowForTx } from './treasury-funding';
 
 // ===========================================================================
 // Aides
@@ -357,7 +358,10 @@ export async function seedCash(env: Env): Promise<void> {
             createdByUserId: cashier
           })
         );
-        await env.run(tx => env.svc.cash.validateCashVoucherTx(tx, tenantId, rec.id, cashier), s.date);
+        await env.run(async tx => {
+          await fundCashOutflowForTx(tx, tenantId, 'cashVoucher', rec.id);
+          return env.svc.cash.validateCashVoucherTx(tx, tenantId, rec.id, cashier);
+        }, s.date);
         const validatedAt = hoursAt(s.date, 16, 40);
         await prisma.cashVoucher.update({
           where: { id: rec.id },
@@ -491,7 +495,8 @@ export async function seedBudgetAlerts(env: Env): Promise<void> {
     const budget = await prisma.siteBudget.findFirst({ where: { tenantId, siteId: site.id, status: 'VALIDATED' } });
     if (!budget) continue;
     const revised =
-      (await env.svc.budgetAlerts.getRevisedBudgetTotals(prisma, [budget.id])).get(budget.id)?.revisedTotal ?? 0;
+      (await env.svc.budgetAlerts.getRevisedBudgetTotals(prisma, tenantId, [budget.id])).get(budget.id)?.revisedTotal ??
+      0;
     const engaged =
       (await env.svc.budgetAlerts.getSiteEngagementTotals(prisma, tenantId, [site.id])).get(site.id)?.engagedAmount ??
       0;

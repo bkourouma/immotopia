@@ -520,8 +520,8 @@ describe('createBudgetAmendmentTx', () => {
       amendmentDate: new Date('2026-09-19'),
       reason: 'Rallonge chantier',
       lines: [
-        { costCategoryId: catA, amountDelta: 50000 },
-        { costCategoryId: catB, amountDelta: -20000 }
+        { costCategoryId: catA, amountDelta: -20000 },
+        { costCategoryId: catB, amountDelta: 50000 }
       ],
       createdByUserId: USER_ID
     });
@@ -530,7 +530,33 @@ describe('createBudgetAmendmentTx', () => {
     expect(amendment.totalDelta).toBe(30000);
     expect(amendment.createdByLabel).toBe('Ibrahima Sow');
     const deltaByCat = new Map(amendment.lines.map((l: any) => [l.costCategoryId, l.amountDelta]));
-    expect(deltaByCat.get(catB)).toBe(-20000);
+    expect(deltaByCat.get(catA)).toBe(-20000);
+  });
+
+  it("refuse un avenant qui rendrait negative l'enveloppe d'un poste (FIN-04)", async () => {
+    const siteId = createSite();
+    const catA = createCategory({ label: 'Gros œuvre' });
+    const validated = await budgetValide(siteId, catA);
+
+    // Le poste porte 1 000 000 : retirer 1 000 001 est refuse, 1 000 000 passe.
+    await expect(
+      createBudgetAmendmentTx(tx(), TENANT_ID, {
+        budgetId: validated.id,
+        amendmentDate: new Date('2026-09-19'),
+        reason: 'Trop',
+        lines: [{ costCategoryId: catA, amountDelta: -1000001 }],
+        createdByUserId: USER_ID
+      })
+    ).rejects.toThrow(/rendrait n/);
+
+    const ok = await createBudgetAmendmentTx(tx(), TENANT_ID, {
+      budgetId: validated.id,
+      amendmentDate: new Date('2026-09-19'),
+      reason: 'Limite',
+      lines: [{ costCategoryId: catA, amountDelta: -1000000 }],
+      createdByUserId: USER_ID
+    });
+    expect(ok.totalDelta).toBe(-1000000);
   });
 
   it("refuse un avenant sur un budget qui n'est pas valide (brouillon)", async () => {

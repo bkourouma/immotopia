@@ -1,4 +1,5 @@
 import type { PrismaTransactionClient } from '../../utils/database';
+import { t } from '../../i18n';
 import { badRequest } from '../errors';
 import { roundMoney } from '../finance/money';
 
@@ -56,9 +57,13 @@ export async function assertTreasuryCanPayTx(
   const balance = await treasuryBalanceTx(tx, tenantId, treasury.chartOfAccountId);
   const requested = roundMoney(amount);
   if (roundMoney(balance - requested) < 0) {
+    // `t()` à la levée : le message porte des valeurs, le gestionnaire d'erreurs
+    // ne retrouverait plus sa clé une fois le texte interpolé.
     throw badRequest(
-      `Solde insuffisant sur « ${treasury.label} » : ${formatXof(balance)} disponibles, ${formatXof(requested)} demandés. ` +
-        `Approvisionnez d'abord ce compte (virement ou encaissement), ou choisissez un autre compte.`
+      t(
+        "Solde insuffisant sur « {{compte}} » : {{solde}} disponibles, {{montant}} demandés. Approvisionnez d'abord ce compte (virement ou encaissement), ou choisissez un autre compte.",
+        { compte: treasury.label, solde: formatXof(balance), montant: formatXof(requested) }
+      )
     );
   }
 }

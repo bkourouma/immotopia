@@ -293,14 +293,21 @@ const ListeAvancements: React.FC<{ tenantId: string; siteId: string }> = ({ tena
   );
 };
 
-export const SiteProgressSection: React.FC<{ tenantId: string; siteId: string }> = ({ tenantId, siteId }) => {
+export const SiteProgressSection: React.FC<{ tenantId: string; siteId: string; verrouille?: boolean }> = ({
+  tenantId,
+  siteId,
+  verrouille = false
+}) => {
   const auth = useContext(AuthContext);
   // Gérer les chantiers, ou le droit propre au chef de chantier : saisir
   // l'avancement physique, sans voir aucun montant.
-  const peutSaisir = Boolean(
-    auth?.hasPermission?.(tenantId, 'FINANCE_SITES_MANAGE') ||
-    auth?.hasPermission?.(tenantId, 'FINANCE_SITE_PROGRESS_RECORD')
-  );
+  // Un chantier clôturé est figé : l'API refuse tout relevé (FIN-02).
+  const peutSaisir =
+    !verrouille &&
+    Boolean(
+      auth?.hasPermission?.(tenantId, 'FINANCE_SITES_MANAGE') ||
+      auth?.hasPermission?.(tenantId, 'FINANCE_SITE_PROGRESS_RECORD')
+    );
   return (
     <>
       {peutSaisir && <FormulaireAvancement tenantId={tenantId} siteId={siteId} />}

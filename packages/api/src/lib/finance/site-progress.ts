@@ -33,7 +33,7 @@
  */
 
 import { prisma } from '../../utils/database';
-import { NotFoundError, BadRequestError } from '../../middleware/error-middleware';
+import { NotFoundError, BadRequestError, ConflictError } from '../../middleware/error-middleware';
 import { t } from '../../i18n';
 import type { RecordSiteProgressTx, ListSiteProgress, SiteProgressEntryRecord } from './types-lot3';
 
@@ -83,6 +83,12 @@ export const recordSiteProgressTx: RecordSiteProgressTx = async (tx, tenantId, p
   const site = await tx.constructionSite.findFirst({ where: { id: params.siteId, tenantId } });
   if (!site) {
     throw new NotFoundError('Chantier introuvable.');
+  }
+  // Un chantier clôturé est figé : un relevé postérieur à la clôture modifierait
+  // `progressPercent` après coup (FIN-02). Critère unique de clôture :
+  // `closedAt` (voir l'en-tête de `site-closing.ts`).
+  if (site.closedAt !== null && site.closedAt !== undefined) {
+    throw new ConflictError(t('Le chantier est clôturé : son avancement ne peut plus être modifié.'));
   }
 
   const created = await tx.siteProgressEntry.create({
@@ -142,6 +148,8 @@ export interface SiteProgressBoardRow {
   zone: string | null;
   status: string;
   progressPercent: number;
+  /** Date de clôture : critère unique de chantier clos, `null` si ouvert. */
+  closedAt: string | null;
   /** `entryDate` du relevé à la date la plus récente, `null` si aucun relevé. */
   lastEntryDate: string | null;
 }
@@ -155,7 +163,7 @@ export async function listSitesProgressBoard(tenantId: string): Promise<SiteProg
   const [sites, lastEntries] = await Promise.all([
     prisma.constructionSite.findMany({
       where: { tenantId },
-      select: { id: true, name: true, zone: true, status: true, progressPercent: true },
+      select: { id: true, name: true, zone: true, status: true, progressPercent: true, closedAt: true },
       orderBy: [{ name: 'asc' }, { id: 'asc' }]
     }),
     prisma.siteProgressEntry.groupBy({
@@ -173,6 +181,7 @@ export async function listSitesProgressBoard(tenantId: string): Promise<SiteProg
     zone: site.zone ?? null,
     status: site.status,
     progressPercent: site.progressPercent,
+    closedAt: site.closedAt?.toISOString() ?? null,
     lastEntryDate: lastBySite.get(site.id)?.toISOString() ?? null
   }));
 }
