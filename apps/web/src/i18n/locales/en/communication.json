@@ -1,5 +1,6 @@
 {
   "{{count}} caractères": "{{count}} characters",
+  "<p>Bonjour {{variable}}, ...</p>": "<p>Hello {{variable}}, ...</p>",
   "Actions": "Actions",
   "Activer": "Enable",
   "Activer « {{label}} » pour {{recipient}}": "Enable \"{{label}}\" for {{recipient}}",
@@ -37,6 +38,7 @@
   "Erreur lors du chargement": "Loading failed",
   "Événement déclencheur": "Trigger event",
   "Événement, description, destinataire…": "Event, description, recipient…",
+  "Ex : Nouveau ticket - {{variable}}": "E.g.: New ticket - {{variable}}",
   "Ex. Sandbox Rappels de rendez-vous : HXb5b62575e6e4ff6129ad7c8efe1f983e": "e.g. Sandbox Appointment reminders: HXb5b62575e6e4ff6129ad7c8efe1f983e",
   "Format non supporte. Utilisez JPEG ou PNG": "Unsupported format. Use JPEG or PNG",
   "Format WhatsApp": "WhatsApp formatting",
@@ -95,6 +97,7 @@
   "Template Twilio (message initié par l'entreprise)": "Twilio template (business-initiated message)",
   "Utiliser ce modèle dans les champs ci-dessous": "Use this template in the fields below",
   "Utilisez les boutons: ils inserent le format WhatsApp (*gras*, _italique_, ~barre~, `code`). Evitez d inclure les espaces a l interieur des symboles.": "Use the buttons: they insert WhatsApp formatting (*bold*, _italic_, ~strikethrough~, `code`). Avoid putting spaces inside the symbols.",
+  "Utilisez les variables ci-dessous avec la syntaxe {{syntaxe}}.": "Use the variables below with the {{syntaxe}} syntax.",
   "Variable {{name}} ajoutée à la fin du corps.": "Variable {{name}} added at the end of the body.",
   "Variable {{name}} ajoutée à la fin du message.": "Variable {{name}} added at the end of the message.",
   "Variables disponibles": "Available variables",
