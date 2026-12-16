@@ -44,18 +44,54 @@ interface RunOptions {
   color?: string;
 }
 
-function runs(text: string, opts: RunOptions = {}): string {
+/** Écritures de droite à gauche (arabe, hébreu) : segments marqués `w:rtl` pour que Word les lie et les ordonne. */
+const RTL_CHAR = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/;
+const LTR_CHAR = /[A-Za-zÀ-ɏ]/;
+/** Segment arabe : lettres RTL et ce qui les sépare (espaces, ponctuation, chiffres) tant qu'une autre lettre RTL suit. */
+const RTL_SEGMENT = new RegExp(
+  '[\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFF](?:(?:[\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFF\\s\\d.,;:!()\\-«»"\'’“”])|\\u200C|\\u200D)*(?<=[\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFF])|[\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFF]',
+  'g'
+);
+
+/** Vrai si le premier caractère « fort » du texte est de droite à gauche. */
+export function startsRightToLeft(text: string): boolean {
+  for (const char of String(text ?? '')) {
+    if (RTL_CHAR.test(char)) return true;
+    if (LTR_CHAR.test(char)) return false;
+  }
+  return false;
+}
+
+function runOf(line: string, opts: RunOptions, rtl: boolean): string {
   const props =
-    (opts.bold ? '<w:b/>' : '') +
+    (rtl ? '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>' : '') +
+    (opts.bold ? (rtl ? '<w:b/><w:bCs/>' : '<w:b/>') : '') +
     (opts.color ? `<w:color w:val="${opts.color}"/>` : '') +
-    (opts.size ? `<w:sz w:val="${opts.size}"/>` : '');
+    (opts.size ? `<w:sz w:val="${opts.size}"/>${rtl ? `<w:szCs w:val="${opts.size}"/>` : ''}` : '') +
+    (rtl ? '<w:rtl/>' : '');
   const rPr = props ? `<w:rPr>${props}</w:rPr>` : '';
+  return `<w:r>${rPr}<w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r>`;
+}
+
+/** Une ligne découpée en segments : arabe (`w:rtl`) et autres. */
+function lineRuns(line: string, opts: RunOptions): string {
+  if (!RTL_CHAR.test(line)) return runOf(line, opts, false);
+  let out = '';
+  let last = 0;
+  for (const match of line.matchAll(RTL_SEGMENT)) {
+    const start = match.index ?? 0;
+    if (start > last) out += runOf(line.slice(last, start), opts, false);
+    out += runOf(match[0], opts, true);
+    last = start + match[0].length;
+  }
+  if (last < line.length) out += runOf(line.slice(last), opts, false);
+  return out;
+}
+
+function runs(text: string, opts: RunOptions = {}): string {
   return String(text ?? '')
     .split(/\r?\n/)
-    .map(
-      (line, index) =>
-        `<w:r>${rPr}${index > 0 ? '<w:br/>' : ''}<w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r>`
-    )
+    .map((line, index) => `${index > 0 ? '<w:r><w:br/></w:r>' : ''}${lineRuns(line, opts)}`)
     .join('');
 }
 
@@ -70,10 +106,16 @@ interface ParagraphOptions extends RunOptions {
 }
 
 function paragraph(text: string, opts: ParagraphOptions = {}): string {
-  const jc = opts.align ? (opts.align === 'justify' ? 'both' : opts.align) : '';
+  // Paragraphe arabe : sens droite-gauche (`w:bidi`). Dans un tel paragraphe Word lit `left` comme « début » :
+  // l'alignement par défaut s'obtient sans `jc`, et un alignement à droite demandé s'écrit `left`.
+  const rtl = startsRightToLeft(text);
+  let jc = opts.align ? (opts.align === 'justify' ? 'both' : opts.align) : '';
+  if (rtl && jc === 'left') jc = '';
+  else if (rtl && jc === 'right') jc = 'left';
   const pPr =
     (opts.keepNext ? '<w:keepNext/>' : '') +
     (opts.border ? '<w:pBdr><w:bottom w:val="single" w:sz="4" w:space="1" w:color="BBBBBB"/></w:pBdr>' : '') +
+    (rtl ? '<w:bidi/>' : '') +
     `<w:spacing w:before="${opts.before ?? 0}" w:after="${opts.after ?? 100}"/>` +
     (opts.indent ? `<w:ind w:left="${opts.indent}"${opts.hanging ? ` w:hanging="${opts.hanging}"` : ''}/>` : '') +
     (jc ? `<w:jc w:val="${jc}"/>` : '');
@@ -221,7 +263,7 @@ function footerXml(issuerName: string, number: string): string {
   return (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     `<w:ftr xmlns:w="${W_NS}"><w:p><w:pPr><w:jc w:val="center"/></w:pPr>` +
-    `<w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t xml:space="preserve">${escapeXml(issuerName)} - ${escapeXml(number)} - Page </w:t></w:r>` +
+    `${runs(`${issuerName} - ${number} - Page `, { size: 16 })}` +
     `${field('PAGE')}<w:r><w:t xml:space="preserve"> / </w:t></w:r>${field('NUMPAGES')}</w:p></w:ftr>`
   );
 }
@@ -229,7 +271,7 @@ function footerXml(issuerName: string, number: string): string {
 const STYLES_XML =
   '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
   `<w:styles xmlns:w="${W_NS}"><w:docDefaults><w:rPrDefault><w:rPr>` +
-  '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="fr-FR"/>' +
+  '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="fr-FR" w:bidi="ar-SA"/>' +
   '</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="100" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' +
   '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>';
 

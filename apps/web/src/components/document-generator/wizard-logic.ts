@@ -353,13 +353,13 @@ function formatDate(value: string): string {
 }
 
 /** Valeur lisible pour le récapitulatif ; « — » quand elle est vide. */
-export function formatFieldValue(field: FieldDef, value: FieldValue): string {
+export function formatFieldValue(field: FieldDef, value: FieldValue, currency?: string): string {
   if (field.type === 'checkbox') return value === true ? t('Oui') : t('Non');
   if (isEmptyValue(field, value)) return EMPTY_DISPLAY;
   switch (field.type) {
     case 'money': {
       const amount = toNumber(value);
-      return amount === null ? String(value) : formatMoney(amount);
+      return amount === null ? String(value) : formatMoney(amount, currency ? { currency } : undefined);
     }
     case 'number': {
       const amount = toNumber(value);

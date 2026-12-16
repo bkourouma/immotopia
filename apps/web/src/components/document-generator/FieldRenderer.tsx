@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { formatsSaisieDate } from '../rental/lease-date-formats';
 import { montantSaisiProps } from '../../utils/montant-saisi';
+import { devisePourAffichage } from '../primitives/MoneyValue';
 import { t } from '../../i18n/t';
 import type { FieldDef, FieldValue } from '../../types/document-generator';
 
@@ -15,6 +16,8 @@ interface FieldRendererProps {
   disabled?: boolean;
   /** true pendant le pré-remplissage : le champ affiche un indicateur discret */
   loading?: boolean;
+  /** Devise du bail choisi pour un champ montant ; absente : devise par défaut (FCFA). */
+  currency?: string;
 }
 
 const FULL_WIDTH = { width: '100%' } as const;
@@ -50,6 +53,7 @@ interface ControlProps {
   controlId: string;
   describedBy?: string;
   invalid: boolean;
+  currency?: string;
 }
 
 /** Attributs d'accessibilité communs à tous les contrôles. */
@@ -102,7 +106,7 @@ function NumberControl(props: ControlProps) {
       min={isMoney ? 0 : undefined}
       controls={!isMoney}
       autoComplete="off"
-      {...(isMoney ? { ...montantSaisiProps, addonAfter: 'FCFA' } : {})}
+      {...(isMoney ? { ...montantSaisiProps, suffix: devisePourAffichage(props.currency) || 'FCFA' } : {})}
       onChange={next => onChange(next === null ? undefined : next)}
     />
   );
@@ -202,12 +206,21 @@ function renderControl(props: ControlProps): React.ReactNode {
  * dépendre de `Form` d'antd (l'assistant porte son propre état). L'aide et
  * l'erreur sont reliées au contrôle par `aria-describedby`.
  */
-export function FieldRenderer({ field, value, onChange, error, disabled, loading }: FieldRendererProps) {
+export function FieldRenderer({ field, value, onChange, error, disabled, loading, currency }: FieldRendererProps) {
   const controlId = fieldControlId(field.key);
   const helpId = field.helpText ? `${controlId}-help` : undefined;
   const errorId = error ? `${controlId}-error` : undefined;
   const describedBy = [helpId, errorId].filter(Boolean).join(' ') || undefined;
-  const props: ControlProps = { field, value, onChange, disabled, controlId, describedBy, invalid: Boolean(error) };
+  const props: ControlProps = {
+    field,
+    value,
+    onChange,
+    disabled,
+    controlId,
+    describedBy,
+    invalid: Boolean(error),
+    currency
+  };
 
   const requiredMark = field.required ? (
     <>

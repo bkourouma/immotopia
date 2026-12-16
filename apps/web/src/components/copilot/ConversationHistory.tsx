@@ -93,6 +93,14 @@ export function ConversationHistory({
     }
   }
 
+  function submitRename() {
+    if (!rename) return;
+    void mutate(
+      () => copilotService.updateConversation(tenantId, rename.id, { title: title.trim() }),
+      () => setRename(undefined)
+    );
+  }
+
   function formatDate(value: string) {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
@@ -247,19 +255,16 @@ export function ConversationHistory({
         onCancel={() => setRename(undefined)}
         confirmLoading={busy}
         okButtonProps={{ disabled: !title.trim() }}
-        onOk={() =>
-          rename &&
-          void mutate(
-            () => copilotService.updateConversation(tenantId, rename.id, { title: title.trim() }),
-            () => setRename(undefined)
-          )
-        }
+        onOk={submitRename}
       >
         <Input
           aria-label={t('Titre de la conversation')}
           value={title}
           maxLength={200}
           onChange={event => setTitle(event.target.value)}
+          onPressEnter={() => {
+            if (title.trim() && !busy) submitRename();
+          }}
         />
       </Modal>
       <Modal
@@ -276,7 +281,8 @@ export function ConversationHistory({
             () => copilotService.deleteConversation(tenantId, remove.id),
             () => {
               setRemove(undefined);
-              onSelect(null);
+              // Seule la suppression de la conversation ouverte referme l'écran.
+              if (remove.id === activeId) onSelect(null);
             }
           )
         }

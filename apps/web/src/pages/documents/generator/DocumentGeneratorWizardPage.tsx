@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { GeneratorWizard } from '../../../components/document-generator/GeneratorWizard';
 import { PageHeader } from '../../../components/primitives/PageHeader';
 import { StateBlock } from '../../../components/primitives/StateBlock';
+import i18next from '../../../i18n';
 import { t } from '../../../i18n/t';
 import { queryKey, STALE_TIME } from '../../../lib/query-keys';
 import { getCatalog } from '../../../services/document-generator-service';
@@ -15,7 +16,8 @@ export const DocumentGeneratorWizardPage: React.FC = () => {
   const catalogPath = `/tenant/${tenantId}/document-generator`;
 
   const catalogQuery = useQuery({
-    queryKey: queryKey('document-generator', tenantId, { part: 'catalog' }),
+    // La langue fait partie de la clé : le serveur traduit le catalogue (libellés, étapes, champs).
+    queryKey: queryKey('document-generator', tenantId, { part: 'catalog', language: i18next.language }),
     queryFn: () => getCatalog(tenantId),
     staleTime: STALE_TIME.reference,
     enabled: Boolean(tenantId)

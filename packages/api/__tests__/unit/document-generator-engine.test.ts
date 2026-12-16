@@ -201,9 +201,70 @@ describe('rendu PDF', () => {
     expect(result.title).toBe('Titre forcé');
     expect((await PDFDocument.load(result.buffer)).getPageCount()).toBe(1);
   });
+
+  it('GEN-04 : un texte arabe embarque la police Unicode, un texte français seul ne l’embarque pas', async () => {
+    const fontNames = async (buffer: Buffer): Promise<string> => {
+      const pdf = await PDFDocument.load(buffer);
+      return pdf.context
+        .enumerateIndirectObjects()
+        .map(([, object]) => String(object))
+        .filter(text => text.includes('BaseFont'))
+        .join(' ');
+    };
+    const french = await renderEngineDocument({
+      ...args,
+      template: { title: 'Court', sections: [{ blocks: [{ type: 'paragraph', text: 'Texte français é' }] }] },
+      format: 'pdf'
+    });
+    expect(await fontNames(french.buffer)).not.toMatch(/NotoSansArabic/);
+    const arabic = await renderEngineDocument({
+      ...args,
+      template: {
+        title: 'Court',
+        sections: [
+          {
+            blocks: [
+              { type: 'paragraph', text: 'Fait à أبيدجان - مرحبا' },
+              { type: 'keyValue', rows: [{ label: 'Ville', value: 'أبيدجان' }] }
+            ]
+          }
+        ]
+      },
+      format: 'pdf'
+    });
+    expect(await fontNames(arabic.buffer)).toMatch(/NotoSansArabic/);
+    expect((await PDFDocument.load(arabic.buffer)).getPageCount()).toBe(1);
+  });
 });
 
 describe('rendu DOCX', () => {
+  it('GEN-04 : le texte arabe est marqué droite-gauche (w:bidi, w:rtl), le français ne l’est pas', async () => {
+    const mixed: EngineTemplate = {
+      title: 'Court',
+      sections: [
+        {
+          blocks: [
+            { type: 'paragraph', text: 'أبيدجان - مرحبا' },
+            { type: 'paragraph', text: 'Fait à أبيدجان le 5 mars' },
+            { type: 'paragraph', text: 'Texte français seul' }
+          ]
+        }
+      ]
+    };
+    const result = await renderEngineDocument({ ...args, template: mixed, format: 'docx' });
+    const xml = new PizZip(result.buffer).file('word/document.xml')?.asText() ?? '';
+    const paragraphs = xml.split('<w:p>').filter(p => p.includes('<w:t'));
+    const arabicOnly = paragraphs.find(p => p.includes('مرحبا')) ?? '';
+    expect(arabicOnly).toContain('<w:bidi/>');
+    expect(arabicOnly).toContain('<w:rtl/>');
+    const mixedPara = paragraphs.find(p => p.includes('Fait à')) ?? '';
+    expect(mixedPara).not.toContain('<w:bidi/>');
+    expect(mixedPara).toContain('<w:rtl/>');
+    const french = paragraphs.find(p => p.includes('Texte français seul')) ?? '';
+    expect(french).not.toContain('<w:bidi/>');
+    expect(french).not.toContain('<w:rtl/>');
+  });
+
   it('produit un DOCX valide contenant le titre', async () => {
     const result = await renderEngineDocument({ ...args, format: 'docx' });
     expect(result.extension).toBe('docx');

@@ -120,6 +120,7 @@ export const GeneratorWizard: React.FC<GeneratorWizardProps> = ({ tenantId, type
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [entityErrors, setEntityErrors] = useState<Record<string, string>>({});
   const [summary, setSummary] = useState<PrefillSummaryItem[]>([]);
+  const [currency, setCurrency] = useState<string | undefined>(undefined);
   const [prefillFailed, setPrefillFailed] = useState(false);
   const [prefillLoading, setPrefillLoading] = useState(false);
   const [titleOverride, setTitleOverride] = useState<string | null>(null);
@@ -210,6 +211,7 @@ export const GeneratorWizard: React.FC<GeneratorWizardProps> = ({ tenantId, type
       if (Object.keys(nextSelection).length === 0) {
         applyPrefill({});
         setSummary([]);
+        setCurrency(undefined);
         setPrefillFailed(false);
         setPrefillLoadingFlag(false);
         return;
@@ -221,11 +223,13 @@ export const GeneratorWizard: React.FC<GeneratorWizardProps> = ({ tenantId, type
         if (!mountedRef.current || seq !== prefillSeqRef.current) return;
         applyPrefill(outcome.values);
         setSummary(outcome.summary);
+        setCurrency(outcome.currency);
         setPrefillFailed(false);
       } catch {
         if (!mountedRef.current || seq !== prefillSeqRef.current) return;
         applyPrefill({});
         setSummary([]);
+        setCurrency(undefined);
         setPrefillFailed(true);
       } finally {
         if (mountedRef.current && seq === prefillSeqRef.current) setPrefillLoadingFlag(false);
@@ -444,6 +448,7 @@ export const GeneratorWizard: React.FC<GeneratorWizardProps> = ({ tenantId, type
             error={errors[field.key]}
             disabled={submitting}
             loading={prefillLoading}
+            currency={currency}
           />
         </div>
       ))}
@@ -457,6 +462,7 @@ export const GeneratorWizard: React.FC<GeneratorWizardProps> = ({ tenantId, type
       entityLabels={entityLabels}
       values={values}
       summary={summary}
+      currency={currency}
       title={title}
       onTitleChange={setTitleOverride}
       format={format}

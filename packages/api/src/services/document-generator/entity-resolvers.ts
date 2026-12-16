@@ -364,9 +364,35 @@ export async function listEntities(
 
     case 'owner':
     case 'tenantClient': {
+      // Filtre par bail (étape qui en dépend) : seules les parties du bail, comme `areLinked`.
+      let partyIds: string[] | undefined;
+      if (leaseId) {
+        const lease = await prisma.rentalLease.findFirst({
+          where: { id: leaseId, tenant_id: tenantId },
+          select: {
+            primary_renter_client_id: true,
+            owner_client_id: true,
+            coRenters: { select: { renter_client_id: true } }
+          }
+        });
+        if (lease) {
+          const ids =
+            kind === 'owner'
+              ? [lease.owner_client_id]
+              : [
+                  lease.primary_renter_client_id,
+                  lease.owner_client_id,
+                  ...lease.coRenters.map(c => c.renter_client_id)
+                ];
+          const found = ids.filter((id): id is string => typeof id === 'string' && id.length > 0);
+          // Un bail sans bailleur enregistré ne restreint pas la liste des propriétaires.
+          if (kind !== 'owner' || found.length > 0) partyIds = found;
+        }
+      }
       const rows = await prisma.tenantClient.findMany({
         where: {
           tenantId,
+          ...(partyIds ? { id: { in: partyIds } } : {}),
           ...(kind === 'owner' ? { clientType: 'OWNER' as const } : {}),
           ...(search ? { user: { OR: [{ fullName: ci(search) }, { email: ci(search) }] } } : {})
         },

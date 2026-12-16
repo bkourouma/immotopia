@@ -82,6 +82,11 @@ describe('preuves : IP', () => {
     expect(truncateIp('41.202.207.55')).toBe('41.202.207.0/24');
     expect(truncateIp('::ffff:41.202.207.55')).toBe('41.202.207.0/24');
     expect(truncateIp('2001:db8:85a3:8d3:1319:8a2e:370:7348')).toBe('2001:db8:85a3::/48');
+    // Forme compressée : `::` est développé avant de prendre les 3 premiers groupes.
+    expect(truncateIp('2001:db8::1')).toBe('2001:db8:0::/48');
+    expect(truncateIp('::1')).toBe('::/48');
+    expect(truncateIp('fe80::1:2')).toBe('fe80:0:0::/48');
+    expect(truncateIp('not-an-ip:zz')).toBeNull();
     expect(truncateIp(undefined)).toBeNull();
     const hash = hashIp('41.202.207.55');
     expect(hash).toMatch(/^[0-9a-f]{64}$/);

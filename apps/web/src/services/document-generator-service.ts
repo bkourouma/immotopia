@@ -81,7 +81,11 @@ export async function searchEntities(
 export async function prefill(tenantId: string, typeKey: string, entities: EntitySelection): Promise<PrefillResult> {
   const response = await apiClient.post<Envelope<PrefillResult>>(`${base(tenantId)}/prefill`, { typeKey, entities });
   const result = unwrap(response.data);
-  return { values: result?.values ?? {}, summary: result?.summary ?? [] };
+  return {
+    values: result?.values ?? {},
+    summary: result?.summary ?? [],
+    ...(typeof result?.currency === 'string' && result.currency ? { currency: result.currency } : {})
+  };
 }
 
 export async function generateDocument(tenantId: string, request: GenerateRequest): Promise<GenerateResult> {

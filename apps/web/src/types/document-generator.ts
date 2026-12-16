@@ -134,6 +134,8 @@ export interface PrefillSummaryItem {
 export interface PrefillResult {
   values: FormValues;
   summary: PrefillSummaryItem[];
+  /** Devise du bail choisi, si un bail l'est. */
+  currency?: string;
 }
 
 export interface GenerateRequest {

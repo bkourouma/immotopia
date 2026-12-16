@@ -22,8 +22,10 @@ function Harness({
   field,
   initial,
   error,
+  currency,
   onEmit
 }: {
+  currency?: string;
   field: FieldDef;
   initial?: FieldValue;
   error?: string;
@@ -35,6 +37,7 @@ function Harness({
       field={field}
       value={value}
       error={error}
+      currency={currency}
       onChange={next => {
         setValue(next);
         onEmit?.(next);
@@ -78,6 +81,12 @@ describe('FieldRenderer', () => {
     await user.type(input, '150000');
     expect(last(emit)).toBe(150000);
     expect(input.value.replace(/\p{Zs}/gu, ' ')).toBe('150 000');
+  });
+
+  it('GEN-03 : le montant porte la devise du bail', () => {
+    render(<Harness field={{ key: 'loyer', label: 'Loyer', type: 'money' }} currency="GNF" />);
+    expect(screen.getByText('GNF')).toBeInTheDocument();
+    expect(screen.queryByText('FCFA')).toBeNull();
   });
 
   it('select avec allowOther : une saisie libre est émise', async () => {

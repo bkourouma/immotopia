@@ -198,6 +198,14 @@ describe('numérotation', () => {
     expect(sql.values).toEqual(expect.arrayContaining([TENANT, `DG-${year}-%`]));
   });
 
+  it('type la position de `substring` en entier (PostgreSQL refuse un paramètre bigint)', async () => {
+    await generateDocumentForType(ACTOR, request);
+    const sql = mockPrisma.$queryRaw.mock.calls[0][0];
+    // Sans CAST, Prisma lie le paramètre en bigint : « substring(text, bigint) n'existe pas ».
+    expect(sql.strings.join('?')).toContain('substring("number" FROM CAST(');
+    expect(sql.strings.join('?')).not.toMatch(/FROM\s*\?\s*\)/);
+  });
+
   it.each([
     [9999, `DG-${year}-10000`],
     [10000, `DG-${year}-10001`]

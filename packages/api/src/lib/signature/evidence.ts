@@ -30,10 +30,30 @@ export function truncateIp(ip: string | null | undefined): string | null {
   const m4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/.exec(v4);
   if (m4) return `${m4[1]}.${m4[2]}.${m4[3]}.0/24`;
   if (ip.includes(':')) {
-    const groups = ip.split(':').filter(Boolean).slice(0, 3);
-    return groups.length > 0 ? `${groups.join(':')}::/48` : null;
+    const groups = expandIpv6(ip);
+    if (!groups) return null;
+    const prefix = groups.slice(0, 3).map(group => group.toString(16));
+    // Préfixe /48 : 3 groupes significatifs, les zéros de tête s'écrivent en forme compressée (::1 -> ::/48).
+    return prefix.every(group => group === '0') ? '::/48' : `${prefix.join(':')}::/48`;
   }
   return null;
+}
+
+/** Les 8 groupes d'une IPv6, `::` développé (sans cela `2001:db8::1` donnerait un faux préfixe) ; `null` si illisible. */
+function expandIpv6(ip: string): number[] | null {
+  const [head, tail, ...rest] = ip.split('::');
+  if (rest.length > 0 || (ip.split('::').length === 1 && ip.split(':').length !== 8)) return null;
+  const parse = (part: string | undefined): number[] | null => {
+    if (!part) return [];
+    const groups = part.split(':').map(group => (/^[0-9a-f]{1,4}$/i.test(group) ? parseInt(group, 16) : NaN));
+    return groups.some(Number.isNaN) ? null : groups;
+  };
+  const left = parse(head);
+  const right = parse(tail);
+  if (!left || !right) return null;
+  if (tail === undefined) return left;
+  const missing = 8 - left.length - right.length;
+  return missing < 0 ? null : [...left, ...new Array<number>(missing).fill(0), ...right];
 }
 
 export function truncateUserAgent(userAgent: string | null | undefined): string | null {
