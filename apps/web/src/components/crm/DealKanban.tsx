@@ -40,7 +40,7 @@ const formatDate = (date: Date | string): string => {
   if (diffDays === 0) {
     return d.toLocaleTimeString(activeLocale(), { hour: '2-digit', minute: '2-digit' });
   } else if (diffDays < 7) {
-    return `${diffDays}j`;
+    return t('{{jours}} j', { jours: diffDays });
   } else {
     return d.toLocaleDateString(activeLocale(), { month: '2-digit', day: '2-digit' });
   }

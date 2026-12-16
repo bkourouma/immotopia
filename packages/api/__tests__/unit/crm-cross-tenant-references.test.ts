@@ -213,9 +213,7 @@ beforeEach(() => {
 
 describe('crm-contact-service — assignedToUserId doit être membre actif de la même agence', () => {
   it('assertActiveMember refuse un utilisateur sans adhésion active pour ce tenant', async () => {
-    await expect(assertActiveMember(TENANT_A, 'user-inconnu')).rejects.toThrow(
-      "L'utilisateur assigné doit être membre actif de cette agence"
-    );
+    await expect(assertActiveMember(TENANT_A, 'user-inconnu')).rejects.toThrow('Collaborateur introuvable');
   });
 
   it('assertActiveMember accepte un membre actif du tenant', async () => {
@@ -238,7 +236,7 @@ describe('crm-contact-service — assignedToUserId doit être membre actif de la
         } as any,
         'actor-1'
       )
-    ).rejects.toThrow("L'utilisateur assigné doit être membre actif de cette agence");
+    ).rejects.toThrow('Collaborateur introuvable');
 
     // Le contact n'a pas été créé : le refus est bien avant l'écriture.
     expect(store.contacts).toHaveLength(0);
