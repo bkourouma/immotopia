@@ -213,11 +213,16 @@ export const simulatorActionHandler = asyncHandler(async (req: Request, res: Res
     if (!syndic) {
       throw new NotFoundError('Paiement introuvable.');
     }
-    await recordSyndicSimulatedOutcome(syndic, mapped);
-    try {
-      await reconcileSyndicCheckoutPublic(codePaiement);
-    } catch (error) {
-      logger.warn('Simulateur PaySecureHub (charges) : rapprochement en échec', { error: (error as Error)?.message });
+    // Un paiement déjà réussi est terminal : le simulateur ne le réécrit pas (réponse idempotente).
+    if (syndic.status !== 'SUCCESS') {
+      await recordSyndicSimulatedOutcome(syndic, mapped);
+      try {
+        await reconcileSyndicCheckoutPublic(codePaiement);
+      } catch (error) {
+        logger.warn('Simulateur PaySecureHub (charges) : rapprochement en échec', {
+          error: (error as Error)?.message
+        });
+      }
     }
     res.redirect(303, syndicCheckoutReturnUrl(syndic));
     return;

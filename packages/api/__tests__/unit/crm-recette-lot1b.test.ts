@@ -168,6 +168,16 @@ describe('3 et 4. export CSV', () => {
     expect(body).not.toMatch(/(^|,)"?[=+@]/m);
   });
 
+  it('un numéro de téléphone ou un nombre négatif n’est pas préfixé d’une apostrophe', async () => {
+    mockPrisma.crmContact.findMany.mockResolvedValue([
+      { ...baseContact, phonePrimary: '+225 07 00 00 00 00', whatsappNumber: '-1500' }
+    ]);
+    const csv = await exportSearchResultsCsv('tenant-A', {});
+    expect(csv).toContain('+225 07 00 00 00 00');
+    expect(csv).not.toContain("'+225");
+    expect(csv).toContain(',-1500,');
+  });
+
   it('l’export lit jusqu’à EXPORT_MAX_ROWS lignes (et non le plafond d’une page)', async () => {
     await exportSearchResultsCsv('tenant-A', { limit: 5 });
     expect(mockPrisma.crmContact.findMany).toHaveBeenCalledWith(

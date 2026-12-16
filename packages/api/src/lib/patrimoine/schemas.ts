@@ -288,7 +288,7 @@ export const listOwnerStatementsQuerySchema = z
         .optional()
     ) as z.ZodType<boolean | undefined, unknown>,
     page: z.coerce.number().int().min(1).optional(),
-    limit: z.coerce.number().int().min(1).max(100).optional()
+    limit: z.coerce.number().int().min(1).max(200).optional()
   })
   .superRefine((data, ctx) => {
     // Mois AAAA-MM : l'ordre alphabetique est l'ordre chronologique.

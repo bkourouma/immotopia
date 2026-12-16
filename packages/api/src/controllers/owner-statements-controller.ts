@@ -39,12 +39,17 @@ export function parseListOwnerStatementsQuery(query: Request['query']) {
 
 /**
  * GET /tenants/:tenantId/owner-statements
- * Sans page ni limit : liste complete `{ data: [...] }`. Avec page ou limit :
- * `{ data, pagination, legacyUnpaidCount }`.
+ * Toujours pagine (page 1 de 50 par defaut, limit <= 200) :
+ * `{ data, pagination, legacyUnpaidCount }`. Proprietaire limite a ses champs d'affichage.
  */
 export const listOwnerStatementsHandler = asyncHandler(async (req: Request, res: Response) => {
   const tenantId = resolveTenantId(req);
-  const filters = parseListOwnerStatementsQuery(req.query);
+  const parsedFilters = parseListOwnerStatementsQuery(req.query);
+  // Jamais de liste non bornee : sans page ni limit, premiere page de 50.
+  const filters =
+    parsedFilters.page === undefined && parsedFilters.limit === undefined
+      ? { ...parsedFilters, page: 1, limit: 50 }
+      : parsedFilters;
   const result = await listOwnerStatements(tenantId, filters);
   if (Array.isArray(result)) {
     res.json({ success: true, data: result });

@@ -2,7 +2,7 @@
 
 - Date : 2026-12-16 (jour de référence du serveur : 2026-12-16 UTC)
 - API : `http://localhost:8830/api` (base jetable). Aucun code modifié.
-- Comptes : `patrimoine-pro-3ans@` (tenant `fa3d9e12-...`, noté PRO), `patrimoine-essentiel-3ans@` (tenant `f527c680-...`, ESS), `agence-3ans@` (tenant `e5c77e8c-...`, AG). Mot de passe `PackTest@2026`.
+- Comptes : `patrimoine-pro-3ans@` (tenant `fa3d9e12-...`, noté PRO), `patrimoine-essentiel-3ans@` (tenant `f527c680-...`, ESS), `agence-3ans@` (tenant `e5c77e8c-...`, AG). Mot de passe de recette.
 - Bien de test PRO : `c0ccbe47-5d8e-49dc-8de6-44be6de0d84a` (PAT-APP-KOUMASSI) ; second bien : `94d827aa-1588-4dd2-9d4b-036bad3a33a2` (PAT-APP-BASSAM) ; bien d'une autre agence : `460072c4-4085-4fc4-90d4-304632aa9137`.
 - Notation : `P` = `/tenants/:tenantId/patrimoine`. Les numéros D1 à D205 suivent l'ordre d'exécution ; les numéros absents ont été fusionnés ou remplacés par un test plus précis. Verdicts : PASS, FAIL (anomalie), A TRANCHER (comportement non spécifié).
 - Particularités d'environnement : l'API a redémarré plusieurs fois pendant la recette (HTTP 000 temporaires) et la limite globale de 1000 requêtes / 15 min / IP (partagée avec les autres recettes) a renvoyé 429 une fois ; les étapes concernées ont été rejouées.
@@ -185,7 +185,7 @@ Il n'existe aucune route de suppression d'un dossier de régularisation (seuleme
 
 ## 6. Espace particulier (spec 026)
 
-Utilisateur créé : `recette-particulier-20261216061254@recette.immotopia.test`, nom « Recette Particulier 20261216061254 », mot de passe `Recette@Particulier2026`.
+Utilisateur créé : `recette-particulier-20261216061254@recette.immotopia.test`, nom « Recette Particulier 20261216061254 », mot de passe de recette.
 
 | Étape    | Requête                                                                                                                                                       | Attendu                                                                          | Obtenu                                                                                                                                                          | Verdict                  |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
