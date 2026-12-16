@@ -266,7 +266,10 @@ describe('catalogue d’audit', () => {
       'TENANT_ROLE_UPDATED',
       'TENANT_ROLE_DELETED',
       // Générateur de documents (lot 0) : annulation d'un document généré.
-      'DOCUMENT_VOIDED'
+      'DOCUMENT_VOIDED',
+      // Apport / solde d'ouverture de trésorerie : ajoutés après la migration.
+      'TREASURY_FUNDING_RECORDED',
+      'TREASURY_FUNDING_VOIDED'
     ];
     const fromCatalog = Object.fromEntries(
       Object.entries(AUDIT_CATALOG)

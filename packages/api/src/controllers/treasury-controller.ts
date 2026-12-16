@@ -12,6 +12,7 @@ import {
   voidTaxRemittance,
   voidTransfer
 } from '../lib/treasury/service';
+import { createFunding, listFundings, voidFunding } from '../lib/treasury/funding';
 
 function context(req: Request) {
   const tenantId = req.tenantContext?.tenantId || req.params.tenantId;
@@ -49,6 +50,21 @@ export const createTransferHandler = asyncHandler(async (req: Request, res: Resp
 export const voidTransferHandler = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = context(req);
   res.json({ success: true, data: await voidTransfer(tenantId, userId, req.params.id, req.body) });
+});
+
+export const listFundingsHandler = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId } = context(req);
+  res.json({ success: true, data: await listFundings(tenantId, req.query) });
+});
+
+export const createFundingHandler = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = context(req);
+  res.status(201).json({ success: true, data: await createFunding(tenantId, userId, req.body) });
+});
+
+export const voidFundingHandler = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = context(req);
+  res.json({ success: true, data: await voidFunding(tenantId, userId, req.params.id, req.body) });
 });
 
 export const getWithholdingHandler = asyncHandler(async (req: Request, res: Response) => {

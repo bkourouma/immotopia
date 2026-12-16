@@ -344,6 +344,10 @@ export const AUDIT_CATALOG: Record<AuditActionKey, AuditCatalogEntry> = {
   [AuditActionKey.DIRECT_DEBIT_RETURN_IMPORTED]: tenant('BILLING', { critical: true }),
   [AuditActionKey.DIRECT_DEBIT_MANDATE_AUTO_SUSPENDED]: tenant('BILLING', { critical: true }),
 
+  // Trésorerie : apport / solde d'ouverture, visibles de l'agence.
+  [AuditActionKey.TREASURY_FUNDING_RECORDED]: tenant('DATA', { critical: true }),
+  [AuditActionKey.TREASURY_FUNDING_VOIDED]: tenant('DATA', { critical: true }),
+
   // Contrôle du stock de chantier (spec 040, B6-R1) : visibles de l'agence.
   [AuditActionKey.STOCK_RECEIPT_RECORDED]: tenant('DATA', { critical: true }),
   [AuditActionKey.STOCK_ISSUE_RECORDED]: tenant('DATA', { critical: true }),

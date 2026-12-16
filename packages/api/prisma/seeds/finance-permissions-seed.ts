@@ -1,7 +1,7 @@
 /**
  * Seed des droits du module financier operationnel — lot 1.
  *
- * Cree les sept permissions declarees par `finance-rbac-middleware.ts` (source
+ * Cree les huit permissions declarees par `finance-rbac-middleware.ts` (source
  * de verite pour les noms : ce seed ne les invente pas, il les recopie) et les
  * attribue aux roles existants de `rbac-seed.ts`.
  *
@@ -9,9 +9,10 @@
  *
  *  - TENANT_ACCOUNTANT est le role des saisisseurs : il lit les comptes et les
  *    comptes rendus, et cree les pieces (au lot 1, la seule piece est la
- *    campagne de facturation). Il ne valide pas.
+ *    campagne de facturation) et enregistre les apports et soldes d'ouverture de
+ *    tresorerie (FINANCE_TREASURY_FUNDING). Il ne valide pas.
  *  - TENANT_ADMIN a toujours eu la visibilite complete du tenant ; il recoit
- *    les sept droits, y compris la validation et le parametrage. Au lot 1 ceci
+ *    les huit droits, y compris la validation et le parametrage. Au lot 1 ceci
  *    ne change rien a l'usage (aucune piece a valider n'existe encore, aucun
  *    chantier a gerer), mais installe des maintenant le role du validateur
  *    cible, pour que le lot 2 n'ait qu'a brancher une route, jamais un role.
@@ -29,7 +30,7 @@ import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
-// Les sept noms sont ceux de `src/middleware/finance-rbac-middleware.ts` :
+// Les huit noms sont ceux de `src/middleware/finance-rbac-middleware.ts` :
 // ne pas les modifier ici sans les modifier d'abord la-bas.
 const financePermissions = [
   { key: 'FINANCE_ACCOUNTS_READ', description: 'Lire les comptes de tiers et leurs releves' },
@@ -44,7 +45,14 @@ const financePermissions = [
   // Droit dedie au Chef de chantier (TENANT_SITE_MANAGER) : saisir l'avancement
   // physique, sans aucun montant. Attribue a ce role par `site-manager-role-seed.ts`
   // (le role n'existe pas encore quand ce seed tourne).
-  { key: 'FINANCE_SITE_PROGRESS_RECORD', description: "Saisir l'avancement physique d'un chantier" }
+  { key: 'FINANCE_SITE_PROGRESS_RECORD', description: "Saisir l'avancement physique d'un chantier" },
+  // Droit dedie : enregistrer ou annuler un apport / solde d'ouverture de
+  // tresorerie. Reserve a TENANT_ADMIN et au comptable ; ni le gestionnaire, ni
+  // l'agent, ni le Chef de chantier. La lecture reste sous FINANCE_ACCOUNTS_READ.
+  {
+    key: 'FINANCE_TREASURY_FUNDING',
+    description: "Enregistrer et annuler un apport ou un solde d'ouverture de tresorerie"
+  }
 ];
 
 const READ_KEYS = ['FINANCE_ACCOUNTS_READ', 'FINANCE_REPORTS_READ'];
@@ -94,14 +102,18 @@ async function seedFinancePermissions() {
 
   console.log('Step 2: Assigning finance permissions to roles...');
 
-  // TENANT_ADMIN : les sept droits — validateur cible et parametrage.
+  // TENANT_ADMIN : les huit droits — validateur cible et parametrage.
   await assignPermissionsToRole('TENANT_ADMIN', ALL_KEYS);
 
   // TENANT_MANAGER : lecture seule, meme logique que BILLING_VIEW.
   await assignPermissionsToRole('TENANT_MANAGER', READ_KEYS);
 
-  // TENANT_ACCOUNTANT : lecture et creation de pieces — les saisisseurs.
-  await assignPermissionsToRole('TENANT_ACCOUNTANT', [...READ_KEYS, 'FINANCE_DOCUMENTS_CREATE']);
+  // TENANT_ACCOUNTANT : lecture, creation de pieces et apports de tresorerie.
+  await assignPermissionsToRole('TENANT_ACCOUNTANT', [
+    ...READ_KEYS,
+    'FINANCE_DOCUMENTS_CREATE',
+    'FINANCE_TREASURY_FUNDING'
+  ]);
 
   // TENANT_AGENT : aucun droit financier.
 

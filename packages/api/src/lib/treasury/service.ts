@@ -105,7 +105,7 @@ export async function listAccounts(tenantId: string): Promise<TreasuryAccountDto
   return accounts.map(a => toAccountDto(a, balances.get(a.chartOfAccountId) ?? 0));
 }
 
-const optionalText = (max: number) =>
+export const optionalText = (max: number) =>
   z
     .string()
     .trim()
@@ -284,7 +284,7 @@ async function userNames(ids: Array<string | null | undefined>): Promise<Map<str
   return new Map(users.map(u => [u.id, u.fullName || u.email]));
 }
 
-async function accountLabels(tenantId: string, ids: string[]): Promise<Map<string, string>> {
+export async function accountLabels(tenantId: string, ids: string[]): Promise<Map<string, string>> {
   const unique = Array.from(new Set(ids));
   if (!unique.length) return new Map();
   const accounts = await prisma.treasuryAccount.findMany({
@@ -340,36 +340,36 @@ function toTransferDto(row: TransferRow, labels: Map<string, string>, names: Map
 }
 
 /** Vrai si `v` (AAAA-MM-JJ) est un vrai jour du calendrier : 2026-02-31 devient le 3 mars, donc refusé. */
-const isRealDay = (v: string) => {
+export const isRealDay = (v: string) => {
   const d = new Date(`${v}T00:00:00.000Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 };
 
-const ymd = z
+export const ymd = z
   .string()
   .trim()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.')
   .refine(isRealDay, 'Date invalide.');
-const emptyToUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
-const listPageParam = z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(1_000_000).optional());
-const listLimitParam = z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100).optional());
+export const emptyToUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
+export const listPageParam = z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(1_000_000).optional());
+export const listLimitParam = z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100).optional());
 
 /** Bornes [from 00:00:00, to 23:59:59.999] (UTC). */
-function parseRange(from: string | undefined, to: string | undefined) {
+export function parseRange(from: string | undefined, to: string | undefined) {
   const start = from ? new Date(`${from}T00:00:00.000Z`) : undefined;
   const end = to ? new Date(`${to}T23:59:59.999Z`) : undefined;
   const invalid = (start && Number.isNaN(start.getTime())) || (end && Number.isNaN(end.getTime()));
   return { start, end, invalid: Boolean(invalid), reversed: Boolean(start && end && start > end) };
 }
 
-function refineRange(v: { from?: string; to?: string }, ctx: z.RefinementCtx) {
+export function refineRange(v: { from?: string; to?: string }, ctx: z.RefinementCtx) {
   const r = parseRange(v.from, v.to);
   if (r.invalid) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Date invalide.' });
   else if (r.reversed)
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'La date de début doit précéder la date de fin.' });
 }
 
-const statusListSchema = z.preprocess(
+export const statusListSchema = z.preprocess(
   v => {
     const raw = emptyToUndefined(v);
     return typeof raw === 'string'
@@ -464,7 +464,7 @@ export async function listTransfers(tenantId: string, filters: ListTransfersFilt
  * (même règle que la date d'un reversement propriétaire ; un jour de marge
  * pour les fuseaux).
  */
-const operationDate = z
+export const operationDate = z
   .preprocess(
     v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) && !isRealDay(v.slice(0, 10)) ? 'invalide' : v),
     z.coerce.date()
@@ -558,7 +558,7 @@ export async function createTransfer(
   return toTransferDto(created, labels, names);
 }
 
-const voidSchema = z.object({
+export const voidSchema = z.object({
   reason: z.string().trim().min(3).max(500)
 });
 
