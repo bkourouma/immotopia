@@ -199,6 +199,26 @@ describe('SubscriptionTab — abonnement par packs', () => {
     expect(screen.getByText('90 / 100')).toBeInTheDocument();
   });
 
+  // P6-06 : « Actifs » sans plafond (pack Agence) n'est pas un dépassement.
+  it("n'alerte pas sur une capacité facultative sans plafond", async () => {
+    getSubscriptionOverview.mockResolvedValue({
+      ...OVERVIEW,
+      entitlements: {
+        ...OVERVIEW.entitlements,
+        capacities: {
+          ...OVERVIEW.entitlements.capacities,
+          ACTIFS: { included: 0, extensions: 0, overrides: 0, limit: 0, used: 62, remaining: 0, overBy: 62 }
+        }
+      }
+    });
+    mount();
+
+    expect(await screen.findByText('Actifs')).toBeInTheDocument();
+    expect(screen.getByText(/Non applicable à ce pack/)).toBeInTheDocument();
+    expect(screen.queryByText('62 / 0')).not.toBeInTheDocument();
+    expect(screen.queryByText(/au-delà du plafond/)).not.toBeInTheDocument();
+  });
+
   it("affiche l'aperçu de la prochaine facture avec TVA et total TTC", async () => {
     mount();
 

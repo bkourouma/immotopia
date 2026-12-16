@@ -10,6 +10,7 @@ import {
 } from '../../services/tenant-branding-service';
 import { onAntFormValidationFailed } from '../../lib/antFormFailure';
 import { t } from '../../i18n/t';
+import { fileUrl } from '../../config/api';
 import { HelpButton } from '../../help';
 
 const { Title, Text } = Typography;
@@ -205,7 +206,7 @@ export const TenantEdit: React.FC = () => {
               <Space align="start" wrap>
                 {logoUrl ? (
                   <img
-                    src={logoUrl}
+                    src={fileUrl(logoUrl) || undefined}
                     alt={t("Logo de l'agence")}
                     style={{
                       width: 80,

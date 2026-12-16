@@ -233,7 +233,9 @@ export const FormFieldSettingsPage: React.FC = () => {
         />
       )}
 
-      {loading ? (
+      {/* P6-09 : le squelette ne remplace la liste qu'au premier chargement ; le
+          rechargement après « Enregistrer » garde les panneaux ouverts. */}
+      {loading && forms.length === 0 ? (
         <Skeleton active paragraph={{ rows: 6 }} />
       ) : grouped.length === 0 ? (
         <Empty

@@ -658,16 +658,37 @@ async function assertRoleUnused(tx: PrismaTransactionClient, tenantId: string, r
     }
   });
   if (members > 0 || invitations > 0) {
+    // P6-08 : les deux décomptes (spec 052) et, en plus, les porteurs (3 au plus).
+    const names = members > 0 ? await holderNames(tx, tenantId, roleId) : [];
+    if (names.length > 0) {
+      const others = Math.max(0, members - names.length);
+      const shown =
+        others > 0 ? t('{{names}} et {{others}} autre(s)', { names: names.join(', '), others }) : names.join(', ');
+      throw new ConflictError(
+        t(
+          "Ce profil est encore utilisé : {{members}} collaborateur(s) ({{names}}) et {{invitations}} invitation(s) en attente. Retirez-le d'abord.",
+          { members, names: shown, invitations }
+        )
+      );
+    }
     throw new ConflictError(
       t(
         "Ce profil est encore utilisé : {{members}} collaborateur(s) et {{invitations}} invitation(s) en attente. Retirez-le d'abord.",
-        {
-          members,
-          invitations
-        }
+        { members, invitations }
       )
     );
   }
+}
+
+/** Noms (à défaut l'e-mail) de trois porteurs au plus du profil dans l'agence. */
+async function holderNames(tx: PrismaTransactionClient, tenantId: string, roleId: string): Promise<string[]> {
+  const rows = await tx.userRole.findMany({
+    where: memberWhere(tenantId, roleId),
+    orderBy: { createdAt: 'asc' },
+    take: 3,
+    select: { user: { select: { fullName: true, email: true } } }
+  });
+  return rows.map(row => row.user?.fullName?.trim() || row.user?.email || '').filter(Boolean);
 }
 
 async function applyDelete(

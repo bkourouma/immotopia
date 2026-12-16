@@ -133,7 +133,13 @@ const mockPrisma: Row = {
       const created = { id: nextId('line'), createdAt: new Date(), ...data };
       store.budgetLines.push(created);
       return created;
-    })
+    }),
+    // Lecture de l'enveloppe d'un poste (contrôle des avenants, FIN-04).
+    findMany: jest.fn(async ({ where }: Row) =>
+      store.budgetLines
+        .filter(l => l.budgetId === where.budgetId && where.costCategoryId.in.includes(l.costCategoryId))
+        .map(l => ({ ...l, costCategory: categoryOf(l.costCategoryId) }))
+    )
   },
 
   budgetAmendment: {
@@ -166,11 +172,33 @@ const mockPrisma: Row = {
       const created = { id: nextId('aline'), createdAt: new Date(), ...data };
       store.amendmentLines.push(created);
       return created;
+    }),
+    findMany: jest.fn(async ({ where }: Row) => {
+      // Deux formes : les lignes d'un avenant (`amendmentId`), ou les lignes
+      // des avenants VALIDÉS d'un budget pour certains postes.
+      if (where.amendmentId) {
+        return store.amendmentLines.filter(l => l.amendmentId === where.amendmentId);
+      }
+      const filtre = where.amendment ?? {};
+      return store.amendmentLines.filter(l => {
+        const amendment = store.amendments.find(a => a.id === l.amendmentId);
+        if (!amendment) return false;
+        if (filtre.budgetId && amendment.budgetId !== filtre.budgetId) return false;
+        if (filtre.status && amendment.status !== filtre.status) return false;
+        if (filtre.id?.not && amendment.id === filtre.id.not) return false;
+        return where.costCategoryId.in.includes(l.costCategoryId);
+      });
     })
   },
 
   $transaction: jest.fn(async (callback: (tx: Row) => Promise<any>) => callback(mockPrisma))
 };
+
+// L'évaluation du seuil d'alerte (déclenchée à la validation d'un budget ou
+// d'un avenant) a ses propres tests ; ici elle est neutralisée.
+jest.mock('../../src/lib/finance/budget-alerts', () => ({
+  raiseBudgetAlertIfNeededTx: jest.fn(async () => null)
+}));
 
 jest.mock('../../src/utils/database', () => ({
   prisma: new Proxy(
