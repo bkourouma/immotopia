@@ -17,6 +17,7 @@ import { computeOwnerStatement, OWNER_STATEMENT_COMPUTATION_VERSION } from './ow
 import { assertTreasuryAccountUsableTx } from '../treasury/accounts';
 import { syncDirectExpenseEntryTx } from '../finance/rental-direct-ledger';
 import { ensurePropertyAsset, storedPropertyReliability } from './property-asset';
+import { HELD_PROPERTY_FILTER } from './held-property';
 import { escapeLike } from '../../utils/like-escape';
 
 // `services/audit-service.ts` n'est PAS importe ici bien que la specification
@@ -869,11 +870,13 @@ export async function getPatrimoineOverview(tenantId: string) {
     // valorisation ou un prêt portant `assetId` (actif non immobilier) ou sans
     // bien (dette personnelle) relève de la valeur nette, pas de cette synthèse.
     prisma.assetValuation.findMany({
-      where: { tenantId, propertyId: { not: null }, property: OWN_PROPERTY },
+      // Un bien vendu, archivé ou dont l'actif est cédé n'est plus détenu : sa valeur sort de l'aperçu.
+      where: { tenantId, propertyId: { not: null }, property: { ...OWN_PROPERTY, ...HELD_PROPERTY_FILTER } },
       orderBy: [{ propertyId: 'asc' }, ...VALUATION_ORDER_BY]
     }),
     prisma.propertyLoan.findMany({
-      where: { tenantId, status: 'ACTIVE', propertyId: { not: null }, property: OWN_PROPERTY }
+      // Une dette en défaut reste due (comme dans la valeur nette) ; la dette d'un bien cédé reste comptée.
+      where: { tenantId, status: { in: ['ACTIVE', 'DEFAULTED'] }, propertyId: { not: null }, property: OWN_PROPERTY }
     }),
     prisma.propertyExpense.findMany({
       where: {

@@ -16,7 +16,7 @@ import type {
   ExternalAccessScopeOptions
 } from '../../../types/external-access';
 import { useAuth } from '../../../hooks/useAuth';
-import { queryKey, STALE_TIME } from '../../../lib/query-keys';
+import { entityKeyPrefix, queryKey, STALE_TIME } from '../../../lib/query-keys';
 import { PageHeader, StateBlock, SkeletonList, Table } from '../../../components/primitives';
 import { apiErrorMessage, isForbiddenError } from '../../../components/patrimoine/patrimoine-labels';
 import { PatrimoineForbidden } from '../../../components/patrimoine/PatrimoineForbidden';
@@ -132,7 +132,7 @@ export const ExternalAccessPage: React.FC = () => {
     placeholderData: keepPreviousData
   });
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: queryKey('external-access', agence) });
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: entityKeyPrefix('external-access', agence) });
 
   const openEdit = async (grant: ExternalAccessGrantSummary) => {
     if (!agence) return;

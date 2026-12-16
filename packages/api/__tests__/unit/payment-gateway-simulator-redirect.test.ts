@@ -77,4 +77,32 @@ describe('simulatorActionHandler — redirection finale', () => {
 
     await expect(runAction('failed')).resolves.toMatchObject({ status: 303 });
   });
+
+  it('un paiement déjà SUCCESS n’est pas réécrit : /success puis /failed reste idempotent', async () => {
+    findSimulatorCheckout.mockResolvedValue({
+      codePaiement: CODE,
+      tenantId: 'tenant-a',
+      secureLinkId: null,
+      status: 'SUCCESS'
+    });
+
+    const result = await runAction('failed');
+
+    expect(result).toEqual({ status: 303, url: `${base}/tenant/payments?paiement=${CODE}` });
+    expect(recordSimulatedOutcome).not.toHaveBeenCalled();
+    expect(reconcileCheckoutPublic).not.toHaveBeenCalled();
+  });
+
+  it('un paiement encore PENDING enregistre bien l’issue choisie', async () => {
+    findSimulatorCheckout.mockResolvedValue({
+      codePaiement: CODE,
+      tenantId: 'tenant-a',
+      secureLinkId: null,
+      status: 'PENDING'
+    });
+
+    await runAction('success');
+
+    expect(recordSimulatedOutcome).toHaveBeenCalledTimes(1);
+  });
 });

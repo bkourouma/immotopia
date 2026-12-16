@@ -993,7 +993,8 @@ export async function updateDebt(
 ): Promise<DebtDto> {
   const loan = await findLoanOrThrow(tenantId, debtId);
   const asset = await assetOfLoan(tenantId, loan);
-  if (asset) assertNotArchived(asset);
+  // Pas de garde « actif archivé » ici : la dette reste comptée dans le passif tant qu'elle est ACTIVE
+  // ou DEFAULTED, elle doit donc rester modifiable et supprimable.
   if (input.currency !== undefined) assertDebtCurrency(asset, input.currency);
   assertDebtConsistency({
     capitalAmount: input.capitalAmount ?? num(loan.capitalAmount),
@@ -1030,7 +1031,7 @@ export async function updateDebt(
 export async function deleteDebt(tenantId: string, debtId: string, actorUserId?: string): Promise<void> {
   const loan = await findLoanOrThrow(tenantId, debtId);
   const asset = await assetOfLoan(tenantId, loan);
-  if (asset) assertNotArchived(asset);
+  // Voir updateDebt : une dette d'un actif archivé reste supprimable.
   await prisma.propertyLoan.delete({ where: { id: debtId, tenantId } });
   auditPatrimoine({
     tenantId,

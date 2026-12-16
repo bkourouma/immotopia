@@ -302,11 +302,13 @@ export const AppShell: React.FC = () => {
 
   // Cloche et messagerie : dans l'en-tête de la coquille, ou dans celui de la
   // page Assistant quand la coquille masque le sien.
+  // Espace PARTICULIER : l'API refuse ces compteurs (403), l'en-tête reste sans actions.
   const headerActions =
-    (persona === 'collaborateur' && navContext.tenantId) ||
-    persona === 'proprietaire' ||
-    persona === 'locataire' ||
-    persona === 'coproprietaire' ? (
+    tenantType !== 'PARTICULIER' &&
+    ((persona === 'collaborateur' && navContext.tenantId) ||
+      persona === 'proprietaire' ||
+      persona === 'locataire' ||
+      persona === 'coproprietaire') ? (
       <Suspense fallback={null}>
         <HeaderActions
           showAssistant={Boolean(persona === 'collaborateur' && !assistantPage && copilotStatus?.enabled)}

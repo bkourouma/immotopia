@@ -11,7 +11,7 @@ import {
 } from '../../../services/patrimoine-entities-service';
 import type { CreateHoldingEntityInput, HoldingEntitySummary } from '../../../types/patrimoine-entities-types';
 import { useAuth } from '../../../hooks/useAuth';
-import { queryKey, STALE_TIME } from '../../../lib/query-keys';
+import { entityKeyPrefix, queryKey, STALE_TIME } from '../../../lib/query-keys';
 import {
   ListSearch,
   PageHeader,
@@ -104,7 +104,7 @@ export const HoldingEntitiesPage: React.FC = () => {
     accessors: ACCESSEURS
   });
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: queryKey('holding-entities', agence) });
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: entityKeyPrefix('holding-entities', agence) });
 
   const handleSubmit = async (payload: CreateHoldingEntityInput) => {
     if (!agence) return;

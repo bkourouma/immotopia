@@ -5,6 +5,7 @@ import { computePropertyTaxes, applyShare } from './engine';
 import { deriveBuiltStatus, deriveOccupancy, normalizeCountry, ownerKindOf, resolveTaxCountry } from './inputs';
 import type { FiscalCountry, TaxComputation, TaxEngineInput, TaxKind, TaxParameterRow } from './types';
 import { loadPropertyYieldInput } from '../entities/yield-input-adapter';
+import { HELD_PROPERTY_FILTER } from '../held-property';
 import type { TaxProfileInput } from './schemas';
 import type {
   EntityTaxEstimate,
@@ -295,7 +296,8 @@ export async function getEntityTaxEstimate(
 
   // Part d'un actif non immobilier (assetId) : hors consolidation immobilière, lot 1.
   const holdingRows = await prisma.propertyHolding.findMany({
-    where: { tenantId, entityId, propertyId: { not: null } },
+    // Biens vendus, archivés ou dont l'actif est cédé : exclus de l'estimation.
+    where: { tenantId, entityId, propertyId: { not: null }, property: HELD_PROPERTY_FILTER },
     include: { property: { select: { id: true, title: true, internalReference: true, propertyType: true } } }
   });
   const holdings = holdingRows.flatMap(row =>

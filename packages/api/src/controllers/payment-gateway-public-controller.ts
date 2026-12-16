@@ -192,13 +192,16 @@ export const simulatorActionHandler = asyncHandler(async (req: Request, res: Res
     if (!platform) {
       throw new NotFoundError('Paiement introuvable.');
     }
-    await recordPlatformSimulatedOutcome(platform, mapped);
-    try {
-      await reconcilePlatformCheckoutPublic(codePaiement);
-    } catch (error) {
-      logger.warn('Simulateur PaySecureHub (abonnement) : rapprochement en échec', {
-        error: (error as Error)?.message
-      });
+    // Un paiement déjà réussi est terminal : le simulateur ne le réécrit pas (réponse idempotente).
+    if (platform.status !== 'SUCCESS') {
+      await recordPlatformSimulatedOutcome(platform, mapped);
+      try {
+        await reconcilePlatformCheckoutPublic(codePaiement);
+      } catch (error) {
+        logger.warn('Simulateur PaySecureHub (abonnement) : rapprochement en échec', {
+          error: (error as Error)?.message
+        });
+      }
     }
     res.redirect(303, platformReturnUrl(platform.tenantId, codePaiement));
     return;
@@ -225,12 +228,15 @@ export const simulatorActionHandler = asyncHandler(async (req: Request, res: Res
     throw new NotFoundError('Paiement introuvable.');
   }
 
-  await recordSimulatedOutcome(checkout, mapped);
+  // Un paiement déjà réussi est terminal : le simulateur ne le réécrit pas (réponse idempotente).
+  if (checkout.status !== 'SUCCESS') {
+    await recordSimulatedOutcome(checkout, mapped);
 
-  try {
-    await reconcileCheckoutPublic(codePaiement);
-  } catch (error) {
-    logger.warn('Simulateur PaySecureHub : rapprochement en échec', { error: (error as Error)?.message });
+    try {
+      await reconcileCheckoutPublic(codePaiement);
+    } catch (error) {
+      logger.warn('Simulateur PaySecureHub : rapprochement en échec', { error: (error as Error)?.message });
+    }
   }
 
   res.redirect(303, checkoutReturnUrl(checkout));

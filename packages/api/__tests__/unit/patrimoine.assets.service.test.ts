@@ -822,8 +822,6 @@ describe('actif archivé ou cédé : écritures', () => {
     );
     await expect(service.deleteAssetValuation(TENANT_A, 'arch', 'v-arch')).rejects.toMatchObject(conflict);
     await expect(service.createDebt(TENANT_A, { ...debtBase, assetId: 'arch' })).rejects.toMatchObject(conflict);
-    await expect(service.updateDebt(TENANT_A, 'l-arch', { lender: 'Autre' })).rejects.toMatchObject(conflict);
-    await expect(service.deleteDebt(TENANT_A, 'l-arch')).rejects.toMatchObject(conflict);
     await expect(service.setAssetHolding(TENANT_A, 'arch', ENTITY_A, { sharePercent: 20 })).rejects.toMatchObject(
       conflict
     );
@@ -832,6 +830,17 @@ describe('actif archivé ou cédé : écritures', () => {
     expect(store.propertyLoan).toHaveLength(1);
     expect(store.propertyHolding).toHaveLength(1);
     expect(store.asset[0].name).toBe('Archivé');
+  });
+
+  it("une dette d'un actif ARCHIVED reste modifiable puis supprimable (elle reste comptée au passif)", async () => {
+    await expect(service.updateDebt(TENANT_A, 'l-arch', { lender: 'Autre' })).resolves.toMatchObject({
+      lender: 'Autre'
+    });
+    await expect(service.updateDebt(TENANT_A, 'l-arch', { status: 'CLOSED' })).resolves.toMatchObject({
+      status: 'CLOSED'
+    });
+    await expect(service.deleteDebt(TENANT_A, 'l-arch')).resolves.toBeUndefined();
+    expect(store.propertyLoan).toHaveLength(0);
   });
 
   it('un actif DISPOSED reste corrigeable (actif, valorisation, dette existante) mais sans nouvelle dette', async () => {
