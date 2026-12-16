@@ -37,6 +37,7 @@ import apiClient from '../../utils/api-client';
 
 const get = apiClient.get as unknown as ReturnType<typeof vi.fn>;
 const post = apiClient.post as unknown as ReturnType<typeof vi.fn>;
+const patch = apiClient.patch as unknown as ReturnType<typeof vi.fn>;
 
 const TENANT = 'agence-1';
 const CHANTIER = 'chantier-riviera';
@@ -389,6 +390,29 @@ describe('Onglet WhatsApp — modifier les chantiers (rec041-01)', () => {
       return items;
     });
     expect(choisis).toEqual(['Villa de la Riviera']);
+  });
+
+  it('nomme le chantier refusé même s’il n’est plus dans la liste des chantiers éligibles (chantier clos)', async () => {
+    routerGet({});
+    const routeur = get.getMockImplementation() as (url: string) => Promise<unknown>;
+    get.mockImplementation(async (url: string) => {
+      if (url.includes('/stock/whatsapp/eligible-sites')) {
+        return {
+          data: { success: true, data: [{ siteId: 'chantier-cocody', name: 'Résidence Cocody', eligible: true }] }
+        };
+      }
+      return routeur(url);
+    });
+    patch.mockRejectedValueOnce(
+      apiError(409, 'STOCK_WHATSAPP_SITE_NOT_ELIGIBLE', 'Chantier non éligible.', { siteIds: [CHANTIER] })
+    );
+    monter();
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions de Koffi Yao' }));
+    fireEvent.click(await screen.findByText('Modifier les chantiers'));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Enregistrer' })).not.toBeDisabled());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Enregistrer' }));
+    expect(await within(dialog).findByText('Chantiers non éligibles : Villa de la Riviera')).toBeInTheDocument();
   });
 });
 

@@ -11,16 +11,55 @@ import { emailService } from './email-service';
 import { escapeHtml, resolveRecipients } from './newsletter-campaign.service';
 
 /** Parse CSV buffer to array of { email?, name? } */
+/**
+ * Découpe un CSV (RFC 4180 : champs entre guillemets, virgule ou saut de ligne
+ * dans un champ, guillemet doublé). Le séparateur (`,` `;` ou tabulation) est
+ * deviné sur la première ligne : l'Excel français exporte avec `;`.
+ */
+export function splitCsvRows(text: string): string[][] {
+  const clean = text.replace(/^\uFEFF/, '');
+  const firstLine = clean.split(/\r?\n/, 1)[0] ?? '';
+  const count = (ch: string) => firstLine.split(ch).length - 1;
+  const separator = [';', '\t', ','].reduce((best, ch) => (count(ch) > count(best) ? ch : best), ',');
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (clean[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else quoted = false;
+      } else field += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === separator) {
+      row.push(field);
+      field = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && clean[i + 1] === '\n') i++;
+      row.push(field);
+      field = '';
+      if (row.some(c => c.trim())) rows.push(row);
+      row = [];
+    } else field += ch;
+  }
+  row.push(field);
+  if (row.some(c => c.trim())) rows.push(row);
+  return rows;
+}
+
 function parseCsvBuffer(buffer: Buffer): Array<{ email?: string; name?: string }> {
-  const text = buffer.toString('utf-8');
-  const lines = text.split(/\r?\n/).filter(l => l.trim());
-  if (lines.length === 0) return [];
-  const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+  const rows = splitCsvRows(buffer.toString('utf-8'));
+  if (rows.length === 0) return [];
+  const headers = rows[0].map(h => h.trim().toLowerCase());
   const emailIdx = headers.findIndex(h => h === 'email' || h === 'e-mail');
   const nameIdx = headers.findIndex(h => h === 'name' || h === 'nom');
   const result: Array<{ email?: string; name?: string }> = [];
-  for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(',').map(c => c.trim().replace(/^["']|["']$/g, ''));
+  for (let i = 1; i < rows.length; i++) {
+    const cols = rows[i].map(c => c.trim());
     result.push({
       email: emailIdx >= 0 ? cols[emailIdx] : cols[0],
       name: nameIdx >= 0 ? cols[nameIdx] : cols[1]
@@ -34,7 +73,8 @@ function parseCsvBuffer(buffer: Buffer): Array<{ email?: string; name?: string }
  * @see specs/012-newsletter-mailing/data-model.md
  */
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Ni espace, ni virgule/point-virgule (CSV mal découpé), ni guillemet ou chevron dans l'adresse.
+const EMAIL_REGEX = /^[^\s@,;<>()"]+@[^\s@,;<>()"]+\.[^\s@,;<>()"]+$/;
 
 function isValidEmail(email: string): boolean {
   return EMAIL_REGEX.test(String(email).trim().toLowerCase());
@@ -54,7 +94,7 @@ export async function addSubscriber(tenantId: string, listId: string, data: { em
   });
   if (existing) throw new ConflictError(t('Cet email est déjà inscrit à cette liste.'));
 
-  return prisma.newsletterSubscriber.create({
+  const created = await prisma.newsletterSubscriber.create({
     data: {
       tenantId,
       listId,
@@ -63,6 +103,8 @@ export async function addSubscriber(tenantId: string, listId: string, data: { em
       status: 'ACTIVE'
     }
   });
+  const { confirmationToken: _token, confirmationTokenExpiresAt: _expires, ...safe } = created;
+  return safe;
 }
 
 export async function listSubscribers(
@@ -141,7 +183,10 @@ export async function listSubscribers(
   ]);
 
   return {
-    subscribers,
+    // Le jeton de confirmation ne quitte jamais le serveur : qui le lit confirme l'inscription à la place de l'abonné.
+    subscribers: subscribers.map(
+      ({ confirmationToken: _token, confirmationTokenExpiresAt: _expires, ...rest }) => rest
+    ),
     pagination: { total, page, limit, totalPages: Math.ceil(total / limit) }
   };
 }
@@ -173,6 +218,8 @@ export async function importFromCsv(tenantId: string, listId: string, buffer: Bu
     const email = (row.email ?? '').trim().toLowerCase();
     if (!email) {
       result.rejected++;
+      result.errorCount = (result.errorCount ?? 0) + 1;
+      if (result.errors.length < IMPORT_MAX_ERRORS) result.errors.push(t('Adresse e-mail manquante'));
       continue;
     }
     if (!isValidEmail(email)) {
@@ -354,15 +401,15 @@ export async function subscribePublic(input: SubscribePublicInput): Promise<Subs
     });
   }
   if (!list) {
-    return { success: false, message: 'Liste non trouvée ou non accessible.' };
+    return { success: false, message: t('Liste non trouvée ou non accessible.') };
   }
   if (!list.publicSubscribeToken) {
-    return { success: false, message: "Cette liste n'accepte pas les inscriptions publiques." };
+    return { success: false, message: t("Cette liste n'accepte pas les inscriptions publiques.") };
   }
 
   const email = input.email.trim().toLowerCase();
   if (!isValidEmail(email)) {
-    return { success: false, message: 'Adresse email invalide.' };
+    return { success: false, message: t('Adresse email invalide.') };
   }
 
   const existing = await prisma.newsletterSubscriber.findUnique({
@@ -370,10 +417,16 @@ export async function subscribePublic(input: SubscribePublicInput): Promise<Subs
   });
   if (existing) {
     // ACTIVE / PENDING : rien à envoyer, mais la réponse reste identique (pas d'oracle d'inscription).
-    if (existing.status === 'ACTIVE' || existing.status === 'PENDING_CONFIRMATION') {
+    const pendingExpired =
+      existing.status === 'PENDING_CONFIRMATION' &&
+      (!existing.confirmationToken ||
+        (existing.confirmationTokenExpiresAt != null && existing.confirmationTokenExpiresAt < new Date()));
+    if (existing.status === 'ACTIVE' || (existing.status === 'PENDING_CONFIRMATION' && !pendingExpired)) {
       return neutralSubscribeResult();
     }
-    if (existing.status === 'UNSUBSCRIBED') {
+    // Lien expiré : sans nouveau jeton l'adresse resterait bloquée (la page de confirmation invite
+    // pourtant à se réinscrire). Un lien encore valide n'est pas renvoyé (pas d'envoi en rafale).
+    if (existing.status === 'UNSUBSCRIBED' || pendingExpired) {
       // Ré-inscription : on met à jour au lieu de créer
       const token = generateConfirmationToken();
       const expiresAt = new Date();
@@ -465,14 +518,19 @@ export async function confirmSubscription(token: string) {
     where: { confirmationToken: token }
   });
   if (!sub) return { success: false, alreadyActive: false };
+  // Idempotent : un second clic (ou un antivirus de messagerie qui ouvre le lien avant le
+  // destinataire) retrouve l'abonné actif, il ne doit pas voir « lien invalide ». Le jeton
+  // reste donc en base après confirmation.
   if (sub.status === 'ACTIVE') return { success: true, alreadyActive: true };
+  // Un abonné désinscrit ne se réactive jamais par un ancien lien de confirmation.
+  if (sub.status !== 'PENDING_CONFIRMATION') return { success: false, alreadyActive: false };
   if (sub.confirmationTokenExpiresAt && sub.confirmationTokenExpiresAt < new Date()) {
     return { success: false, alreadyActive: false };
   }
 
   await prisma.newsletterSubscriber.update({
     where: { id: sub.id },
-    data: { status: 'ACTIVE', confirmedAt: new Date(), confirmationToken: null }
+    data: { status: 'ACTIVE', confirmedAt: new Date() }
   });
   return { success: true, alreadyActive: false };
 }

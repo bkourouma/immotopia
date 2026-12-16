@@ -129,6 +129,10 @@ function buildRouteLabels(): Record<string, string> {
     magasin: t('Magasin'),
     preneurs: t('Preneurs'),
     controle: t('Contrôle'),
+    // Lot 041 : « Comptages terrain » et l'onglet WhatsApp, sans quoi le fil d'Ariane
+    // retombait sur le segment d'URL en français quelle que soit la langue.
+    'comptages-terrain': t('Comptages terrain'),
+    whatsapp: t('WhatsApp'),
     salaires: t('Salaires'),
     tacherons: t('Tâcherons'),
 

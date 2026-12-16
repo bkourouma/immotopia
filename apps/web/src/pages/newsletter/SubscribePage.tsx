@@ -19,7 +19,7 @@ export function SubscribePage() {
           {t('Inscription à la newsletter')}
         </Typography.Title>
         {listToken ? (
-          <SubscriptionForm listToken={listToken} submitLabel="S'inscrire" showName={true} />
+          <SubscriptionForm listToken={listToken} submitLabel={t("S'inscrire à la newsletter")} showName={true} />
         ) : (
           <Typography.Text type="secondary">
             {t("Lien d'inscription invalide. Utilisez le lien fourni dans l'invitation.")}

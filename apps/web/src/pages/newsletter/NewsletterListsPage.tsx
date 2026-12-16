@@ -451,7 +451,8 @@ export function NewsletterListsPage() {
         {listToDelete && (
           <p>
             {t('Êtes-vous sûr de vouloir supprimer la liste')} <strong>{listToDelete.name}</strong>{' '}
-            {t('? Tous les abonnés seront supprimés.')}
+            {t('? Tous les abonnés seront supprimés.')}{' '}
+            {t("Les campagnes de cette liste et leur journal d'envoi seront aussi supprimés.")}
           </p>
         )}
       </Modal>

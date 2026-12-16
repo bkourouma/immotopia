@@ -54,6 +54,16 @@ export interface NewsletterCampaign {
   updatedAt: string;
 }
 
+/** Ligne du journal d'envoi d'une campagne (jamais de jeton côté écran). */
+export interface NewsletterCampaignRecipient {
+  id: string;
+  email: string;
+  status: 'SENT' | 'FAILED';
+  sentAt: string | null;
+  openedAt: string | null;
+  failureReason: string | null;
+}
+
 export interface PaginatedResponse<T> {
   subscribers?: T[];
   campaigns?: T[];
@@ -303,7 +313,7 @@ export const newsletterService = {
     tenantId: string,
     campaignId: string,
     opts?: { page?: number; limit?: number }
-  ): Promise<{ recipients: Array<{ email: string; status: string }>; pagination: object }> {
+  ): Promise<{ recipients: NewsletterCampaignRecipient[]; pagination: PaginatedResponse<unknown>['pagination'] }> {
     const params = new URLSearchParams();
     if (opts?.page) params.set('page', String(opts.page));
     if (opts?.limit) params.set('limit', String(opts.limit));
@@ -311,6 +321,6 @@ export const newsletterService = {
     const { data } = await apiClient.get(
       `/tenants/${tenantId}/newsletter/campaigns/${campaignId}/recipients${qs ? `?${qs}` : ''}`
     );
-    return data as { recipients: Array<{ email: string; status: string }>; pagination: object };
+    return data as { recipients: NewsletterCampaignRecipient[]; pagination: PaginatedResponse<unknown>['pagination'] };
   }
 };

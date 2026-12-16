@@ -1710,6 +1710,8 @@ async function raiseValidationAlertsTx(
         countedValue: frozen.countedValue,
         rate,
         percentThreshold: settings.countVarianceAlertPercent,
+        // Quel seuil a déclenché l'alerte : le message ne cite que celui-là.
+        amountHit,
         setAsideVarianceValue: frozen.setAsideVarianceValue
       }
     });
