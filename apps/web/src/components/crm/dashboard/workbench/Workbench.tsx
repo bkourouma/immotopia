@@ -111,10 +111,25 @@ const WorkbenchItemRow: React.FC<{
   );
 };
 
+/**
+ * Une relance en retard depuis ce matin figure à la fois dans « en retard » et
+ * dans « aujourd'hui » : même `id`, donc clé React en double. On garde la
+ * première occurrence (l'ordre « en retard » d'abord est conservé).
+ */
+const uniqueById = (items: WorkbenchItem[]): WorkbenchItem[] => {
+  const seen = new Set<string>();
+  return items.filter(item => {
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+};
+
 export const Workbench: React.FC<WorkbenchProps> = ({ data, onItemClick, onComplete, onReschedule }) => {
   const [activeTab, setActiveTab] = useState<'now' | 'week'>('now');
 
-  const nowItems = [...data.overdue, ...data.today];
+  const nowItems = uniqueById([...data.overdue, ...data.today]);
+  const weekItems = uniqueById(data.thisWeek);
 
   return (
     <Card>
@@ -166,9 +181,9 @@ export const Workbench: React.FC<WorkbenchProps> = ({ data, onItemClick, onCompl
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.2 }}
               >
-                {data.thisWeek.length > 0 ? (
+                {weekItems.length > 0 ? (
                   <div className="space-y-3">
-                    {data.thisWeek.map((item, index) => (
+                    {weekItems.map((item, index) => (
                       <WorkbenchItemRow
                         key={item.id}
                         item={item}

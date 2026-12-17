@@ -1199,6 +1199,36 @@ describe('deleteTenantRole', () => {
     });
   });
 
+  // P6-08 : le message garde les deux décomptes et nomme les porteurs.
+  it('le message de refus donne les décomptes ET nomme le porteur', async () => {
+    mockTx.userRole.count.mockResolvedValue(1);
+    mockTx.userRole.findMany.mockResolvedValue([{ user: { fullName: 'Awa Koné', email: 'awa@t.test' } }]);
+
+    const error = await rejection(deleteTenantRole(T, 'r1', ACTOR));
+
+    expect(error.statusCode).toBe(409);
+    expect(error.message).toBe(
+      "Ce profil est encore utilisé : 1 collaborateur(s) (Awa Koné) et 0 invitation(s) en attente. Retirez-le d'abord."
+    );
+    expect(mockTx.userRole.findMany.mock.calls[0][0].where).toMatchObject({ roleId: 'r1', tenantId: T });
+  });
+
+  it('le message de refus nomme trois porteurs au plus puis « et N autre(s) »', async () => {
+    mockTx.userRole.count.mockResolvedValue(5);
+    mockTx.invitation.count.mockResolvedValue(2);
+    mockTx.userRole.findMany.mockResolvedValue([
+      { user: { fullName: 'Awa Koné', email: 'awa@t.test' } },
+      { user: { fullName: null, email: 'bob@t.test' } },
+      { user: { fullName: 'Chloé Diallo', email: 'c@t.test' } }
+    ]);
+
+    const error = await rejection(deleteTenantRole(T, 'r1', ACTOR));
+
+    expect(error.message).toBe(
+      "Ce profil est encore utilisé : 5 collaborateur(s) (Awa Koné, bob@t.test, Chloé Diallo et 2 autre(s)) et 2 invitation(s) en attente. Retirez-le d'abord."
+    );
+  });
+
   it('le message de refus donne les DEUX décomptes', async () => {
     mockTx.userRole.count.mockResolvedValue(3);
     mockTx.invitation.count.mockResolvedValue(5);

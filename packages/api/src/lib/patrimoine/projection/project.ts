@@ -186,7 +186,8 @@ export function buildState(input: ProjectionInput): ProjectionState {
     }
   }
   for (const loan of input.loans) {
-    if (loan.status !== 'ACTIVE') continue;
+    // Une dette en défaut reste due : elle part du même passif que la valeur nette.
+    if (loan.status === 'CLOSED') continue;
     if (paymentTooLow(loan)) state.warnings.push({ code: 'LOAN_PAYMENT_TOO_LOW', loanId: loan.id });
     const monthsLeft = monthsUntil(loan.endDate, input.today);
     if (monthsLeft === 0) warnMaturedWithBalance(state, loan.id, loan.remainingCapital);

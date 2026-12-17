@@ -48,6 +48,13 @@ jest.mock('../../src/lib/treasury/accounts', () => ({
   })
 }));
 
+// Controle de solde de tresorerie (FIN-07) : doublure pilotable par test. Par
+// defaut la caisse est suffisante ; un test la rend insuffisante.
+const assertTreasuryCanPayTx = jest.fn(async (..._args: any[]) => undefined);
+jest.mock('../../src/lib/treasury/balance', () => ({
+  assertTreasuryCanPayTx: (...args: any[]) => assertTreasuryCanPayTx(...args)
+}));
+
 jest.mock('../../src/lib/finance/accounting', () => ({
   postDocumentEntryTx: (...args: any[]) => postDocumentEntryTx(...args),
   ensureOperationalJournalTx: async () => 'journal-operationnel',
@@ -567,6 +574,25 @@ describe('validateLandLeasePaymentTx — écriture et mouvement', () => {
     expect(account.balance).toBe(-1_000_000);
   });
 
+  it('refuse la validation quand la caisse est insuffisante, sans écriture ni mouvement (FIN-07)', async () => {
+    const lease = await seedLease();
+    assertTreasuryCanPayTx.mockRejectedValueOnce(
+      Object.assign(new Error('Solde insuffisant sur « Caisse »'), { status: 400 })
+    );
+
+    await expect(payAndValidate(lease)).rejects.toThrow(/Solde insuffisant/);
+
+    expect(assertTreasuryCanPayTx).toHaveBeenCalledWith(
+      expect.anything(),
+      TENANT_ID,
+      expect.objectContaining({ chartOfAccountId: 'compte-571', label: 'Caisse' }),
+      1_000_000
+    );
+    // Le contrôle passe AVANT l'écriture : rien n'a été posté.
+    expect(postDocumentEntryTx).not.toHaveBeenCalled();
+    expect(store.accounts.find(a => a.id === lease.landlordAccountId)!.balance).toBe(0);
+  });
+
   it('refuse de valider un paiement déjà validé (principe P-6)', async () => {
     const lease = await seedLease();
     const payment = await runTransaction((tx: any) =>
@@ -598,15 +624,17 @@ describe('recordLandLeaseAccrualTx — le douzième et son reliquat', () => {
     async () => {
       // 1 000 000 / 12 ne tombe pas juste : 83 333,33 arrondi à 83 333, et le
       // douzième mois doit valoir 1 000 000 − 11 × 83 333 = 83 337.
-      const lease = await seedLease({ startDate: new Date('2026-03-01T00:00:00.000Z'), annualAmount: 1_000_000 });
+      // Cycle mars 2025 → février 2026 : une constatation manuelle ne peut plus viser
+      // un mois à venir (FIN-06), le cycle doit donc être échu.
+      const lease = await seedLease({ startDate: new Date('2025-03-01T00:00:00.000Z'), annualAmount: 1_000_000 });
 
       const payment = await runTransaction((tx: any) =>
         createLandLeasePaymentTx(tx, TENANT_ID, {
           landLeaseId: lease.id,
-          paymentDate: new Date('2026-03-01'),
+          paymentDate: new Date('2025-03-01'),
           amount: 1_000_000,
-          coverageStartDate: new Date('2026-03-01'),
-          coverageEndDate: new Date('2027-02-28'),
+          coverageStartDate: new Date('2025-03-01'),
+          coverageEndDate: new Date('2026-02-28'),
           createdByUserId: GESTIONNAIRE_ID
         })
       );
@@ -614,9 +642,9 @@ describe('recordLandLeaseAccrualTx — le douzième et son reliquat', () => {
 
       expect(store.accounts.find(a => a.id === lease.landlordAccountId)!.balance).toBe(-1_000_000);
 
-      // Le bail commence en mars : son cycle est mars 2026 → février 2027,
+      // Le bail commence en mars : son cycle est mars 2025 → février 2026,
       // jamais janvier → décembre.
-      const periods = monthSequence(2026, 3, 12);
+      const periods = monthSequence(2025, 3, 12);
       const accruals = [];
       for (const period of periods) {
         accruals.push(
@@ -629,8 +657,8 @@ describe('recordLandLeaseAccrualTx — le douzième et son reliquat', () => {
       for (let i = 0; i < 11; i += 1) {
         expect(accruals[i].amount).toBe(83_333);
       }
-      // Le douzième mois du cycle tombe en février 2027, et absorbe le reliquat.
-      expect(accruals[11].periodYear).toBe(2027);
+      // Le douzième mois du cycle tombe en février 2026, et absorbe le reliquat.
+      expect(accruals[11].periodYear).toBe(2026);
       expect(accruals[11].periodMonth).toBe(2);
       expect(accruals[11].amount).toBe(83_337);
 
@@ -642,6 +670,21 @@ describe('recordLandLeaseAccrualTx — le douzième et son reliquat', () => {
       expect(Object.is(account.balance, -0)).toBe(false);
     }
   );
+
+  it("refuse une constatation manuelle d'un mois à venir (FIN-06)", async () => {
+    const lease = await seedLease();
+    const futur = new Date();
+
+    await expect(
+      runTransaction((tx: any) =>
+        recordLandLeaseAccrualTx(tx, TENANT_ID, {
+          landLeaseId: lease.id,
+          periodYear: futur.getUTCFullYear() + 1,
+          periodMonth: 1
+        })
+      )
+    ).rejects.toThrow(/postérieure au mois en cours/);
+  });
 
   it('idempotence : un second appel sur le même triplet ne crée rien, ne bouge aucun solde, et ne double aucune imputation', async () => {
     const lease = await seedLease();

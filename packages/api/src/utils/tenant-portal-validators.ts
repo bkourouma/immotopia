@@ -5,6 +5,7 @@
 
 import { z } from 'zod';
 import { typeErrors } from '../lib/zod-compat';
+import { t } from '../i18n';
 import { detectMandateScanKind } from '../lib/direct-debit/mandate-files';
 import { auPlusDeuxDecimales } from './montant';
 
@@ -148,16 +149,24 @@ export const validatePaymentProofFile = (file: Express.Multer.File | undefined):
 export const createMaintenanceTicketSchema = z.object({
   // Les catégories de l'enum Prisma : une autre valeur est un 400, pas une erreur de base (500).
   category: z.enum(['PLUMBING', 'ELECTRICITY', 'AC', 'OTHER'], {
-    error: typeErrors({
-      required: 'La catégorie est requise.',
-      invalid: 'Catégorie invalide. Valeurs autorisées: PLUMBING, ELECTRICITY, AC, OTHER.'
-    })
+    error: issue =>
+      typeErrors({
+        required: t('La catégorie est requise.'),
+        invalid: t('Catégorie invalide. Choisissez : plomberie, électricité, climatisation ou autre.')
+      })(issue) ??
+      (issue.code === 'invalid_value'
+        ? t('Catégorie invalide. Choisissez : plomberie, électricité, climatisation ou autre.')
+        : undefined)
   }),
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'], {
-    error: typeErrors({
-      required: 'La priorité est requise.',
-      invalid: 'Priorité invalide. Valeurs autorisées: LOW, MEDIUM, HIGH, URGENT.'
-    })
+    error: issue =>
+      typeErrors({
+        required: t('La priorité est requise.'),
+        invalid: t('Priorité invalide. Choisissez : basse, moyenne, haute ou urgente.')
+      })(issue) ??
+      (issue.code === 'invalid_value'
+        ? t('Priorité invalide. Choisissez : basse, moyenne, haute ou urgente.')
+        : undefined)
   }),
   title: z
     .string({ error: typeErrors({ required: 'Le titre est requis.' }) })

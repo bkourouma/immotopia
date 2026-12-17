@@ -92,6 +92,18 @@ describe('GET /owner-statements — liste', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ success: true, data: [baseStatement()] });
   });
+
+  it('sans page ni limit : pagine par defaut (page 1, 50), jamais de liste non bornee', async () => {
+    listOwnerStatements.mockResolvedValue([]);
+    await request(buildApp()).get(`/tenants/${TENANT}/owner-statements`);
+    expect(listOwnerStatements).toHaveBeenCalledWith(TENANT, { page: 1, limit: 50 });
+  });
+
+  it('limit > 200 : 400', async () => {
+    const res = await request(buildApp()).get(`/tenants/${TENANT}/owner-statements?limit=201`);
+    expect(res.status).toBe(400);
+    expect(listOwnerStatements).not.toHaveBeenCalled();
+  });
 });
 
 describe('GET /owner-statements/eligible-properties — choix du propriétaire', () => {

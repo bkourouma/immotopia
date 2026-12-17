@@ -2,7 +2,7 @@ import { prisma } from '../utils/database';
 import { PropertyMatch } from '../types/crm-types';
 import { CrmDealPropertyStatus, PropertyStatus } from '@prisma/client';
 import { t } from '../i18n';
-import { NotFoundError } from '../middleware/error-middleware';
+import { BadRequestError, NotFoundError } from '../middleware/error-middleware';
 
 /**
  * Calculate match score for a property against deal criteria
@@ -328,6 +328,10 @@ export async function updatePropertyMatchStatus(
   propertyId: string,
   status: CrmDealPropertyStatus
 ) {
+  if (!(Object.values(CrmDealPropertyStatus) as string[]).includes(status)) {
+    throw new BadRequestError(t('Statut invalide.'));
+  }
+
   // Verify deal property exists
   const dealProperty = await prisma.crmDealProperty.findUnique({
     where: {

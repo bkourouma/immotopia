@@ -63,6 +63,7 @@ import type { FinanceSourceType } from './types';
 import { toAmountOrZero } from './types';
 import { resolveOutflowTreasuryAccountTx } from '../treasury/accounts';
 import { assertTreasuryCanPayTx } from '../treasury/balance';
+import { t } from '../../i18n';
 import { packPaymentMethod, unpackPaymentMethod } from './supplier-payment-method';
 import type {
   CreateSupplierInvoiceTx,
@@ -753,6 +754,43 @@ export const createSupplierPaymentTx: CreateSupplierPaymentTx = async (tx, tenan
   return toPaymentRecord(payment, allocationRecords);
 };
 
+/**
+ * Ce qu'il reste a payer sur une facture VALIDEE, vu depuis la transaction :
+ * montant, moins les affectations de reglements VALIDES et non annules, moins
+ * les retenues de garantie encore detenues (meme regle que la liste des
+ * factures et `resolveSupplierInvoiceSource`).
+ */
+async function resolveInvoiceRemainingTx(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  invoice: { id: string; amount: unknown }
+): Promise<number> {
+  const affectations = await tx.supplierPaymentAllocation.findMany({
+    where: { invoiceId: invoice.id, payment: { validatedAt: { not: null } } },
+    select: { amount: true, paymentId: true }
+  });
+  const annulations = affectations.length
+    ? await tx.voidDocument.findMany({
+        where: {
+          tenantId,
+          documentType: 'SUPPLIER_PAYMENT' as any,
+          documentId: { in: [...new Set(affectations.map((a: any) => a.paymentId as string))] }
+        },
+        select: { documentId: true }
+      })
+    : [];
+  const annules = new Set(annulations.map((a: any) => a.documentId));
+  const dejaRegle = affectations
+    .filter((a: any) => !annules.has(a.paymentId))
+    .reduce((somme: number, a: any) => somme + toAmountOrZero(a.amount), 0);
+  const retenues = await tx.retentionGuarantee.findMany({
+    where: { tenantId, sourceType: 'SUPPLIER_INVOICE', sourceId: invoice.id, status: 'HELD' },
+    select: { amount: true }
+  });
+  const retenu = retenues.reduce((somme: number, r: any) => somme + toAmountOrZero(r.amount), 0);
+  return Math.max(0, roundMoneyXof(toAmountOrZero(invoice.amount as any) - dejaRegle - retenu));
+}
+
 /** Voir `ValidateSupplierPaymentTx` dans `./types-lot2.ts`. */
 export const validateSupplierPaymentTx: ValidateSupplierPaymentTx = async (
   tx,
@@ -805,6 +843,32 @@ export const validateSupplierPaymentTx: ValidateSupplierPaymentTx = async (
       }
       if (invoice.status !== 'VALIDATED') {
         throw conflict(`La facture ${invoice.reference} n'est plus validee — ce reglement ne peut pas s'y affecter`);
+      }
+    }
+
+    // Une affectation ne peut pas depasser ce qu'il reste a payer sur la facture
+    // (recette F2 du 16 decembre 2026, FIN-03) : l'ecran plafonne la saisie, le
+    // serveur doit refuser lui aussi, sinon une facture de 125 000 recoit
+    // 130 000 de reglements affectes et la balance fournisseur devient fausse.
+    // Verrou par facture : deux reglements valides en meme temps ne se
+    // depassent pas ensemble.
+    for (const invoiceId of [...new Set(allocations.map((a: any) => a.invoiceId as string))].sort()) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`supplier-invoice-settle:${invoiceId}`}))`;
+      const invoice: any = invoiceById.get(invoiceId);
+      const reste = await resolveInvoiceRemainingTx(tx, tenantId, invoice);
+      const demande = roundMoneyXof(
+        allocations
+          .filter((a: any) => a.invoiceId === invoiceId)
+          .reduce((somme: number, a: any) => somme + toAmountOrZero(a.amount), 0)
+      );
+      if (demande > reste) {
+        throw conflict(
+          t("L'affectation de {{demande}} dépasse le reste à payer de la facture {{reference}} ({{reste}})", {
+            demande,
+            reference: invoice.reference,
+            reste
+          })
+        );
       }
     }
   }

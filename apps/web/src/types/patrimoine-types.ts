@@ -72,14 +72,14 @@ export interface YieldProjectionPoint {
  * aurait affiché un rendement ou une plus-value inventés.
  */
 export interface PropertyYieldData {
-  grossYield: number;
-  netYield: number;
+  grossYield: number | null;
+  netYield: number | null;
   netNetYield: number | null;
   latentCapitalGain: number | null;
   projectedAtHorizon?: {
     year: number;
-    grossYield: number;
-    netYield: number;
+    grossYield: number | null;
+    netYield: number | null;
     netNetYield: number | null;
     latentCapitalGain: number | null;
   };

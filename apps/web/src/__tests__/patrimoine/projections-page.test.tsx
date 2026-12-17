@@ -482,6 +482,28 @@ describe('<ProjectionsPage>', () => {
     expect(screen.getByText('Tableau annuel')).toBeInTheDocument();
   });
 
+  it("n'affiche qu'une fois un avertissement identique répété pour plusieurs dettes", async () => {
+    post.mockResolvedValue(
+      envelope({
+        ...BASE,
+        base: {
+          ...BASE.base,
+          warnings: [
+            { code: 'LOAN_MATURED_WITH_BALANCE', loanId: 'd1' },
+            { code: 'LOAN_MATURED_WITH_BALANCE', loanId: 'd2' },
+            { code: 'LOAN_MATURED_WITH_BALANCE', loanId: 'd3' }
+          ]
+        }
+      })
+    );
+    monter();
+
+    const texte =
+      'Une dette est arrivée à échéance avec un solde restant dû : ce solde est conservé tel quel, sans intérêt.';
+    expect(await screen.findByText(texte)).toBeInTheDocument();
+    expect(screen.getAllByText(texte)).toHaveLength(1);
+  });
+
   it('rend les avertissements du contrat en texte lisible', async () => {
     post.mockResolvedValue(
       envelope({

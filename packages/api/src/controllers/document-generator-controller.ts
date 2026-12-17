@@ -178,7 +178,8 @@ export const generateHandler = asyncHandler(async (req: Request, res: Response) 
   const typeKey = requireTypeKey(body.typeKey);
 
   if (body.title !== undefined && body.title !== null) {
-    if (typeof body.title !== 'string' || body.title.trim().length > MAX_FILTER_LENGTH) {
+    if (typeof body.title !== 'string') throw new BadRequestError(t('Titre invalide.'));
+    if (body.title.trim().length > MAX_FILTER_LENGTH) {
       throw new BadRequestError(t('Le titre ne doit pas dépasser {{max}} caractères.', { max: MAX_FILTER_LENGTH }));
     }
   }

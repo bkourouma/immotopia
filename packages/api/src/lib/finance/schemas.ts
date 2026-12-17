@@ -25,6 +25,17 @@ import { z } from 'zod';
 
 const uuidSchema = z.string().guid();
 
+/**
+ * Date de filtre. `z.coerce.date()` seul reporte « 2026-02-31 » au 3 mars et
+ * « 2026-13-01 » à janvier suivant : une date AAAA-MM-JJ qui n'existe pas est
+ * refusée (recette F1, FIN-07).
+ */
+const strictDate = z.preprocess(value => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const day = new Date(`${value}T00:00:00.000Z`);
+  return Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== value ? 'invalide' : value;
+}, z.coerce.date());
+
 /** Identifiant de ressource dans un paramètre de chemin (compte, campagne). */
 export const uuidPathParamSchema = uuidSchema;
 
@@ -33,10 +44,10 @@ export const uuidPathParamSchema = uuidSchema;
 // ---------------------------------------------------------------------------
 
 const rangeAliasObject = z.object({
-  periodStart: z.coerce.date().optional(),
-  periodEnd: z.coerce.date().optional(),
-  from: z.coerce.date().optional(),
-  to: z.coerce.date().optional()
+  periodStart: strictDate.optional(),
+  periodEnd: strictDate.optional(),
+  from: strictDate.optional(),
+  to: strictDate.optional()
 });
 
 export interface ResolvedRange {
@@ -116,8 +127,8 @@ export const clientsAgingBalanceQuerySchema = withRangeOrderValidation(
   rangeAliasObject.extend({
     propertyId: uuidSchema.optional(),
     search: searchSchema,
-    asOfDate: z.coerce.date().optional(),
-    asOf: z.coerce.date().optional()
+    asOfDate: strictDate.optional(),
+    asOf: strictDate.optional()
   })
 );
 
@@ -146,8 +157,8 @@ export const accountStatementQuerySchema = withRangeOrderValidation(
   rangeAliasObject.merge(paginationAliasObject).extend({
     // Instant de référence FIXE, repris à l'identique d'une page à l'autre : sans lui, chaque page
     // coupait le grand livre à « maintenant » et les soldes cumulés dérivaient entre deux pages.
-    asOfDate: z.coerce.date().optional(),
-    asOf: z.coerce.date().optional(),
+    asOfDate: strictDate.optional(),
+    asOf: strictDate.optional(),
     search: searchSchema
   })
 );
@@ -214,7 +225,11 @@ export const createBillingRunSchema = z.object({
     .int('Le mois de la période doit être un entier.')
     .min(1, 'Le mois de la période doit être compris entre 1 et 12.')
     .max(12, 'Le mois de la période doit être compris entre 1 et 12.'),
-  label: z.string().min(1, 'Le libellé de la campagne est obligatoire.')
+  label: z
+    .string()
+    .trim()
+    .min(1, 'Le libellé de la campagne est obligatoire.')
+    .max(200, 'Le libellé de la campagne est trop long (200 caractères au plus).')
 });
 
 export type CreateBillingRunInput = z.infer<typeof createBillingRunSchema>;

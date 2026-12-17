@@ -38,11 +38,17 @@ export type ListLandLeasesQuery = z.infer<typeof listLandLeasesQuerySchema>;
 // POST land-leases
 // ---------------------------------------------------------------------------
 
+/** Plafond de la colonne `Decimal(14, 2)` : au-delà, 500 au lieu de 400 (FIN-05). */
+const MAX_MONEY = 999_999_999_999;
+
 export const createLandLeaseSchema = z
   .object({
     landlordName: z.string().min(1, 'Le nom du bailleur est obligatoire.'),
     landLabel: z.string().min(1, 'Le libellé du terrain est obligatoire.'),
-    annualAmount: z.number().positive('Le montant annuel du bail doit être positif.'),
+    annualAmount: z
+      .number()
+      .positive('Le montant annuel du bail doit être positif.')
+      .max(MAX_MONEY, 'Le montant est trop élevé.'),
     // Demandé, jamais deviné : voir `CreateLandLeaseTx.costCategoryId`
     // (types-lot4.ts) et `land-leases.ts`, `createLandLeaseTx`.
     costCategoryId: z.string().guid('Identifiant de poste de dépense invalide.'),
@@ -81,7 +87,10 @@ export type AttachSiteToLandLeaseInput = z.infer<typeof attachSiteToLandLeaseSch
 export const createLandLeasePaymentSchema = z
   .object({
     paymentDate: z.coerce.date({ error: () => ({ message: 'Date de paiement invalide.' }) }),
-    amount: z.number().positive('Le montant du paiement doit être positif.'),
+    amount: z
+      .number()
+      .positive('Le montant du paiement doit être positif.')
+      .max(MAX_MONEY, 'Le montant est trop élevé.'),
     coverageStartDate: z.coerce.date({ error: () => ({ message: 'Date de début de période couverte invalide.' }) }),
     coverageEndDate: z.coerce.date({ error: () => ({ message: 'Date de fin de période couverte invalide.' }) })
   })

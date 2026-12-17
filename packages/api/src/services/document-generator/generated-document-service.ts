@@ -30,7 +30,7 @@ import { resolveEntities } from './entity-resolvers';
 import { buildGeneratorContext } from './prefill';
 import { getDefinition } from './registry';
 import { validateGenerateInput } from './validation';
-import { prepareBuiltinDocument, type PreparedFile } from './builtin-delegate';
+import { prepareBuiltinDocument, stampGeneratedNumber, type PreparedFile } from './builtin-delegate';
 import type { DocumentDefinition, GenerateRequest, GenerateResponse, GeneratorActor, ResolvedEntities } from './types';
 
 const NUMBER_PREFIX = 'DG';
@@ -79,8 +79,8 @@ async function nextGeneratedNumber(tenantId: string, year: number): Promise<stri
   const prefix = `${NUMBER_PREFIX}-${year}-`;
   const rows = await prisma.$queryRaw<Array<{ max: bigint | number | string | null }>>(Prisma.sql`
     SELECT MAX(
-      CASE WHEN substring("number" FROM ${prefix.length + 1}) ~ '^[0-9]{1,15}$'
-        THEN substring("number" FROM ${prefix.length + 1})::bigint END
+      CASE WHEN substring("number" FROM CAST(${prefix.length + 1} AS integer)) ~ '^[0-9]{1,15}$'
+        THEN substring("number" FROM CAST(${prefix.length + 1} AS integer))::bigint END
     ) AS max
     FROM "generated_documents"
     WHERE "tenant_id" = ${tenantId} AND "number" LIKE ${`${prefix}%`}
@@ -235,7 +235,12 @@ export async function generateDocumentForType(
     if (format !== 'docx') throw new BadRequestError(t('Ce type de document n’est pas disponible au format demandé.'));
     // Le document locatif est produit avant la section critique : elle ne garde que « numéro + ligne ».
     const prepared = await prepareBuiltinDocument({ actor, def, resolved, values, title: requestedTitle });
-    produce = async () => prepared;
+    // Le numéro DG n'existe qu'une fois réservé : une COPIE du fichier le porte (l'original du
+    // RentalDocument reste intact) ; sans copie possible, l'original est référencé comme avant.
+    produce = async (number, date) => {
+      const dir = getGeneratedDocumentDir(tenantId, STORAGE_FOLDER, date.getFullYear(), date.getMonth() + 1);
+      return stampGeneratedNumber(prepared, number, path.join(dir, `${number}.docx`));
+    };
   }
 
   const links = deriveLinks(def, resolved);

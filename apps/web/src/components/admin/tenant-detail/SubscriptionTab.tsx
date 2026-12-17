@@ -86,6 +86,13 @@ const CAPACITY_LABEL: Record<CapacityKeyCode, string> = localizedRecord(() => ({
 }));
 
 /**
+ * Capacités facultatives : sans plafond (limite 0), le pack ne les prévoit pas.
+ * Même liste que `OPTIONAL_CAPACITIES` du relevé d'usage côté API
+ * (jobs/subscription-usage-job.ts), qui ne les relève ni ne les alerte alors.
+ */
+const OPTIONAL_CAPACITIES: readonly CapacityKeyCode[] = ['ACTIFS', 'PHOTOS_INVENTAIRE', 'SIGNATURES_MENSUELLES'];
+
+/**
  * Pack Patrimoine, lot P1 : Essentiel et Pro ne se cumulent pas
  * (`rules.tierGroup`, catalog.ts) — passer de l'un à l'autre est un
  * changement de pack (`changeSubscriptionPack`), pas un ajout/retrait.
@@ -1066,6 +1073,20 @@ export const SubscriptionTab: React.FC<{ tenantId: string; tenantName?: string }
         <Space size="large" wrap style={{ width: '100%' }}>
           {(Object.keys(entitlements.capacities) as CapacityKeyCode[]).map(key => {
             const capacity = entitlements.capacities[key];
+            if (OPTIONAL_CAPACITIES.includes(key) && capacity.limit <= 0) {
+              // P6-06 : capacité non prévue par ce pack, ni jauge ni alerte de dépassement.
+              return (
+                <div key={key} style={{ width: 220 }}>
+                  <Text strong>{CAPACITY_LABEL[key]}</Text>
+                  <div>
+                    <Text type="secondary" style={{ fontSize: 'var(--font-size-sm)' }}>
+                      {t('Non applicable à ce pack')}
+                      {capacity.used > 0 ? ` (${t('{{value}} en cours', { value: capacity.used })})` : ''}
+                    </Text>
+                  </div>
+                </div>
+              );
+            }
             const percent =
               capacity.limit > 0
                 ? Math.min(100, Math.round((capacity.used / capacity.limit) * 100))

@@ -1,5 +1,6 @@
 {
   "{{count}} caractères": "{{count}} حرفًا",
+  "<p>Bonjour {{variable}}, ...</p>": "<p>مرحبًا {{variable}}، ...</p>",
   "Actions": "إجراءات",
   "Activer": "تفعيل",
   "Activer « {{label}} » pour {{recipient}}": "تفعيل «{{label}}» لـ {{recipient}}",
@@ -37,6 +38,7 @@
   "Erreur lors du chargement": "تعذّر التحميل",
   "Événement déclencheur": "الحدث المُشغِّل",
   "Événement, description, destinataire…": "الحدث، الوصف، المستلم…",
+  "Ex : Nouveau ticket - {{variable}}": "مثال: تذكرة جديدة - {{variable}}",
   "Ex. Sandbox Rappels de rendez-vous : HXb5b62575e6e4ff6129ad7c8efe1f983e": "مثال: بيئة الاختبار «تذكير بالمواعيد»: HXb5b62575e6e4ff6129ad7c8efe1f983e",
   "Format non supporte. Utilisez JPEG ou PNG": "صيغة غير مدعومة. استخدم JPEG أو PNG",
   "Format WhatsApp": "تنسيق واتساب",
@@ -95,6 +97,7 @@
   "Template Twilio (message initié par l'entreprise)": "نموذج Twilio (رسالة تبدأها الشركة)",
   "Utiliser ce modèle dans les champs ci-dessous": "استخدام هذا النموذج في الحقول أدناه",
   "Utilisez les boutons: ils inserent le format WhatsApp (*gras*, _italique_, ~barre~, `code`). Evitez d inclure les espaces a l interieur des symboles.": "استخدم الأزرار: فهي تُدرج تنسيق واتساب ‏(*عريض*، _مائل_، ~يتوسطه خط~، `شيفرة`). تجنّب وضع مسافات داخل الرموز.",
+  "Utilisez les variables ci-dessous avec la syntaxe {{syntaxe}}.": "استخدم المتغيرات أدناه بصيغة {{syntaxe}}.",
   "Variable {{name}} ajoutée à la fin du corps.": "تمت إضافة المتغير {{name}} في نهاية النص.",
   "Variable {{name}} ajoutée à la fin du message.": "تمت إضافة المتغير {{name}} في نهاية الرسالة.",
   "Variables disponibles": "المتغيرات المتاحة",

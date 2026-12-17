@@ -177,6 +177,16 @@ function toNumber(value: unknown): number | undefined {
 }
 
 /** Retire les clés vides : un champ vide n'existe pas dans le contexte. */
+/**
+ * Devise affichée : le franc CFA s'écrit « FCFA » quel que soit son code (XOF, CFA, F CFA), comme dans
+ * les écrans locatifs ; toute autre devise (GNF, EUR…) est conservée telle quelle.
+ */
+export function displayCurrency(code: string | undefined): string | undefined {
+  if (!code) return undefined;
+  const normalized = code.replace(/\s/g, '').toUpperCase();
+  return normalized === 'XOF' || normalized === 'CFA' || normalized === 'FCFA' ? 'FCFA' : code;
+}
+
 function compact(source: Record<string, unknown>): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(source)) {
@@ -278,7 +288,7 @@ function buildEntityContext(entity: ResolvedEntity): Record<string, unknown> {
         rentAmount: toNumber(record.rent_amount),
         serviceChargeAmount: toNumber(record.service_charge_amount),
         securityDepositAmount: toNumber(record.security_deposit_amount),
-        currency: text(record.currency),
+        currency: displayCurrency(text(record.currency)),
         dueDay: toNumber(record.due_day_of_month),
         renterName: renter.fullName,
         renterPhone: renter.phone,
@@ -497,7 +507,8 @@ export function computePrefill(def: DocumentDefinition, ctx: GeneratorContext): 
     }
   }
 
-  return { values, summary };
+  const currency = text(getPath(ctx, 'lease.currency'));
+  return currency ? { values, summary, currency } : { values, summary };
 }
 
 // ---------------------------------------------------------------------------

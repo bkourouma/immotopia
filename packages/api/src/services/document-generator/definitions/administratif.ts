@@ -1094,6 +1094,7 @@ const attestationMandat: EngineDefinition = {
         p(
           'L’agence {{agency.name}} atteste avoir reçu de {{owner.fullName}} un mandat de nature « {{values.typeMandat}} » ({{values.exclusivite}}) portant sur le bien désigné ci-dessus, signé le {{values.dateSignature | date}}.'
         ),
+        p('Référence du mandat : {{values.numeroMandat}}.', filled('values.numeroMandat')),
         p('Le mandat arrive à échéance le {{values.dateEcheance | date}}.', filled('values.dateEcheance')),
         p('Prix ou loyer confié au mandat : {{values.prixMandat | money}}.', filled('values.prixMandat')),
         p(

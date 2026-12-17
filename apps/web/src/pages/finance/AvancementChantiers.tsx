@@ -154,7 +154,9 @@ export const AvancementChantiers: React.FC = () => {
         size={isMobile ? '100%' : 640}
         destroyOnHidden
       >
-        {chantier && tenantId && <SiteProgressSection tenantId={tenantId} siteId={chantier.id} />}
+        {chantier && tenantId && (
+          <SiteProgressSection tenantId={tenantId} siteId={chantier.id} verrouille={chantier.closedAt !== null} />
+        )}
       </Drawer>
     </>
   );

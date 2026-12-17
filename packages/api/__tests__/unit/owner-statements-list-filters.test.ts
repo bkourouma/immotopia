@@ -94,15 +94,34 @@ describe('listOwnerStatements - pagination optionnelle', () => {
     count.mockReset().mockResolvedValue(0);
   });
 
-  it('sans page ni limit : liste complete, ni skip/take ni count', async () => {
+  it('sans page ni limit : tableau plafonne a 200, sans skip ni count', async () => {
     const result = await listOwnerStatements('T1', { status: ['DRAFT'] as never });
     expect(Array.isArray(result)).toBe(true);
     const arg = findMany.mock.calls[0][0];
     expect(arg).not.toHaveProperty('skip');
-    expect(arg).not.toHaveProperty('take');
+    expect(arg.take).toBe(200);
     expect(arg.orderBy).toEqual([{ period: 'desc' }, { createdAt: 'desc' }]);
-    expect(arg.include).toEqual({ owner: true, items: { include: { property: true } } });
     expect(count).not.toHaveBeenCalled();
+  });
+
+  it('proprietaire et biens : select strict, aucune piece d identite ni telephone', async () => {
+    await listOwnerStatements('T1');
+    const { include, where } = findMany.mock.calls[0][0];
+    expect(where.tenantId).toBe('T1');
+    expect(include.owner).toEqual({
+      select: { id: true, firstName: true, lastName: true, legalName: true, email: true }
+    });
+    const ownerFields = Object.keys(include.owner.select);
+    for (const sensible of ['identityDocumentNumber', 'identityDocumentType', 'phonePrimary', 'phoneSecondary']) {
+      expect(ownerFields).not.toContain(sensible);
+    }
+    expect(include.items.include.property).toEqual({ select: { id: true, title: true, internalReference: true } });
+  });
+
+  it('limit est bornee a 200', async () => {
+    count.mockResolvedValue(0);
+    await listOwnerStatements('T1', { page: 1, limit: 5000 });
+    expect(findMany.mock.calls[0][0]).toMatchObject({ take: 200 });
   });
 
   it('avec page : limite 20 par defaut, pagination et legacyUnpaidCount hors filtres', async () => {

@@ -50,6 +50,10 @@ vi.mock('../../services/owner-portal-patrimoine-service', () => ({
   ownerPortalPatrimoineService: { getSettings: vi.fn().mockResolvedValue({ enabled: true }) }
 }));
 
+vi.mock('../../components/notifications/HeaderActions', () => ({
+  default: () => <div data-testid="header-actions" />
+}));
+
 const { AppShell } = await import('../../components/shell/AppShell');
 
 const TENANT = 'espace-1';
@@ -183,5 +187,16 @@ describe('AppShell — espace particulier', () => {
     // Le groupe Patrimoine de la page courante est ouvert d'emblée : « Valeur nette » y figure aussi pour une agence.
     // Ce qui distingue l'agence du particulier : « Vue consolidée » (absente du palier particulier).
     expect(within(sidebar()).getByText('Vue consolidée')).toBeInTheDocument();
+  });
+
+  it('n’affiche ni cloche ni messagerie dans l’en-tête d’un espace particulier', async () => {
+    monter(auth('PARTICULIER'));
+    expect(await within(sidebar()).findByText('Baux')).toBeInTheDocument();
+    expect(screen.queryByTestId('header-actions')).not.toBeInTheDocument();
+  });
+
+  it('garde la cloche et la messagerie dans l’en-tête d’une agence', async () => {
+    monter(auth('AGENCY'));
+    expect((await screen.findAllByTestId('header-actions')).length).toBeGreaterThan(0);
   });
 });

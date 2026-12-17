@@ -41,10 +41,10 @@ import {
 import { resolveAppliedAssumptions } from '../lib/patrimoine/yield-assumptions';
 import {
   computeBankRatios,
-  grossYield,
+  grossYieldOrNull,
   latentCapitalGain,
   netNetYield,
-  netYield,
+  netYieldOrNull,
   projectedYieldAtHorizon,
   projectYield
 } from '../lib/patrimoine/yield';
@@ -112,8 +112,8 @@ export const getPatrimoinePerformanceHandler = asyncHandler(async (req: Request,
 
   const data = {
     propertyId,
-    grossYield: grossYield(input),
-    netYield: netYield(input),
+    grossYield: grossYieldOrNull(input),
+    netYield: netYieldOrNull(input),
     netNetYield: netNetYield(input),
     latentCapitalGain: latentCapitalGain(input),
     projectedAtHorizon: projectedYieldAtHorizon(input, assumptions.years, assumptions),
@@ -309,8 +309,8 @@ export const getPropertyYieldHandler = asyncHandler(async (req: Request, res: Re
   const { assumptions, assumptionsSaved } = await resolveAppliedAssumptions(tenantId, propertyId, req.query);
 
   const data = {
-    grossYield: grossYield(input),
-    netYield: netYield(input),
+    grossYield: grossYieldOrNull(input),
+    netYield: netYieldOrNull(input),
     netNetYield: netNetYield(input),
     latentCapitalGain: latentCapitalGain(input),
     projectedAtHorizon: projectedYieldAtHorizon(input, assumptions.years, assumptions),

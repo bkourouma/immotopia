@@ -4,10 +4,23 @@
  */
 
 import { escapeLike } from '../utils/like-escape';
+import { buildWordsSearchClause } from './crm-list-where';
 import { toCsvString } from '../lib/csv';
 import { Prisma, type JobStability, type CrmActivityType } from '@prisma/client';
 import { prisma } from '../utils/database';
 import { NotFoundError, ForbiddenError, BadRequestError } from '../middleware/error-middleware';
+import { t } from '../i18n';
+
+/** Bornes de pagination de la recherche avancée (une page, pas l'export). */
+export const SEARCH_DEFAULT_LIMIT = 50;
+export const SEARCH_MAX_LIMIT = 200;
+/** Page maximale : évite un `skip` hors entier 32 bits côté base (page × limite). */
+export const SEARCH_MAX_PAGE = 100000;
+/**
+ * Plafond de lignes de l'export CSV : au-delà, l'export est tronqué (le
+ * filtrage doit être resserré). Évite de charger toute la base en mémoire.
+ */
+export const EXPORT_MAX_ROWS = 10000;
 
 export interface ContactSearchFilters {
   searchQuery?: string;
@@ -104,22 +117,34 @@ export interface ContactSearchResult {
   nextActionAt?: Date;
 }
 
+function boundedInt(value: unknown, fallback: number, min: number, max: number): number {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  if (typeof n !== 'number' || !Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(n)));
+}
+
+/** Page ≥ 1 et ≤ SEARCH_MAX_PAGE ; valeur absente ou non numérique : 1. */
+export function normalizePage(value: unknown): number {
+  return boundedInt(value, 1, 1, SEARCH_MAX_PAGE);
+}
+
+/** Limite entre 1 et `max` ; valeur absente ou non numérique : 50. */
+export function normalizeLimit(value: unknown, max: number = SEARCH_MAX_LIMIT): number {
+  return boundedInt(value, Math.min(SEARCH_DEFAULT_LIMIT, max), 1, max);
+}
+
 function buildWhereClause(tenantId: string, filters: ContactSearchFilters): Prisma.CrmContactWhereInput {
   const and: Prisma.CrmContactWhereInput[] = [{ tenantId }];
 
-  if (filters.searchQuery?.trim()) {
-    const q = filters.searchQuery.trim();
-    and.push({
-      OR: [
-        { firstName: { contains: escapeLike(q), mode: 'insensitive' } },
-        { lastName: { contains: escapeLike(q), mode: 'insensitive' } },
-        { email: { contains: escapeLike(q), mode: 'insensitive' } },
-        { phonePrimary: { contains: escapeLike(q), mode: 'insensitive' } },
-        { whatsappNumber: { contains: escapeLike(q), mode: 'insensitive' } },
-        { legalName: { contains: escapeLike(q), mode: 'insensitive' } }
-      ]
-    });
-  }
+  const textSearch = buildWordsSearchClause(
+    filters.searchQuery ?? '',
+    q =>
+      ['firstName', 'lastName', 'email', 'phonePrimary', 'whatsappNumber', 'legalName'].map(f => ({
+        [f]: { contains: q, mode: 'insensitive' }
+      })),
+    q => ['email', 'phonePrimary', 'whatsappNumber'].map(f => ({ [f]: { contains: q, mode: 'insensitive' } }))
+  );
+  if (textSearch) and.push(textSearch);
 
   if (filters.firstName?.trim()) {
     and.push({ firstName: { contains: escapeLike(filters.firstName.trim()), mode: 'insensitive' } });
@@ -368,14 +393,15 @@ function buildOrderBy(
 
 export async function searchContacts(
   tenantId: string,
-  filters: ContactSearchFilters
+  filters: ContactSearchFilters,
+  options: { maxLimit?: number } = {}
 ): Promise<{
   contacts: ContactSearchResult[];
   pagination: { total: number; page: number; limit: number; totalPages: number };
   appliedFilters: ContactSearchFilters;
 }> {
-  const page = Math.max(1, filters.page ?? 1);
-  const limit = Math.min(100, Math.max(1, filters.limit ?? 50));
+  const page = normalizePage(filters.page);
+  const limit = normalizeLimit(filters.limit, options.maxLimit ?? SEARCH_MAX_LIMIT);
   const skip = (page - 1) * limit;
 
   const where = buildWhereClause(tenantId, filters);
@@ -556,12 +582,42 @@ export async function deleteSavedSearch(searchId: string, tenantId: string, user
   });
 }
 
+/** Libellés français des codes (mêmes mots que l'écran : `utils/crm-utils.ts` et `contact-search-filter-labels.ts` côté web). */
+function labelOf(map: Record<string, string>, code: string | null | undefined): string {
+  if (!code) return '';
+  return map[code] ?? code;
+}
+
+function contactTypeLabels(): Record<string, string> {
+  return { PERSON: t('Personne'), COMPANY: t('Société') };
+}
+function statusLabels(): Record<string, string> {
+  return { LEAD: t('Prospect'), ACTIVE_CLIENT: t('Client actif'), ARCHIVED: t('Archivé') };
+}
+function maturityLabels(): Record<string, string> {
+  return { COLD: t('Froid'), WARM: t('Tiède'), HOT: t('Chaud') };
+}
+function roleLabels(): Record<string, string> {
+  return {
+    PROPRIETAIRE: t('Propriétaire'),
+    LOCATAIRE: t('Locataire'),
+    COPROPRIETAIRE: t('Copropriétaire'),
+    ACQUEREUR: t('Acquéreur')
+  };
+}
+
+/**
+ * Export CSV des résultats. Au plus `EXPORT_MAX_ROWS` lignes (10 000) : le
+ * plafond d'une page de recherche (200) ne s'applique pas ici. Type, statut,
+ * maturité et rôles sortent en libellés français ; l'échappement RFC 4180 et la
+ * neutralisation des formules (`=`, `+`, `-`, `@`) sont ceux de `lib/csv`.
+ */
 export async function exportSearchResultsCsv(tenantId: string, filters: ContactSearchFilters): Promise<string> {
-  const result = await searchContacts(tenantId, {
-    ...filters,
-    limit: 10000,
-    page: 1
-  });
+  const result = await searchContacts(
+    tenantId,
+    { ...filters, limit: EXPORT_MAX_ROWS, page: 1 },
+    { maxLimit: EXPORT_MAX_ROWS }
+  );
 
   const headers = [
     'ID',
@@ -580,6 +636,11 @@ export async function exportSearchResultsCsv(tenantId: string, filters: ContactS
     'Rôles'
   ];
 
+  const types = contactTypeLabels();
+  const statuses = statusLabels();
+  const maturities = maturityLabels();
+  const roles = roleLabels();
+
   const rows = result.contacts.map(c => [
     c.id,
     c.firstName,
@@ -587,16 +648,16 @@ export async function exportSearchResultsCsv(tenantId: string, filters: ContactS
     c.email,
     c.phonePrimary ?? '',
     c.whatsappNumber ?? '',
-    c.contactType,
-    c.status,
-    c.maturityLevel ?? '',
+    labelOf(types, c.contactType),
+    labelOf(statuses, c.status),
+    labelOf(maturities, c.maturityLevel),
     c.score ?? '',
     c.commune?.name ?? '',
-    c.tags.map(t => t.name).join(';'),
+    c.tags.map(tag => tag.name).join(';'),
     c.activeDeals.length,
     c.roles
       .filter(r => r.active)
-      .map(r => r.role)
+      .map(r => labelOf(roles, r.role))
       .join(';')
   ]);
 

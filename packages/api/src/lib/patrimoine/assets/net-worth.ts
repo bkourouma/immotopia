@@ -14,7 +14,8 @@
  * - **Actifs exclus, et signalés** : archivés, cédés avant la date, sans
  *   valorisation à la date, ou en devise étrangère sans taux exploitable.
  *   Mieux vaut un actif signalé qu'une valeur inventée.
- * - **Dettes** = capital restant dû des prêts `ACTIVE`, adossés ou non. Un prêt
+ * - **Dettes** = capital restant dû des prêts `ACTIVE` et `DEFAULTED` (une dette en
+ *   défaut reste due), adossés ou non. Un prêt
  *   adossé à un actif exclu reste compté : la dette existe toujours.
  * - **Valeur nette** = actifs - dettes, sans plancher : une valeur négative
  *   est affichée telle quelle.
@@ -165,12 +166,42 @@ function buildByClass(
     totals.set(asset.assetClass, entry);
   }
 
-  return ASSET_CLASSES.flatMap(assetClass => {
+  const present = ASSET_CLASSES.flatMap(assetClass => {
     const entry = totals.get(assetClass);
-    if (!entry) return [];
-    const share = totalAssets > 0 ? roundPercent((entry.value / totalAssets) * 100) : 0;
-    return [{ assetClass, value: entry.value, count: entry.count, share }];
-  }).sort((a, b) => b.value - a.value);
+    return entry ? [{ assetClass, entry }] : [];
+  });
+  const shares = largestRemainderShares(
+    present.map(item => item.entry.value),
+    totalAssets
+  );
+  return present
+    .map(({ assetClass, entry }, index) => ({
+      assetClass,
+      value: entry.value,
+      count: entry.count,
+      share: shares[index]
+    }))
+    .sort((a, b) => b.value - a.value);
+}
+
+/**
+ * Parts en % à 2 décimales dont la somme fait exactement 100,00 (méthode du plus fort reste) :
+ * un arrondi indépendant de chaque part donnait 100,01 ou 100,02. Total nul : parts à 0.
+ */
+export function largestRemainderShares(values: number[], total: number): number[] {
+  if (!(total > 0)) return values.map(() => 0);
+  const exact = values.map(value => (value / total) * 10_000);
+  const floors = exact.map(Math.floor);
+  let missing = 10_000 - floors.reduce((sum, value) => sum + value, 0);
+  const byRemainder = exact
+    .map((value, index) => ({ index, remainder: value - floors[index] }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  for (const { index } of byRemainder) {
+    if (missing <= 0) break;
+    floors[index] += 1;
+    missing -= 1;
+  }
+  return floors.map(value => value / 100);
 }
 
 function computeDebts(loans: NetWorthLoanInput[]): Pick<NetWorthResult, 'totalDebts' | 'excludedLoans'> {
@@ -178,7 +209,8 @@ function computeDebts(loans: NetWorthLoanInput[]): Pick<NetWorthResult, 'totalDe
   const excludedLoans: NetWorthResult['excludedLoans'] = [];
 
   for (const loan of loans) {
-    if (loan.status !== 'ACTIVE') continue;
+    // Une dette en défaut est toujours due (spec 023 FR-005) : seules les dettes closes sortent du total.
+    if (loan.status !== 'ACTIVE' && loan.status !== 'DEFAULTED') continue;
     const converted = toXof(loan.remainingCapital, loan.currency, loan.exchangeRateToXof);
     if (converted === null) {
       excludedLoans.push({ loanId: loan.id, reason: 'MISSING_EXCHANGE_RATE' });

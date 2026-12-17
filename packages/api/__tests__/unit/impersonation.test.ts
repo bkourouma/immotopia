@@ -303,6 +303,9 @@ describe('cibles proposées', () => {
     const byId = Object.fromEntries(rows.map(r => [r.userId, r]));
     expect(byId.m1).toMatchObject({ kind: 'MEMBER', roleLabel: 'Gestionnaire', canImpersonate: true });
     expect(byId.m2.canImpersonate).toBe(false);
+    // P6-07 : accès à l'agence désactivé => statut inactif, même si le compte est actif.
+    expect(byId.m2.isActive).toBe(false);
+    expect(byId.m1.isActive).toBe(true);
     expect(byId.boss.canImpersonate).toBe(false);
     expect(byId.r1.kind).toBe('TENANT_CLIENT');
     expect(byId.o1).toMatchObject({ kind: 'OWNER', canImpersonate: false, isActive: false });

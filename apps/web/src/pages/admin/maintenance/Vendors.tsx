@@ -33,6 +33,8 @@ interface VendorFormValues {
 const NAME_MIN = 2;
 const NAME_MAX = 200;
 const PHONE_MAX = 50;
+/** Chiffres, espaces, +, -, ., parenthèses ; 6 à 30 caractères (vide accepté). */
+const PHONE_PATTERN = /^(\+?[\d\s().-]{6,30})?$/;
 const EMAIL_MAX = 255;
 const ADDRESS_MAX = 1000;
 const SPECIALTY_MAX = 50;
@@ -359,7 +361,10 @@ export const Vendors: React.FC = () => {
           <Form.Item
             name="phone"
             label={t('Téléphone')}
-            rules={[{ max: PHONE_MAX, message: t('Le numéro de téléphone ne peut pas dépasser 50 caractères') }]}
+            rules={[
+              { max: PHONE_MAX, message: t('Le numéro de téléphone ne peut pas dépasser 50 caractères') },
+              { pattern: PHONE_PATTERN, message: t('Numéro de téléphone invalide.') }
+            ]}
           >
             <Input
               placeholder={t('Numéro de téléphone')}

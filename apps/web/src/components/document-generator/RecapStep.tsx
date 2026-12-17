@@ -23,6 +23,8 @@ export interface RecapStepProps {
   values: FormValues;
   /** Résumé renvoyé par le pré-remplissage (facultatif). */
   summary: PrefillSummaryItem[];
+  /** Devise du bail choisi (renvoyée par le pré-remplissage) ; absente : devise par défaut de l'affichage. */
+  currency?: string;
   title: string;
   onTitleChange: (title: string) => void;
   format: DocumentFormat;
@@ -120,6 +122,7 @@ export const RecapStep: React.FC<RecapStepProps> = ({
   entityLabels,
   values,
   summary,
+  currency,
   title,
   onTitleChange,
   format,
@@ -147,7 +150,7 @@ export const RecapStep: React.FC<RecapStepProps> = ({
       rows: visibleFields(step.fields, values).map(field => ({
         key: field.key,
         label: field.label,
-        value: formatFieldValue(field, values[field.key])
+        value: formatFieldValue(field, values[field.key], currency)
       }))
     }))
     .filter(group => group.rows.length > 0);

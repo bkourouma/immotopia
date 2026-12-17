@@ -8,6 +8,7 @@ import { DocumentCatalogView } from '../../../components/document-generator/Docu
 import { HistoryTab } from '../../../components/document-generator/HistoryTab';
 import { getCatalog } from '../../../services/document-generator-service';
 import { queryKey, STALE_TIME } from '../../../lib/query-keys';
+import i18next from '../../../i18n';
 import { t } from '../../../i18n/t';
 import type { DocumentTypeDef } from '../../../types/document-generator';
 
@@ -21,7 +22,8 @@ export const DocumentGeneratorPage: React.FC = () => {
   const activeTab: TabKey = searchParams.get('tab') === 'history' ? 'history' : 'catalog';
 
   const catalogQuery = useQuery({
-    queryKey: queryKey('document-generator', tenantId, { part: 'catalog' }),
+    // La langue fait partie de la clé : le serveur traduit le catalogue (libellés, étapes, champs).
+    queryKey: queryKey('document-generator', tenantId, { part: 'catalog', language: i18next.language }),
     queryFn: () => getCatalog(tenantId),
     staleTime: STALE_TIME.reference,
     enabled: Boolean(tenantId)

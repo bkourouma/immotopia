@@ -105,6 +105,26 @@ describe('ConversationHistory', () => {
     await waitFor(() => expect(onSelect).toHaveBeenCalledWith(null));
   });
 
+  it('ne referme pas la conversation ouverte quand on en supprime une autre', async () => {
+    const { onSelect } = setup({ activeId: 'c2' });
+    await openMenu('Loyers impayés');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Supprimer' }));
+    const buttons = await screen.findAllByRole('button', { name: 'Supprimer' });
+    fireEvent.click(buttons[buttons.length - 1]);
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('t1', 'c1'));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('valide le renommage avec la touche Entrée', async () => {
+    setup();
+    await openMenu('Loyers impayés');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Renommer' }));
+    const input = await screen.findByLabelText('Titre de la conversation');
+    fireEvent.change(input, { target: { value: 'Titre Entrée' } });
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', keyCode: 13, charCode: 13 });
+    await waitFor(() => expect(update).toHaveBeenCalledWith('t1', 'c1', { title: 'Titre Entrée' }));
+  });
+
   it('propose Désépingler pour une conversation épinglée', async () => {
     setup();
     await openMenu(LONG);

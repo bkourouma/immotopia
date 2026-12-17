@@ -24,6 +24,7 @@ jest.mock('../../src/services/email-service', () => ({
   emailService: { sendEmail: (...a: any[]) => (sendEmail as any)(...a) }
 }));
 
+import { prisma } from '../../src/utils/database';
 import { subscribePublic } from '../../src/services/newsletter-subscriber.service';
 
 const call = () => subscribePublic({ listToken: 'tok', email: 'a@b.com' });
@@ -35,7 +36,13 @@ describe('subscribePublic - réponse neutre', () => {
   it('même corps pour ACTIVE, PENDING_CONFIRMATION et adresse inconnue', async () => {
     existing = { id: 's1', status: 'ACTIVE', name: null };
     const active = await call();
-    existing = { id: 's1', status: 'PENDING_CONFIRMATION', name: null };
+    existing = {
+      id: 's1',
+      status: 'PENDING_CONFIRMATION',
+      name: null,
+      confirmationToken: 'tok-valide',
+      confirmationTokenExpiresAt: new Date(Date.now() + 86_400_000)
+    };
     const pending = await call();
     existing = null;
     const unknown = await call();
@@ -47,7 +54,13 @@ describe('subscribePublic - réponse neutre', () => {
   it("n'envoie la confirmation que pour une adresse inconnue ou désinscrite", async () => {
     existing = { id: 's1', status: 'ACTIVE', name: null };
     await call();
-    existing = { id: 's1', status: 'PENDING_CONFIRMATION', name: null };
+    existing = {
+      id: 's1',
+      status: 'PENDING_CONFIRMATION',
+      name: null,
+      confirmationToken: 'tok-valide',
+      confirmationTokenExpiresAt: new Date(Date.now() + 86_400_000)
+    };
     await call();
     expect(sendEmail).not.toHaveBeenCalled();
     existing = null;
@@ -56,6 +69,30 @@ describe('subscribePublic - réponse neutre', () => {
     const resub = await call();
     expect(sendEmail).toHaveBeenCalledTimes(2);
     expect(resub.message).toBe(NEUTRAL);
+  });
+});
+
+describe('subscribePublic - jeton de confirmation expiré ou absent (NL-08)', () => {
+  it.each([
+    ['expiré', { confirmationToken: 'vieux', confirmationTokenExpiresAt: new Date(Date.now() - 1000) }],
+    ['absent', { confirmationToken: null, confirmationTokenExpiresAt: null }]
+  ])('jeton %s : nouveau jeton, un e-mail, réponse neutre', async (_label, token) => {
+    existing = { id: 's1', status: 'PENDING_CONFIRMATION', name: null, ...token };
+    const result = await call();
+    expect(result.message).toBe(NEUTRAL);
+    expect(prisma.newsletterSubscriber.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'PENDING_CONFIRMATION',
+          confirmationToken: expect.any(String),
+          confirmationTokenExpiresAt: expect.any(Date)
+        })
+      })
+    );
+    const data = (prisma.newsletterSubscriber.update as jest.Mock).mock.calls.at(-1)[0].data;
+    expect(data.confirmationToken).not.toBe('vieux');
+    expect(data.confirmationTokenExpiresAt.getTime()).toBeGreaterThan(Date.now());
+    expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 });
 

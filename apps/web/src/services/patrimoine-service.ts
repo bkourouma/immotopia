@@ -292,8 +292,8 @@ export interface OwnerStatementsPageResult {
 
 /**
  * Relevés propriétaire filtrés et paginés par le serveur. `params` : critères
- * de recherche + `page` + `limit` (sans l'un des deux, l'API renvoie la liste
- * entière et ni `pagination` ni `legacyUnpaidCount`).
+ * de recherche + `page` + `limit` (sans l'un des deux, l'API applique page 1 de
+ * 50 ; `limit` ≤ 200).
  */
 export async function listOwnerStatementsPage(
   tenantId: string,

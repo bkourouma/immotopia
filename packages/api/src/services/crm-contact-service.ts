@@ -10,7 +10,36 @@ import { buildContactListWhere, type ContactListFilters } from './crm-list-where
 import { autoInviteContactToWhatsappGroup } from './whatsapp-group-automation-service';
 import { ensureOwnerClientIfOwnerRole } from './owner-client-service';
 import { t } from '../i18n';
-import { BadRequestError, ConflictError, NotFoundError } from '../middleware/error-middleware';
+import { BadRequestError, ConflictError, NotFoundError, ValidationError } from '../middleware/error-middleware';
+
+/** E-mail comparé et stocké sans espaces ni majuscules. */
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+/**
+ * Un contact de l'agence porte déjà cet e-mail, quelle que soit la casse.
+ * `excludeContactId` écarte le contact en cours de modification.
+ */
+async function findContactByEmailInsensitive(tenantId: string, email: string, excludeContactId?: string) {
+  return prisma.crmContact.findFirst({
+    where: {
+      tenantId,
+      email: { equals: email, mode: 'insensitive' },
+      ...(excludeContactId ? { id: { not: excludeContactId } } : {})
+    },
+    select: { id: true }
+  });
+}
+
+/** La commune reçue dans le corps de la requête doit exister (sinon l'écriture échoue sur la clé étrangère). */
+async function assertCommuneExists(communeId: string | null | undefined): Promise<void> {
+  if (!communeId) return;
+  const commune = await prisma.commune.findUnique({ where: { id: communeId }, select: { id: true } });
+  if (!commune) {
+    throw new NotFoundError(t('Commune introuvable'));
+  }
+}
 
 /**
  * Doublon d'e-mail de contact dans l'agence : message traduit dans la langue
@@ -36,7 +65,8 @@ export async function assertActiveMember(tenantId: string, userId: string): Prom
   });
 
   if (!membership) {
-    throw new Error("L'utilisateur assigné doit être membre actif de cette agence");
+    // Même erreur qu'un utilisateur inexistant : on ne confirme pas l'existence d'un compte d'une autre agence.
+    throw new NotFoundError(t('Collaborateur introuvable'));
   }
 }
 
@@ -53,19 +83,18 @@ export async function createContact(tenantId: string, data: CreateContactRequest
     throw new BadRequestError(t("Le prénom, le nom et l'e-mail sont requis"));
   }
 
+  // E-mails normalisés (espaces, minuscules) : l'unicité se juge sans tenir compte de la casse.
+  const email = normalizeEmail(data.email);
+  const emailSecondary = data.emailSecondary ? normalizeEmail(data.emailSecondary) : null;
+
   // Check for duplicate email within tenant
-  const existingContact = await prisma.crmContact.findUnique({
-    where: {
-      tenantId_email: {
-        tenantId,
-        email: data.email
-      }
-    }
-  });
+  const existingContact = await findContactByEmailInsensitive(tenantId, email);
 
   if (existingContact) {
-    throw duplicateEmailError(data.email);
+    throw duplicateEmailError(email);
   }
+
+  await assertCommuneExists(data.communeId);
 
   // Map phone to phonePrimary for backward compatibility
   const phonePrimary = data.phonePrimary || data.phone || null;
@@ -98,8 +127,8 @@ export async function createContact(tenantId: string, data: CreateContactRequest
       representativeName: data.representativeName || null,
       representativeRole: data.representativeRole || null,
       // Multi-Channel Contact Information
-      email: data.email,
-      emailSecondary: data.emailSecondary || null,
+      email,
+      emailSecondary,
       phonePrimary: phonePrimary,
       phoneSecondary: data.phoneSecondary || null,
       whatsappNumber: data.whatsappNumber || null,
@@ -442,6 +471,23 @@ export async function listContacts(tenantId: string, filters: ContactListFilters
  * @param actorUserId - User updating the contact (for audit)
  * @returns Updated contact
  */
+/**
+ * Date reçue dans un PATCH : `undefined` = champ absent (ne pas toucher),
+ * `null` ou chaîne vide = effacement, sinon date valide ou erreur 422.
+ */
+export function parseOptionalDateField(
+  field: string,
+  value: Date | string | null | undefined
+): Date | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || (typeof value === 'string' && value.trim() === '')) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw new ValidationError(t('Date invalide'), [{ field, message: t('Date invalide') }]);
+  }
+  return date;
+}
+
 export async function updateContact(
   tenantId: string,
   contactId: string,
@@ -460,21 +506,26 @@ export async function updateContact(
     throw new NotFoundError(t('Contact introuvable'));
   }
 
-  // Check for duplicate email if email is being updated
-  if (data.email && data.email !== existingContact.email) {
-    const duplicateContact = await prisma.crmContact.findUnique({
-      where: {
-        tenantId_email: {
-          tenantId,
-          email: data.email
-        }
+  // Check for duplicate email if email is being updated (sans tenir compte de la casse).
+  // Un e-mail identique à l'actuel à la casse près est conservé tel quel : un contact
+  // existant dont l'adresse porte des majuscules reste modifiable sans erreur.
+  let nextEmail: string | undefined;
+  if (data.email) {
+    const normalized = normalizeEmail(data.email);
+    if (normalized === existingContact.email.toLowerCase()) {
+      nextEmail = existingContact.email;
+    } else {
+      const duplicateContact = await findContactByEmailInsensitive(tenantId, normalized, contactId);
+      if (duplicateContact) {
+        throw duplicateEmailError(normalized);
       }
-    });
-
-    if (duplicateContact) {
-      throw duplicateEmailError(data.email);
+      nextEmail = normalized;
     }
   }
+  const nextEmailSecondary =
+    typeof data.emailSecondary === 'string' ? normalizeEmail(data.emailSecondary) : data.emailSecondary;
+
+  await assertCommuneExists(data.communeId);
 
   // Track changed fields for audit
   const changedFields: Record<string, unknown> = {};
@@ -499,13 +550,13 @@ export async function updateContact(
   updateField('civility', data.civility, existingContact.civility);
   updateField('firstName', data.firstName, existingContact.firstName);
   updateField('lastName', data.lastName, existingContact.lastName);
-  updateField('dateOfBirth', data.dateOfBirth ? new Date(data.dateOfBirth) : null, existingContact.dateOfBirth);
+  updateField('dateOfBirth', parseOptionalDateField('dateOfBirth', data.dateOfBirth), existingContact.dateOfBirth);
   updateField('nationality', data.nationality, existingContact.nationality);
   updateField('identityDocumentType', data.identityDocumentType, existingContact.identityDocumentType);
   updateField('identityDocumentNumber', data.identityDocumentNumber, existingContact.identityDocumentNumber);
   updateField(
     'identityDocumentExpiry',
-    data.identityDocumentExpiry ? new Date(data.identityDocumentExpiry) : null,
+    parseOptionalDateField('identityDocumentExpiry', data.identityDocumentExpiry),
     existingContact.identityDocumentExpiry
   );
   updateField('profilePhotoUrl', data.profilePhotoUrl, existingContact.profilePhotoUrl);
@@ -519,8 +570,8 @@ export async function updateContact(
   updateField('representativeRole', data.representativeRole, existingContact.representativeRole);
 
   // Multi-Channel Contact Information
-  updateField('email', data.email, existingContact.email);
-  updateField('emailSecondary', data.emailSecondary, existingContact.emailSecondary);
+  updateField('email', nextEmail, existingContact.email);
+  updateField('emailSecondary', nextEmailSecondary, existingContact.emailSecondary);
   // Handle phone mapping (backward compatibility)
   const phonePrimary =
     data.phonePrimary !== undefined ? data.phonePrimary : data.phone !== undefined ? data.phone : undefined;
@@ -554,7 +605,7 @@ export async function updateContact(
 
   // Real Estate Project Intent (JSON)
   if (data.projectIntent !== undefined) {
-    const projectIntentJson = data.projectIntent ? JSON.parse(JSON.stringify(data.projectIntent)) : null;
+    const projectIntentJson = data.projectIntent ? JSON.parse(JSON.stringify(data.projectIntent)) : Prisma.DbNull;
     updateField('projectIntentJson', projectIntentJson, existingContact.projectIntentJson);
   }
 

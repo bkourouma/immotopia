@@ -84,9 +84,12 @@ function getPropertyTypeLabel(type: string): string {
   return labels[type] || type;
 }
 
-function formatNumber(value?: number): string {
-  if (value === undefined || value === null) return '';
-  return value.toLocaleString(activeLocale()).replace(/,/g, ' ');
+/** Les montants Decimal de l'API arrivent en chaîne (« 50000000 ») : on les convertit avant de les grouper. */
+function formatNumber(value?: number | string | null): string {
+  if (value === undefined || value === null || value === '') return '';
+  const amount = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(amount)) return String(value);
+  return amount.toLocaleString(activeLocale()).replace(/,/g, ' ');
 }
 
 function hasValue(value: unknown): boolean {

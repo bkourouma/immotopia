@@ -242,3 +242,66 @@ export async function voidTaxRemittance(tenantId: string, id: string, input: Voi
   const response = await apiClient.post(`${BASE(tenantId)}/tax-remittances/${id}/void`, input);
   return response.data.data;
 }
+
+/** Nature d'un apport : de quoi la trésorerie est alimentée. */
+export type TreasuryFundingKind = 'PARTNER_CONTRIBUTION' | 'CAPITAL_CALL' | 'OPENING_BALANCE';
+
+export interface TreasuryFundingDto {
+  id: string;
+  /** APP-2026-0001. */
+  number: string;
+  kind: TreasuryFundingKind;
+  treasuryAccountId: string;
+  treasuryLabel: string;
+  amount: number;
+  fundedAt: string;
+  notes: string | null;
+  status: TreasuryDocumentStatus;
+  voidReason: string | null;
+  voidedAt: string | null;
+}
+
+export interface ListTreasuryFundingsFilters {
+  from?: string;
+  to?: string;
+  accountId?: string;
+  /** VALIDATED, VOIDED ou les deux séparés par une virgule. */
+  status?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface CreateTreasuryFundingInput {
+  kind: TreasuryFundingKind;
+  treasuryAccountId: string;
+  amount: number;
+  /** AAAA-MM-JJ. */
+  fundedAt: string;
+  /** 300 caractères au plus. */
+  notes?: string;
+}
+
+/** Liste les apports — `GET /treasury/fundings`. */
+export async function listTreasuryFundings(
+  tenantId: string,
+  filters?: ListTreasuryFundingsFilters
+): Promise<TreasuryFundingDto[] | TreasuryListPage<TreasuryFundingDto>> {
+  const params = compactParams(filters);
+  const response = await apiClient.get(`${BASE(tenantId)}/fundings`, params ? { params } : undefined);
+  return response.data.data;
+}
+
+/** Enregistre un apport (ou un solde d'ouverture) — `POST /treasury/fundings`. */
+export async function createTreasuryFunding(
+  tenantId: string,
+  input: CreateTreasuryFundingInput
+): Promise<TreasuryFundingDto> {
+  const response = await apiClient.post(`${BASE(tenantId)}/fundings`, input);
+  return response.data.data;
+}
+
+/** Annule un apport — `POST /treasury/fundings/:id/void`. */
+export async function voidTreasuryFunding(tenantId: string, id: string, input: VoidInput): Promise<TreasuryFundingDto> {
+  const response = await apiClient.post(`${BASE(tenantId)}/fundings/${id}/void`, input);
+  return response.data.data;
+}

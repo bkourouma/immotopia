@@ -23,6 +23,8 @@ const store = {
 
 function matchesWhere(row: Row, where: Row): boolean {
   return Object.entries(where).every(([key, expected]) => {
+    // Filtre relationnel des biens détenus (HELD_PROPERTY_FILTER) : vérifié par les appels, pas par ce faux.
+    if (key === 'property') return true;
     if (expected && typeof expected === 'object' && 'lte' in (expected as Row)) {
       return row[key] <= (expected as Row).lte;
     }
@@ -336,7 +338,18 @@ describe("tax/service — part d'un actif non immobilier (lot 1 multi-actifs)", 
 
     expect(estimate.properties.map(p => p.propertyId)).toEqual(['prop-1']);
     expect(mockPrisma.propertyHolding.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { tenantId: TENANT_A, entityId: 'entity-1', propertyId: { not: null } } })
+      expect.objectContaining({
+        where: {
+          tenantId: TENANT_A,
+          entityId: 'entity-1',
+          propertyId: { not: null },
+          // Biens vendus, archivés ou à actif cédé : exclus de l'estimation d'entité.
+          property: {
+            status: { notIn: ['SOLD', 'ARCHIVED'] },
+            OR: [{ asset: { is: null } }, { asset: { is: { status: 'ACTIVE' } } }]
+          }
+        }
+      })
     );
   });
 });

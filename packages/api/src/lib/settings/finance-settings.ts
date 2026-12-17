@@ -136,6 +136,16 @@ export const updateFinanceSettingsSchema = z
     withholdingStartsOn: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ')
+      // « 2026-02-31 » serait reporté au 3 mars sans ce contrôle (recette F1, FIN-10).
+      .refine(
+        value => {
+          const day = new Date(`${value}T00:00:00.000Z`);
+          return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value;
+        },
+        {
+          message: 'Date invalide.'
+        }
+      )
       .nullish()
       .transform(value => value || null),
     withholdingRateIndividual: percentage.default(DEFAULT_WITHHOLDING_RATE_INDIVIDUAL),

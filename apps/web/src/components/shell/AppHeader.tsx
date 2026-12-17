@@ -37,7 +37,10 @@ export interface AppHeaderProps {
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenNavigation, actions }) => {
-  const { isDesktop } = useBreakpoint();
+  const { isDesktop, screens } = useBreakpoint();
+  // Sous 576 px (téléphone portrait) : gaps et marges réduits, libellé de langue masqué (le bouton
+  // garde son aria-label) — sinon la rangée d'actions dépasse les 375 px et la page défile.
+  const compact = screens?.sm === false;
   const help = useHelp();
 
   return (
@@ -51,10 +54,10 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenNavigation, actions 
         height: 64,
         borderBottom: '1px solid var(--border-subtle)',
         backgroundColor: 'var(--surface-card)',
-        paddingInline: 'var(--space-4)',
+        paddingInline: compact ? 'var(--space-2)' : 'var(--space-4)',
         display: 'flex',
         alignItems: 'center',
-        gap: 'var(--space-4)'
+        gap: compact ? 'var(--space-2)' : 'var(--space-4)'
       }}
     >
       {!isDesktop && onOpenNavigation && (
@@ -73,13 +76,19 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenNavigation, actions 
         <Breadcrumbs />
       </div>
 
-      <Space size="middle" style={{ flexShrink: 0 }}>
+      <Space size={compact ? 'small' : 'middle'} style={{ flexShrink: 0 }}>
         {actions}
         {/* « ? » de page des écrans sans <PageHeader> : un <PageHeader> qui
             affiche déjà le sien le revendique, la coquille ne le duplique pas. */}
         {help.available && help.pageHelpId && !help.pageHelpClaimed && <HelpButton helpId={help.pageHelpId} />}
         <TenantSwitcher />
-        <LanguageSwitcher />
+        {compact ? (
+          <span className="inline-flex [&_.ant-btn>span:not(.ant-btn-icon)]:hidden">
+            <LanguageSwitcher />
+          </span>
+        ) : (
+          <LanguageSwitcher />
+        )}
         {/* Le nom disparaît sous 992 px : l'avatar suffit à identifier. */}
         <UserMenu showName={isDesktop} />
       </Space>

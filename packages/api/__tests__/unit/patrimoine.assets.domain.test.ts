@@ -256,7 +256,7 @@ describe('computeNetWorth - statuts', () => {
     expect(result.excluded).toEqual([{ assetId: 'x', reason: 'DISPOSED' }]);
   });
 
-  it('ignore les prêts clôturés ou en défaut', () => {
+  it('ignore les prêts clôturés mais compte les prêts en défaut (toujours dus)', () => {
     const result = computeNetWorth(
       [],
       [
@@ -266,7 +266,10 @@ describe('computeNetWorth - statuts', () => {
       ],
       AS_OF
     );
-    expect(result.totalDebts).toBe(500);
+    // 'd' porte le capital par défaut du helper : il doit être compté, 'c' non.
+    const defaultCapital = computeNetWorth([], [loan({ id: 'd', status: 'DEFAULTED' })], AS_OF).totalDebts;
+    expect(defaultCapital).toBeGreaterThan(0);
+    expect(result.totalDebts).toBe(500 + defaultCapital);
   });
 });
 
@@ -317,12 +320,13 @@ describe('computeNetWorth - répartition par classe', () => {
     expect(totalShare).toBeLessThan(100.1);
   });
 
-  it('arrondit les parts à deux décimales : trois tiers donnent 33,33 % chacun', () => {
+  it('arrondit les parts à deux décimales, la somme fait 100,00 (plus fort reste) : trois tiers', () => {
     const assets = (['CASH', 'OTHER', 'MOVABLE'] as const).map(assetClass =>
       asset({ id: assetClass, assetClass, value: 1_000_000 })
     );
     const { byClass } = computeNetWorth(assets, [], AS_OF);
-    expect(byClass.map(entry => entry.share)).toEqual([33.33, 33.33, 33.33]);
+    expect(byClass.map(entry => entry.share).sort()).toEqual([33.33, 33.33, 33.34]);
+    expect(byClass.reduce((sum, entry) => sum + Math.round(entry.share * 100), 0)).toBe(10_000);
   });
 
   it('ne compte pas les actifs exclus dans la répartition', () => {

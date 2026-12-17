@@ -191,6 +191,15 @@ export async function reorderMedia(
   // Verify property exists AND belongs to the caller's tenant
   await getPropertyForTenant(propertyId, tenantId);
 
+  // Tous les médias doivent appartenir au bien (et à l'agence) : sinon rien n'est modifié.
+  const idsDemandes = [...new Set(mediaOrders.map(order => order.mediaId))];
+  const trouves = await prisma.propertyMedia.count({
+    where: { id: { in: idsDemandes }, propertyId, tenantId }
+  });
+  if (trouves !== idsDemandes.length) {
+    throw new NotFoundError(t("Média introuvable ou n'appartenant pas à ce bien"));
+  }
+
   // Update display orders
   for (const order of mediaOrders) {
     await prisma.propertyMedia.updateMany({

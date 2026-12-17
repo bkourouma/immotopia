@@ -1,6 +1,6 @@
 import type { MobileMoneyOperator, TreasuryAccountKind } from '@prisma/client';
 import type { PrismaTransactionClient } from '../../utils/database';
-import { badRequest } from '../errors';
+import { badRequest, notFound } from '../errors';
 
 /**
  * Comptes de trésorerie de l'agence (lot 10, conformité SYSCOHADA).
@@ -305,7 +305,7 @@ export async function resolveTreasuryAccountTx(
       where: { id: params.treasuryAccountId, tenantId },
       select: { ...treasurySelect, isActive: true }
     });
-    if (!row) throw badRequest('Compte de trésorerie introuvable');
+    if (!row) throw notFound('Compte de trésorerie introuvable');
     if (!allowedKindsForMethod(params.method).includes(row.kind)) {
       throw badRequest('Ce compte de trésorerie ne correspond pas au moyen de paiement');
     }
@@ -332,7 +332,7 @@ export async function resolveOutflowTreasuryAccountTx(
       where: { id: params.treasuryAccountId, tenantId },
       select: { ...treasurySelect, isActive: true }
     });
-    if (!row) throw badRequest('Compte de trésorerie introuvable');
+    if (!row) throw notFound('Compte de trésorerie introuvable');
     if (!row.isActive) throw badRequest('Ce compte de trésorerie est désactivé');
     if (!outflowKindsForMethod(params.method).includes(row.kind)) {
       throw badRequest('Ce compte de trésorerie ne correspond pas au mode de règlement');
@@ -358,7 +358,7 @@ export async function assertTreasuryAccountUsableTx(
     where: { id: treasuryAccountId, tenantId },
     select: { kind: true, isActive: true }
   });
-  if (!row) throw badRequest('Compte de trésorerie introuvable');
+  if (!row) throw notFound('Compte de trésorerie introuvable');
   if (!row.isActive) throw badRequest('Ce compte de trésorerie est désactivé');
   if (!allowedKindsForMethod(method).includes(row.kind)) {
     throw badRequest('Ce compte de trésorerie ne correspond pas au moyen de paiement');

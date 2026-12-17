@@ -207,7 +207,12 @@ function versDateISOBrute(brut: unknown): string | null {
     if (lu.isValid()) return lu.format('YYYY-MM-DD');
   }
 
-  // Dernier recours : une chaîne ISO complète avec heure et fuseau.
+  // Dernier recours : une chaîne ISO complète avec heure et fuseau. Le jour écrit doit exister :
+  // dayjs reporte « 2026-02-31 » au 3 mars (recette F1, FIN-18).
+  const jourEcrit = /^(\d{4})-(\d{2})-(\d{2})/.exec(texte);
+  if (jourEcrit && !dayjs(`${jourEcrit[1]}-${jourEcrit[2]}-${jourEcrit[3]}`, 'YYYY-MM-DD', true).isValid()) {
+    return null;
+  }
   const iso = dayjs(texte);
   const annee = /(\d{4})-\d{2}-\d{2}/.exec(texte)?.[1];
   // dayjs ramène « 0026 » à 1926 : l'année lue doit être celle écrite.

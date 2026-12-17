@@ -292,7 +292,7 @@ export const ContactForm: React.FC<ContactFormProps> = ({ contact, onSubmit, onC
         setTimeout(() => form.scrollToField(premier), 0);
         const invalidFields = fieldErrors.map(err => err.field).join(', ');
         message.error(
-          t('Champs invalides : {{invalidFields}}. Verifiez les onglets du formulaire.', {
+          t('Champs invalides : {{invalidFields}}. Vérifiez les onglets du formulaire.', {
             invalidFields: invalidFields
           })
         );

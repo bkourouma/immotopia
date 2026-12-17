@@ -19,6 +19,7 @@ import { MembershipStatus } from '@prisma/client';
 
 import { between, pick } from './types';
 import type { HistoryContext } from './types';
+import { fundPaymentTx, moveCashFundingTx } from './treasury-funding';
 
 export const DAY = 86_400_000;
 
@@ -485,6 +486,7 @@ export async function seedSuppliers(ctx: HistoryContext, flavor: PackFlavor, sta
               allocations: [{ invoiceId, amount: chunk.amount }],
               createdByUserId: creator
             });
+            await fundPaymentTx(tx, tenantId, pay.id);
             await suppliers.validateSupplierPaymentTx(tx, tenantId, pay.id, validator);
             const row = await tx.supplierPayment.update({
               where: { id: pay.id, tenantId },
@@ -527,6 +529,16 @@ export async function repointPaymentEntry(
   await tx.journalEntryLine.update({ where: { id: line.id }, data: { accountId: target.chartOfAccountId } });
   const journalId = await ensureJournal(tx, ctx.tenantId, line.entry.entryDate.getUTCFullYear(), 'BANK');
   await tx.journalEntry.update({ where: { id: entryId }, data: { journalId } });
+  // L'apport passé pour ce règlement (contrôle de solde) suit le règlement sur son vrai compte.
+  const paid = await tx.journalEntry.findFirst({ where: { id: entryId }, select: { documentId: true } });
+  await moveCashFundingTx(
+    tx as never,
+    ctx.tenantId,
+    paid?.documentId ?? null,
+    cash.chartOfAccountId,
+    target.chartOfAccountId,
+    journalId
+  );
   return true;
 }
 

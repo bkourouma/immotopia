@@ -9,8 +9,13 @@
  * Le fichier du RentalDocument est référencé, jamais copié, déplacé ni supprimé.
  */
 
+import * as fs from 'fs/promises';
+import * as path from 'path';
+import PizZip from 'pizzip';
 import type { DocumentType } from '@prisma/client';
 import { t } from '../../i18n';
+import { logger } from '../../utils/logger';
+import { escapeXml } from './engine/docx-renderer';
 import { BadRequestError, NotFoundError } from '../../middleware/error-middleware';
 import { calculateHash } from '../docx-renderer';
 import { generateDocument, getDocumentFile, resolveLeaseDocumentType } from '../document-generation-service';
@@ -61,6 +66,38 @@ function dateValue(values: Record<string, unknown>, fieldKey: string | undefined
     throw new BadRequestError(t('Les dates de début et de fin du relevé sont invalides'));
   }
   return date;
+}
+
+/**
+ * Copie le DOCX d'un type délégué dans `destPath` en imprimant le numéro DG-AAAA-NNNN en tête du
+ * corps (le service DOCX existant ne le connaît pas : sa numérotation est celle du bail). Le fichier
+ * d'origine, référencé par le RentalDocument, n'est JAMAIS modifié. Si le document n'a pas la
+ * structure attendue, l'original est renvoyé tel quel (pas de numéro imprimé, rien n'échoue).
+ */
+export async function stampGeneratedNumber(
+  file: PreparedFile,
+  number: string,
+  destPath: string
+): Promise<PreparedFile> {
+  try {
+    const zip = new PizZip(await fs.readFile(file.filePath));
+    const part = zip.file('word/document.xml');
+    const xml = part?.asText();
+    if (!xml || !xml.includes('<w:body>')) return file;
+    const stamp =
+      '<w:p><w:pPr><w:jc w:val="right"/><w:spacing w:before="0" w:after="60"/></w:pPr>' +
+      `<w:r><w:rPr><w:color w:val="555555"/><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">N° ${escapeXml(number)}</w:t></w:r></w:p>`;
+    zip.file('word/document.xml', xml.replace('<w:body>', `<w:body>${stamp}`));
+    const buffer = zip.generate({ type: 'nodebuffer', compression: 'DEFLATE' }) as Buffer;
+    await fs.mkdir(path.dirname(destPath), { recursive: true });
+    await fs.writeFile(destPath, buffer);
+    return { ...file, filePath: destPath, fileHash: calculateHash(buffer), fileSize: buffer.length, ownsFile: true };
+  } catch (error) {
+    logger.warn('Générateur de documents : numéro non imprimé sur le DOCX délégué', {
+      error: error instanceof Error ? error.message : String(error)
+    });
+    return file;
+  }
 }
 
 export async function prepareBuiltinDocument(args: PrepareBuiltinArgs): Promise<PreparedFile> {

@@ -49,7 +49,8 @@ export const PropertyPublicationControls: React.FC<PropertyPublicationControlsPr
       } else {
         setValidationErrors([apiErrorText(error, t('Erreur lors de la publication'))]);
       }
-      message.error(t('Erreur lors de la publication'));
+      // Pas de toast : l'encart « Conditions de publication non remplies »
+      // porte déjà le motif du refus, un message flottant le doublerait.
     } finally {
       setPublishing(false);
     }

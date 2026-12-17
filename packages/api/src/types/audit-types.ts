@@ -313,6 +313,11 @@ export enum AuditActionKey {
   DIRECT_DEBIT_RETURN_IMPORTED = 'DIRECT_DEBIT_RETURN_IMPORTED',
   DIRECT_DEBIT_MANDATE_AUTO_SUSPENDED = 'DIRECT_DEBIT_MANDATE_AUTO_SUSPENDED',
 
+  // Tresorerie : apport / solde d'ouverture (ecriture TREASURY_FUNDING). Payloads :
+  // numero, nature, compte, montant, date, notes ou motif ; aucun tiers.
+  TREASURY_FUNDING_RECORDED = 'TREASURY_FUNDING_RECORDED',
+  TREASURY_FUNDING_VOIDED = 'TREASURY_FUNDING_VOIDED',
+
   // Controle du stock de chantier (spec 040, B6-R1). Payloads : identifiants,
   // quantites, numero de bon, motif ; jamais le telephone d'un preneur.
   STOCK_RECEIPT_RECORDED = 'STOCK_RECEIPT_RECORDED',

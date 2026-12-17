@@ -33,6 +33,7 @@ import { App, Input, Modal } from 'antd';
 import { StatusTag, useConfirmAction, PageHeader, StateBlock, SkeletonDetail } from '../../components/primitives';
 import { getModuleKeyLabelFr } from '../../constants/module-labels';
 import { t } from '../../i18n/t';
+import { fileUrl } from '../../config/api';
 import { HelpButton } from '../../help';
 
 import { activeLocale } from '../../i18n/format';
@@ -298,7 +299,7 @@ export const TenantDetail: React.FC = () => {
               <div className="flex items-center gap-4">
                 {(tenant as TenantWithBranding).logoUrl ? (
                   <img
-                    src={(tenant as TenantWithBranding).logoUrl ?? undefined}
+                    src={fileUrl((tenant as TenantWithBranding).logoUrl) || undefined}
                     alt={t("Logo de l'agence")}
                     style={{ width: 64, height: 64, objectFit: 'contain', borderRadius: 'var(--radius-sm)' }}
                   />

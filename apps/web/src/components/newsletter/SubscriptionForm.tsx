@@ -17,7 +17,7 @@ export function SubscriptionForm({
   listToken,
   listId,
   onSuccess,
-  submitLabel = "S'inscrire",
+  submitLabel = t("S'inscrire à la newsletter"),
   showName = true,
   compact = false
 }: SubscriptionFormProps) {
@@ -84,7 +84,7 @@ export function SubscriptionForm({
         ]}
         style={compact ? { marginInlineEnd: 8 } : undefined}
       >
-        <Input prefix={<MailOutlined />} type="email" placeholder="votre@email.com" />
+        <Input prefix={<MailOutlined />} type="email" placeholder="name@example.com" />
       </Form.Item>
       <Form.Item style={compact ? { marginBottom: 0 } : undefined}>
         <Button type="primary" htmlType="submit" loading={loading}>

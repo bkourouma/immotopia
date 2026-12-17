@@ -38,13 +38,30 @@ export const uuidPathParamSchema = sharedUuidPathParamSchema;
  * rejetterait ce `null` en 400 — silencieusement pour l'utilisateur, qui
  * verrait sa saisie refusée sans comprendre pourquoi.
  */
+/**
+ * Plafonds des colonnes `Decimal(14, 2)` (montant, prix unitaire) et
+ * `Decimal(14, 3)` (quantité) : au-delà, PostgreSQL lève un dépassement
+ * numérique et l'API répondait 500 au lieu de 400 (FIN-01).
+ */
+const MAX_MONEY = 999_999_999_999;
+const MAX_QUANTITY = 99_999_999_999;
+const MAX_MONEY_MESSAGE = 'Le montant est trop élevé.';
+const MAX_QUANTITY_MESSAGE = 'La quantité est trop élevée.';
+
 const siteBudgetLineInputSchema = z
   .object({
     costCategoryId: z.string().guid('Identifiant de poste de dépense invalide.'),
     label: z.string().min(1, 'Le libellé de la ligne est obligatoire.'),
-    amountForecast: z.number().positive('Le montant prévu de la ligne doit être positif.'),
-    quantity: z.number().positive('La quantité doit être positive.').nullish(),
-    unitPrice: z.number().nonnegative('Le prix unitaire ne peut pas être négatif.').nullish()
+    amountForecast: z
+      .number()
+      .positive('Le montant prévu de la ligne doit être positif.')
+      .max(MAX_MONEY, MAX_MONEY_MESSAGE),
+    quantity: z.number().positive('La quantité doit être positive.').max(MAX_QUANTITY, MAX_QUANTITY_MESSAGE).nullish(),
+    unitPrice: z
+      .number()
+      .nonnegative('Le prix unitaire ne peut pas être négatif.')
+      .max(MAX_MONEY, MAX_MONEY_MESSAGE)
+      .nullish()
   })
   .strict();
 
@@ -67,13 +84,21 @@ const budgetAmendmentLineInputSchema = z
     // Signé à dessein (voir le contrat, `BudgetAmendmentLineRecord`) : un
     // avenant réduit parfois une enveloppe. `z.number()` seul, sans
     // `.positive()` ni `.nonnegative()`.
-    amountDelta: z.number({ error: typeErrors({ invalid: "Le montant de l'écart doit être un nombre." }) }),
+    amountDelta: z
+      .number({ error: typeErrors({ invalid: "Le montant de l'écart doit être un nombre." }) })
+      .min(-MAX_MONEY, MAX_MONEY_MESSAGE)
+      .max(MAX_MONEY, MAX_MONEY_MESSAGE)
+      .refine(value => value !== 0, "Le montant de l'écart d'une ligne d'avenant ne peut pas être nul."),
     // Facultatifs, comme partout ailleurs. **Particularité de l'avenant** :
     // `amountDelta` est signé et une quantité négative n'a aucun sens, donc
     // c'est `unitPrice` qui porte le signe — `z.number()` seul, sans
     // `.nonnegative()`, là où la ligne de budget l'exige positif.
-    quantity: z.number().positive('La quantité doit être positive.').nullish(),
-    unitPrice: z.number({ error: typeErrors({ invalid: 'Le prix unitaire doit être un nombre.' }) }).nullish()
+    quantity: z.number().positive('La quantité doit être positive.').max(MAX_QUANTITY, MAX_QUANTITY_MESSAGE).nullish(),
+    unitPrice: z
+      .number({ error: typeErrors({ invalid: 'Le prix unitaire doit être un nombre.' }) })
+      .min(-MAX_MONEY, MAX_MONEY_MESSAGE)
+      .max(MAX_MONEY, MAX_MONEY_MESSAGE)
+      .nullish()
   })
   .strict();
 

@@ -303,6 +303,53 @@ describe('listEntities', () => {
     expect(result.items).toEqual([{ id: UUID_A, label: 'B-2026-001 — Awa Traoré', sublabel: 'Villa Cocody · Actif' }]);
   });
 
+  describe('owner / tenantClient filtrés par bail (leaseId)', () => {
+    const lease = {
+      primary_renter_client_id: 'tc-locataire',
+      owner_client_id: 'tc-bailleur',
+      coRenters: [{ renter_client_id: 'tc-co' }]
+    };
+    const clientRows = [{ id: 'tc-locataire', clientType: 'TENANT', user: { fullName: 'Awa', email: 'a@x.ci' } }];
+
+    it('tenantClient : liste restreinte au locataire principal, au bailleur et aux colocataires du bail', async () => {
+      delegates.rentalLease.findFirst.mockResolvedValue(lease); // appartenance puis lecture des parties
+      delegates.tenantClient.findMany.mockResolvedValue(clientRows);
+      const result = await listEntities(TENANT_A, 'tenantClient', { leaseId: UUID_A });
+      expect(delegates.rentalLease.findFirst.mock.calls[1][0].where).toEqual({ id: UUID_A, tenant_id: TENANT_A });
+      const where = delegates.tenantClient.findMany.mock.calls[0][0].where;
+      expect(where.tenantId).toBe(TENANT_A);
+      expect(where.id).toEqual({ in: ['tc-locataire', 'tc-bailleur', 'tc-co'] });
+      expect(where.clientType).toBeUndefined();
+      expect(result.items).toHaveLength(1);
+    });
+
+    it('owner : seulement le bailleur du bail, parmi les propriétaires de l’agence', async () => {
+      delegates.rentalLease.findFirst.mockResolvedValue(lease);
+      await listEntities(TENANT_A, 'owner', { leaseId: UUID_A });
+      const where = delegates.tenantClient.findMany.mock.calls[0][0].where;
+      expect(where).toMatchObject({ tenantId: TENANT_A, clientType: 'OWNER', id: { in: ['tc-bailleur'] } });
+    });
+
+    it('owner : un bail sans bailleur ne restreint pas la liste des propriétaires', async () => {
+      delegates.rentalLease.findFirst.mockResolvedValue({ ...lease, owner_client_id: null });
+      await listEntities(TENANT_A, 'owner', { leaseId: UUID_A });
+      const where = delegates.tenantClient.findMany.mock.calls[0][0].where;
+      expect(where.id).toBeUndefined();
+      expect(where).toMatchObject({ tenantId: TENANT_A, clientType: 'OWNER' });
+    });
+
+    it.each(['owner', 'tenantClient'] as const)(
+      '%s : bail d’une autre agence → NotFoundError, aucune liste lue',
+      async kind => {
+        delegates.rentalLease.findFirst.mockImplementation(async ({ where }: any) =>
+          where.tenant_id === TENANT_B ? { id: where.id } : null
+        );
+        await expect(listEntities(TENANT_A, kind, { leaseId: UUID_B })).rejects.toBeInstanceOf(NotFoundError);
+        expect(delegates.tenantClient.findMany).not.toHaveBeenCalled();
+      }
+    );
+  });
+
   it('sans agence : BadRequestError, aucune requête', async () => {
     await expect(listEntities('', 'property', {})).rejects.toBeInstanceOf(BadRequestError);
     expect(delegates.property.findMany).not.toHaveBeenCalled();

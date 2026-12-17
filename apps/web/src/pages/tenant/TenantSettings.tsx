@@ -25,6 +25,8 @@ import { PageHeader, SkeletonDetail, StateBlock } from '../../components/primiti
 import { t } from '../../i18n/t';
 import { HelpSectionTitle } from '../../help';
 import { writeErrorMessage } from '../../utils/error-handler';
+import { fileUrl } from '../../config/api';
+import { useMyMenuAccess } from '../../hooks/useMenuAccess';
 
 const { Text } = Typography;
 
@@ -34,6 +36,10 @@ export const TenantSettings: React.FC = () => {
   const { message } = App.useApp();
 
   const { tenantId } = useParams<{ tenantId: string }>();
+  const { permissions, ready: permissionsReady } = useMyMenuAccess(tenantId);
+  // Même règle qu'AgencyFinanceSettings (sans liste de droits, la session décide ; l'API reste juge), mais
+  // l'édition reste fermée tant que les droits ne sont pas connus : pas de carte ni d'appel 403 au chargement.
+  const canEdit = permissionsReady && (permissions === null || permissions.has('TENANT_SETTINGS_EDIT'));
   const [form] = Form.useForm();
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [loading, setLoading] = useState(true);
@@ -51,9 +57,16 @@ export const TenantSettings: React.FC = () => {
   useEffect(() => {
     if (tenantId) {
       loadTenant();
-      void loadDocumentIdentity();
     }
   }, [tenantId]);
+
+  // La route document-identity répond 403 sans TENANT_SETTINGS_EDIT : on ne l'appelle
+  // qu'une fois les droits connus et seulement pour qui peut modifier.
+  useEffect(() => {
+    if (tenantId && permissionsReady && canEdit) {
+      void loadDocumentIdentity();
+    }
+  }, [tenantId, permissionsReady, canEdit]);
 
   // Signature et cachet pour les documents (lot S1, besoin 7) : chargés à
   // part du reste des réglages, sur une route dédiée (`document-identity`).
@@ -235,7 +248,15 @@ export const TenantSettings: React.FC = () => {
         />
 
         {/* Portail propriétaire (lot P5) : masquage de la vue patrimoine. */}
-        {tenantId && <OwnerPortalSettingsCard tenantId={tenantId} />}
+        {tenantId && canEdit && <OwnerPortalSettingsCard tenantId={tenantId} />}
+
+        {permissionsReady && !canEdit && (
+          <Alert
+            type="info"
+            showIcon
+            message={t('Lecture seule : vous n’avez pas le droit de modifier ces paramètres.')}
+          />
+        )}
 
         {/* Success Message */}
         {success && (
@@ -267,6 +288,7 @@ export const TenantSettings: React.FC = () => {
         <Form
           form={form}
           layout="vertical"
+          disabled={!canEdit}
           onFinish={handleSubmit}
           onFinishFailed={onAntFormValidationFailed(form)}
           initialValues={{
@@ -295,7 +317,7 @@ export const TenantSettings: React.FC = () => {
                   <Space align="start" wrap>
                     {logoUrl ? (
                       <img
-                        src={logoUrl}
+                        src={fileUrl(logoUrl) || undefined}
                         alt={t("Logo de l'agence")}
                         style={{
                           width: 80,
@@ -328,12 +350,13 @@ export const TenantSettings: React.FC = () => {
                         accept="image/png,image/jpeg,image/webp"
                         showUploadList={false}
                         beforeUpload={handleLogoSelect}
+                        disabled={!canEdit}
                       >
-                        <Button icon={<UploadOutlined />} loading={uploadingLogo}>
+                        <Button icon={<UploadOutlined />} loading={uploadingLogo} disabled={!canEdit}>
                           {t('Téléverser un logo')}
                         </Button>
                       </Upload>
-                      {logoUrl && (
+                      {logoUrl && canEdit && (
                         <Button danger icon={<DeleteOutlined />} loading={removingLogo} onClick={handleRemoveLogo}>
                           {t('Retirer')}
                         </Button>
@@ -377,34 +400,36 @@ export const TenantSettings: React.FC = () => {
           {/* Signature et cachet pour les documents (lot S1, besoin 7) : images
               privées (jamais un <img src> direct), utilisées comme identité par
               défaut quand une copropriété n'a pas de mandant. */}
-          <Card
-            title={
-              <HelpSectionTitle
-                title={t('Signature et cachet pour les documents')}
-                helpId="administration.agence.parametres.signature-cachet"
-              />
-            }
-            style={{ marginBottom: 16 }}
-          >
-            <Space direction="vertical" size="large" style={{ width: '100%' }}>
-              <BrandingImageField
-                label={t('Signature')}
-                hasImage={hasSignature}
-                imageVersion={identityVersion}
-                fetchImage={() => fetchAgencyImageBlob(tenantId!, 'signature')}
-                onUpload={file => handleIdentityImageUpload('signature', file)}
-                onRemove={() => handleIdentityImageRemove('signature')}
-              />
-              <BrandingImageField
-                label={t('Cachet')}
-                hasImage={hasStamp}
-                imageVersion={identityVersion}
-                fetchImage={() => fetchAgencyImageBlob(tenantId!, 'stamp')}
-                onUpload={file => handleIdentityImageUpload('stamp', file)}
-                onRemove={() => handleIdentityImageRemove('stamp')}
-              />
-            </Space>
-          </Card>
+          {canEdit && (
+            <Card
+              title={
+                <HelpSectionTitle
+                  title={t('Signature et cachet pour les documents')}
+                  helpId="administration.agence.parametres.signature-cachet"
+                />
+              }
+              style={{ marginBottom: 16 }}
+            >
+              <Space direction="vertical" size="large" style={{ width: '100%' }}>
+                <BrandingImageField
+                  label={t('Signature')}
+                  hasImage={hasSignature}
+                  imageVersion={identityVersion}
+                  fetchImage={() => fetchAgencyImageBlob(tenantId!, 'signature')}
+                  onUpload={file => handleIdentityImageUpload('signature', file)}
+                  onRemove={() => handleIdentityImageRemove('signature')}
+                />
+                <BrandingImageField
+                  label={t('Cachet')}
+                  hasImage={hasStamp}
+                  imageVersion={identityVersion}
+                  fetchImage={() => fetchAgencyImageBlob(tenantId!, 'stamp')}
+                  onUpload={file => handleIdentityImageUpload('stamp', file)}
+                  onRemove={() => handleIdentityImageRemove('stamp')}
+                />
+              </Space>
+            </Card>
+          )}
 
           {/* Informations Générales */}
           <Card
@@ -457,7 +482,7 @@ export const TenantSettings: React.FC = () => {
                   type="secondary"
                   style={{ fontSize: '12px', marginTop: '-12px', display: 'block', marginBottom: '16px' }}
                 >
-                  {t('Utilisé dans les documents générés (AGENCE_EMAIL)')}
+                  {t('Utilisé dans les documents générés')}
                 </Text>
               </Col>
               <Col xs={24} md={12}>
@@ -468,7 +493,7 @@ export const TenantSettings: React.FC = () => {
                   type="secondary"
                   style={{ fontSize: '12px', marginTop: '-12px', display: 'block', marginBottom: '16px' }}
                 >
-                  {t('Utilisé dans les documents générés (AGENCE_TELEPHONE)')}
+                  {t('Utilisé dans les documents générés')}
                 </Text>
               </Col>
             </Row>
@@ -488,7 +513,7 @@ export const TenantSettings: React.FC = () => {
                   type="secondary"
                   style={{ fontSize: '12px', marginTop: '-12px', display: 'block', marginBottom: '16px' }}
                 >
-                  {t('Utilisé dans les documents générés (AGENCE_ADRESSE)')}
+                  {t('Utilisé dans les documents générés')}
                 </Text>
               </Col>
               <Col xs={24} md={12}>
@@ -536,7 +561,14 @@ export const TenantSettings: React.FC = () => {
               borderTop: '1px solid var(--color-border-secondary, #f0f0f0)'
             }}
           >
-            <Button type="primary" htmlType="submit" icon={<SaveOutlined />} loading={saving} size="large">
+            <Button
+              type="primary"
+              htmlType="submit"
+              icon={<SaveOutlined />}
+              loading={saving}
+              size="large"
+              disabled={!canEdit}
+            >
               {saving ? t('Enregistrement...') : t('Enregistrer')}
             </Button>
           </div>

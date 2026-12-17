@@ -11,6 +11,9 @@ import { BadRequestError } from '../middleware/error-middleware';
 /** Colonne `subject_override` : VARCHAR(500). */
 export const EMAIL_SUBJECT_MAX_LENGTH = 500;
 
+/** Corps HTML personnalisé : borné (un gabarit par défaut pèse ~1 Ko ; COM-03). */
+export const EMAIL_BODY_MAX_LENGTH = 100_000;
+
 /**
  * Sujet saisi par l'agence : sans retour a la ligne ni caractere de controle (injection d'en-tete),
  * espaces compactes, borne a la taille de la colonne. Vide => null (retour au gabarit par defaut).
@@ -33,6 +36,7 @@ export function sanitizeEmailSubject(value: unknown): string | null {
 export async function sanitizeEmailBody(value: unknown): Promise<string | null> {
   if (value === null) return null;
   if (typeof value !== 'string') throw new BadRequestError('Corps invalide');
+  if (value.length > EMAIL_BODY_MAX_LENGTH) throw new BadRequestError('Corps trop long');
   const { sanitizeHtml } = await import('../utils/sanitize-html');
   const cleaned = sanitizeHtml(value).trim();
   return cleaned ? cleaned : null;

@@ -208,7 +208,7 @@ export const CrmDashboard: React.FC = () => {
                 });
               }}
             >
-              30 derniers jours
+              {t('30 derniers jours')}
             </Button>
             <HelpButton helpId="commercial.activites.tableau-de-bord.periode" size="small" />
           </Space>

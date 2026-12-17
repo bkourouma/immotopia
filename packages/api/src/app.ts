@@ -286,6 +286,9 @@ app.use('/api/auth', authRoutes);
 // reject anything without a tenant id in the path. /api/admin is platform-wide,
 // so it has to be mounted before them or the whole back-office answers 400.
 app.use('/api/admin', adminRoutes);
+// Journal des notifications, toutes agences (super-admin) : plateforme, donc AVANT les routeurs d'agence
+// montes sur /api dont le requireTenantAccess nu repondait « Tenant ID requis. » (COM-02).
+app.use('/api', platformNotificationRoutes);
 app.use('/api/platform/ai-settings', platformAiSettingsRoutes); // Réglage ImmoCopilot (super-admin)
 app.use('/api/roles', roleRoutes);
 app.use('/api/signatures', signatureRoutes); // Signature electronique, cote agence (spec 044)
@@ -385,7 +388,6 @@ app.use('/api', tenantAuditRoutes); // Journal d'activite de l'agence (tenant-sc
 app.use('/api', helpFeedbackTenantRoutes); // Avis d'aide d'une agence (aide interne, lot A) : apres le garde d'abonnement
 app.use('/api', notificationRoutes); // Notifications persistantes de l'utilisateur (tenant-scoped)
 app.use('/api', notificationAdminRoutes); // Journal des notifications de l'agence (TENANT_NOTIFICATIONS_ADMIN)
-app.use('/api', platformNotificationRoutes); // Journal des notifications, toutes agences (super-admin)
 app.use('/api', messagingRoutes); // Messagerie interne agence / clients portail (tenant-scoped)
 app.use('/api', managementFeeRoutes); // Honoraires de gestion : conditions, gestionnaires, commissions
 app.use('/api', ownerAccountRoutes); // Comptes proprietaires et reversements (agence et portail)

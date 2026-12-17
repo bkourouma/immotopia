@@ -93,6 +93,7 @@ import { appendThirdPartyMovementTx } from './ledger';
 import { roundMoneyXof } from './money';
 import { toAmountOrZero } from './types';
 import { ensureDefaultTreasuryAccountTx } from '../treasury/accounts';
+import { assertTreasuryCanPayTx } from '../treasury/balance';
 import type {
   ContractorContractRecord,
   ContractorPaymentRecord,
@@ -126,6 +127,8 @@ interface OperationalAccounts {
   siteExpenseAccountId: string;
   /** Caisse : la même trésorerie que partout ailleurs, résolue par `treasury/accounts.ts`. */
   cashAccountId: string;
+  /** Libellé du compte de caisse, pour le message de refus de solde insuffisant. */
+  cashLabel: string;
 }
 
 /**
@@ -156,7 +159,8 @@ async function resolveOperationalAccounts(
     journalId,
     contractorsAccountId: exiger('402'),
     siteExpenseAccountId: exiger('605'),
-    cashAccountId: cashTreasury.chartOfAccountId
+    cashAccountId: cashTreasury.chartOfAccountId,
+    cashLabel: cashTreasury.label
   };
 }
 
@@ -741,6 +745,16 @@ export const validateContractorPaymentTx: ValidateContractorPaymentTx = async (
 
   const amount = roundMoneyXof(toAmountOrZero(payment.amount));
   const accounts = await resolveOperationalAccounts(tx, tenantId, payment.paymentDate);
+
+  // Pas de sortie a decouvert : meme regle que les reglements fournisseurs
+  // (BUG-2026-09-29-003, recette F2 FIN-05). Controle et ecriture dans la meme
+  // transaction, sous verrou du compte.
+  await assertTreasuryCanPayTx(
+    tx,
+    tenantId,
+    { chartOfAccountId: accounts.cashAccountId, label: accounts.cashLabel },
+    amount
+  );
 
   // Journal : débit des tacherons (402), crédit de la caisse (571) — la dette
   // envers le tâcheron s'éteint (ou se creuse en acompte), la trésorerie sort.

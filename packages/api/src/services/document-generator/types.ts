@@ -93,6 +93,8 @@ export interface PrefillRequest {
 export interface PrefillResponse {
   values: Record<string, unknown>;
   summary: { label: string; value: string }[];
+  /** Devise du bail choisi (pour le champ montant et le récapitulatif) ; absente sans bail. */
+  currency?: string;
 }
 
 /** Corps de `POST /document-generator/generate`. */

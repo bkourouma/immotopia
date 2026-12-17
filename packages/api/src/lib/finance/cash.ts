@@ -87,6 +87,7 @@ import { syncWorkProgramCostTx } from './cost-allocation';
 import { assertSiteOpenTx } from './site-closing';
 import { raiseBudgetAlertIfNeededTx } from './budget-alerts';
 import { ensureDefaultTreasuryAccountTx } from '../treasury/accounts';
+import { assertTreasuryCanPayTx } from '../treasury/balance';
 import { logger } from '../../utils/logger';
 import { alertKeys, raiseStockAlertTx, readStockAlertSettings, toYearMonthUtc } from './stock-alertes';
 import { resolveMaterialCostCategoryIds } from './stock-reglages';
@@ -199,7 +200,7 @@ async function ensureOperationalAccountsTx(
   tx: PrismaTransactionClient,
   tenantId: string,
   fiscalYear: number
-): Promise<{ journalId: string; cashAccountId: string; expenseAccountId: string }> {
+): Promise<{ journalId: string; cashAccountId: string; cashLabel: string; expenseAccountId: string }> {
   const [journalId, comptes, cashTreasury] = await Promise.all([
     ensureOperationalJournalTx(tx, tenantId, fiscalYear, 'CASH'),
     ensureOperationalChartOfAccountsTx(tx, tenantId),
@@ -214,7 +215,12 @@ async function ensureOperationalAccountsTx(
     return id;
   };
 
-  return { journalId, cashAccountId: cashTreasury.chartOfAccountId, expenseAccountId: exiger('605') };
+  return {
+    journalId,
+    cashAccountId: cashTreasury.chartOfAccountId,
+    cashLabel: cashTreasury.label,
+    expenseAccountId: exiger('605')
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -306,9 +312,17 @@ export const validateCashVoucherTx: ValidateCashVoucherTx = async (tx, tenantId,
   await lockTenantFinanceSequenceTx(tx, tenantId);
   const voucherNumber = await nextVoucherNumberTx(tx, tenantId, voucherYear);
 
-  const { journalId, cashAccountId, expenseAccountId } = await ensureOperationalAccountsTx(tx, tenantId, voucherYear);
+  const { journalId, cashAccountId, cashLabel, expenseAccountId } = await ensureOperationalAccountsTx(
+    tx,
+    tenantId,
+    voucherYear
+  );
 
   const amount = toAmountOrZero(voucher.amount);
+
+  // Pas de sortie de caisse a decouvert : meme regle que les reglements
+  // fournisseurs (BUG-2026-09-29-003, recette F2 FIN-05).
+  await assertTreasuryCanPayTx(tx, tenantId, { chartOfAccountId: cashAccountId, label: cashLabel }, amount);
 
   // Le compte de charge suit le POSTE de la piece, quand il en porte un.
   //

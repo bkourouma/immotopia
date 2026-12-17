@@ -352,6 +352,12 @@ export const PERMISSION_LABELS_FR: Record<string, PermissionLabelFr> = localized
     label: t('Paramétrer le module financier'),
     description: t('Paramétrer le module financier : plan de comptes, postes de dépense.')
   },
+  FINANCE_TREASURY_FUNDING: {
+    label: t('Enregistrer un apport de trésorerie'),
+    description: t(
+      "Enregistrer ou annuler un apport de l'associé, un appel de fonds ou un solde d'ouverture sur un compte de trésorerie."
+    )
+  },
 
   // --- Stock de chantier (lot 040, ecrans §10.5) ---
   STOCK_VIEW: {

@@ -204,6 +204,12 @@ describe('génération : entités et valeurs', () => {
     expect(mockGenerate).not.toHaveBeenCalled();
   });
 
+  it.each([[42], [['t']], [{ a: 1 }], [true]])('title non texte (%p) : 400 « Titre invalide. »', async title => {
+    const { next } = await call(generateHandler, body({ title }));
+    expect(next.mock.calls[0][0]).toMatchObject({ statusCode: 400, message: 'Titre invalide.' });
+    expect(mockGenerate).not.toHaveBeenCalled();
+  });
+
   it('entities et values absents : {} transmis au service', async () => {
     await call(generateHandler, body({}));
     expect(mockGenerate.mock.calls[0][1]).toMatchObject({ entities: {}, values: {} });

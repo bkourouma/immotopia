@@ -2,7 +2,7 @@ import { t } from '../i18n/t';
 
 /**
  * Libellé métier en français d'un code de module (`MODULE_AGENCY`,
- * `MODULE_SYNDIC`, `MODULE_PROMOTER`).
+ * `MODULE_SYNDIC`, `MODULE_PROMOTER`, `MODULE_PATRIMOINE`).
  *
  * Plusieurs écrans affichaient ces codes bruts tels quels (onglet Activité et
  * Statistiques de la fiche agence super-admin, `/admin/statistics`) —
@@ -21,6 +21,8 @@ export function getModuleKeyLabelFr(key: string): string {
       return t('Syndic');
     case 'MODULE_PROMOTER':
       return t('Promoteur');
+    case 'MODULE_PATRIMOINE':
+      return t('Patrimoine');
     default:
       return key;
   }

@@ -521,6 +521,22 @@ export const createSiteLotTx: CreateSiteLotTx = async (tx, tenantId, params) => 
   return readLotRecordTx(tx, tenantId, params.siteId, created.id);
 };
 
+/**
+ * Un chantier clôturé a son coût figé et ses lots répartis : modifier ou
+ * supprimer un lot déplacerait silencieusement le coût de revient des autres
+ * (recette F2, FIN-07). Même refus que l'ajout d'un lot.
+ */
+async function assertSiteNotClosedForLotsTx(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  siteId: string
+): Promise<void> {
+  const site = await loadSiteOrThrow(tx, tenantId, siteId);
+  if (isClosed(site)) {
+    throw conflict("Ce chantier est clôturé : ses lots ne peuvent plus être modifiés. Rouvrez-le d'abord.");
+  }
+}
+
 /** Voir `UpdateSiteLotTx` dans `./types-lot4-closing.ts`. */
 export const updateSiteLotTx: UpdateSiteLotTx = async (tx, tenantId, lotId, params) => {
   const lot = await tx.siteLot.findFirst({
@@ -530,6 +546,7 @@ export const updateSiteLotTx: UpdateSiteLotTx = async (tx, tenantId, lotId, para
   if (!lot) {
     throw notFound('Lot introuvable');
   }
+  await assertSiteNotClosedForLotsTx(tx, tenantId, lot.siteId);
 
   // Refus dès que le lot a basculé : le bien créé porte déjà le coût calculé,
   // et le recalculer ici le laisserait mentir (contrat).
@@ -578,6 +595,7 @@ export const deleteSiteLotTx: DeleteSiteLotTx = async (tx, tenantId, lotId) => {
   if (!lot) {
     throw notFound('Lot introuvable');
   }
+  await assertSiteNotClosedForLotsTx(tx, tenantId, lot.siteId);
 
   // Refus s'il a basculé : le bien existe, et un lot supprimé le laisserait
   // orphelin de toute explication sur d'où vient sa valeur (contrat).
@@ -597,6 +615,9 @@ export const setLotAllocationMethodTx: SetLotAllocationMethodTx = async (tx, ten
   }
 
   const site = await loadSiteOrThrow(tx, tenantId, siteId);
+  if (isClosed(site)) {
+    throw conflict("Ce chantier est clôturé : sa clé de répartition ne peut plus changer. Rouvrez-le d'abord.");
+  }
   await assertNoCapitalizedLotTx(tx, tenantId, siteId);
 
   const lots = await loadLots(tx, tenantId, siteId);

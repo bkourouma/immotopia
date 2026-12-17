@@ -456,15 +456,17 @@ export function EmailNotificationsUnifiedPage() {
 
                   <Form form={form} layout="vertical" disabled={!canEdit}>
                     <Form.Item name="subjectOverride" label={t('Sujet personnalisé (vide = sujet par défaut)')}>
-                      <Input placeholder="Ex: Nouveau ticket - {{ticketTitle}}" />
+                      <Input placeholder={t('Ex : Nouveau ticket - {{variable}}', { variable: '{{ticketTitle}}' })} />
                     </Form.Item>
                     <Form.Item
                       name="bodyHtmlOverride"
                       label={t('Corps personnalisé HTML (vide = contenu par défaut)')}
-                      extra="Utilisez les variables ci-dessous avec la syntaxe {{nomVariable}}."
+                      extra={t('Utilisez les variables ci-dessous avec la syntaxe {{syntaxe}}.', {
+                        syntaxe: '{{nomVariable}}'
+                      })}
                     >
                       <HtmlCodeEditor
-                        placeholder="<p>Bonjour {{contactName}}, ...</p>"
+                        placeholder={t('<p>Bonjour {{variable}}, ...</p>', { variable: '{{contactName}}' })}
                         minHeight={280}
                         readOnly={!canEdit}
                       />

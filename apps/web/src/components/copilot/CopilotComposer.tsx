@@ -216,6 +216,7 @@ export const CopilotComposer: React.FC<CopilotComposerProps> = ({
             <span
               role="status"
               aria-live="off"
+              dir="ltr"
               className={`it-composer-counter${nearLimit ? ' it-composer-counter--limit' : ''}`}
             >
               {t('{{count}} / {{max}}', { count: shown.length, max: maxChars })}

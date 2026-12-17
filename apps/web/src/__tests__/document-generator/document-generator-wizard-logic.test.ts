@@ -280,6 +280,11 @@ describe('formatFieldValue', () => {
     expect(normalise(formatFieldValue(f('money'), 150000))).toBe('150 000 FCFA');
   });
 
+  it('GEN-03 : money dans la devise du bail (XOF affiché FCFA, GNF conservé)', () => {
+    expect(normalise(formatFieldValue(f('money'), 150000, 'XOF'))).toBe('150 000 FCFA');
+    expect(normalise(formatFieldValue(f('money'), 150000, 'GNF'))).toBe('150 000 GNF');
+  });
+
   it('date lisible', () => {
     expect(formatFieldValue(f('date'), '2026-12-05')).toBe('05/12/2026');
   });
