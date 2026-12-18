@@ -25,6 +25,7 @@ import { matchItems } from '../../src/lib/stock-whatsapp/engine/item-matching';
 import { checkWhatsappAnalysisBudget, resetQuotaWarningsForTests } from '../../src/lib/stock-whatsapp/quota';
 import { MediaFetchError } from '../../src/lib/stock-whatsapp/types';
 import { activationCodeHash } from '../../src/lib/stock-whatsapp/registrations/activation';
+import { serializeWithoutTimestamps } from '../helpers/serialize-without-timestamps';
 
 // ---------------------------------------------------------------------------
 // Base Prisma en mémoire (recopiée dans chaque suite du lot 041 : un fichier
@@ -1456,8 +1457,10 @@ describe('W3 — activation par le code (moteur)', () => {
     const inboundRows = mockDb.rows('stockWhatsappMessage').filter(m => m.direction === 'INBOUND');
     expect(inboundRows.length).toBeGreaterThan(0);
     for (const row of inboundRows) expect(row).toMatchObject({ kind: 'TEXT', text: null });
-    const journal = JSON.stringify(mockDb.rows('stockWhatsappMessage'));
+    // Sans les horodatages : leurs millisecondes peuvent valoir 482 ou 913 par hasard.
+    const journal = serializeWithoutTimestamps(mockDb.rows('stockWhatsappMessage'));
     expect(journal).not.toContain('482');
+    expect(journal).not.toContain('913');
     expect(journal).not.toContain('111111');
   });
 

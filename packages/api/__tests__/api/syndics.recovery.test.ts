@@ -249,6 +249,7 @@ jest.mock('../../src/lib/syndics/notifications', () => ({
 import syndicRoutes from '../../src/routes/syndic-routes';
 import { errorHandler } from '../../src/middleware/error-middleware';
 import { prisma } from '../../src/utils/database';
+import { serializeWithoutTimestamps } from '../helpers/serialize-without-timestamps';
 const mockNotifications = jest.requireMock('../../src/lib/syndics/notifications') as Record<string, jest.Mock>;
 
 describe('Syndics recovery routes', () => {
@@ -299,7 +300,8 @@ describe('Syndics recovery routes', () => {
     expect(response.body.data.status).toBe('FAILED');
     expect(response.body).toMatchObject({ failureCode: 'ERROR', failureMessage: "L'envoi de l'e-mail a échoué." });
     expect(response.body.data.failureCode).toBe('ERROR');
-    expect(JSON.stringify(response.body)).not.toContain('554');
+    // Sans les horodatages : les millisecondes de `sentAt` peuvent valoir 554 par hasard.
+    expect(serializeWithoutTimestamps(response.body)).not.toContain('554');
     expect(updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({ id: response.body.data.id }),
