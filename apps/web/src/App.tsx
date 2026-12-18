@@ -922,7 +922,14 @@ function App() {
                 {/* Relie la langue affichee au compte connecte. Sous
                 <AuthProvider>, seul endroit d'ou la session est visible. */}
                 <LanguagePreferenceSync />
-                <Router>
+                {/* React Router 7 enveloppe par défaut chaque navigation dans
+                `React.startTransition` : vers une page dont le chunk n'est pas
+                encore chargé, React garderait l'ancien écran sans afficher
+                <RouteFallback />, et l'URL changerait avant le rendu. `false`
+                conserve le comportement de la version 6 (rendu immédiat). Y
+                revenir est un choix d'interface, à faire avec un indicateur
+                de navigation en cours. */}
+                <Router useTransitions={false}>
                   {/* Every page below is code-split; this boundary covers chunk loading. */}
                   <LocalizedScreens>
                     {/* Accès support (lecture seule) : bandeau au-dessus de toute page,
