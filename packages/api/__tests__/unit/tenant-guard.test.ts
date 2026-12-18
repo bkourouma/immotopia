@@ -15,6 +15,7 @@
  * par les assertions soient bien les mêmes instances que celles vues par
  * l'extension.
  */
+export {};
 
 type DmmfField = { name: string };
 type DmmfModel = { name: string; fields: DmmfField[] };

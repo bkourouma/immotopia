@@ -5,6 +5,8 @@
  * dans un registre isolé après avoir positionné `process.env`. `dotenv/config`
  * est neutralisé pour qu'aucun fichier local n'influence le résultat.
  */
+export {};
+
 jest.mock('dotenv/config', () => ({}));
 
 const BASE_ENV: Record<string, string> = {
