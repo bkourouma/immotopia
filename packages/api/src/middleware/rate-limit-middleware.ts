@@ -679,7 +679,7 @@ export const rentalCollectionAccountLimiter = rateLimit({
 export const rentalPortalOnlinePaymentAvailabilityLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 60,
-  keyGenerator: req => `rental-portal-online-availability:${req.ip ?? 'inconnue'}`,
+  keyGenerator: req => `rental-portal-online-availability:${clientIpKey(req)}`,
   handler: (_req, res) => {
     res.status(429).json({
       success: false,
@@ -695,7 +695,7 @@ export const rentalPortalOnlinePaymentAvailabilityLimiter = rateLimit({
 export const rentalPortalOnlinePaymentStartLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 10,
-  keyGenerator: req => `rental-portal-online-start:${req.user?.userId ?? req.ip ?? 'inconnue'}`,
+  keyGenerator: req => `rental-portal-online-start:${req.user?.userId ?? clientIpKey(req)}`,
   handler: (_req, res) => {
     res.status(429).json({
       success: false,
@@ -711,7 +711,7 @@ export const rentalPortalOnlinePaymentStartLimiter = rateLimit({
 export const rentalPortalOnlinePaymentStatusLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 60,
-  keyGenerator: req => `rental-portal-online-status:${req.user?.userId ?? req.ip ?? 'inconnue'}`,
+  keyGenerator: req => `rental-portal-online-status:${req.user?.userId ?? clientIpKey(req)}`,
   handler: (_req, res) => {
     res.status(429).json({
       success: false,
