@@ -61,6 +61,7 @@ import {
 } from '../../src/routes/portal-inbox-routes';
 import { errorHandler } from '../../src/middleware/error-middleware';
 import { addClient, addStaff, resetFake, tables } from '../helpers/messaging-fake-prisma';
+import { serializeWithoutTimestamps } from '../helpers/serialize-without-timestamps';
 
 const T1 = 'tenant-1';
 const T2 = 'tenant-2';
@@ -381,7 +382,8 @@ describe("compte desactive et motifs d'echec", () => {
         { channel: 'EMAIL', status: 'FAILED', failureReason: "L'envoi a échoué." },
         { channel: 'IN_APP', status: 'SENT', failureReason: null }
       ]);
-      expect(JSON.stringify(res.body)).not.toMatch(/smtp|535|relay@/i);
+      // Sans les horodatages : les millisecondes de `sentAt` et `createdAt` peuvent valoir 535 par hasard.
+      expect(serializeWithoutTimestamps(res.body)).not.toMatch(/smtp|535|relay@/i);
     }
   );
 });
