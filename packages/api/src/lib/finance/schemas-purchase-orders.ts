@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { uuidPathParamSchema as sharedUuidPathParamSchema } from './schemas';
+import { MAX_MONEY_AMOUNT } from './schemas-suppliers';
 
 /**
  * Validation Zod des sept points d'entrée « bons de commande et engagé » —
@@ -54,9 +55,16 @@ export type ListPurchaseOrdersQuery = z.infer<typeof listPurchaseOrdersQuerySche
 const purchaseOrderLineSchema = z.object({
   costCategoryId: z.string().guid('Identifiant de poste de dépense invalide.'),
   label: z.string().min(1, 'Le libellé de la ligne est obligatoire.'),
-  amount: z.number().positive('Le montant de la ligne doit être positif.'),
+  amount: z
+    .number()
+    .positive('Le montant de la ligne doit être positif.')
+    .max(MAX_MONEY_AMOUNT, 'Le montant est trop élevé.'),
   quantity: z.number().positive('La quantité doit être positive.').nullish(),
-  unitPrice: z.number().nonnegative('Le prix unitaire ne peut pas être négatif.').nullish()
+  unitPrice: z
+    .number()
+    .nonnegative('Le prix unitaire ne peut pas être négatif.')
+    .max(MAX_MONEY_AMOUNT, 'Le montant est trop élevé.')
+    .nullish()
 });
 
 export const createPurchaseOrderSchema = z.object({

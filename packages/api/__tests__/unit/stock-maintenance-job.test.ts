@@ -285,6 +285,22 @@ describe('destinataires et récapitulatif', () => {
     expect(recipients).toEqual([{ email: 'admin@example.ci', language: 'en' }]);
   });
 
+  it('profil d’une autre agence ignoré, profil personnalisé de l’agence compté', async () => {
+    const both = ['STOCK_ALERTS_VIEW', 'STOCK_VALUES_VIEW'];
+    // Ligne user_roles de l'agence pointant le profil personnalisé d'une AUTRE agence : ignorée.
+    seedRecipient('piege', both);
+    store.userRoles[store.userRoles.length - 1].role.tenantId = 'autre-agence';
+    // Profil personnalisé de CETTE agence : compté.
+    seedRecipient('perso', both);
+    store.userRoles[store.userRoles.length - 1].role.tenantId = TENANT;
+    // Profil standard (tenantId nul) : compté.
+    seedRecipient('standard', both);
+    store.userRoles[store.userRoles.length - 1].role.tenantId = null;
+
+    const recipients = await resolveStockAlertRecipients(TENANT);
+    expect(recipients.map(r => r.email).sort()).toEqual(['perso@example.ci', 'standard@example.ci']);
+  });
+
   it('une ligne par alerte : titre, lieu, montant ; aucun nom de personne', () => {
     const lines = buildStockAlertSummaryLines([
       {

@@ -17,6 +17,7 @@ import { computeOwnerStatement, OWNER_STATEMENT_COMPUTATION_VERSION } from './ow
 import { assertTreasuryAccountUsableTx } from '../treasury/accounts';
 import { syncDirectExpenseEntryTx } from '../finance/rental-direct-ledger';
 import { ensurePropertyAsset, storedPropertyReliability } from './property-asset';
+import { HELD_PROPERTY_FILTER } from './held-property';
 import { escapeLike } from '../../utils/like-escape';
 
 // `services/audit-service.ts` n'est PAS importe ici bien que la specification
@@ -869,11 +870,13 @@ export async function getPatrimoineOverview(tenantId: string) {
     // valorisation ou un prêt portant `assetId` (actif non immobilier) ou sans
     // bien (dette personnelle) relève de la valeur nette, pas de cette synthèse.
     prisma.assetValuation.findMany({
-      where: { tenantId, propertyId: { not: null }, property: OWN_PROPERTY },
+      // Un bien vendu, archivé ou dont l'actif est cédé n'est plus détenu : sa valeur sort de l'aperçu.
+      where: { tenantId, propertyId: { not: null }, property: { ...OWN_PROPERTY, ...HELD_PROPERTY_FILTER } },
       orderBy: [{ propertyId: 'asc' }, ...VALUATION_ORDER_BY]
     }),
     prisma.propertyLoan.findMany({
-      where: { tenantId, status: 'ACTIVE', propertyId: { not: null }, property: OWN_PROPERTY }
+      // Une dette en défaut reste due (comme dans la valeur nette) ; la dette d'un bien cédé reste comptée.
+      where: { tenantId, status: { in: ['ACTIVE', 'DEFAULTED'] }, propertyId: { not: null }, property: OWN_PROPERTY }
     }),
     prisma.propertyExpense.findMany({
       where: {
@@ -1033,12 +1036,33 @@ export interface ListOwnerStatementsFilters {
   limit?: number;
 }
 
+/**
+ * Champs d'affichage du proprietaire et du bien : jamais la fiche complete
+ * (piece d'identite, telephones, adresse...).
+ */
+const OWNER_STATEMENT_OWNER_SELECT = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  legalName: true,
+  email: true
+} satisfies Prisma.CrmContactSelect;
+
+const OWNER_STATEMENT_PROPERTY_SELECT = {
+  id: true,
+  title: true,
+  internalReference: true
+} satisfies Prisma.PropertySelect;
+
 const OWNER_STATEMENT_LIST_INCLUDE = {
-  owner: true,
+  owner: { select: OWNER_STATEMENT_OWNER_SELECT },
   items: {
-    include: { property: true }
+    include: { property: { select: OWNER_STATEMENT_PROPERTY_SELECT } }
   }
 } satisfies Prisma.OwnerStatementInclude;
+
+/** Plafond de la liste sans pagination demandee et taille de page maximale. */
+export const OWNER_STATEMENTS_MAX_LIMIT = 200;
 
 type OwnerStatementListRow = Prisma.OwnerStatementGetPayload<{ include: typeof OWNER_STATEMENT_LIST_INCLUDE }>;
 
@@ -1105,11 +1129,16 @@ export async function listOwnerStatements(
   const orderBy = [{ period: 'desc' as const }, { createdAt: 'desc' as const }];
 
   if (f.page === undefined && f.limit === undefined) {
-    return prisma.ownerStatement.findMany({ where, include: OWNER_STATEMENT_LIST_INCLUDE, orderBy });
+    return prisma.ownerStatement.findMany({
+      where,
+      include: OWNER_STATEMENT_LIST_INCLUDE,
+      orderBy,
+      take: OWNER_STATEMENTS_MAX_LIMIT
+    });
   }
 
   const page = Math.max(1, f.page ?? 1);
-  const limit = Math.min(100, Math.max(1, f.limit ?? 20));
+  const limit = Math.min(OWNER_STATEMENTS_MAX_LIMIT, Math.max(1, f.limit ?? 20));
   const [items, total, legacyUnpaidCount] = await Promise.all([
     prisma.ownerStatement.findMany({
       where,
@@ -1137,10 +1166,7 @@ export async function listOwnerStatements(
 export async function getOwnerStatementById(tenantId: string, statementId: string) {
   const statement = await prisma.ownerStatement.findFirst({
     where: { tenantId, id: statementId },
-    include: {
-      owner: true,
-      items: { include: { property: true } }
-    }
+    include: OWNER_STATEMENT_LIST_INCLUDE
   });
   if (!statement) throw notFound('Relevé introuvable');
   return statement;

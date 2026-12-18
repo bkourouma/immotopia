@@ -31,9 +31,9 @@ vi.mock('../../utils/impersonation', () => ({
 let authState: Record<string, unknown> = {};
 vi.mock('../../hooks/useAuth', () => ({ useAuth: () => authState }));
 
-const listRoles = vi.fn();
-vi.mock('../../services/role-service', () => ({
-  listRoles: (...a: unknown[]) => listRoles(...a)
+const listTenantRoles = vi.fn();
+vi.mock('../../services/tenant-role-service', () => ({
+  listTenantRoles: (...a: unknown[]) => listTenantRoles(...a)
 }));
 
 import { SupportAccessTab } from '../../components/admin/tenant-detail/SupportAccessTab';
@@ -74,7 +74,7 @@ const assign = vi.fn();
 const originalLocation = window.location;
 
 beforeEach(() => {
-  listRoles.mockReset().mockResolvedValue([]);
+  listTenantRoles.mockReset().mockResolvedValue([]);
   listImpersonationTargets.mockReset().mockResolvedValue(TARGETS);
   startImpersonation.mockReset();
   leaveImpersonation.mockReset().mockResolvedValue(undefined);
@@ -110,9 +110,9 @@ describe('SupportAccessTab', () => {
 
   // BUG-2026-11-30-004 : le rôle s'affichait par son nom technique.
   it("traduit le rôle comme l'onglet Collaborateurs ; un nom inconnu reste tel quel", async () => {
-    listRoles.mockResolvedValue([
-      { id: 'r1', key: 'TENANT_ADMIN', name: 'Tenant Admin' },
-      { id: 'r2', key: 'TENANT_AGENT', name: 'Tenant Agent' }
+    listTenantRoles.mockResolvedValue([
+      { id: 'r1', key: 'TENANT_ADMIN', name: 'Tenant Admin', isCustom: false },
+      { id: 'r2', key: 'TENANT_AGENT', name: 'Tenant Agent', isCustom: false }
     ]);
     listImpersonationTargets.mockResolvedValue([
       { ...TARGETS[0], roleLabel: 'Tenant Admin' },
@@ -123,7 +123,19 @@ describe('SupportAccessTab', () => {
     expect(await screen.findByText('Administrateur tenant')).toBeInTheDocument();
     expect(screen.queryByText('Tenant Admin')).not.toBeInTheDocument();
     expect(screen.getByText('Rôle maison, Agent tenant')).toBeInTheDocument();
-    expect(listRoles).toHaveBeenCalledWith('TENANT');
+    expect(listTenantRoles).toHaveBeenCalledWith('tenant-1');
+  });
+
+  it("affiche un profil personnalisé sous le nom saisi par l'agence, sans le traduire", async () => {
+    listTenantRoles.mockResolvedValue([
+      { id: 'r1', key: 'TENANT_ADMIN', name: 'Tenant Admin', isCustom: false },
+      { id: 'r9', key: 'TENANT_CUSTOM_0123', name: 'Tenant Agent', isCustom: true }
+    ]);
+    listImpersonationTargets.mockResolvedValue([{ ...TARGETS[0], roleLabel: 'Tenant Agent' }]);
+    mount();
+
+    expect(await screen.findByText('Tenant Agent')).toBeInTheDocument();
+    expect(screen.queryByText('Agent tenant')).not.toBeInTheDocument();
   });
 
   it("refuse un motif de moins de 10 caractères, puis ouvre l'accès et redirige", async () => {

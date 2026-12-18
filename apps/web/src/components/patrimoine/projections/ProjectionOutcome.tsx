@@ -12,8 +12,16 @@ const WarningsAlert: React.FC<{ data: ProjectionResponse; nameOfAsset: (id: stri
   data,
   nameOfAsset
 }) => {
-  const warnings = collectWarnings(data);
-  if (warnings.length === 0) return null;
+  // Plusieurs dettes peuvent produire le même avertissement : on n'affiche
+  // qu'une fois chaque texte strictement identique.
+  const texts = [
+    ...new Set(
+      collectWarnings(data).map(warning =>
+        warningText(warning, warning.code === 'ASSET_WITHOUT_VALUE' ? nameOfAsset(warning.assetId) : undefined)
+      )
+    )
+  ];
+  if (texts.length === 0) return null;
   return (
     <Alert
       type="warning"
@@ -24,10 +32,8 @@ const WarningsAlert: React.FC<{ data: ProjectionResponse; nameOfAsset: (id: stri
       }
       description={
         <ul style={{ margin: 0, paddingInlineStart: 20 }}>
-          {warnings.map((warning, index) => (
-            <li key={index}>
-              {warningText(warning, warning.code === 'ASSET_WITHOUT_VALUE' ? nameOfAsset(warning.assetId) : undefined)}
-            </li>
+          {texts.map(text => (
+            <li key={text}>{text}</li>
           ))}
         </ul>
       }

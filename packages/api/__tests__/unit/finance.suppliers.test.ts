@@ -274,6 +274,7 @@ const mockPrisma: Row = {
   },
 
   voidDocument: {
+    findMany: jest.fn(async ({ where }: Row) => store.voidDocuments.filter(v => matchesFlat(v, where))),
     findFirst: jest.fn(async ({ where }: Row) => store.voidDocuments.find(v => matchesFlat(v, where)) ?? null),
     create: jest.fn(async ({ data }: Row) => {
       const created = { id: nextId('void'), ...data };
@@ -288,7 +289,20 @@ const mockPrisma: Row = {
       store.paymentAllocations.push(created);
       return created;
     }),
-    findMany: jest.fn(async ({ where }: Row) => store.paymentAllocations.filter(a => matchesFlat(a, where)))
+    findMany: jest.fn(async ({ where }: Row) =>
+      store.paymentAllocations.filter(a => {
+        if (!matchesFlat(a, where)) return false;
+        // Filtre relationnel `payment: { validatedAt: { not: null } }` : seuls les reglements valides comptent.
+        if (where?.payment?.validatedAt?.not === null) {
+          return Boolean(store.payments.find(p => p.id === a.paymentId)?.validatedAt);
+        }
+        return true;
+      })
+    )
+  },
+
+  retentionGuarantee: {
+    findMany: jest.fn(async () => [])
   },
 
   thirdPartyMovement: {
@@ -336,6 +350,8 @@ const mockPrisma: Row = {
       }));
     })
   },
+
+  $executeRaw: jest.fn(async () => 0),
 
   $transaction: jest.fn(async (callback: (tx: Row) => Promise<any>) => {
     const snapshot = {
@@ -972,6 +988,28 @@ describe('validateSupplierPaymentTx', () => {
     const payment = await validateSupplierPaymentTx(tx(), TENANT_ID, draft.id, USER_ID);
 
     expect(payment.allocations).toHaveLength(2);
+    const account = store.thirdPartyAccounts.find(a => a.id === supplier.thirdPartyAccountId)!;
+    expect(account.balance).toBe(0);
+  });
+
+  it('FIN-03 : une affectation superieure au reste a payer de la facture est refusee (409)', async () => {
+    const supplier = await createSupplier('SERVICES');
+    const invoice = await createDraftInvoice(supplier.id, { amount: 125000, allocations: [] });
+    await validateSupplierInvoiceTx(tx(), TENANT_ID, invoice.id, USER_ID);
+
+    const first = await saisirReglement(supplier.id, 50000, [{ invoiceId: invoice.id, amount: 50000 }]);
+    await validateSupplierPaymentTx(tx(), TENANT_ID, first.id, USER_ID);
+
+    // Reste 75 000 : 80 000 affectes depassent de 5 000.
+    const second = await saisirReglement(supplier.id, 80000, [{ invoiceId: invoice.id, amount: 80000 }]);
+    await expect(validateSupplierPaymentTx(tx(), TENANT_ID, second.id, USER_ID)).rejects.toMatchObject({
+      status: 409
+    });
+    expect(store.payments.find(p => p.id === second.id)!.validatedAt).toBeNull();
+
+    // Le reste exact passe.
+    const third = await saisirReglement(supplier.id, 75000, [{ invoiceId: invoice.id, amount: 75000 }]);
+    await validateSupplierPaymentTx(tx(), TENANT_ID, third.id, USER_ID);
     const account = store.thirdPartyAccounts.find(a => a.id === supplier.thirdPartyAccountId)!;
     expect(account.balance).toBe(0);
   });

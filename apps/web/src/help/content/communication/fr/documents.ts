@@ -335,6 +335,87 @@ const entries: HelpEntry[] = [
       'relevé de compte',
       'quittance'
     ]
+  },
+  {
+    id: 'communication.documents.generateur',
+    kind: 'page',
+    title: 'Générateur de documents',
+    summary:
+      "Produisez un document (bail, quittance, lettre, attestation…) à partir du catalogue de types, au format PDF ou Word, puis retrouvez-le dans l'historique.",
+    purpose:
+      'Le catalogue regroupe plus de 200 types de documents répartis en catégories. Pour chaque type, ImmoTopia reprend les informations du bien, du bail ou du contact choisis et préremplit le document ; vous vérifiez, complétez, puis générez.\n\nLes gabarits sont rédigés en français. Leur valeur juridique est indicative : faites-les relire par un juriste avant toute signature.',
+    steps: [
+      {
+        title: 'Choisir un type de document',
+        detail:
+          "Dans l'onglet « Catalogue », tapez un mot dans « Rechercher un document (bail, quittance, résiliation…) » ou filtrez par catégorie, puis cliquez sur le type voulu."
+      },
+      {
+        title: 'Sélectionner les éléments concernés',
+        detail:
+          'Les premières étapes demandent le bien, le bail, le contact… concernés. Les étapes suivantes se débloquent une fois la précédente choisie.'
+      },
+      {
+        title: 'Vérifier les valeurs préremplies',
+        detail:
+          'Contrôlez chaque champ et corrigez-le si besoin. Les champs obligatoires sont signalés ; une étape facultative peut rester vide.'
+      },
+      {
+        title: 'Relire le récapitulatif',
+        detail: "La dernière étape, « Récapitulatif », rassemble vos choix. « Modifier » ramène à l'étape concernée."
+      },
+      {
+        title: 'Générer le document',
+        detail:
+          'Choisissez le format « PDF » ou « Word (.docx) », puis cliquez sur « Générer le document ». Vous pouvez ensuite le télécharger ou cliquer sur « Générer un autre ».'
+      },
+      {
+        title: 'Retrouver un document généré',
+        detail:
+          "L'onglet « Historique » liste les documents déjà générés : « Télécharger » les récupère de nouveau, « Annuler » les marque comme annulés."
+      }
+    ],
+    consequences: [
+      "Annuler un document lui donne le statut « Annulé » ; le fichier n'est pas supprimé et reste téléchargeable.",
+      'Les montants que vous saisissez ne sont pas recalculés par ImmoTopia : vérifiez-les avant de générer.',
+      "Une valeur laissée vide ou corrigée à la main n'est pas reportée sur le bien, le bail ou le contact."
+    ],
+    faq: [
+      {
+        q: 'Pourquoi ne vois-je pas tel type de document ?',
+        a: "Chaque type n'apparaît que si vous avez le droit correspondant. Demandez à un administrateur de votre agence de vous l'accorder."
+      },
+      {
+        q: 'Le document est-il juridiquement valable ?',
+        a: 'Les gabarits sont en français et leur valeur juridique est indicative. Faites relire le document par un juriste avant signature.'
+      },
+      {
+        q: 'Le pré-remplissage a échoué : que faire ?',
+        a: "Saisissez les valeurs à la main : le message l'indique et la génération reste possible."
+      },
+      {
+        q: 'Puis-je personnaliser les modèles Word des baux et reçus ?',
+        a: "Oui, depuis les modèles de documents de l'agence : voir la fiche liée ci-dessous."
+      }
+    ],
+    permissions: {
+      note: 'Chaque type de document demande son propre droit : seuls les types autorisés sont affichés dans le catalogue.'
+    },
+    related: [{ label: 'Modèles de documents', helpId: 'communication.documents.modeles' }],
+    keywords: [
+      'générateur',
+      'générer un document',
+      'bail',
+      'quittance',
+      'lettre',
+      'attestation',
+      'catalogue',
+      'historique',
+      'pdf',
+      'word',
+      'docx',
+      'annuler un document'
+    ]
   }
 ];
 

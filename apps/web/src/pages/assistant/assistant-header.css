@@ -1,0 +1,148 @@
+.assistant-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  padding-inline: var(--space-4);
+  background: var(--surface-nav);
+  color: var(--text-on-nav);
+  box-shadow: var(--shadow-sm);
+}
+
+.assistant-header__logo {
+  height: 30px;
+  width: auto;
+  display: block;
+}
+
+.assistant-header__separator {
+  align-self: stretch;
+  inline-size: 1px;
+  margin-block: var(--space-1);
+  background: var(--border-nav-strong);
+}
+
+.assistant-header__title {
+  min-inline-size: 0;
+  margin: 0;
+  font-size: var(--font-size-lg, 18px);
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text-on-nav);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.assistant-header__title::before {
+  flex: none;
+  content: '';
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+.assistant-header__actions {
+  flex: none;
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Actions remises par la coquille (cloche, messagerie, compte) : lisibles sur le navy. */
+.assistant-header__shell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.assistant-header__shell .ant-btn.ant-btn-text,
+.assistant-header__shell .ant-btn.ant-btn-text .anticon {
+  color: var(--text-on-nav);
+}
+
+.assistant-header__shell .ant-btn.ant-btn-text:not(:disabled):hover {
+  background: var(--nav-item-hover-bg);
+  color: var(--text-on-nav);
+}
+
+.assistant-header__shell .ant-btn:focus-visible {
+  outline-color: var(--text-on-nav);
+}
+
+.assistant-header__shell .ant-avatar {
+  box-shadow: 0 0 0 2px var(--border-nav-strong);
+}
+
+.assistant-header__back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--control-h-md);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border-nav-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-on-nav);
+  text-decoration: none;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.assistant-header__back:hover {
+  background: var(--nav-item-hover-bg);
+  color: var(--text-on-nav);
+}
+
+.assistant-header__back:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--text-on-nav);
+}
+
+[dir='rtl'] .assistant-header__back-icon {
+  transform: scaleX(-1);
+}
+
+@media (max-width: 991px) {
+  .assistant-header__back {
+    min-block-size: var(--control-h-lg);
+  }
+}
+
+@media (max-width: 575px) {
+  .assistant-header {
+    gap: var(--space-2);
+    padding-inline: var(--space-3);
+  }
+  /* Sur téléphone, le nom « ImmoCopilot » suffit : le logo laisse la place aux actions. */
+  .assistant-header__logo,
+  .assistant-header__separator {
+    display: none;
+  }
+  .assistant-header__actions,
+  .assistant-header__shell {
+    gap: 0;
+  }
+  .assistant-header__shell .ant-btn.ant-btn-text {
+    padding-inline: var(--space-1);
+  }
+  .assistant-header__back {
+    min-inline-size: var(--control-h-lg);
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .assistant-header__back-text {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}

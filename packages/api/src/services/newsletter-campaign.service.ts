@@ -270,10 +270,16 @@ export async function getCampaign(tenantId: string, campaignId: string) {
   });
   if (!campaign) return null;
 
-  const [sentCount, failedCount, openCount] = await Promise.all([
-    prisma.newsletterCampaignRecipient.count({ where: { campaignId, status: 'SENT' } }),
-    prisma.newsletterCampaignRecipient.count({ where: { campaignId, status: 'FAILED' } }),
-    prisma.newsletterCampaignRecipient.count({ where: { campaignId, status: 'SENT', openedAt: { not: null } } })
+  const [sentCount, failedCount, openCount, unsubscribeCount] = await Promise.all([
+    prisma.newsletterCampaignRecipient.count({ where: { campaignId, tenantId, status: 'SENT' } }),
+    prisma.newsletterCampaignRecipient.count({ where: { campaignId, tenantId, status: 'FAILED' } }),
+    prisma.newsletterCampaignRecipient.count({
+      where: { campaignId, tenantId, status: 'SENT', openedAt: { not: null } }
+    }),
+    // Destinataires de cet envoi désormais désinscrits (listes manuelles : l'abonné porte le statut).
+    prisma.newsletterCampaignRecipient.count({
+      where: { campaignId, tenantId, status: 'SENT', subscriber: { status: 'UNSUBSCRIBED' } }
+    })
   ]);
 
   return {
@@ -282,7 +288,7 @@ export async function getCampaign(tenantId: string, campaignId: string) {
     sentCount,
     failedCount,
     openCount,
-    unsubscribeCount: 0
+    unsubscribeCount
   };
 }
 
@@ -567,17 +573,31 @@ export async function listCampaigns(tenantId: string, options: ListCampaignsOpti
 
   const campaignIds = campaigns.map(c => c.id);
   const sentCounts = await Promise.all(
-    campaignIds.map(id => prisma.newsletterCampaignRecipient.count({ where: { campaignId: id, status: 'SENT' } }))
+    campaignIds.map(id =>
+      prisma.newsletterCampaignRecipient.count({ where: { campaignId: id, tenantId, status: 'SENT' } })
+    )
   );
   const failedCounts = await Promise.all(
-    campaignIds.map(id => prisma.newsletterCampaignRecipient.count({ where: { campaignId: id, status: 'FAILED' } }))
+    campaignIds.map(id =>
+      prisma.newsletterCampaignRecipient.count({ where: { campaignId: id, tenantId, status: 'FAILED' } })
+    )
   );
   const openCounts = await Promise.all(
     campaignIds.map(id =>
-      prisma.newsletterCampaignRecipient.count({ where: { campaignId: id, status: 'SENT', openedAt: { not: null } } })
+      prisma.newsletterCampaignRecipient.count({
+        where: { campaignId: id, tenantId, status: 'SENT', openedAt: { not: null } }
+      })
     )
   );
 
+  const unsubCounts = await Promise.all(
+    campaignIds.map(id =>
+      prisma.newsletterCampaignRecipient.count({
+        where: { campaignId: id, tenantId, status: 'SENT', subscriber: { status: 'UNSUBSCRIBED' } }
+      })
+    )
+  );
+  const unsubMap = Object.fromEntries(campaignIds.map((id, i) => [id, unsubCounts[i]]));
   const sentMap = Object.fromEntries(campaignIds.map((id, i) => [id, sentCounts[i]]));
   const failedMap = Object.fromEntries(campaignIds.map((id, i) => [id, failedCounts[i]]));
   const openMap = Object.fromEntries(campaignIds.map((id, i) => [id, openCounts[i]]));
@@ -588,7 +608,8 @@ export async function listCampaigns(tenantId: string, options: ListCampaignsOpti
       listName: c.list.name,
       sentCount: sentMap[c.id] ?? 0,
       failedCount: failedMap[c.id] ?? 0,
-      openCount: openMap[c.id] ?? 0
+      openCount: openMap[c.id] ?? 0,
+      unsubscribeCount: unsubMap[c.id] ?? 0
     })),
     pagination: { total, page, limit, totalPages: Math.ceil(total / limit) }
   };
@@ -627,7 +648,9 @@ export async function getCampaignRecipients(
   const [recipients, total] = await Promise.all([
     prisma.newsletterCampaignRecipient.findMany({
       where: { campaignId, tenantId },
-      orderBy: { sentAt: 'desc' },
+      // Jamais les jetons de désinscription / d'ouverture : ils agissent au nom du destinataire.
+      select: { id: true, email: true, status: true, sentAt: true, openedAt: true, failureReason: true },
+      orderBy: [{ sentAt: { sort: 'desc', nulls: 'last' } }, { email: 'asc' }],
       skip,
       take: limit
     }),

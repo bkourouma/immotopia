@@ -1,9 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { Button, Input, Modal, Space, Switch, Typography } from 'antd';
+import { Button, Dropdown, Input, Modal, Skeleton, Switch, Typography } from 'antd';
+import {
+  DeleteOutlined,
+  EditOutlined,
+  EllipsisOutlined,
+  InboxOutlined,
+  MessageOutlined,
+  PlusOutlined,
+  PushpinFilled,
+  PushpinOutlined,
+  SearchOutlined
+} from '@ant-design/icons';
 import { useAssistantTranslation } from '../../i18n/useAssistantTranslation';
 import { feedback } from '../../lib/feedback';
 import { copilotService } from '../../services/copilot-service';
 import type { AssistantConversationSummary } from '../../types/copilot';
+import './conversation-history.css';
 
 interface Props {
   tenantId: string;
@@ -12,10 +24,21 @@ interface Props {
   refresh: number;
   onSelect(id: string | null): void;
   onArchive(id: string, archived: boolean): void;
+  onNew?(): void;
+  newDisabled?: boolean;
 }
 
-export function ConversationHistory({ tenantId, activeId, disabled, refresh, onSelect, onArchive }: Props) {
-  const { t } = useAssistantTranslation();
+export function ConversationHistory({
+  tenantId,
+  activeId,
+  disabled,
+  refresh,
+  onSelect,
+  onArchive,
+  onNew,
+  newDisabled
+}: Props) {
+  const { t, locale } = useAssistantTranslation();
   const [q, setQuery] = useState('');
   const [archived, setArchived] = useState(false);
   const [items, setItems] = useState<AssistantConversationSummary[]>([]);
@@ -70,9 +93,75 @@ export function ConversationHistory({ tenantId, activeId, disabled, refresh, onS
     }
   }
 
+  function submitRename() {
+    if (!rename) return;
+    void mutate(
+      () => copilotService.updateConversation(tenantId, rename.id, { title: title.trim() }),
+      () => setRename(undefined)
+    );
+  }
+
+  function formatDate(value: string) {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+  }
+
+  function actionItems(item: AssistantConversationSummary) {
+    return [
+      {
+        key: 'rename',
+        icon: <EditOutlined aria-hidden="true" />,
+        label: t('Renommer'),
+        onClick: () => {
+          setRename(item);
+          setTitle(item.title);
+        }
+      },
+      {
+        key: 'pin',
+        icon: <PushpinOutlined aria-hidden="true" />,
+        label: item.pinned ? t('Désépingler') : t('Épingler'),
+        onClick: () => void mutate(() => copilotService.updateConversation(tenantId, item.id, { pinned: !item.pinned }))
+      },
+      {
+        key: 'archive',
+        icon: <InboxOutlined aria-hidden="true" />,
+        label: item.archived ? t('Désarchiver') : t('Archiver'),
+        onClick: () =>
+          void mutate(
+            () => copilotService.updateConversation(tenantId, item.id, { archived: !item.archived }),
+            () => onArchive(item.id, !item.archived)
+          )
+      },
+      { type: 'divider' as const },
+      {
+        key: 'delete',
+        icon: <DeleteOutlined aria-hidden="true" />,
+        danger: true,
+        label: t('Supprimer'),
+        onClick: () => setRemove(item)
+      }
+    ];
+  }
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%' }}>
+    <div className="it-history">
+      {onNew && (
+        <Button
+          type="primary"
+          block
+          icon={<PlusOutlined aria-hidden="true" />}
+          disabled={newDisabled}
+          onClick={onNew}
+          className="it-history-new"
+        >
+          {t('Nouvelle conversation')}
+        </Button>
+      )}
       <Input
+        className="it-history-search"
+        prefix={<SearchOutlined aria-hidden="true" />}
+        allowClear
         aria-label={t('Rechercher une conversation')}
         placeholder={t('Rechercher une conversation')}
         value={q}
@@ -82,8 +171,10 @@ export function ConversationHistory({ tenantId, activeId, disabled, refresh, onS
           setLimit(1);
         }}
       />
-      <Space>
+      <div className="it-history-toggle">
+        <Typography.Text type="secondary">{t('Archivées')}</Typography.Text>
         <Switch
+          size="small"
           aria-label={t('Conversations archivées')}
           checked={archived}
           onChange={value => {
@@ -91,21 +182,16 @@ export function ConversationHistory({ tenantId, activeId, disabled, refresh, onS
             setLimit(1);
           }}
         />
-        <Typography.Text>{t('Archivées')}</Typography.Text>
-      </Space>
-      <ul
-        style={{
-          display: 'grid',
-          alignContent: 'start',
-          gap: 8,
-          overflowY: 'auto',
-          margin: 0,
-          padding: 0,
-          listStyle: 'none'
-        }}
-      >
+      </div>
+      <ul className="it-history-list">
+        {!loaded && (
+          <li className="it-history-skeleton" aria-hidden="true">
+            <Skeleton active title={false} paragraph={{ rows: 4, width: '100%' }} />
+          </li>
+        )}
         {loaded && items.length === 0 && (
-          <li role="status">
+          <li role="status" className="it-history-empty">
+            <MessageOutlined aria-hidden="true" />
             <Typography.Text type="secondary">
               {q.trim()
                 ? t('Aucune conversation ne correspond à votre recherche.')
@@ -115,66 +201,49 @@ export function ConversationHistory({ tenantId, activeId, disabled, refresh, onS
             </Typography.Text>
           </li>
         )}
-        {items.map(item => (
-          <li key={item.id}>
-            <Button
-              block
-              type={item.id === activeId ? 'primary' : 'text'}
-              disabled={disabled}
-              aria-current={item.id === activeId ? 'true' : undefined}
-              onClick={() => onSelect(item.id)}
-              style={{ justifyContent: 'start', overflow: 'hidden', minHeight: 44 }}
-            >
-              <Typography.Text ellipsis={{ tooltip: item.title }} style={{ color: 'inherit' }}>
-                {item.title}
-              </Typography.Text>
-            </Button>
-            {item.id === activeId && (
-              <Space wrap size={2}>
+        {items.map(item => {
+          const active = item.id === activeId;
+          const date = formatDate(item.updatedAt);
+          return (
+            <li key={item.id} className={`it-history-row${active ? ' it-history-row--active' : ''}`}>
+              <button
+                type="button"
+                className="it-history-main"
+                disabled={disabled}
+                aria-current={active ? 'true' : undefined}
+                onClick={() => onSelect(item.id)}
+              >
+                {item.pinned && (
+                  <PushpinFilled
+                    className="it-history-pin"
+                    role="img"
+                    aria-label={t('Épinglée')}
+                    title={t('Épinglée')}
+                  />
+                )}
+                <span className="it-history-text">
+                  <span className="it-history-title" title={item.title}>
+                    {item.title}
+                  </span>
+                  {date && <span className="it-history-meta">{date}</span>}
+                </span>
+              </button>
+              <Dropdown trigger={['click']} menu={{ items: actionItems(item) }}>
                 <Button
+                  type="text"
                   size="small"
-                  type="link"
+                  className="it-history-actions"
+                  icon={<EllipsisOutlined aria-hidden="true" />}
                   disabled={busy || disabled}
-                  onClick={() => {
-                    setRename(item);
-                    setTitle(item.title);
-                  }}
-                >
-                  {t('Renommer')}
-                </Button>
-                <Button
-                  size="small"
-                  type="link"
-                  disabled={busy || disabled}
-                  onClick={() =>
-                    void mutate(() => copilotService.updateConversation(tenantId, item.id, { pinned: !item.pinned }))
-                  }
-                >
-                  {item.pinned ? t('Désépingler') : t('Épingler')}
-                </Button>
-                <Button
-                  size="small"
-                  type="link"
-                  disabled={busy || disabled}
-                  onClick={() =>
-                    void mutate(
-                      () => copilotService.updateConversation(tenantId, item.id, { archived: !item.archived }),
-                      () => onArchive(item.id, !item.archived)
-                    )
-                  }
-                >
-                  {item.archived ? t('Désarchiver') : t('Archiver')}
-                </Button>
-                <Button size="small" danger type="link" disabled={busy || disabled} onClick={() => setRemove(item)}>
-                  {t('Supprimer')}
-                </Button>
-              </Space>
-            )}
-          </li>
-        ))}
+                  aria-label={t('Actions : {{title}}', { title: item.title })}
+                />
+              </Dropdown>
+            </li>
+          );
+        })}
       </ul>
       {nextCursor && (
-        <Button type="link" onClick={() => setLimit(value => value + 1)}>
+        <Button className="it-history-more" onClick={() => setLimit(value => value + 1)}>
           {t('Charger plus')}
         </Button>
       )}
@@ -186,19 +255,16 @@ export function ConversationHistory({ tenantId, activeId, disabled, refresh, onS
         onCancel={() => setRename(undefined)}
         confirmLoading={busy}
         okButtonProps={{ disabled: !title.trim() }}
-        onOk={() =>
-          rename &&
-          void mutate(
-            () => copilotService.updateConversation(tenantId, rename.id, { title: title.trim() }),
-            () => setRename(undefined)
-          )
-        }
+        onOk={submitRename}
       >
         <Input
           aria-label={t('Titre de la conversation')}
           value={title}
           maxLength={200}
           onChange={event => setTitle(event.target.value)}
+          onPressEnter={() => {
+            if (title.trim() && !busy) submitRename();
+          }}
         />
       </Modal>
       <Modal
@@ -215,7 +281,8 @@ export function ConversationHistory({ tenantId, activeId, disabled, refresh, onS
             () => copilotService.deleteConversation(tenantId, remove.id),
             () => {
               setRemove(undefined);
-              onSelect(null);
+              // Seule la suppression de la conversation ouverte referme l'écran.
+              if (remove.id === activeId) onSelect(null);
             }
           )
         }

@@ -49,6 +49,10 @@ export async function updateHandler(req: Request, res: Response): Promise<void> 
       return;
     }
     const body = req.body || {};
+    if (body.enabled !== undefined && typeof body.enabled !== 'boolean') {
+      res.status(400).json({ success: false, message: 'Valeur « enabled » invalide' });
+      return;
+    }
     const updated = await updateEmailNotificationConfig(tenantId, key, {
       enabled: body.enabled,
       subjectOverride: body.subjectOverride !== undefined ? body.subjectOverride : undefined,
@@ -64,7 +68,8 @@ export async function updateHandler(req: Request, res: Response): Promise<void> 
     logger.error('Update email notification config', { error: error?.message });
     res.status(500).json({
       success: false,
-      message: error?.message || 'Erreur lors de la mise à jour'
+      // Jamais le message brut : une erreur Prisma porte le chemin du serveur et la requête (COM-01).
+      message: 'Erreur lors de la mise à jour'
     });
   }
 }
@@ -91,7 +96,7 @@ export async function resetHandler(req: Request, res: Response): Promise<void> {
     logger.error('Reset email notification config', { error: error?.message });
     res.status(500).json({
       success: false,
-      message: error?.message || 'Erreur lors de la réinitialisation'
+      message: 'Erreur lors de la réinitialisation'
     });
   }
 }

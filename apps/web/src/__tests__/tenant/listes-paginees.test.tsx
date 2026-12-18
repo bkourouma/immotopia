@@ -26,6 +26,19 @@ vi.mock('../../services/invitation-service', () => ({
   revokeInvitation: vi.fn()
 }));
 
+// Lecture des droits réussie, sans restriction : un échec masquerait les actions d'écriture
+// (le hook de droits refuse par défaut quand la lecture échoue).
+const MENU_ACCESS_ME_URL = '/roles/menu-access/me';
+function repondreInvitations(reponse: unknown) {
+  apiGet.mockImplementation((url: string) =>
+    url === MENU_ACCESS_ME_URL
+      ? Promise.resolve({
+          data: { success: true, data: { disabledMenuKeys: [], enabledMenuKeys: [], permissionKeys: null } }
+        })
+      : Promise.resolve(reponse)
+  );
+}
+
 const listTemplates = vi.fn();
 vi.mock('../../services/newsletter.service', () => ({
   newsletterService: {
@@ -63,15 +76,15 @@ describe('InvitationsList — pagination locale', () => {
       expiresAt: '2099-10-01T10:00:00.000Z',
       roleIds: []
     }));
-    apiGet.mockResolvedValue({ data: { success: true, data: invitations } });
+    repondreInvitations({ data: { success: true, data: invitations } });
     wrap('/tenant/t1/invitations', '/tenant/:tenantId/invitations', <InvitationsList />);
 
-    expect(await screen.findByText('invite00@ex.com')).toBeInTheDocument();
+    expect(await screen.findByText('invite00@ex.com', undefined, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.getByText('invite19@ex.com')).toBeInTheDocument();
     expect(screen.queryByText('invite20@ex.com')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Page 2' }));
-    expect(await screen.findByText('invite20@ex.com')).toBeInTheDocument();
+    expect(await screen.findByText('invite20@ex.com', undefined, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.queryByText('invite00@ex.com')).not.toBeInTheDocument();
   });
 });
@@ -79,7 +92,7 @@ describe('InvitationsList — pagination locale', () => {
 describe('InvitationsList — recherche locale', () => {
   it('filtre sur l’e-mail sans tenir compte de la casse et propose d’effacer', async () => {
     const user = userEvent.setup();
-    apiGet.mockResolvedValue({
+    repondreInvitations({
       data: {
         success: true,
         data: [

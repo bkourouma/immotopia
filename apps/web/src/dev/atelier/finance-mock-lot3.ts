@@ -535,6 +535,7 @@ export function repondreLot3(chemin: string, scenario: Scenario): unknown | null
                 zone: 'Angré, Cocody',
                 status: 'IN_PROGRESS',
                 progressPercent: 40,
+                closedAt: null,
                 lastEntryDate: '2026-07-01T00:00:00.000Z'
               },
               {
@@ -543,6 +544,7 @@ export function repondreLot3(chemin: string, scenario: Scenario): unknown | null
                 zone: null,
                 status: 'PLANNED',
                 progressPercent: 0,
+                closedAt: null,
                 lastEntryDate: null
               }
             ]

@@ -17,7 +17,7 @@ const inviteCollaboratorSchema = z.object({
   // de casse (`SuperAdmin@…` invite alors que le compte est `superadmin@…`),
   // et `Invitation.email` finissait a casse variable au fil du temps.
   email: z.string().email().toLowerCase().trim(),
-  roleIds: z.array(z.string().guid()).min(1)
+  roleIds: z.array(z.string().guid()).min(1).max(20)
 });
 
 const acceptInvitationSchema = z.object({

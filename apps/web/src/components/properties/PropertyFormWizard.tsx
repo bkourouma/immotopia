@@ -502,6 +502,35 @@ export const PropertyFormWizard: React.FC<PropertyFormWizardProps> = ({
     }
   };
 
+  // Champs numériques refusés par l'API quand ils sont négatifs (ou, pour les
+  // comptages, non entiers) : l'erreur est dérivée de la saisie, donc toujours
+  // à jour, et bloque « Suivant » tant qu'elle subsiste.
+  const CHAMPS_ENTIERS = ['rooms', 'bedrooms', 'bathrooms'];
+  const CHAMPS_NUMERIQUES_PAR_ETAPE: Record<string, string[]> = {
+    caracteristiques: ['surfaceArea', 'surfaceUseful', 'surfaceTerrain', 'rooms', 'bedrooms', 'bathrooms'],
+    prix: ['price', 'fees', 'deposit']
+  };
+  const erreurNumerique = (field: string): string | undefined => {
+    const brut = String((formData as unknown as Record<string, unknown>)[field] ?? '').replace(/\s/g, '');
+    if (brut === '') return undefined;
+    const nombre = Number(brut);
+    if (Number.isNaN(nombre)) return undefined;
+    if (nombre < 0) return t('Cette valeur ne peut pas être négative.');
+    if (CHAMPS_ENTIERS.includes(field) && !Number.isInteger(nombre))
+      return t('Cette valeur doit être un nombre entier.');
+    return undefined;
+  };
+  const etapeNumeriqueValide = (cle: string): boolean =>
+    !(CHAMPS_NUMERIQUES_PAR_ETAPE[cle] ?? []).some(champ => erreurNumerique(champ));
+  const messageNumerique = (field: string) => {
+    const message = erreurNumerique(field);
+    return message ? (
+      <Text type="danger" role="alert" data-form-error="true" style={{ fontSize: 12, display: 'block' }}>
+        {message}
+      </Text>
+    ) : null;
+  };
+
   const validateStep = (step: number): boolean => {
     const newErrors: Record<string, string> = {};
 
@@ -526,6 +555,16 @@ export const PropertyFormWizard: React.FC<PropertyFormWizardProps> = ({
         if (formData.transactionModes.length === 0) {
           newErrors.transactionModes = t('Un mode de transaction est requis');
         }
+        CHAMPS_NUMERIQUES_PAR_ETAPE.prix.forEach(champ => {
+          const message = erreurNumerique(champ);
+          if (message) newErrors[champ] = message;
+        });
+        break;
+      case 'caracteristiques':
+        CHAMPS_NUMERIQUES_PAR_ETAPE.caracteristiques.forEach(champ => {
+          const message = erreurNumerique(champ);
+          if (message) newErrors[champ] = message;
+        });
         break;
       case 'specificites':
         if (template && template.sections) {
@@ -1095,12 +1134,14 @@ export const PropertyFormWizard: React.FC<PropertyFormWizardProps> = ({
                   <Text strong>{t('Surface principale (m²)')}</Text>
                   <InputNumber
                     style={{ width: '100%' }}
+                    min={0}
                     aria-label={t('Surface principale (m²)')}
                     inputMode="decimal"
                     value={formData.surfaceArea ? Number(formData.surfaceArea) : undefined}
                     onChange={val => handleChange('surfaceArea', val ? String(val) : '')}
                     placeholder={t('Ex: 75')}
                   />
+                  {messageNumerique('surfaceArea')}
                 </Col>
               )}
               {carac.anneeEtEtat && (
@@ -1167,11 +1208,13 @@ export const PropertyFormWizard: React.FC<PropertyFormWizardProps> = ({
                       style={{ width: '100%' }}
                       inputMode="numeric"
                       min={0}
+                      precision={0}
                       aria-label={t('Nombre de pièces')}
                       value={formData.rooms ? Number(formData.rooms) : undefined}
                       onChange={val => handleChange('rooms', val !== null && val !== undefined ? String(val) : '')}
                       placeholder={t('Ex: 3')}
                     />
+                    {messageNumerique('rooms')}
                   </Col>
                   <Col xs={24} sm={12}>
                     <Text strong>{t('Nombre de chambres')}</Text>
@@ -1179,11 +1222,13 @@ export const PropertyFormWizard: React.FC<PropertyFormWizardProps> = ({
                       style={{ width: '100%' }}
                       inputMode="numeric"
                       min={0}
+                      precision={0}
                       aria-label={t('Nombre de chambres')}
                       value={formData.bedrooms ? Number(formData.bedrooms) : undefined}
                       onChange={val => handleChange('bedrooms', val !== null && val !== undefined ? String(val) : '')}
                       placeholder={t('Ex: 2')}
                     />
+                    {messageNumerique('bedrooms')}
                   </Col>
                   <Col xs={24} sm={12}>
                     <Text strong>{t('Nombre de salles de bain')}</Text>
@@ -1191,11 +1236,13 @@ export const PropertyFormWizard: React.FC<PropertyFormWizardProps> = ({
                       style={{ width: '100%' }}
                       inputMode="numeric"
                       min={0}
+                      precision={0}
                       aria-label={t('Nombre de salles de bain')}
                       value={formData.bathrooms ? Number(formData.bathrooms) : undefined}
                       onChange={val => handleChange('bathrooms', val !== null && val !== undefined ? String(val) : '')}
                       placeholder={t('Ex: 2')}
                     />
+                    {messageNumerique('bathrooms')}
                   </Col>
                 </>
               )}
@@ -1204,6 +1251,7 @@ export const PropertyFormWizard: React.FC<PropertyFormWizardProps> = ({
                   <Text strong>{t('Surface terrain (m²)')}</Text>
                   <InputNumber
                     style={{ width: '100%' }}
+                    min={0}
                     aria-label={t('Surface terrain (m²)')}
                     inputMode="decimal"
                     value={formData.surfaceTerrain ? Number(formData.surfaceTerrain) : undefined}
@@ -1212,6 +1260,7 @@ export const PropertyFormWizard: React.FC<PropertyFormWizardProps> = ({
                     }
                     placeholder={t('Ex: 500')}
                   />
+                  {messageNumerique('surfaceTerrain')}
                 </Col>
               )}
               {carac.meuble && (
@@ -1315,6 +1364,7 @@ export const PropertyFormWizard: React.FC<PropertyFormWizardProps> = ({
                     onChange={e => handleNumberChange('price', e.target.value)}
                     placeholder={vente ? t('Ex: 50 000 000') : t('Ex: 150 000')}
                   />
+                  {messageNumerique('price')}
                 </Col>
                 <Col xs={24} sm={8}>
                   <Text strong>{vente ? t('Charges de copropriété') : t('Charges (provision mensuelle)')}</Text>
@@ -1325,6 +1375,7 @@ export const PropertyFormWizard: React.FC<PropertyFormWizardProps> = ({
                     onChange={e => handleNumberChange('fees', e.target.value)}
                     placeholder={t('Ex: 50 000')}
                   />
+                  {messageNumerique('fees')}
                 </Col>
               </>
             )}
@@ -1338,6 +1389,7 @@ export const PropertyFormWizard: React.FC<PropertyFormWizardProps> = ({
                   onChange={e => handleNumberChange('deposit', e.target.value)}
                   placeholder={t('Ex: 300 000')}
                 />
+                {messageNumerique('deposit')}
               </Col>
             )}
 
@@ -1682,7 +1734,9 @@ export const PropertyFormWizard: React.FC<PropertyFormWizardProps> = ({
       case 'localisation':
         return !!formData.location;
       case 'prix':
-        return formData.transactionModes.length > 0;
+        return formData.transactionModes.length > 0 && etapeNumeriqueValide('prix');
+      case 'caracteristiques':
+        return etapeNumeriqueValide('caracteristiques');
       default:
         return true;
     }
@@ -1841,7 +1895,9 @@ export const PropertyFormWizard: React.FC<PropertyFormWizardProps> = ({
               icon={<CheckCircleOutlined />}
               onClick={handleFinish}
               loading={isLoading}
-              disabled={!isStepValid(currentStep)}
+              disabled={
+                !isStepValid(currentStep) || !etapeNumeriqueValide('caracteristiques') || !etapeNumeriqueValide('prix')
+              }
               block={!isDesktop}
               style={isDesktop ? undefined : { minHeight: 44 }}
             >

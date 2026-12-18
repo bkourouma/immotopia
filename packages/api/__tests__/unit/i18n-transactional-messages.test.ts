@@ -8,7 +8,7 @@ import { AppError, ConflictError } from '../../src/middleware/error-middleware';
 import { respondWithAppError } from '../../src/utils/app-error-response';
 
 jest.mock('../../src/utils/database', () => ({
-  prisma: { crmContact: { findUnique: jest.fn().mockResolvedValue({ id: 'c1' }) } }
+  prisma: { crmContact: { findFirst: jest.fn().mockResolvedValue({ id: 'c1' }) } }
 }));
 
 describe("e-mails d'authentification traduits", () => {

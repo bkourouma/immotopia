@@ -631,10 +631,39 @@ export async function createLease(
               forgotPasswordUrl,
               isNewAccount: Boolean(recipient.isNewUser && resetUrl)
             });
+            // Personnalisation saisie dans « Notifications email » : honoree (COM-04), le gabarit
+            // du code ne sert que lorsque l'agence n'a rien personnalise.
+            let finalSubject = subject;
+            let finalHtml = html;
+            if (emailConfig.subjectOverride || emailConfig.bodyHtmlOverride) {
+              const { renderTemplateOverrides } = await import('./email-service');
+              const { emailWrapper } = await import('../utils/payment-email-templates');
+              const rendered = renderTemplateOverrides(
+                { subject: emailConfig.subjectOverride, bodyHtml: emailConfig.bodyHtmlOverride },
+                {
+                  contactName: recipient.name,
+                  leaseLabel: lease.lease_number,
+                  propertyAddress,
+                  leaseStartDate,
+                  leaseEndDate,
+                  rentAmount,
+                  agencyName
+                }
+              );
+              if (rendered.subject) finalSubject = rendered.subject;
+              if (rendered.bodyHtml) {
+                // Compte neuf : le lien de definition du mot de passe ne doit pas disparaitre avec le gabarit.
+                const accessLink =
+                  recipient.isNewUser && resetUrl
+                    ? `<p style="margin:20px 0 0 0;"><a href="${resetUrl}">${t('Définir mon mot de passe')}</a></p>`
+                    : '';
+                finalHtml = emailWrapper(rendered.bodyHtml + accessLink);
+              }
+            }
             await emailService.sendEmail({
               to: recipient.email,
-              subject,
-              html
+              subject: finalSubject,
+              html: finalHtml
             });
           }
 

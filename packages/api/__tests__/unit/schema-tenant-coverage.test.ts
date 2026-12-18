@@ -53,10 +53,14 @@ function tenantFieldOf(model: DmmfModel): string | undefined {
  * Modeles plateforme, sans agence par nature. Commentes au cas par cas.
  * Doit rester synchronise avec `EXEMPT_MODELS` /
  * `deriveTenantFieldMap` de `utils/prisma-tenant-guard-extension.ts` pour les
- * deux cas qu'il traite en exemption (UserRole, AuditLog) : ceux-la PORTENT un
- * champ tenantId (facultatif par conception), donc tombent dans la categorie
- * CLOISONNE ici (le test C3 ne verifie pas l'obligation du champ, seulement
- * sa presence) — ils ne figurent donc pas dans cette liste.
+ * cas qu'il traite en exemption (UserRole, AuditLog, RoleMenuAccess, Role) :
+ * ceux-la PORTENT un champ tenantId (facultatif par conception), donc tombent
+ * dans la categorie CLOISONNE ici (le test C3 ne verifie pas l'obligation du
+ * champ, seulement sa presence) — ils ne figurent donc pas dans cette liste.
+ * `Role` y figurait tant qu'il etait un pur catalogue plateforme ; depuis les
+ * profils d'utilisateurs crees par l'agence (migration
+ * `20261212090000_tenant_custom_roles`), `Role.tenantId` null = profil
+ * standard, renseigne = profil personnalise d'une agence.
  */
 const GLOBAL_MODELS = new Set([
   'User', // Un compte peut appartenir a plusieurs agences (Membership) : pas d'agence unique.
@@ -65,7 +69,6 @@ const GLOBAL_MODELS = new Set([
   'RefreshToken', // Rattache a un User, pas a une agence.
   'PasswordResetToken', // Rattache a un User.
   'EmailVerificationToken', // Rattache a un User.
-  'Role', // Catalogue de roles (scope plateforme ou tenant, mais le modele Role lui-meme est global).
   'Permission', // Catalogue de permissions, plateforme.
   'RolePermission', // Table de jonction Role<->Permission, plateforme.
   'Country', // Referentiel geographique public.
@@ -254,6 +257,15 @@ describe('Schema — couverture multi-tenant de chaque modele (lot E, E3)', () =
       return !model || !tenantFieldOf(model);
     });
     expect(withoutTenant).toEqual([]);
+  });
+
+  it("Role porte un tenantId FACULTATIF (null = profil standard) relie a Tenant, et n'est plus GLOBAL", () => {
+    const role = modelsByName.get('Role');
+    const tenantField = role?.fields.find(f => f.name === 'tenantId');
+    const tenantRelation = role?.fields.find(f => f.name === 'tenant');
+    expect(tenantField).toMatchObject({ kind: 'scalar', type: 'String', isRequired: false });
+    expect(tenantRelation).toMatchObject({ kind: 'object', type: 'Tenant', isRequired: false });
+    expect(GLOBAL_MODELS.has('Role')).toBe(false);
   });
 
   describe('CHILD_MODELS — chaque chemin de relation est reel, obligatoire, et mene a un modele cloisonne', () => {

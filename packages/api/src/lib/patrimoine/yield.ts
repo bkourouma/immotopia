@@ -167,6 +167,19 @@ export function netYield(input: YieldInput): number {
   return safePercent(input.annualRent - input.annualExpenses, input.currentValue);
 }
 
+/**
+ * Rendement brut/net pour l'API d'un bien : `null` quand la base de calcul (la valeur
+ * courante) est absente, comme `netNetYield` et les ratios bancaires. Un « 0 % » ferait
+ * croire à un bien qui ne rapporte rien alors qu'il n'est simplement pas valorisé.
+ */
+export function grossYieldOrNull(input: YieldInput): number | null {
+  return input.currentValue > 0 ? grossYield(input) : null;
+}
+
+export function netYieldOrNull(input: YieldInput): number | null {
+  return input.currentValue > 0 ? netYield(input) : null;
+}
+
 export function netNetYield(input: YieldInput): number | null {
   if (!hasCostBasis(input)) return null;
   return safePercent(input.annualRent - input.annualExpenses - input.annualLoanPayments, input.costBasis);

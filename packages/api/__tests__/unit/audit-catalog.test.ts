@@ -73,6 +73,8 @@ describe('catalogue d’audit', () => {
     // ici, et nulle part ailleurs : la migration est figée.
     const postMigrationKeys = [
       'AUDIT_VIEWED',
+      // Révocation d'une invitation (distincte de l'envoi, USER_INVITED).
+      'USER_INVITATION_REVOKED',
       // Formulaires parametrables.
       'TENANT_FORM_FIELD_SETTINGS_UPDATED',
       'PLATFORM_FORM_FIELD_UNLOCK_CHANGED',
@@ -258,7 +260,16 @@ describe('catalogue d’audit', () => {
       'IMPERSONATION_STARTED',
       'IMPERSONATION_ENDED',
       'IMPERSONATION_DENIED',
-      'IMPERSONATION_REQUEST'
+      'IMPERSONATION_REQUEST',
+      // Profils d'utilisateurs créés par l'agence (lot 1) : ajoutés après la migration.
+      'TENANT_ROLE_CREATED',
+      'TENANT_ROLE_UPDATED',
+      'TENANT_ROLE_DELETED',
+      // Générateur de documents (lot 0) : annulation d'un document généré.
+      'DOCUMENT_VOIDED',
+      // Apport / solde d'ouverture de trésorerie : ajoutés après la migration.
+      'TREASURY_FUNDING_RECORDED',
+      'TREASURY_FUNDING_VOIDED'
     ];
     const fromCatalog = Object.fromEntries(
       Object.entries(AUDIT_CATALOG)

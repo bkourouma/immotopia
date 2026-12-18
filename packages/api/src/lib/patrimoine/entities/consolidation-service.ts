@@ -3,6 +3,7 @@ import { NotFoundError } from '../../../middleware/error-middleware';
 import { loadPropertyYieldInput } from './yield-input-adapter';
 import { consolidateHoldings, type ConsolidationHoldingInput } from './consolidation';
 import type { EntityConsolidation } from './dto';
+import { HELD_PROPERTY_FILTER } from '../held-property';
 
 /**
  * Assemble la vue consolidée d'une entité détentrice (route 9) : charge ses
@@ -30,7 +31,8 @@ export async function getEntityConsolidation(tenantId: string, entityId: string)
 
   // Part d'un actif non immobilier (assetId) : hors consolidation immobilière, lot 1.
   const holdingRows = await prisma.propertyHolding.findMany({
-    where: { tenantId, entityId, propertyId: { not: null } },
+    // Biens vendus, archivés ou dont l'actif est cédé : exclus de la consolidation.
+    where: { tenantId, entityId, propertyId: { not: null }, property: HELD_PROPERTY_FILTER },
     include: { property: { select: { id: true, title: true, internalReference: true } } }
   });
   const holdings = holdingRows.flatMap(row =>
@@ -50,7 +52,7 @@ export async function getEntityConsolidation(tenantId: string, entityId: string)
     propertyIds.length === 0
       ? Promise.resolve([])
       : prisma.propertyLoan.findMany({
-          where: { tenantId, propertyId: { in: propertyIds }, status: 'ACTIVE' },
+          where: { tenantId, propertyId: { in: propertyIds }, status: { in: ['ACTIVE', 'DEFAULTED'] } },
           select: { propertyId: true, remainingCapital: true }
         })
   ]);

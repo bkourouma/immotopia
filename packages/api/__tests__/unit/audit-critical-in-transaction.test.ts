@@ -9,11 +9,13 @@ const tx: any = {
   // Verrou consultatif des administrateurs (updateMemberRoles, disableMember).
   $executeRaw: jest.fn().mockResolvedValue(1),
   userRole: { deleteMany: jest.fn(), createMany: jest.fn(), count: jest.fn() },
-  membership: { update: jest.fn(), count: jest.fn() },
+  membership: { update: jest.fn(), count: jest.fn(), findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE' }) },
   // Invitations en attente de l'auteur désactivé (disableMember).
   invitation: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
   refreshToken: { updateMany: jest.fn() },
   user: { update: jest.fn(), findUnique: jest.fn() },
+  // Re-résolution des profils sous verrou (updateMemberRoles).
+  role: { findMany: (...args: unknown[]) => prismaMock.role.findMany(...args) },
   // Prédicat « compte partagé » (tenant-admin-guard) relu dans la transaction.
   tenantClient: { count: jest.fn() },
   passwordResetToken: { updateMany: jest.fn(), create: jest.fn() },
@@ -54,7 +56,10 @@ jest.mock('../../src/middleware/session-invalidation', () => ({
   revokeTenantSessions: jest.fn(),
   revokeUserSessions: jest.fn()
 }));
-jest.mock('../../src/services/permission-service', () => ({ invalidateAllUserPermissionCache: jest.fn() }));
+jest.mock('../../src/services/permission-service', () => ({
+  invalidateAllUserPermissionCache: jest.fn(),
+  getUserPermissions: jest.fn().mockResolvedValue([])
+}));
 jest.mock('../../src/services/email-service', () => ({
   emailService: { sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined) }
 }));
@@ -119,7 +124,9 @@ function expectRecorded(actionKey: string) {
 
 describe('membership-service : actions critiques dans la transaction', () => {
   it('ROLE_ASSIGNED : remplacement des roles et audit dans la meme transaction', async () => {
-    prismaMock.role.findMany.mockResolvedValue([{ id: 'r1' }]);
+    prismaMock.role.findMany.mockResolvedValue([
+      { id: 'r1', key: 'TENANT_AGENT', name: 'TENANT_AGENT', scope: 'TENANT', tenantId: null, permissions: [] }
+    ]);
     // getMemberById relit apres commit : on neutralise la lecture finale.
     prismaMock.membership.findUnique.mockResolvedValue({ id: 'm1', user: {}, tenant: {} });
     await updateMemberRoles(USER, TENANT, { roleIds: ['r1'] }, ACTOR).catch(() => undefined);

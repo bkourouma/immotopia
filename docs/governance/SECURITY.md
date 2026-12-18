@@ -232,6 +232,79 @@ peuvent retirer un administrateur (rôles, désactivation) rejouent la règle
 « au moins un administrateur actif » sous un verrou consultatif par agence
 (`pg_advisory_xact_lock`).
 
+**Profils d'utilisateurs créés par l'agence (spec 052).** Une agence compose ses
+propres rôles (`roles.tenant_id` renseigné, clé générée `TENANT_CUSTOM_<hex>`) en
+plus des profils standards (`tenant_id` NULL). Le modèle `Role` est exempté de la
+garde Prisma (`EXEMPT_MODELS` de `utils/prisma-tenant-guard-extension.ts`) : le
+périmètre d'agence est posé à la main par `lib/rbac/tenant-roles.ts`, et ces règles
+ne se contournent pas.
+
+- **Tout identifiant de rôle reçu d'une requête** (corps, chemin, invitation,
+  réattribution à l'acceptation) passe par
+  `findAssignableRolesOrThrow(roleIds, tenantId)` ou, pour une lecture, par un
+  filtre `tenantRoleScopeWhere(tenantId)`.
+  Jamais un `findMany({ where: { id: { in } } })` direct sur `Role` : il
+  attribuerait, ou révélerait, le profil d'une autre agence. Pour ajouter une
+  condition à `tenantRoleScopeWhere`, la composer avec `AND`, ne pas étaler le
+  filtre.
+- **Même réponse qu'un profil inexistant.** Un profil d'une autre agence, réservé
+  ou de scope plateforme lève la même `NotFoundError` (« Profil introuvable. »),
+  jamais un 403 : l'existence d'un profil étranger n'est jamais confirmée.
+- **Plafond des droits.** Un profil personnalisé ne porte que des permissions du
+  profil standard `TENANT_ADMIN` (`getAssignablePermissionKeys`), moins les droits
+  jamais attribuables (`NON_ASSIGNABLE_PERMISSION_KEYS` : `TENANT_ROLES_MANAGE`,
+  `USERS_CREATE`, `USERS_EDIT`, `USERS_DISABLE`, `PATRIMOINE_PERSONAL_VIEW`,
+  `PATRIMOINE_PERSONAL_EDIT`) et toute clé `PLATFORM_*` ; `USERS_VIEW` reste
+  attribuable. La gestion des profils reste donc le privilège des administrateurs
+  de l'agence : un profil ne peut pas se l'accorder. Le refus a lieu à la
+  création et à la modification (400) **et à l'exécution** : le calcul des
+  permissions ignore ces clés pour un profil personnalisé, même posées après coup
+  en base. L'exclusion de `USERS_CREATE`, `USERS_EDIT` et `USERS_DISABLE` est
+  l'hypothèse métier H7 du 12/12/2026, à valider : inviter, modifier et désactiver
+  des collaborateurs restent aux profils standards Administrateur et Gestionnaire.
+- **Nom d'un profil.** Les caractères invisibles et de direction sont refusés à la saisie
+  (U+200B, U+200E/F, U+202A à U+202E, U+2066 à U+2069, U+FEFF, U+115F, U+1160, U+3164, U+FFA0,
+  U+2800 ; seules les liaisons U+200C et U+200D de l'écriture arabe et persane sont admises), et les
+  suites d'espaces sont ramenées à un seul espace. L'unicité se compare sur un squelette : sans
+  casse, sans accents ni marques, sans caractères invisibles (« ADMİNİSTRATEUR » ou
+  « Administrateur » suivi de U+034F est le même nom que « Administrateur » ; « Gérant » et
+  « Gerant » aussi). Limite connue : les homoglyphes d'une autre écriture (« А » cyrillique,
+  « ı » sans point) ne sont pas ramenés ; la pastille « Personnalisé » les distingue à l'écran.
+- **Non-escalade à l'attribution.** Attribuer un profil PERSONNALISÉ exige d'être
+  super-admin, administrateur ACTIF de l'agence, ou de détenir soi-même toutes les
+  permissions du profil ; sinon `ForbiddenError`. Les profils standards gardent le
+  comportement existant (garde administrateur ci-dessus) : la règle ne contrôle que
+  les profils PERSONNALISÉS, et un gestionnaire standard (`USERS_EDIT`) peut donc
+  toujours donner à un AUTRE collaborateur tout profil standard hors
+  administrateur (écart assumé, comportement antérieur conservé).
+- **Pas de prise de compte par réinitialisation du mot de passe.** Un
+  collaborateur qui n'est ni super-admin ni administrateur actif de l'agence ne
+  peut pas imposer un mot de passe à un membre dont les permissions effectives
+  dans l'agence ne sont pas toutes incluses dans les siennes ; il peut seulement
+  envoyer le lien de réinitialisation, qui part vers l'adresse du membre. Un
+  administrateur reste protégé comme avant (garde ci-dessus) ; administrateur actif
+  et super-admin sont inchangés.
+- **Revalidation à l'acceptation d'une invitation.** Les `roleIds` de l'invitation
+  sont revérifiés dans le périmètre de l'agence ; un profil supprimé entre-temps est
+  ignoré.
+- **Profils standards intouchables.** `GET /api/roles`, `GET /api/roles/:id` et
+  `PATCH /api/roles/:id/permissions` ne portent que sur les profils standards ; un
+  profil personnalisé y répond 404. Une clé `TENANT_CUSTOM_*` n'est acceptée par
+  `PUT /api/roles/menu-access/:roleKey` qu'avec le `tenantId` de son agence.
+- **Traces et droits en cache.** Chaque création, modification et suppression de
+  profil écrit une ligne d'audit de l'agence ; une modification des permissions ou
+  une suppression invalide le cache des droits de chaque porteur
+  (`invalidatePermissionCache`). Ce cache vit dans la mémoire de chaque instance
+  (5 minutes) : avec plusieurs instances d'API, un droit retiré peut mettre
+  jusqu'à 5 minutes à s'appliquer sur les autres.
+- **Limites connues.** Le canal WhatsApp du stock exige le profil standard Chef de
+  chantier (`lib/stock-whatsapp/registrations/access.ts`) : un profil personnalisé
+  ne l'ouvre pas. À l'acceptation d'une invitation par un nouveau compte, le compte
+  est créé avant la transaction et subsiste sans appartenance si elle est refusée
+  (comportement antérieur).
+
+Détail : [specs/052-profils-utilisateurs/spec.md](../../specs/052-profils-utilisateurs/spec.md).
+
 **Statut de l'appartenance.** `fetchPermissionsFromDB`
 (`services/permission-service.ts`) ne renvoie aucune permission d'agence tant
 que l'appartenance n'est pas ACTIVE (désactivée ou invitation en attente), même

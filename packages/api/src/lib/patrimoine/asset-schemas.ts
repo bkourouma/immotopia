@@ -135,7 +135,13 @@ export const updateAssetSchema = z
   .strict()
   .refine(value => Object.keys(value).length > 0, { message: "Au moins un champ est requis pour modifier l'actif" });
 
-export const disposeAssetSchema = z.object({ disposedAt: strictDate }).strict();
+export const DISPOSAL_FUTURE_MESSAGE = 'La date de cession ne peut pas être dans le futur.';
+
+export const disposeAssetSchema = z
+  .object({
+    disposedAt: strictDate.refine(date => date.getTime() <= Date.now(), { message: DISPOSAL_FUTURE_MESSAGE })
+  })
+  .strict();
 
 export const listAssetsQuerySchema = z
   .object({

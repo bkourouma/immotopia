@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { httpUrl } from '../safe-url';
 import { zSearch, zCsvEnum, zId, zDay, zAmount, dayOrderRefinement } from '../../utils/list-query-schemas';
 import { t } from '../../i18n';
+import { MAX_VALUATION_AMOUNT } from './assets/valuation-methods';
 
 const uuidSchema = z.string().guid();
 
@@ -14,11 +15,24 @@ const WORK_PROGRAM_STATUSES = ['PLANNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED
  */
 const withoutDefault = <T extends z.ZodType>(field: z.ZodDefault<T>) => field.removeDefault().optional();
 
+/**
+ * Plafond des montants : colonnes `Decimal(14,2)` (12 chiffres avant la virgule).
+ * Sans lui, un montant démesuré passait la validation et faisait échouer l'écriture
+ * en base (500).
+ */
+const MONEY_MAX_MESSAGE = 'Le montant dépasse le maximum autorisé (999 999 999 999,99).';
+const positiveMoney = () => z.number().finite().positive().max(MAX_VALUATION_AMOUNT, MONEY_MAX_MESSAGE);
+const nonNegativeMoney = () => z.number().finite().nonnegative().max(MAX_VALUATION_AMOUNT, MONEY_MAX_MESSAGE);
+
+/** Une valorisation ne peut pas porter une date du futur (comme l'écran). */
+const FUTURE_VALUATION_MESSAGE = 'La date de valorisation ne peut pas être dans le futur.';
+const notInFuture = (date: Date | undefined) => date === undefined || date.getTime() <= Date.now();
+
 export const createValuationSchema = z.object({
-  valuatedAt: z.coerce.date(),
-  estimatedValue: z.number().positive(),
+  valuatedAt: z.coerce.date().refine(notInFuture, FUTURE_VALUATION_MESSAGE),
+  estimatedValue: positiveMoney(),
   currency: z.string().default('XOF'),
-  acquisitionCost: z.number().positive().optional(),
+  acquisitionCost: positiveMoney().optional(),
   acquisitionDate: z.coerce.date().optional(),
   method: z.enum(['MANUAL', 'MARKET_ESTIMATE', 'EXPERT_APPRAISAL']).default('MANUAL'),
   notes: z.string().optional()
@@ -36,11 +50,12 @@ export const updateValuationSchema = createValuationSchema
 
 export const createLoanSchema = z.object({
   lender: z.string().min(2),
-  capitalAmount: z.number().positive(),
-  remainingCapital: z.number().positive(),
+  capitalAmount: positiveMoney(),
+  remainingCapital: positiveMoney(),
   // Un pret a taux zero (pret familial, pret employeur) est un cas reel.
-  interestRate: z.number().nonnegative(),
-  monthlyPayment: z.number().positive(),
+  // Colonne Decimal(6,4) : 99,9999 au plus.
+  interestRate: z.number().finite().nonnegative().max(99.9999, 'Le taux dépasse le maximum autorisé (99,9999).'),
+  monthlyPayment: positiveMoney(),
   currency: z.string().default('XOF'),
   startDate: z.coerce.date(),
   endDate: z.coerce.date()
@@ -68,7 +83,7 @@ export const createExpenseSchema = z.object({
     'OTHER'
   ]),
   label: z.string().min(2),
-  amount: z.number().positive(),
+  amount: positiveMoney(),
   currency: z.string().default('XOF'),
   paidAt: z.coerce.date(),
   isCapitalized: z.boolean().default(false),
@@ -103,7 +118,7 @@ export const updateExpenseSchema = createExpenseSchema
 export const createWorkProgramSchema = z.object({
   title: z.string().min(2),
   description: z.string().optional(),
-  estimatedCost: z.number().positive(),
+  estimatedCost: positiveMoney(),
   currency: z.string().default('XOF'),
   plannedDate: z.coerce.date(),
   isCapitalized: z.boolean().default(false)
@@ -119,7 +134,7 @@ export const createWorkProgramSchema = z.object({
 // la saisie reste permise, inchangee.
 export const updateWorkProgramSchema = createWorkProgramSchema
   .extend({
-    actualCost: z.number().nonnegative().optional(),
+    actualCost: nonNegativeMoney().optional(),
     completedDate: z.coerce.date().optional(),
     status: z.enum(WORK_PROGRAM_STATUSES).optional()
   })
@@ -273,7 +288,7 @@ export const listOwnerStatementsQuerySchema = z
         .optional()
     ) as z.ZodType<boolean | undefined, unknown>,
     page: z.coerce.number().int().min(1).optional(),
-    limit: z.coerce.number().int().min(1).max(100).optional()
+    limit: z.coerce.number().int().min(1).max(200).optional()
   })
   .superRefine((data, ctx) => {
     // Mois AAAA-MM : l'ordre alphabetique est l'ordre chronologique.

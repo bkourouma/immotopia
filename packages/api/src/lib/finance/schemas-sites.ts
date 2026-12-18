@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { RawZodIssue } from '../zod-compat';
 import { uuidPathParamSchema } from './schemas';
+import { MAX_MONEY_AMOUNT } from './schemas-suppliers';
 
 /** Message dédié aux clés inconnues, équivalent du `.strict(message)` de zod 3 (qui ne touchait que `unrecognized_keys`). */
 const unknownFieldError = (message: string) => (issue: RawZodIssue) =>
@@ -77,7 +78,11 @@ export const createConstructionSiteSchema = z
       error: unknownFieldError('Champ inconnu : le coût réel d’un chantier ne se saisit jamais (principe P-4 du PRD).')
     }
   )
-  .strict();
+  .strict()
+  .refine(value => !value.plannedEndDate || value.plannedEndDate >= value.startDate, {
+    message: 'La date de fin prévue ne peut pas précéder la date de début.',
+    path: ['plannedEndDate']
+  });
 
 export type CreateConstructionSiteInput = z.infer<typeof createConstructionSiteSchema>;
 
@@ -101,7 +106,10 @@ export const createCashVoucherSchema = z
   .object(
     {
       beneficiaryName: z.string().trim().min(1, 'Le bénéficiaire est obligatoire.'),
-      amount: z.coerce.number().positive('Le montant doit être strictement positif.'),
+      amount: z.coerce
+        .number()
+        .positive('Le montant doit être strictement positif.')
+        .max(MAX_MONEY_AMOUNT, 'Le montant est trop élevé.'),
       voucherDate: z.coerce.date(),
       costCategoryId: uuidSchema,
       reason: z.string().trim().min(1, 'Le motif est obligatoire.')

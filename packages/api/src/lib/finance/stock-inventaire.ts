@@ -595,7 +595,12 @@ export async function hasOtherActiveCountValidator(
       userRoles: {
         some: {
           tenantId,
-          role: { permissions: { some: { permission: { key: COUNT_VALIDATE_PERMISSION } } } }
+          // Profil standard, ou profil personnalisé de CETTE agence : une ligne
+          // user_roles qui pointerait le profil d'une autre agence ne compte pas.
+          role: {
+            permissions: { some: { permission: { key: COUNT_VALIDATE_PERMISSION } } },
+            OR: [{ tenantId: null }, { tenantId }]
+          }
         }
       }
     },
@@ -1705,6 +1710,8 @@ async function raiseValidationAlertsTx(
         countedValue: frozen.countedValue,
         rate,
         percentThreshold: settings.countVarianceAlertPercent,
+        // Quel seuil a déclenché l'alerte : le message ne cite que celui-là.
+        amountHit,
         setAsideVarianceValue: frozen.setAsideVarianceValue
       }
     });

@@ -16,7 +16,7 @@ import { TenantBillingSettings } from '../../pages/tenant/TenantBillingSettings'
 const getOwnEntitlements = vi.fn();
 const useMenuEntryAccess = vi.fn();
 // Sans restriction connue (permissions null) : les actions d'écriture restent visibles.
-const useMyMenuAccess = vi.fn(() => ({ permissions: null, ready: true }));
+const useMyMenuAccess = vi.fn(() => ({ permissions: null, ready: true, failed: false, retry: vi.fn() }));
 
 // Droits de la personne dans l'agence (même source que le menu) : mockés, sans appel réseau.
 vi.mock('../../hooks/useMenuAccess', () => ({
@@ -221,5 +221,22 @@ describe('<TenantBillingSettings> — factures et paiement en ligne', () => {
 
     expect(await screen.findByText('IMT-2026-00001', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Payer en ligne/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('<TenantBillingSettings> — lecture des droits en échec', () => {
+  it('affiche l\u2019état d\u2019erreur, pas « Accès réservé », aucun appel, et Réessayer relance la lecture', async () => {
+    const retry = vi.fn();
+    useMenuEntryAccess.mockReturnValue({ ready: true, allowed: false, failed: true, retry });
+    mount();
+
+    expect(await screen.findByTestId('access-read-error')).toBeInTheDocument();
+    expect(screen.getByText('Impossible de vérifier vos droits')).toBeInTheDocument();
+    expect(screen.queryByText('Accès réservé')).not.toBeInTheDocument();
+    expect(listOwnPlatformInvoices).not.toHaveBeenCalled();
+    expect(getPaymentAvailability).not.toHaveBeenCalled();
+    expect(getOwnEntitlements).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 });

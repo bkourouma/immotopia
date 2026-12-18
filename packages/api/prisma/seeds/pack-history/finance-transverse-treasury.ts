@@ -19,6 +19,7 @@
 import { between, pick } from './types';
 import type { HistoryContext } from './types';
 import { DAY, at, loadTreasury, postEntry, roundTo } from './finance-transverse-ops';
+import { ensureSourceFunded } from './treasury-funding';
 import type { TreasuryRef } from './finance-transverse-ops';
 
 // ───────────────────────────────────────────────────────────────── chronologie
@@ -109,6 +110,7 @@ export async function seedTaxRemittances(ctx: HistoryContext, staff: string[]): 
     const paidAt = at(quarterEnd.getUTCFullYear(), quarterEnd.getUTCMonth(), between(ctx.rng, 10, 15), 11);
     if (paidAt.getTime() > ctx.end.getTime() - DAY) continue;
     try {
+      await ensureSourceFunded(ctx, bank, Math.round(total), paidAt, false);
       await createTaxRemittance(tenantId, pick(ctx.rng, staff), {
         amount: Math.round(total),
         paidAt,
@@ -174,6 +176,9 @@ export async function seedTreasuryTransfers(
     reference: string,
     notes: string
   ) => {
+    // Contrôle de solde de l'application (global) : voir `ensureSourceFunded`.
+    const topUp = await ensureSourceFunded(ctx, from, amount, date, withConstruction);
+    if (topUp > 0) tl(from).add(new Date(date.getTime() - 3_600_000), topUp);
     const dto = await createTransfer(tenantId, pick(ctx.rng, staff), {
       fromTreasuryAccountId: from.id,
       toTreasuryAccountId: to.id,
@@ -353,6 +358,9 @@ export async function seedTreasuryTransfers(
           'Alimentation du compte d’exploitation'
         );
         const voidedAt = new Date(d12.getTime() + 2 * 3_600_000);
+        // Annuler reprend l'argent au compte destinataire (contrôle de solde global, recette F1 FIN-02).
+        const topUp = await ensureSourceFunded(ctx, exploitation, amount, voidedAt, withConstruction);
+        if (topUp > 0) tl(exploitation).add(new Date(voidedAt.getTime() - 3_600_000), topUp);
         await voidTransfer(tenantId, pick(ctx.rng, staff), dup.id, {
           reason: 'Virement saisi en double — annulation de la seconde saisie'
         });

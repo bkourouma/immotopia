@@ -60,6 +60,8 @@ function buildRouteLabels(): Record<string, string> {
     deposits: t('Dépôts de garantie'),
     documents: t('Documents'),
     templates: t('Modèles'),
+    // Générateur de documents (`/tenant/:id/document-generator[/new/:typeKey]`).
+    'document-generator': t('Générateur de documents'),
 
     // Syndic
     syndics: t('Copropriétés'),
@@ -127,6 +129,10 @@ function buildRouteLabels(): Record<string, string> {
     magasin: t('Magasin'),
     preneurs: t('Preneurs'),
     controle: t('Contrôle'),
+    // Lot 041 : « Comptages terrain » et l'onglet WhatsApp, sans quoi le fil d'Ariane
+    // retombait sur le segment d'URL en français quelle que soit la langue.
+    'comptages-terrain': t('Comptages terrain'),
+    whatsapp: t('WhatsApp'),
     salaires: t('Salaires'),
     tacherons: t('Tâcherons'),
 
@@ -170,6 +176,7 @@ function buildRouteLabels(): Record<string, string> {
     collaborators: t('Collaborateurs'),
     invite: t('Inviter'),
     invitations: t('Invitations'),
+    roles: t("Profils d'utilisateurs"),
     activity: t("Journal d'activité"),
     'notifications-journal': t('Journal des notifications'),
 
@@ -224,9 +231,11 @@ function currentRouteLabels(): Record<string, string> {
  * Segments dont le sens dépend du segment qui les précède. Sous
  * `comptabilite`, « balance » est la balance générale (et non celle des
  * fournisseurs) et « mandants » les soldes de mandants (et non les agences
- * mandantes du syndic).
+ * mandantes du syndic). Sous `document-generator`, « new » est « Nouveau document ».
  */
 function contextualLabel(segment: string, parent: string | undefined): string | null {
+  // Assistant du générateur : « Nouveau document », et non le « Nouveau » générique.
+  if (parent === 'document-generator' && segment === 'new') return t('Nouveau document');
   if (parent !== 'comptabilite') return null;
   if (segment === 'balance') return t('Balance générale');
   if (segment === 'mandants') return t('Mandants');

@@ -103,7 +103,14 @@ export function copilotToolLabel(tool: CopilotToolName): string {
     show_artifact: t('Affichage dans le panneau'),
     list_datasets: t('Catalogue des jeux de données'),
     list_capabilities: t('Recherche dans les consultations disponibles'),
-    call_read: t('Consultation d’une donnée')
+    call_read: t('Consultation d’une donnée'),
+    list_contacts: t('Liste des contacts'),
+    list_owners: t('Liste des propriétaires'),
+    list_renters: t('Liste des locataires'),
+    list_co_owners: t('Liste des copropriétaires'),
+    list_users: t('Liste des utilisateurs de l’agence'),
+    list_suppliers: t('Liste des fournisseurs'),
+    list_general_meetings: t('Liste des assemblées générales')
   };
   return labels[tool];
 }

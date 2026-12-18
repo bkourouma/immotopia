@@ -763,6 +763,25 @@ async function getContactsInsights(
 }
 
 /**
+ * Rend les listes du plan de travail disjointes : une relance n'apparaît que dans
+ * une seule liste, « en retard » d'abord, puis « aujourd'hui », puis « semaine ».
+ */
+export function partitionWorkbench(workbench: Workbench): Workbench {
+  const seen = new Set<string>();
+  const keepNew = (items: WorkbenchItem[]) =>
+    items.filter(item => {
+      const key = item.activityId ?? item.id;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  const overdue = keepNew(workbench.overdue);
+  const today = keepNew(workbench.today);
+  const thisWeek = keepNew(workbench.thisWeek);
+  return { ...workbench, overdue, today, thisWeek };
+}
+
+/**
  * Get workbench items
  */
 async function getWorkbench(tenantId: string, assignedToUserId?: string): Promise<Workbench> {
@@ -868,7 +887,7 @@ async function getWorkbench(tenantId: string, assignedToUserId?: string): Promis
     canReschedule: true
   }));
 
-  return { overdue, today, thisWeek };
+  return partitionWorkbench({ overdue, today, thisWeek });
 }
 
 export interface DashboardFilters {

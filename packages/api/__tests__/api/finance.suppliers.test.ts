@@ -1202,7 +1202,7 @@ describe('POST /tenants/:tenantId/finance/suppliers/:supplierId/payments', () =>
       .send({
         paymentDate: '2026-09-12',
         amount: 500_000,
-        method: 'Virement',
+        method: 'BANK_TRANSFER',
         allocations: [{ invoiceId: INVOICE_A, amount: 500_000 }]
       });
 
@@ -1268,7 +1268,7 @@ describe('POST /tenants/:tenantId/finance/suppliers/:supplierId/payments', () =>
       .send({
         paymentDate: '2026-09-12',
         amount: 500_000,
-        method: 'Virement',
+        method: 'BANK_TRANSFER',
         allocations: [{ invoiceId: INVOICE_A, amount: 500_000 }]
       });
 
@@ -1280,7 +1280,7 @@ describe('POST /tenants/:tenantId/finance/suppliers/:supplierId/payments', () =>
 
     const response = await request(app)
       .post(`/api/tenants/${TENANT_A}/finance/suppliers/${SUPPLIER_A}/payments`)
-      .send({ paymentDate: '2026-09-12', amount: 500_000, method: 'Virement' });
+      .send({ paymentDate: '2026-09-12', amount: 500_000, method: 'BANK_TRANSFER' });
 
     expect(response.status).toBe(404);
   });

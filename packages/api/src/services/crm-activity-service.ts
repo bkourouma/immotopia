@@ -7,7 +7,7 @@ import { CrmActivityType } from '@prisma/client';
 import { buildActivityListWhere, type ActivityListFilters } from './crm-list-where';
 import { updateLastInteractionAt } from './crm-contact-service';
 import { t } from '../i18n';
-import { BadRequestError, NotFoundError } from '../middleware/error-middleware';
+import { BadRequestError, NotFoundError, ValidationError } from '../middleware/error-middleware';
 
 /**
  * Create a new activity (immutable - no update/delete)
@@ -47,6 +47,13 @@ export async function createActivity(tenantId: string, data: CreateActivityReque
 
     if (!deal) {
       throw new NotFoundError(t('Affaire introuvable'));
+    }
+
+    // L'affaire doit être celle du contact de l'activité, pas celle d'un autre contact de l'agence.
+    if (deal.contactId !== data.contactId) {
+      throw new ValidationError(t("Cette affaire n'appartient pas à ce contact"), [
+        { field: 'dealId', message: t("Cette affaire n'appartient pas à ce contact") }
+      ]);
     }
   }
 

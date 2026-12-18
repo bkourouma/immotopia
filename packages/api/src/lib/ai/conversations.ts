@@ -113,9 +113,19 @@ export async function resolveSavedAssistantScope(
   const scopeKey = assistantScope(permissions, toolNames);
   const beforeEntitySearch = toolNames.filter(
     name =>
-      !['search_syndicates', 'search_syndicate_lots', 'search_sale_mandates', 'search_construction_sites'].includes(
-        name
-      )
+      ![
+        'search_syndicates',
+        'search_syndicate_lots',
+        'search_sale_mandates',
+        'search_construction_sites',
+        'list_contacts',
+        'list_owners',
+        'list_renters',
+        'list_co_owners',
+        'list_users',
+        'list_suppliers',
+        'list_general_meetings'
+      ].includes(name)
   );
   const beforeSaleCommitments = beforeEntitySearch.filter(name => name !== 'sale_commitments');
   const beforeSql = beforeSaleCommitments.filter(

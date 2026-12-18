@@ -275,6 +275,8 @@ export interface SiteProgressBoardRow {
   zone: string | null;
   status: string;
   progressPercent: number;
+  /** Date de clôture (critère unique de chantier clos), `null` si ouvert. */
+  closedAt: string | null;
   lastEntryDate: string | null;
 }
 

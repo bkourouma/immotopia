@@ -39,7 +39,7 @@ import { formatFcfa } from '../../utils/crm-utils';
 import { activeLocale } from '../../i18n/format';
 import { t } from '../../i18n/t';
 import { HelpSectionTitle } from '../../help';
-import { PageHeader, SkeletonDetail, StateBlock } from '../../components/primitives';
+import { AccessReadError, PageHeader, SkeletonDetail, StateBlock } from '../../components/primitives';
 
 const { Text, Paragraph } = Typography;
 
@@ -227,6 +227,15 @@ export const TenantSubscriptionSettings: React.FC = () => {
       setSending(false);
     }
   };
+
+  if (access.ready && access.failed) {
+    return (
+      <Space direction="vertical" size="large" style={{ width: '100%' }}>
+        <PageHeader title={t('Abonnement')} />
+        <AccessReadError onRetry={access.retry} />
+      </Space>
+    );
+  }
 
   if (access.ready && !access.allowed) {
     return (

@@ -116,6 +116,16 @@ beforeEach(() => {
   for (const id of [TENANT_A, TENANT_B]) {
     mockPrisma.tenant.rows.push({ id, name: `Agence ${id}`, status: 'ACTIVE' });
   }
+  // Profil standard TENANT_ADMIN : l'acceptation relit les rôles de l'invitation
+  // dans le périmètre de l'agence et n'attribue que ceux qui existent.
+  mockPrisma.role.rows.push({
+    id: 'role-admin',
+    key: 'TENANT_ADMIN',
+    name: 'Administrateur',
+    scope: 'TENANT',
+    tenantId: null,
+    permissions: []
+  });
   mockPrisma.user.rows.push({
     id: SUPER,
     email: 'super@example.com',

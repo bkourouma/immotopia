@@ -62,7 +62,9 @@ export const RegistrationSitesModal: React.FC<RegistrationSitesModalProps> = ({
       const { code, message: serveur, data } = apiErrorOf(error);
       const texte = serveur ?? handleApiError(error);
       if (code === 'STOCK_WHATSAPP_SITE_NOT_ELIGIBLE' || code === 'STOCK_WHATSAPP_SITES_REQUIRED') {
-        const noms = refusedSiteNames(data, chantiers.data ?? []);
+        // Le chantier refusé est souvent un chantier déjà affecté puis clos : il n'est plus
+        // dans la liste des éligibles, son nom vient donc de l'inscription.
+        const noms = refusedSiteNames(data, [...(chantiers.data ?? []), ...(registration?.sites ?? [])]);
         form.setFields([
           { name: 'siteIds', errors: [noms ? t('Chantiers non éligibles : {{names}}', { names: noms }) : texte] }
         ]);
