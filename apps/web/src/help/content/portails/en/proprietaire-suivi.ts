@@ -378,7 +378,7 @@ const entries: HelpEntry[] = [
         {
           key: 'type',
           label: 'Type',
-          description: 'Collection, Withholding, Release, Refund, Forfeiture or Adjustment.'
+          description: 'Collection, Withholding, Release, Refund, Final deduction or Adjustment.'
         },
         { key: 'amount', label: 'Amount', description: 'The amount of the operation, in FCFA.' },
         { key: 'createdAt', label: 'Date', description: 'Date and time of recording.' },

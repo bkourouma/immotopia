@@ -1164,7 +1164,7 @@ const entries: HelpEntry[] = [
     kind: 'table',
     title: 'Historique des mouvements du dépôt',
     summary:
-      'Chaque ligne est un mouvement sur votre dépôt de garantie : versement, retenue, libération, remboursement, confiscation ou ajustement.',
+      'Chaque ligne est un mouvement sur votre dépôt de garantie : versement, retenue, libération, remboursement, retenue définitive ou ajustement.',
     howToRead: {
       columns: [
         { key: 'date', label: 'Date', description: "Date et heure du mouvement ; cliquez sur l'en-tête pour trier." },
@@ -1192,7 +1192,11 @@ const entries: HelpEntry[] = [
         { value: 'HOLD', label: 'Mise en retenue', description: "Une somme mise de côté par l'agence." },
         { value: 'RELEASE', label: 'Libération', description: 'Une retenue levée.' },
         { value: 'REFUND', label: 'Remboursement', description: 'Une somme rendue au locataire.' },
-        { value: 'FORFEIT', label: 'Confiscation', description: "Une somme définitivement prélevée par l'agence." },
+        {
+          value: 'FORFEIT',
+          label: 'Retenue définitive',
+          description: "Une somme définitivement prélevée par l'agence."
+        },
         { value: 'ADJUSTMENT', label: 'Ajustement', description: 'Une correction du montant collecté.' }
       ],
       notes: [

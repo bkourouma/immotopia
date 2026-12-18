@@ -143,7 +143,7 @@ export const PaymentDetailPage: React.FC = () => {
       [RentalDepositMovementType.HOLD]: t('Mise en retenue'),
       [RentalDepositMovementType.RELEASE]: t('Libération'),
       [RentalDepositMovementType.REFUND]: t('Remboursement'),
-      [RentalDepositMovementType.FORFEIT]: t('Confiscation'),
+      [RentalDepositMovementType.FORFEIT]: t('Retenue définitive'),
       [RentalDepositMovementType.ADJUSTMENT]: t('Ajustement')
     };
     return labels[type] || type;

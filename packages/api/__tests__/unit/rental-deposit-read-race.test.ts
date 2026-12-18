@@ -33,6 +33,9 @@ function withRelations(row: Row): Row {
 }
 
 const mockPrisma: Row = {
+  // La lecture du dépôt joint les retenues de l'état des lieux de sortie : ici, aucun.
+  leaseInspection: { findFirst: jest.fn(async () => null) },
+  rentalDepositMovement: { findFirst: jest.fn(async () => null) },
   rentalLease: {
     findFirst: jest.fn(async ({ where }: Row) =>
       where.id === LEASE_ID && where.tenant_id === TENANT_ID

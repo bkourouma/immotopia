@@ -166,7 +166,7 @@ export const DepositMovementForm: React.FC<DepositMovementFormProps> = ({
                 setMovementType(value);
                 // Reset paymentId et treasuryAccountId quand le type change. Le montant
                 // pré-rempli d'une collecte (le montant cible) ne doit pas rester sur
-                // un remboursement ou une confiscation : on le vide.
+                // un remboursement ou une retenue définitive : on le vide.
                 form.setFieldsValue({
                   paymentId: undefined,
                   treasuryAccountId: undefined,
@@ -178,7 +178,7 @@ export const DepositMovementForm: React.FC<DepositMovementFormProps> = ({
               <Select.Option value={RentalDepositMovementType.HOLD}>{t('Blocage')}</Select.Option>
               <Select.Option value={RentalDepositMovementType.RELEASE}>{t('Libération')}</Select.Option>
               <Select.Option value={RentalDepositMovementType.REFUND}>{t('Remboursement')}</Select.Option>
-              <Select.Option value={RentalDepositMovementType.FORFEIT}>{t('Confiscation')}</Select.Option>
+              <Select.Option value={RentalDepositMovementType.FORFEIT}>{t('Retenue définitive')}</Select.Option>
               <Select.Option value={RentalDepositMovementType.ADJUSTMENT}>{t('Ajustement')}</Select.Option>
             </Select>
           </Form.Item>

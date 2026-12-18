@@ -71,7 +71,8 @@ import {
   getDepositHandler,
   createDepositHandler,
   createDepositMovementHandler,
-  listDepositMovementsHandler
+  listDepositMovementsHandler,
+  applyInspectionDeductionsHandler
 } from '../controllers/rental-deposit-controller';
 import {
   generateDocumentHandler,
@@ -187,6 +188,11 @@ router.post(
 // Security deposit routes
 router.get('/:tenantId/rental/leases/:leaseId/deposit', requireDepositsView, getDepositHandler);
 router.post('/:tenantId/rental/leases/:leaseId/deposit', requireDepositsCreate, createDepositHandler);
+router.post(
+  '/:tenantId/rental/leases/:leaseId/deposit/apply-inspection-deductions',
+  requireDepositsEdit,
+  applyInspectionDeductionsHandler
+);
 router.post('/:tenantId/rental/deposits/:depositId/movements', requireDepositsEdit, createDepositMovementHandler);
 router.get('/:tenantId/rental/deposits/:depositId/movements', requireDepositsView, listDepositMovementsHandler);
 

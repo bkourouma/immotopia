@@ -829,7 +829,7 @@ const entries: HelpEntry[] = [
         'Target amount: the deposit provided for in the lease.',
         'Amount held: the current balance of the deposit, that is what was collected minus what was refunded or forfeited.',
         'Amount refunded: the sum already returned to the tenant.',
-        'Movement history: types Collection, Holding, Release, Refund, Forfeiture and Adjustment, with amount, date and optional note. The box only appears if there are movements.'
+        'Movement history: types Collection, Holding, Release, Refund, Final deduction and Adjustment, with amount, date and optional note. The box only appears if there are movements.'
       ]
     },
     faq: [

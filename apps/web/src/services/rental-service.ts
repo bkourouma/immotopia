@@ -749,6 +749,15 @@ export async function uploadPenaltyJustification(
 
 // ==================== SECURITY DEPOSITS ====================
 
+/** Retenues du dernier état des lieux de sortie finalisé, à imputer sur le dépôt. */
+export interface ExitInspectionDeductions {
+  inspectionId: string;
+  inspectionDate: string;
+  total: number;
+  /** Un mouvement du dépôt porte déjà cet état des lieux. */
+  applied: boolean;
+}
+
 export interface RentalSecurityDeposit {
   id: string;
   tenant_id: string;
@@ -756,8 +765,17 @@ export interface RentalSecurityDeposit {
   target_amount: number;
   currency: string;
   current_balance: number;
+  /** `null` : pas d'état des lieux de sortie finalisé avec retenues. */
+  exit_inspection_deductions?: ExitInspectionDeductions | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface ApplyInspectionDeductionsResult {
+  movement: RentalDepositMovement;
+  appliedAmount: number;
+  /** Part des retenues que le dépôt ne couvrait pas. */
+  uncoveredAmount: number;
 }
 
 export interface RentalDepositMovement {
@@ -815,6 +833,19 @@ export async function createDepositMovement(
   data: CreateDepositMovementRequest
 ): Promise<{ success: boolean; data: RentalDepositMovement }> {
   const response = await apiClient.post(`/tenants/${tenantId}/rental/deposits/${depositId}/movements`, data);
+  return response.data;
+}
+
+/** Impute sur le dépôt les retenues de l'état des lieux de sortie (retenue définitive). */
+export async function applyInspectionDeductions(
+  tenantId: string,
+  leaseId: string,
+  inspectionId: string
+): Promise<{ success: boolean; data: ApplyInspectionDeductionsResult }> {
+  const response = await apiClient.post(
+    `/tenants/${tenantId}/rental/leases/${leaseId}/deposit/apply-inspection-deductions`,
+    { inspectionId }
+  );
   return response.data;
 }
 

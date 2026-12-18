@@ -169,7 +169,7 @@ const getDepositMovementTypeLabel = (type: string) => {
     HOLD: t('Détention'),
     RELEASE: t('Libération'),
     REFUND: 'Remboursement',
-    FORFEIT: 'Confiscation',
+    FORFEIT: t('Retenue définitive'),
     ADJUSTMENT: 'Ajustement'
   };
   return types[type] || type;

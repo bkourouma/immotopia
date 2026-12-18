@@ -379,7 +379,7 @@ const entries: HelpEntry[] = [
         {
           key: 'type',
           label: 'Type',
-          description: 'Collecte, Mise en retenue, Libération, Remboursement, Confiscation ou Ajustement.'
+          description: 'Collecte, Mise en retenue, Libération, Remboursement, Retenue définitive ou Ajustement.'
         },
         { key: 'amount', label: 'Montant', description: "Le montant de l'opération, en FCFA." },
         { key: 'createdAt', label: 'Date', description: "Date et heure de l'enregistrement." },
