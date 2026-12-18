@@ -73,11 +73,16 @@ function run(overrides: Partial<BillingRun> = {}): BillingRun {
 }
 
 function mount(url = '/tenant/agence-1/finance/facturation') {
+  // `useTransitions={false}` comme le routeur de l'application (App.tsx). Avec
+  // les transitions par défaut de React Router 7, `?campagne=` arriverait dans
+  // l'URL après la collecte (gcTime : 0) du détail amorcé par `setQueryData`,
+  // et le compte rendu repartirait le chercher : un appel que l'application
+  // ne fait pas.
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
   return render(
     <QueryClientProvider client={queryClient}>
       <AntApp>
-        <MemoryRouter initialEntries={[url]}>
+        <MemoryRouter initialEntries={[url]} useTransitions={false}>
           <Routes>
             <Route path="/tenant/:tenantId/finance/facturation" element={<Facturation />} />
           </Routes>

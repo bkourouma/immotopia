@@ -46,8 +46,13 @@ const BUILD_DIR = join(WEB_ROOT, 'build');
  * Relevé de 234 496 à 236 544 o (+2 Kio) le 2026-11-15, sur accord de l'utilisateur (aide interne, PR n°222) :
  * les routes /aide et « Avis sur l'aide » et la référence au runtime d'aide dans la table de préchargement des
  * routes portaient l'entrée à 235 720 o, après regroupement du socle d'aide en un seul chunk (-491 o).
+ * Relevé de 236 544 à 240 640 o (+4 Kio) le 2026-12-18, sur décision explicite de l'utilisateur
+ * (React Router 7, PR Dependabot n°275) : le routeur de la version 7 pèse environ 6 Ko de plus et portait
+ * l'entrée à 240 149 o, soit 3 605 o au-dessus du plafond. Les essais d'allègement du build (alias vers le
+ * paquet de production, annotations `@__PURE__`) s'arrêtaient à 237 593 o, encore au-dessus, au prix d'une
+ * retouche du code tiers à la volée : non retenus.
  */
-const DEFAULT_BUDGET = 236_544;
+const DEFAULT_BUDGET = 240_640;
 
 const args = process.argv.slice(2);
 const asJson = args.includes('--json');
