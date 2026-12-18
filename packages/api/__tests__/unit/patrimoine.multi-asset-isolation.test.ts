@@ -34,12 +34,15 @@ const store = {
 function matches(row: Row, where: Row = {}): boolean {
   return Object.entries(where).every(([key, expected]) => {
     if (key === 'NOT') return !matches(row, expected);
+    if (key === 'OR') return (expected as Row[]).some(branch => matches(row, branch));
     // Filtre relationnel `property: { ... }` : évalué sur le bien rattaché à la ligne.
     if (key === 'property') {
       const related = store.properties.find(p => p.id === row.propertyId);
       return related ? matches(related, expected) : false;
     }
     if (expected && typeof expected === 'object' && !(expected instanceof Date)) {
+      // Relation 1:1 facultative (`asset: { is: null | {...} }`) : un bien sans actif a `asset` absent.
+      if ('is' in expected) return expected.is === null ? row[key] == null : matches(row[key] ?? {}, expected.is);
       if ('in' in expected) return expected.in.includes(row[key]);
       if ('notIn' in expected) return !expected.notIn.includes(row[key]);
       if ('not' in expected) return row[key] !== expected.not && row[key] !== undefined;
@@ -230,14 +233,18 @@ describe("getPatrimoineOverview — ignore les lignes d'actifs non immobiliers",
 
     expect(spies.valuationFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { tenantId: TENANT, propertyId: { not: null }, property: { ownershipType: 'TENANT' } }
+        where: {
+          tenantId: TENANT,
+          propertyId: { not: null },
+          property: expect.objectContaining({ ownershipType: 'TENANT' })
+        }
       })
     );
     expect(spies.loanFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
           tenantId: TENANT,
-          status: 'ACTIVE',
+          status: { in: ['ACTIVE', 'DEFAULTED'] },
           propertyId: { not: null },
           property: { ownershipType: 'TENANT' }
         }
@@ -275,7 +282,9 @@ describe("consolidation d'entité — parts d'actifs hors périmètre immobilier
 
     expect(result.properties.map(p => p.propertyId)).toEqual([PROP_1]);
     expect(spies.holdingFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { tenantId: TENANT, entityId: 'entity-1', propertyId: { not: null } } })
+      expect.objectContaining({
+        where: expect.objectContaining({ tenantId: TENANT, entityId: 'entity-1', propertyId: { not: null } })
+      })
     );
     // Dette : 30 M du bien à 50 % ; ni le prêt de l'actif, ni la dette personnelle.
     expect(result.totals.outstandingDebt).toBe(15_000_000);

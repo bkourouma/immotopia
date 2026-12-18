@@ -9,6 +9,8 @@ const tx: any = {
   invitation: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
   membership: { update: jest.fn(), count: jest.fn() },
   user: { findUnique: jest.fn() },
+  // Re-résolution des profils sous verrou : mêmes lignes que la lecture hors transaction.
+  role: { findMany: (...args: unknown[]) => prismaMock.role.findMany(...args) },
   refreshToken: { updateMany: jest.fn() },
   tenantClient: { count: jest.fn() },
   userRole: { deleteMany: jest.fn(), createMany: jest.fn(), count: jest.fn() }
@@ -108,7 +110,9 @@ describe('disableMember', () => {
 
 describe('updateMemberRoles', () => {
   it("refuse de retirer le rôle d'administrateur au dernier administrateur actif", async () => {
-    prismaMock.role.findMany.mockResolvedValue([{ id: 'r-agent', key: 'TENANT_AGENT' }]);
+    prismaMock.role.findMany.mockResolvedValue([
+      { id: 'r-agent', key: 'TENANT_AGENT', name: 'TENANT_AGENT', scope: 'TENANT', tenantId: null, permissions: [] }
+    ]);
     adminCounts(1, 0);
     await expect(updateMemberRoles('u2', TENANT, { roleIds: ['r-agent'] }, 'u1')).rejects.toMatchObject({
       statusCode: 409
@@ -117,14 +121,18 @@ describe('updateMemberRoles', () => {
   });
 
   it('autorise le retrait quand un autre administrateur actif existe', async () => {
-    prismaMock.role.findMany.mockResolvedValue([{ id: 'r-agent', key: 'TENANT_AGENT' }]);
+    prismaMock.role.findMany.mockResolvedValue([
+      { id: 'r-agent', key: 'TENANT_AGENT', name: 'TENANT_AGENT', scope: 'TENANT', tenantId: null, permissions: [] }
+    ]);
     adminCounts(1, 2);
     await updateMemberRoles('u2', TENANT, { roleIds: ['r-agent'] }, 'u1').catch(() => undefined);
     expect(tx.userRole.deleteMany).toHaveBeenCalledTimes(1);
   });
 
   it("ne contrôle rien quand le rôle d'administrateur est conservé", async () => {
-    prismaMock.role.findMany.mockResolvedValue([{ id: 'r-admin', key: 'TENANT_ADMIN' }]);
+    prismaMock.role.findMany.mockResolvedValue([
+      { id: 'r-admin', key: 'TENANT_ADMIN', name: 'TENANT_ADMIN', scope: 'TENANT', tenantId: null, permissions: [] }
+    ]);
     adminCounts(1, 0);
     await updateMemberRoles('u2', TENANT, { roleIds: ['r-admin'] }, 'u1').catch(() => undefined);
     // Pas de décompte « autres administrateurs » quand le rôle est conservé.

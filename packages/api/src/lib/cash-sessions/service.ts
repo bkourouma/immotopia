@@ -4,6 +4,7 @@ import { prisma } from '../../utils/database';
 import { zSearch } from '../../utils/list-query-schemas';
 import type { PrismaTransactionClient } from '../../utils/database';
 import { hasPermission } from '../../services/permission-service';
+import { t } from '../../i18n';
 import { badRequest, conflict, forbidden, notFound } from '../errors';
 import { postDocumentEntryTx } from '../finance/accounting';
 import { formatCashVoucherNumber } from '../finance/cash';
@@ -54,7 +55,7 @@ export function countDenominations(denominations: Record<string, number>): numbe
   let total = 0;
   for (const [value, count] of Object.entries(denominations)) {
     if (!DENOMINATIONS.includes(Number(value) as (typeof DENOMINATIONS)[number])) {
-      throw badRequest(`Valeur de billetage inconnue : ${value}`);
+      throw badRequest(t('Valeur de billetage inconnue : {{valeur}}', { valeur: value }));
     }
     if (!Number.isInteger(count) || count < 0) throw badRequest('Un nombre de billets ou de pièces est invalide');
     total += Number(value) * count;
@@ -302,22 +303,26 @@ const openSchema = z.object({
 
 export async function openSession(tenantId: string, userId: string, body: unknown) {
   const input = openSchema.parse(body);
-  const already = await prisma.cashSession.findFirst({
-    where: { tenantId, cashierUserId: userId, status: CashSessionStatus.OPEN },
-    select: { id: true }
-  });
-  if (already) throw conflict('Vous avez déjà une caisse ouverte.');
 
   const now = new Date();
   const year = now.getUTCFullYear();
   const session = await prisma.$transaction(async tx => {
+    // Verrou par agence AVANT de lire : deux ouvertures simultanées ne créent
+    // plus deux caisses ouvertes pour le même caissier, ni le même numéro
+    // (recette F1, FIN-06).
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`cash-session-open:${tenantId}`}))`;
+    const already = await tx.cashSession.findFirst({
+      where: { tenantId, cashierUserId: userId, status: CashSessionStatus.OPEN },
+      select: { id: true }
+    });
+    if (already) throw conflict('Vous avez déjà une caisse ouverte.');
     let treasuryAccountId: string;
     if (input.treasuryAccountId) {
       const account = await tx.treasuryAccount.findFirst({
         where: { id: input.treasuryAccountId, tenantId },
         select: { id: true, kind: true, isActive: true }
       });
-      if (!account) throw badRequest('Compte de trésorerie introuvable');
+      if (!account) throw notFound('Compte de trésorerie introuvable');
       if (account.kind !== 'CASH') throw badRequest("Ce compte de trésorerie n'est pas une caisse");
       if (!account.isActive) throw badRequest('Cette caisse est désactivée');
       treasuryAccountId = account.id;
@@ -393,11 +398,13 @@ export async function closeSession(tenantId: string, userId: string, sessionId: 
   );
   const difference = roundMoney(counted - expected.amount);
   if (difference !== 0 && (!input.differenceReason || input.differenceReason.length < 3)) {
-    throw badRequest(`Expliquez l'écart de caisse (${difference.toLocaleString('fr-FR')} FCFA).`);
+    throw badRequest(t("Expliquez l'écart de caisse ({{ecart}} FCFA).", { ecart: difference.toLocaleString('fr-FR') }));
   }
 
-  const updated = await prisma.cashSession.update({
-    where: { id: session.id },
+  // Clôture atomique : le statut est revérifié dans la même requête (deux clôtures
+  // simultanées ne s'écrasent plus).
+  const claimed = await prisma.cashSession.updateMany({
+    where: { id: session.id, tenantId, status: CashSessionStatus.OPEN },
     data: {
       status: CashSessionStatus.CLOSED,
       closedAt,
@@ -409,6 +416,9 @@ export async function closeSession(tenantId: string, userId: string, sessionId: 
       differenceReason: difference === 0 ? null : input.differenceReason
     }
   });
+  if (claimed.count !== 1) throw conflict('Cette caisse est déjà clôturée.');
+  const updated = await prisma.cashSession.findFirst({ where: { id: session.id, tenantId } });
+  if (!updated) throw notFound('Session de caisse introuvable');
   return toDto(updated);
 }
 

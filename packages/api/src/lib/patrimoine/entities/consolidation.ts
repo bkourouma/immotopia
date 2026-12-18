@@ -62,6 +62,15 @@ export interface ConsolidationResult {
   properties: ConsolidationPropertyResult[];
 }
 
+/** Montant XOF à 2 décimales : une quote-part ou une somme de flottants donnait 9414644.799999997. */
+function money(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function roundedOrNull(value: number | null): number | null {
+  return value === null ? null : money(value);
+}
+
 /** Part d'une valeur à 100 % ramenée à la quote-part détenue. */
 function shareOf(value: number, sharePercent: number): number {
   return value * (sharePercent / 100);
@@ -92,12 +101,12 @@ export function consolidateHoldings(holdings: ConsolidationHoldingInput[]): Cons
       internalReference: holding.internalReference,
       sharePercent,
       pending: holding.pending,
-      estimatedValue: shareOf(yieldInput.currentValue, sharePercent),
-      outstandingDebt: shareOf(holding.outstandingDebt, sharePercent),
-      annualRent,
-      annualExpenses,
-      annualLoanPayments,
-      annualCashFlow: annualRent - annualExpenses - annualLoanPayments,
+      estimatedValue: money(shareOf(yieldInput.currentValue, sharePercent)),
+      outstandingDebt: money(shareOf(holding.outstandingDebt, sharePercent)),
+      annualRent: money(annualRent),
+      annualExpenses: money(annualExpenses),
+      annualLoanPayments: money(annualLoanPayments),
+      annualCashFlow: money(annualRent - annualExpenses - annualLoanPayments),
       // Un rendement est un ratio (loyer / valeur) : la quote-part
       // s'applique aux deux termes et s'annule, il se lit donc directement
       // sur le YieldInput du bien à 100 %.
@@ -131,17 +140,17 @@ export function consolidateHoldings(holdings: ConsolidationHoldingInput[]): Cons
 
   const totals: ConsolidationTotals = {
     propertiesCount: counted.length,
-    estimatedValue: totalEstimatedValue,
-    outstandingDebt: totalOutstandingDebt,
-    netEquity: totalEstimatedValue - totalOutstandingDebt,
-    annualRent: totalAnnualRent,
-    annualExpenses: totalAnnualExpenses,
-    annualLoanPayments: totalAnnualLoanPayments,
-    annualCashFlow: totalAnnualCashFlow,
+    estimatedValue: money(totalEstimatedValue),
+    outstandingDebt: money(totalOutstandingDebt),
+    netEquity: money(totalEstimatedValue - totalOutstandingDebt),
+    annualRent: money(totalAnnualRent),
+    annualExpenses: money(totalAnnualExpenses),
+    annualLoanPayments: money(totalAnnualLoanPayments),
+    annualCashFlow: money(totalAnnualCashFlow),
     grossYield: grossYield(aggregated),
     netYield: netYield(aggregated),
     netNetYield: netNetYield(aggregated),
-    latentCapitalGain: latentCapitalGain(aggregated),
+    latentCapitalGain: roundedOrNull(latentCapitalGain(aggregated)),
     costBasisIncomplete
   };
 

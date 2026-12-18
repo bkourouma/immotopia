@@ -668,3 +668,24 @@ describe('listStockAlertsQuerySchema — search', () => {
     expect(listStockAlertsQuerySchema.safeParse({ search: 'x'.repeat(120) }).success).toBe(true);
   });
 });
+
+describe('message COUNT_VARIANCE — seuil cité', () => {
+  const base = { subject: 'Inventaire X', place: null, amount: '137 845 FCFA', threshold: '100 000 FCFA', mode: null };
+
+  it('cite le seuil en pourcentage quand seul celui-ci a déclenché l’alerte', async () => {
+    const { ALERT_TEXTS } = await import('../../src/lib/finance/stock-alertes-lecture');
+    const message = ALERT_TEXTS.COUNT_VARIANCE.message({
+      ...base,
+      details: { amountHit: false, rate: 0.116, percentThreshold: 5 }
+    });
+    expect(message).toContain('11,6');
+    expect(message).toContain('seuil 5 %');
+    expect(message).not.toContain('100 000');
+  });
+
+  it('cite le seuil en montant sinon (alerte ancienne sans amountHit comprise)', async () => {
+    const { ALERT_TEXTS } = await import('../../src/lib/finance/stock-alertes-lecture');
+    const message = ALERT_TEXTS.COUNT_VARIANCE.message({ ...base, details: { rate: 0.116, percentThreshold: 5 } });
+    expect(message).toContain('seuil 100 000 FCFA');
+  });
+});

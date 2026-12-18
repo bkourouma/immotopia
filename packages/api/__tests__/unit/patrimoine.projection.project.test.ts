@@ -159,7 +159,13 @@ describe('projection de la valeur nette', () => {
     expect(result.points[2]?.debts).toBe(12_000_000);
   });
 
-  it('dette soldée : disparaît du total ; dette non active ignorée', () => {
+  it('dette en défaut : comptée au départ comme dans la valeur nette', () => {
+    const defaulted = loan({ id: 'd', status: 'DEFAULTED', remainingCapital: 2_000_000 });
+    const points = projectNetWorth(input([], [defaulted]), flat, 1).points;
+    expect(points[0]?.debts).toBe(2_000_000);
+  });
+
+  it('dette soldée : disparaît du total ; dette close ignorée', () => {
     const small = loan({ id: 's', remainingCapital: 1_000_000 });
     const closed = loan({ id: 'c', status: 'CLOSED' });
     const points = projectNetWorth(input([], [small, closed]), flat, 2).points;

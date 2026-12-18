@@ -350,6 +350,62 @@ export interface PaginatedResponse<T> {
 import { z } from 'zod';
 import { httpUrl } from '../lib/safe-url';
 
+/**
+ * Plafond des montants : les colonnes Decimal(12, 2) du schéma Prisma (revenus
+ * et soldes de contact, budgets et valeur espérée des affaires) tiennent
+ * 10 chiffres avant la virgule. Au-delà, Postgres refuse l'écriture (500).
+ */
+export const MONTANT_MAX = 9_999_999_999.99;
+const MSG_MONTANT_MAX = 'Le montant ne peut pas dépasser 9 999 999 999,99';
+
+/** Montant borné à la précision de la colonne (voir MONTANT_MAX). */
+const montant = () => z.number().max(MONTANT_MAX, MSG_MONTANT_MAX);
+
+/**
+ * E-mail normalisé à la validation : espaces retirés, minuscules. L'unicité
+ * d'un e-mail dans l'agence se juge donc sans tenir compte de la casse.
+ */
+const emailSchema = () =>
+  z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email('Adresse e-mail invalide')
+    .max(254, "L'adresse e-mail ne peut pas dépasser 254 caractères");
+
+const NOTES_MAX = 10000;
+const MSG_NOTES_MAX = 'Les notes ne peuvent pas dépasser 10 000 caractères';
+
+/**
+ * Messages français pour les erreurs zod qui n'ont pas de message propre au
+ * schéma (un message de schéma l'emporte toujours sur celui-ci).
+ */
+export function frenchZodIssue(iss: { code?: string; input?: unknown; format?: string }): string {
+  switch (iss.code) {
+    case 'invalid_type':
+      return iss.input === undefined ? 'Ce champ est requis' : 'Type de valeur invalide';
+    case 'invalid_format':
+      if (iss.format === 'email') return 'Adresse e-mail invalide';
+      if (iss.format === 'uuid' || iss.format === 'guid') return 'Identifiant invalide';
+      return 'Format invalide';
+    case 'invalid_value':
+      return 'Valeur non autorisée';
+    case 'too_big':
+      return 'Valeur trop grande';
+    case 'too_small':
+      return 'Valeur trop petite';
+    case 'unrecognized_keys':
+      return 'Champ non reconnu';
+    default:
+      return 'Valeur invalide';
+  }
+}
+
+/** `schema.parse` avec des messages d'erreur en français (voir frenchZodIssue). */
+export function parseCrm<S extends z.ZodType>(schema: S, data: unknown): z.output<S> {
+  return schema.parse(data, { error: frenchZodIssue });
+}
+
 // Helper schema for project intent JSON
 const projectIntentSchema = z
   .object({
@@ -358,8 +414,8 @@ const projectIntentSchema = z
     propertyTypes: z.array(z.string()).optional(),
     intendedUse: z.enum(['RESIDENTIAL', 'COMMERCIAL', 'MIXED']).optional(),
     targetZones: z.array(z.string()).optional(),
-    budgetMin: z.number().nonnegative().optional(),
-    budgetMax: z.number().nonnegative().optional(),
+    budgetMin: montant().nonnegative().optional(),
+    budgetMax: montant().nonnegative().optional(),
     financingMode: z.enum(['CASH', 'CREDIT', 'MIXED']).optional(),
     minSurface: z.number().nonnegative().optional(),
     roomsMin: z.number().int().nonnegative().optional()
@@ -372,8 +428,8 @@ export const createContactSchema = z.object({
 
   // Person Identification
   civility: z.enum(['MR', 'MRS', 'MS', 'DR', 'PROF']).optional(),
-  firstName: z.string().min(1, 'First name is required'),
-  lastName: z.string().min(1, 'Last name is required'),
+  firstName: z.string().trim().min(1, 'Le prénom est requis').max(100, 'Le prénom ne peut pas dépasser 100 caractères'),
+  lastName: z.string().trim().min(1, 'Le nom est requis').max(100, 'Le nom ne peut pas dépasser 100 caractères'),
   dateOfBirth: z.union([z.date(), z.string()]).optional(),
   nationality: z.string().optional(),
   identityDocumentType: z.enum(['CNI', 'PASSPORT', 'DRIVING_LICENSE', 'OTHER']).optional(),
@@ -382,7 +438,7 @@ export const createContactSchema = z.object({
   profilePhotoUrl: httpUrl().optional(),
 
   // Company Identification
-  legalName: z.string().optional(),
+  legalName: z.string().max(200, 'Le nom de la société ne peut pas dépasser 200 caractères').optional(),
   legalForm: z.enum(['SARL', 'SA', 'EI', 'EURL', 'SAS', 'ASSOCIATION', 'OTHER']).optional(),
   rccm: z.string().optional(),
   taxId: z.string().optional(),
@@ -390,8 +446,8 @@ export const createContactSchema = z.object({
   representativeRole: z.string().optional(),
 
   // Multi-Channel Contact Information
-  email: z.string().email('Invalid email address'),
-  emailSecondary: z.string().email().optional(),
+  email: emailSchema(),
+  emailSecondary: emailSchema().optional(),
   phone: z.string().optional(), // Legacy, maps to phonePrimary
   phonePrimary: z.string().optional(),
   phoneSecondary: z.string().optional(),
@@ -415,8 +471,8 @@ export const createContactSchema = z.object({
   profession: z.string().optional(),
   sectorOfActivity: z.string().optional(),
   employer: z.string().optional(),
-  incomeMin: z.number().nonnegative().optional(),
-  incomeMax: z.number().nonnegative().optional(),
+  incomeMin: montant().nonnegative().optional(),
+  incomeMax: montant().nonnegative().optional(),
   jobStability: z.enum(['CDI', 'CDD', 'FREELANCE', 'INFORMAL', 'RETIRED', 'STUDENT', 'UNEMPLOYED', 'OTHER']).optional(),
   borrowingCapacity: z.enum(['YES', 'NO', 'UNKNOWN']).optional(),
 
@@ -439,12 +495,12 @@ export const createContactSchema = z.object({
   consentSource: z.string().optional(),
 
   // Internal Notes
-  internalNotes: z.string().optional(),
+  internalNotes: z.string().max(NOTES_MAX, MSG_NOTES_MAX).optional(),
 
   // Legacy fields
   numeroPieceId: z.string().optional(),
   fonction: z.string().optional(),
-  salaire: z.number().nonnegative().optional()
+  salaire: montant().nonnegative().optional()
 });
 
 export const updateContactSchema = z.object({
@@ -453,8 +509,18 @@ export const updateContactSchema = z.object({
 
   // Person Identification
   civility: z.enum(['MR', 'MRS', 'MS', 'DR', 'PROF']).optional().nullable(),
-  firstName: z.string().min(1).optional(),
-  lastName: z.string().min(1).optional(),
+  firstName: z
+    .string()
+    .trim()
+    .min(1, 'Le prénom est requis')
+    .max(100, 'Le prénom ne peut pas dépasser 100 caractères')
+    .optional(),
+  lastName: z
+    .string()
+    .trim()
+    .min(1, 'Le nom est requis')
+    .max(100, 'Le nom ne peut pas dépasser 100 caractères')
+    .optional(),
   dateOfBirth: z.union([z.date(), z.string()]).optional().nullable(),
   nationality: z.string().optional().nullable(),
   identityDocumentType: z.enum(['CNI', 'PASSPORT', 'DRIVING_LICENSE', 'OTHER']).optional().nullable(),
@@ -463,7 +529,7 @@ export const updateContactSchema = z.object({
   profilePhotoUrl: httpUrl().optional().nullable(),
 
   // Company Identification
-  legalName: z.string().optional().nullable(),
+  legalName: z.string().max(200, 'Le nom de la société ne peut pas dépasser 200 caractères').optional().nullable(),
   legalForm: z.enum(['SARL', 'SA', 'EI', 'EURL', 'SAS', 'ASSOCIATION', 'OTHER']).optional().nullable(),
   rccm: z.string().optional().nullable(),
   taxId: z.string().optional().nullable(),
@@ -471,8 +537,8 @@ export const updateContactSchema = z.object({
   representativeRole: z.string().optional().nullable(),
 
   // Multi-Channel Contact Information
-  email: z.string().email().optional(),
-  emailSecondary: z.string().email().optional().nullable(),
+  email: emailSchema().optional(),
+  emailSecondary: emailSchema().optional().nullable(),
   phone: z.string().optional().nullable(), // Legacy
   phonePrimary: z.string().optional().nullable(),
   phoneSecondary: z.string().optional().nullable(),
@@ -493,8 +559,8 @@ export const updateContactSchema = z.object({
   profession: z.string().optional().nullable(),
   sectorOfActivity: z.string().optional().nullable(),
   employer: z.string().optional().nullable(),
-  incomeMin: z.number().nonnegative().optional().nullable(),
-  incomeMax: z.number().nonnegative().optional().nullable(),
+  incomeMin: montant().nonnegative().optional().nullable(),
+  incomeMax: montant().nonnegative().optional().nullable(),
   jobStability: z
     .enum(['CDI', 'CDD', 'FREELANCE', 'INFORMAL', 'RETIRED', 'STUDENT', 'UNEMPLOYED', 'OTHER'])
     .optional()
@@ -516,10 +582,10 @@ export const updateContactSchema = z.object({
   assignedToUserId: z.string().guid().optional().nullable(),
 
   // Financial Snapshot
-  balance: z.number().optional().nullable(),
-  totalPaid: z.number().optional().nullable(),
-  totalDue: z.number().optional().nullable(),
-  depositAmount: z.number().optional().nullable(),
+  balance: montant().optional().nullable(),
+  totalPaid: montant().optional().nullable(),
+  totalDue: montant().optional().nullable(),
+  depositAmount: montant().optional().nullable(),
   paymentIncidentsCount: z.number().int().nonnegative().optional().nullable(),
   preferredPaymentMethod: z
     .enum(['MOBILE_MONEY', 'BANK_TRANSFER', 'CASH', 'CHECK', 'CARD', 'OTHER'])
@@ -533,23 +599,23 @@ export const updateContactSchema = z.object({
   consentSource: z.string().optional().nullable(),
 
   // Internal Notes
-  internalNotes: z.string().optional().nullable(),
+  internalNotes: z.string().max(NOTES_MAX, MSG_NOTES_MAX).optional().nullable(),
 
   // Legacy fields
   numeroPieceId: z.string().optional().nullable(),
   fonction: z.string().optional().nullable(),
-  salaire: z.number().nonnegative().optional().nullable()
+  salaire: montant().nonnegative().optional().nullable()
 });
 
 export const createDealSchema = z
   .object({
-    contactId: z.string().guid('Contact ID must be a valid UUID'),
+    contactId: z.string().guid("L'identifiant du contact est invalide"),
     type: z.enum(['ACHAT', 'LOCATION', 'VENTE', 'GESTION', 'MANDAT']),
-    budgetMin: z.number().positive().optional(),
-    budgetMax: z.number().positive().optional(),
+    budgetMin: montant().positive('Le montant doit être supérieur à zéro').optional(),
+    budgetMax: montant().positive('Le montant doit être supérieur à zéro').optional(),
     locationZone: z.string().optional(),
     criteriaJson: z.record(z.string(), z.unknown()).optional(),
-    expectedValue: z.number().positive().optional(),
+    expectedValue: montant().positive('Le montant doit être supérieur à zéro').optional(),
     assignedToUserId: z.string().guid().optional()
   })
   .refine(
@@ -560,7 +626,7 @@ export const createDealSchema = z
       return true;
     },
     {
-      message: 'Budget max must be greater than or equal to budget min',
+      message: 'Le budget maximum doit être supérieur ou égal au budget minimum',
       path: ['budgetMax']
     }
   );
@@ -569,15 +635,15 @@ export const updateDealSchema = z
   .object({
     type: z.enum(['ACHAT', 'LOCATION', 'VENTE', 'GESTION', 'MANDAT']).optional(),
     stage: z.enum(['NEW', 'QUALIFIED', 'VISIT', 'NEGOTIATION', 'WON', 'LOST']).optional(),
-    budgetMin: z.number().positive().optional(),
-    budgetMax: z.number().positive().optional(),
+    budgetMin: montant().positive('Le montant doit être supérieur à zéro').optional(),
+    budgetMax: montant().positive('Le montant doit être supérieur à zéro').optional(),
     locationZone: z.string().optional().nullable(),
     criteriaJson: z.record(z.string(), z.unknown()).optional(),
-    expectedValue: z.number().positive().optional(),
+    expectedValue: montant().positive('Le montant doit être supérieur à zéro').optional(),
     probability: z.number().min(0).max(1).optional(),
     assignedToUserId: z.string().guid().optional().nullable(),
     closedReason: z.string().optional(),
-    version: z.number().int().positive('Version is required for optimistic locking')
+    version: z.number().int().positive('La version est requise')
   })
   .refine(
     data => {
@@ -587,18 +653,21 @@ export const updateDealSchema = z
       return true;
     },
     {
-      message: 'Budget max must be greater than or equal to budget min',
+      message: 'Le budget maximum doit être supérieur ou égal au budget minimum',
       path: ['budgetMax']
     }
   );
 
 export const createActivitySchema = z.object({
-  contactId: z.string().guid('Contact ID must be a valid UUID'),
+  contactId: z.string().guid("L'identifiant du contact est invalide"),
   dealId: z.string().guid().optional(),
   activityType: z.enum(['CALL', 'EMAIL', 'SMS', 'WHATSAPP', 'VISIT', 'MEETING', 'NOTE', 'TASK', 'CORRECTION']),
   direction: z.enum(['IN', 'OUT', 'INTERNAL']).optional(),
   subject: z.string().optional(),
-  content: z.string().min(1, 'Content is required'),
+  content: z
+    .string()
+    .min(1, 'Le contenu est requis')
+    .max(NOTES_MAX, 'Le contenu ne peut pas dépasser 10 000 caractères'),
   outcome: z.string().optional(),
   occurredAt: z.coerce.date().optional(),
   nextActionAt: z.coerce.date().optional(),
@@ -609,5 +678,21 @@ export const createActivitySchema = z.object({
 export const convertContactSchema = z.object({
   roles: z
     .array(z.enum(['PROPRIETAIRE', 'LOCATAIRE', 'COPROPRIETAIRE', 'ACQUEREUR']))
-    .min(1, 'At least one role must be provided')
+    .min(1, 'Au moins un rôle est requis')
+});
+
+/** Couleur d'un tag : #RGB ou #RRGGBB. */
+const TAG_COLOR_REGEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+export const createTagSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Le nom du tag est requis')
+    .max(50, 'Le nom du tag ne peut pas dépasser 50 caractères'),
+  color: z
+    .string()
+    .regex(TAG_COLOR_REGEX, 'La couleur doit être au format hexadécimal (#RGB ou #RRGGBB)')
+    .optional()
+    .nullable()
 });

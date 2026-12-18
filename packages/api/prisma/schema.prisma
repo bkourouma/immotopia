@@ -523,6 +523,7 @@ model User {
   rentalPenaltiesCreated        RentalPenalty[]            @relation("RentalPenaltyCreatedBy")
   rentalDepositMovementsCreated RentalDepositMovement[]    @relation("RentalDepositMovementCreatedBy")
   rentalDocumentsCreated        RentalDocument[]           @relation("RentalDocumentCreatedBy")
+  generatedDocumentsCreated     GeneratedDocument[]        @relation("GeneratedDocumentCreatedBy")
   documentTemplatesCreated      DocumentTemplate[]         @relation("DocumentTemplateCreatedBy")
   reviewedPaymentDeclarations   RentalPaymentDeclaration[] @relation("RentalPaymentDeclarationReviewer")
 
@@ -640,6 +641,8 @@ model Tenant {
 
   // Relationships
   roleMenuAccess RoleMenuAccess[]
+  /// Profils d'utilisateurs créés par l'agence (Role.tenantId).
+  customRoles    Role[]
   clients        TenantClient[]
 
   // New relationships for multi-tenant RBAC
@@ -711,6 +714,7 @@ model Tenant {
   rentalSecurityDeposits      RentalSecurityDeposit[]
   rentalDepositMovements      RentalDepositMovement[]
   rentalDocuments             RentalDocument[]
+  generatedDocuments          GeneratedDocument[]
   rentalLeaseCoRenters        RentalLeaseCoRenter[]
   documentTemplates           DocumentTemplate[]
   documentCounters            DocumentCounter[]
@@ -1031,20 +1035,30 @@ model Membership {
 }
 
 // Role
+/// `tenantId` null = profil standard de la plateforme (TENANT_ADMIN, TENANT_AGENT…,
+/// rôles PLATFORM), commun à toutes les agences et jamais modifiable par une agence.
+/// `tenantId` renseigné = profil personnalisé créé par CETTE agence (scope TENANT,
+/// clé `TENANT_CUSTOM_<32 hex>` générée par le serveur) : visible et attribuable
+/// dans cette agence seulement (`lib/rbac/tenant-roles.ts`). `key` reste unique
+/// sur toute la plateforme. Nullable par conception : exempté de la garde tenant
+/// (`EXEMPT_MODELS` de `utils/prisma-tenant-guard-extension.ts`).
 model Role {
   id          String    @id @default(uuid())
   key         String    @unique
   name        String
   description String?   @db.Text
   scope       RoleScope
+  tenantId    String?   @map("tenant_id")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
 
+  tenant      Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   permissions RolePermission[]
   userRoles   UserRole[]
 
   @@index([scope])
   @@index([key])
+  @@index([tenantId])
   @@map("roles")
 }
 
@@ -3287,6 +3301,59 @@ model RentalDocument {
   @@index([template_id])
   @@index([superseded_by_id])
   @@map("rental_documents")
+}
+
+// =============================================================
+// GENERATEUR DE DOCUMENTS (catalogue de types, voir
+// services/document-generator/). Index unifie de tout document produit par
+// le Generateur : types `engine` ET types `builtin-docx-template` (ces
+// derniers creent aussi leur RentalDocument). Le fichier vit dans le stockage
+// prive des documents generes, jamais en statique.
+// =============================================================
+
+enum GeneratedDocumentStatus {
+  FINAL
+  VOID
+}
+
+model GeneratedDocument {
+  id               String                  @id @default(uuid()) @db.Uuid
+  tenantId         String                  @map("tenant_id")
+  typeKey          String                  @map("type_key")
+  categoryKey      String                  @map("category_key")
+  /// Numero sequentiel par agence et par annee : `DG-AAAA-NNNN` (voir generated-document-service.ts, fonction nextGeneratedNumber).
+  number           String
+  title            String
+  /// 'pdf' | 'docx'
+  format           String
+  mimeType         String                  @map("mime_type")
+  filePath         String?                 @map("file_path")
+  fileKey          String?                 @map("file_key")
+  fileHash         String?                 @map("file_hash")
+  fileSize         Int?                    @map("file_size")
+  /// Identifiants lies, sans cle etrangere : filtres d'historique, pas des references d'integrite.
+  propertyId       String?                 @map("property_id")
+  leaseId          String?                 @map("lease_id")
+  contactId        String?                 @map("contact_id")
+  ownerId          String?                 @map("owner_id")
+  /// Document locatif cree en parallele pour les types `builtin-docx-template`.
+  rentalDocumentId String?                 @map("rental_document_id")
+  entities         Json
+  values           Json
+  status           GeneratedDocumentStatus @default(FINAL)
+  voidedAt         DateTime?               @map("voided_at")
+  createdByUserId  String                  @map("created_by_user_id")
+  createdAt        DateTime                @default(now()) @map("created_at")
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdBy User   @relation("GeneratedDocumentCreatedBy", fields: [createdByUserId], references: [id])
+
+  @@unique([tenantId, number])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, typeKey])
+  @@index([tenantId, propertyId])
+  @@index([tenantId, leaseId])
+  @@map("generated_documents")
 }
 
 // Document Template

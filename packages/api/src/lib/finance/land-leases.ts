@@ -57,6 +57,7 @@ import { syncWorkProgramCostTx } from './cost-allocation';
 import { appendThirdPartyMovementTx } from './ledger';
 import { roundMoneyXof } from './money';
 import { ensureDefaultTreasuryAccountTx } from '../treasury/accounts';
+import { assertTreasuryCanPayTx } from '../treasury/balance';
 import type { FinanceSourceType } from './types';
 import { toAmountOrZero } from './types';
 import { runWithTenantContext } from '../../utils/tenant-context';
@@ -143,6 +144,8 @@ interface OperationalAccounts {
   rentExpenseAccountId: string;
   /** Caisse : la même trésorerie que partout ailleurs, résolue par `treasury/accounts.ts`. */
   cashAccountId: string;
+  /** Libellé du compte de trésorerie (message « Solde insuffisant »). */
+  cashLabel: string;
 }
 
 /**
@@ -190,7 +193,8 @@ async function resolveOperationalAccounts(
     journalId,
     prepaidExpenseAccountId: legacyPrepaidAccountId ?? exiger('476'),
     rentExpenseAccountId: exiger('613'),
-    cashAccountId: cashTreasury.chartOfAccountId
+    cashAccountId: cashTreasury.chartOfAccountId,
+    cashLabel: cashTreasury.label
   };
 }
 
@@ -534,6 +538,15 @@ export const validateLandLeasePaymentTx: ValidateLandLeasePaymentTx = async (
 
   const amount = roundMoneyXof(toAmountOrZero(payment.amount));
   const accounts = await resolveOperationalAccounts(tx, tenantId, payment.paymentDate);
+
+  // Pas de sortie à découvert (règle du 29/09/2026, comme `validateSupplierPaymentTx`) :
+  // contrôle du solde dans la même transaction, avant d'écrire.
+  await assertTreasuryCanPayTx(
+    tx,
+    tenantId,
+    { chartOfAccountId: accounts.cashAccountId, label: accounts.cashLabel },
+    amount
+  );
 
   // Journal : débit des charges constatées d'avance (476, ou 486 hérité),
   // crédit de la caisse. C'est le paiement lui-même, pas encore sa consommation.
@@ -947,6 +960,14 @@ async function recordLandLeaseAccrualInternalTx(
 
 /** Voir `RecordLandLeaseAccrualTx` dans `./types-lot4.ts`. */
 export const recordLandLeaseAccrualTx: RecordLandLeaseAccrualTx = async (tx, tenantId, params) => {
+  // Constatation MANUELLE : jamais d'un mois à venir (FIN-06). Un loyer futur
+  // entrait dans le coût réel du chantier et dans le journal, sans recours
+  // (aucune annulation n'existe). Le travail programmé, lui, constate le mois
+  // échu et passe par la fonction interne.
+  const now = new Date();
+  if (params.periodYear * 12 + params.periodMonth > now.getUTCFullYear() * 12 + (now.getUTCMonth() + 1)) {
+    throw badRequest('La période demandée est postérieure au mois en cours');
+  }
   const { record } = await recordLandLeaseAccrualInternalTx(tx, tenantId, params);
   return record;
 };

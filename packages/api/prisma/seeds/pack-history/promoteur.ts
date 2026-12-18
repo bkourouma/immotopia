@@ -17,6 +17,8 @@
 import type { PrismaClient } from '@prisma/client';
 import { neutralizeOutbound, addDays, between, pick } from './types';
 import type { HistoryContext, HistorySeeder } from './types';
+import { fundPaymentTx } from './treasury-funding';
+import { fundCashOutflowForTx } from './treasury-funding';
 
 type Tx = any;
 
@@ -379,7 +381,10 @@ export const seedPromoteurHistory: HistorySeeder = async ctx => {
               createdByUserId: admin
             })
           );
-          await run(tx => contractors.validateContractorPaymentTx(tx, tenantId, pay.id, admin));
+          await run(async tx => {
+            await fundCashOutflowForTx(tx, tenantId, 'contractorPayment', pay.id);
+            return contractors.validateContractorPaymentTx(tx, tenantId, pay.id, admin);
+          });
           await prisma.contractorPayment.update({ where: { id: pay.id }, data: { validatedAt: pending.date } });
         }
       }
@@ -533,7 +538,10 @@ export const seedPromoteurHistory: HistorySeeder = async ctx => {
             createdByUserId: admin
           })
         );
-        await run(tx => leases.validateLandLeasePaymentTx(tx, tenantId, pay.id, admin));
+        await run(async tx => {
+          await fundCashOutflowForTx(tx, tenantId, 'landLeasePayment', pay.id);
+          return leases.validateLandLeasePaymentTx(tx, tenantId, pay.id, admin);
+        });
       }
       // Mois échus uniquement : le mois courant n'est pas encore constaté.
       for (let k = 0; ; k++) {
@@ -591,7 +599,10 @@ export const seedPromoteurHistory: HistorySeeder = async ctx => {
         createdByUserId: admin
       })
     );
-    await run(tx => validateSupplierPaymentTx(tx, tenantId, pay.id, admin));
+    await run(async tx => {
+      await fundPaymentTx(tx, tenantId, pay.id);
+      return validateSupplierPaymentTx(tx, tenantId, pay.id, admin);
+    });
     await prisma.supplierPayment.update({ where: { id: pay.id }, data: { validatedAt: payDate } });
   }
 };

@@ -29,12 +29,18 @@ export enum AuditActionKey {
 
   // User/Collaborator actions
   USER_INVITED = 'USER_INVITED',
+  // Révocation d'une invitation en attente (distincte de l'envoi)
+  USER_INVITATION_REVOKED = 'USER_INVITATION_REVOKED',
   USER_CREATED = 'USER_CREATED',
   USER_UPDATED = 'USER_UPDATED',
   USER_DISABLED = 'USER_DISABLED',
   USER_ENABLED = 'USER_ENABLED',
   ROLE_ASSIGNED = 'ROLE_ASSIGNED',
   ROLE_REMOVED = 'ROLE_REMOVED',
+  // Profils d'utilisateurs créés par l'agence (lot 1 des profils personnalisés).
+  TENANT_ROLE_CREATED = 'TENANT_ROLE_CREATED',
+  TENANT_ROLE_UPDATED = 'TENANT_ROLE_UPDATED',
+  TENANT_ROLE_DELETED = 'TENANT_ROLE_DELETED',
   PASSWORD_RESET = 'PASSWORD_RESET',
   SESSIONS_REVOKED = 'SESSIONS_REVOKED',
 
@@ -243,6 +249,7 @@ export enum AuditActionKey {
   // Documents
   DOCUMENT_GENERATED = 'DOCUMENT_GENERATED',
   DOCUMENT_REGENERATED = 'DOCUMENT_REGENERATED',
+  DOCUMENT_VOIDED = 'DOCUMENT_VOIDED',
   DOCUMENT_TEMPLATE_UPLOADED = 'DOCUMENT_TEMPLATE_UPLOADED',
   DOCUMENT_TEMPLATE_ACTIVATED = 'DOCUMENT_TEMPLATE_ACTIVATED',
   DOCUMENT_TEMPLATE_DEACTIVATED = 'DOCUMENT_TEMPLATE_DEACTIVATED',
@@ -305,6 +312,11 @@ export enum AuditActionKey {
   DIRECT_DEBIT_LINE_REJECTED = 'DIRECT_DEBIT_LINE_REJECTED',
   DIRECT_DEBIT_RETURN_IMPORTED = 'DIRECT_DEBIT_RETURN_IMPORTED',
   DIRECT_DEBIT_MANDATE_AUTO_SUSPENDED = 'DIRECT_DEBIT_MANDATE_AUTO_SUSPENDED',
+
+  // Tresorerie : apport / solde d'ouverture (ecriture TREASURY_FUNDING). Payloads :
+  // numero, nature, compte, montant, date, notes ou motif ; aucun tiers.
+  TREASURY_FUNDING_RECORDED = 'TREASURY_FUNDING_RECORDED',
+  TREASURY_FUNDING_VOIDED = 'TREASURY_FUNDING_VOIDED',
 
   // Controle du stock de chantier (spec 040, B6-R1). Payloads : identifiants,
   // quantites, numero de bon, motif ; jamais le telephone d'un preneur.

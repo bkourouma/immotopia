@@ -139,6 +139,9 @@ export interface PostDocumentEntryParams {
     | 'OWNER_DEPOSIT'
     | 'TREASURY_TRANSFER'
     | 'TAX_REMITTANCE'
+    // Apport / solde d'ouverture de tresorerie (ecriture sans modele propre :
+    // la piece EST l'ecriture, comme le fait le seed d'historique).
+    | 'TREASURY_FUNDING'
     // Lot 9 : ventes immobilieres. La contre-passation d'un reglement de
     // commission passe par `reverseDocumentEntryTx` (nature OWNER_VOID),
     // comme la tresorerie du lot 10 : elle n'est pas annulable par

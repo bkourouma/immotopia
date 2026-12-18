@@ -75,6 +75,13 @@ function renderPage() {
   );
 }
 
+// Lecture des droits réussie, sans restriction : un échec masquerait les actions d'écriture.
+const MENU_ACCESS_ME_URL = '/roles/menu-access/me';
+const menuAccessSansRestriction = () =>
+  Promise.resolve({
+    data: { success: true, data: { disabledMenuKeys: [], enabledMenuKeys: [], permissionKeys: null } }
+  });
+
 describe('SyndicsList — sélection du mandant à la création', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -83,6 +90,7 @@ describe('SyndicsList — sélection du mandant à la création', () => {
   it('propose les agences mandantes et envoie le choix à la création', async () => {
     const user = userEvent.setup();
     mockApiClient.get.mockImplementation((url: string) => {
+      if (url === MENU_ACCESS_ME_URL) return menuAccessSansRestriction();
       if (url === '/tenants/tenant-1/syndics') {
         return Promise.resolve({ data: { success: true, data: [] } });
       }
@@ -122,6 +130,7 @@ describe('SyndicsList — sélection du mandant à la création', () => {
   it('n’envoie aucun mandant quand aucun n’est sélectionné (identité de l’agence)', async () => {
     const user = userEvent.setup();
     mockApiClient.get.mockImplementation((url: string) => {
+      if (url === MENU_ACCESS_ME_URL) return menuAccessSansRestriction();
       if (url === '/tenants/tenant-1/syndics') {
         return Promise.resolve({ data: { success: true, data: [] } });
       }

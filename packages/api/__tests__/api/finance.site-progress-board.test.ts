@@ -207,6 +207,7 @@ describe('GET /tenants/:tenantId/finance/sites-progress', () => {
         zone: null,
         status: 'PLANNED',
         progressPercent: 0,
+        closedAt: null,
         lastEntryDate: null
       },
       {
@@ -215,11 +216,20 @@ describe('GET /tenants/:tenantId/finance/sites-progress', () => {
         zone: 'Cocody',
         status: 'IN_PROGRESS',
         progressPercent: 40,
+        closedAt: null,
         lastEntryDate: '2026-10-05T00:00:00.000Z'
       }
     ]);
     for (const row of response.body.data) {
-      expect(Object.keys(row).sort()).toEqual(['id', 'lastEntryDate', 'name', 'progressPercent', 'status', 'zone']);
+      expect(Object.keys(row).sort()).toEqual([
+        'closedAt',
+        'id',
+        'lastEntryDate',
+        'name',
+        'progressPercent',
+        'status',
+        'zone'
+      ]);
     }
     expect(JSON.stringify(response.body)).not.toMatch(/finalCost|budget|9999/i);
   });
@@ -235,6 +245,6 @@ describe('GET /tenants/:tenantId/finance/sites-progress', () => {
     expect(siteFindMany.mock.calls[0][0].where).toEqual({ tenantId: 'tenant-B' });
     expect(entryGroupBy.mock.calls[0][0].where).toEqual({ tenantId: 'tenant-B' });
     const select = siteFindMany.mock.calls[0][0].select;
-    expect(Object.keys(select).sort()).toEqual(['id', 'name', 'progressPercent', 'status', 'zone']);
+    expect(Object.keys(select).sort()).toEqual(['closedAt', 'id', 'name', 'progressPercent', 'status', 'zone']);
   });
 });

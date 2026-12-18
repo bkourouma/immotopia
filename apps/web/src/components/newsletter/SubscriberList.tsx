@@ -34,7 +34,7 @@ const statusColors: Record<string, string> = {
 
 const statusLabels: Record<string, string> = {
   PENDING_CONFIRMATION: translate('En attente'),
-  ACTIVE: 'Actif',
+  ACTIVE: translate('Actif'),
   UNSUBSCRIBED: translate('Désabonné')
 };
 

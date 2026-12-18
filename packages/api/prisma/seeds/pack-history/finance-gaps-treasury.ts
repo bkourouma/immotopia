@@ -29,6 +29,7 @@
 import type { HistoryContext } from './types';
 import { DAY, at, loadTreasury, pieceId, postEntry } from './finance-transverse-ops';
 import type { TreasuryRef } from './finance-transverse-ops';
+import { ensureSourceFunded, moveCashFundingTx } from './treasury-funding';
 
 const HOUR = 3_600_000;
 const WINDOW = 31 * DAY;
@@ -112,6 +113,14 @@ export async function repointSalaryPayments(ctx: HistoryContext): Promise<void> 
           'BANK'
         );
         await tx.journalEntry.update({ where: { id: l.entryId }, data: { journalId } });
+        await moveCashFundingTx(
+          tx as never,
+          tenantId,
+          l.entry.documentId,
+          cash.chartOfAccountId,
+          target.chartOfAccountId,
+          journalId
+        );
         moved += 1;
       }
     },
@@ -217,6 +226,9 @@ export async function balanceTreasury(
 
   const move = async (from: TreasuryRef, to: TreasuryRef, amount: number, date: Date, ref: string, notes: string) => {
     counter += 1;
+    // Contrôle de solde de l'application (global) : voir `ensureSourceFunded`.
+    const topUp = await ensureSourceFunded(ctx, from, amount, date, withConstruction);
+    if (topUp > 0) serie(from).add(date.getTime() - 3_600_000, topUp);
     await createTransfer(tenantId, staffPick(counter), {
       fromTreasuryAccountId: from.id,
       toTreasuryAccountId: to.id,

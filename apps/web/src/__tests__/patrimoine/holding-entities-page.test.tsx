@@ -176,4 +176,20 @@ describe('<HoldingEntitiesPage> — création', () => {
     expect(await screen.findByText("Le nom de l'entité est requis")).toBeInTheDocument();
     expect(createHoldingEntity).not.toHaveBeenCalled();
   });
+
+  it('recharge la liste après la création (invalidation par préfixe)', async () => {
+    const user = userEvent.setup();
+    createHoldingEntity.mockResolvedValue({});
+    monter();
+
+    await screen.findByText('SCI Les Palmiers');
+    expect(listHoldingEntities).toHaveBeenCalledTimes(1);
+    listHoldingEntities.mockResolvedValue([entite(), entite({ id: 'entity-2', name: 'SCI Test' })]);
+    await user.click(screen.getByRole('button', { name: /Nouvelle entité/ }));
+    await user.type(await screen.findByLabelText('Nom'), 'SCI Test');
+    await user.click(screen.getByRole('button', { name: 'Créer' }));
+
+    expect(await screen.findByText('SCI Test', undefined, T)).toBeInTheDocument();
+    expect(listHoldingEntities).toHaveBeenCalledTimes(2);
+  });
 });

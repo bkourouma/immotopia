@@ -36,6 +36,16 @@ export function sanitizeForPdf(text: string): string {
 const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/g;
 
 /**
+ * Vrai si le texte contient un caractère que la police standard (WinAnsi) ne sait
+ * pas écrire (arabe, autres écritures) : le document doit alors embarquer une police Unicode.
+ */
+export function hasNonWinAnsi(text: string): boolean {
+  return WINANSI_CHECK.test(text);
+}
+
+const WINANSI_CHECK = new RegExp(`[^\\u0000-\\u00FF${WINANSI_EXTRA_CHARS}\\u202F]`);
+
+/**
  * Langue des libellés fixes d'un PDF. Chaque générateur arabe embarque sa
  * police Unicode et compose ses textes bidirectionnels ; les originaux
  * juridiquement français sont rendus sous `runInFrench` par leur service.

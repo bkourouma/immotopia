@@ -81,10 +81,24 @@ export const stockValuationMethodSchema = z.enum(['WEIGHTED_AVERAGE'], {
 
 export const createStockItemSchema = z
   .object({
-    reference: z.string().min(1, 'La référence de l’article est obligatoire.'),
-    label: z.string().min(1, 'La désignation de l’article est obligatoire.'),
-    unit: z.string().min(1, 'L’unité de l’article est obligatoire.'),
-    category: z.string().min(1, 'La famille ne peut pas être une chaîne vide.').nullable().optional(),
+    reference: z
+      .string()
+      .min(1, 'La référence de l’article est obligatoire.')
+      .max(100, 'La référence de l’article fait au plus 100 caractères.'),
+    label: z
+      .string()
+      .min(1, 'La désignation de l’article est obligatoire.')
+      .max(200, 'La désignation de l’article fait au plus 200 caractères.'),
+    unit: z
+      .string()
+      .min(1, 'L’unité de l’article est obligatoire.')
+      .max(30, 'L’unité de l’article fait au plus 30 caractères.'),
+    category: z
+      .string()
+      .min(1, 'La famille ne peut pas être une chaîne vide.')
+      .max(100, 'La famille fait au plus 100 caractères.')
+      .nullable()
+      .optional(),
     defaultCostCategoryId: z.string().guid('Identifiant de poste de dépense invalide.').nullable().optional()
   })
   .strict();
@@ -101,11 +115,24 @@ export type CreateStockItemInput = z.infer<typeof createStockItemSchema>;
 
 export const updateStockItemSchema = z
   .object({
-    label: z.string().min(1, 'La désignation de l’article ne peut pas être vide.').optional(),
+    label: z
+      .string()
+      .min(1, 'La désignation de l’article ne peut pas être vide.')
+      .max(200, 'La désignation de l’article fait au plus 200 caractères.')
+      .optional(),
     // Corrigeable, et dangereux : aucune quantité déjà enregistrée n'est
     // reconvertie (contrat). Le domaine laisse faire, l'écran prévient.
-    unit: z.string().min(1, 'L’unité de l’article ne peut pas être vide.').optional(),
-    category: z.string().min(1, 'La famille ne peut pas être une chaîne vide.').nullable().optional(),
+    unit: z
+      .string()
+      .min(1, 'L’unité de l’article ne peut pas être vide.')
+      .max(30, 'L’unité de l’article fait au plus 30 caractères.')
+      .optional(),
+    category: z
+      .string()
+      .min(1, 'La famille ne peut pas être une chaîne vide.')
+      .max(100, 'La famille fait au plus 100 caractères.')
+      .nullable()
+      .optional(),
     defaultCostCategoryId: z.string().guid('Identifiant de poste de dépense invalide.').nullable().optional(),
     isActive: z.boolean().optional()
   })
@@ -142,7 +169,10 @@ export type ListStockItemsQuery = z.infer<typeof listStockItemsQuerySchema>;
 export const createStockLocationSchema = z
   .object({
     kind: stockLocationKindSchema,
-    label: z.string().min(1, 'Le libellé du lieu de stockage est obligatoire.'),
+    label: z
+      .string()
+      .min(1, 'Le libellé du lieu de stockage est obligatoire.')
+      .max(200, 'Le libellé du lieu de stockage fait au plus 200 caractères.'),
     siteId: z.string().guid('Identifiant de chantier invalide.').nullable().optional()
   })
   .strict()
@@ -179,7 +209,11 @@ export type CreateStockLocationInput = z.infer<typeof createStockLocationSchema>
 
 export const updateStockLocationSchema = z
   .object({
-    label: z.string().min(1, 'Le libellé du lieu de stockage ne peut pas être vide.').optional(),
+    label: z
+      .string()
+      .min(1, 'Le libellé du lieu de stockage ne peut pas être vide.')
+      .max(200, 'Le libellé du lieu de stockage fait au plus 200 caractères.')
+      .optional(),
     isActive: z.boolean().optional()
   })
   .strict()

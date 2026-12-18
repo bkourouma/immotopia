@@ -12,6 +12,8 @@ const tx: any = {
   membership: { update: jest.fn(), count: jest.fn() },
   invitation: { updateMany: jest.fn() },
   user: { findUnique: jest.fn() },
+  // Re-résolution des profils sous verrou : mêmes lignes que la lecture hors transaction.
+  role: { findMany: (...args: unknown[]) => prismaMock.role.findMany(...args) },
   tenantClient: { count: jest.fn() },
   refreshToken: { updateMany: jest.fn() },
   userRole: { deleteMany: jest.fn(), createMany: jest.fn(), count: jest.fn() }
@@ -43,8 +45,22 @@ import {
 } from '../../src/services/membership-service';
 
 const T = 't1';
-const ADMIN_ROLE = { id: 'r-admin', key: 'TENANT_ADMIN' };
-const AGENT_ROLE = { id: 'r-agent', key: 'TENANT_AGENT' };
+const ADMIN_ROLE = {
+  id: 'r-admin',
+  key: 'TENANT_ADMIN',
+  name: 'TENANT_ADMIN',
+  scope: 'TENANT',
+  tenantId: null,
+  permissions: []
+};
+const AGENT_ROLE = {
+  id: 'r-agent',
+  key: 'TENANT_AGENT',
+  name: 'TENANT_AGENT',
+  scope: 'TENANT',
+  tenantId: null,
+  permissions: []
+};
 
 /**
  * Acteur 'actor', cible 'target' ; `otherAdmins` = autres administrateurs actifs.

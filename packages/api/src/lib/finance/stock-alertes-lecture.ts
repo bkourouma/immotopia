@@ -109,13 +109,23 @@ export const ALERT_TEXTS: Record<StockAlertKind, AlertText> = {
   COUNT_VARIANCE: {
     title: () => t("Écart d'inventaire à justifier au-dessus du seuil"),
     message: parts =>
-      parts.amount !== null && parts.threshold !== null
-        ? t('Inventaire {{objet}} : écart de {{montant}} (seuil {{seuil}}).', {
+      parts.amount !== null &&
+      parts.details.amountHit === false &&
+      typeof parts.details.rate === 'number' &&
+      typeof parts.details.percentThreshold === 'number'
+        ? t('Inventaire {{objet}} : écart de {{montant}}, soit {{taux}} % de la valeur comptée (seuil {{seuil}} %).', {
             objet: subjectOf(parts),
             montant: parts.amount,
-            seuil: parts.threshold
+            taux: (Math.round(parts.details.rate * 1000) / 10).toLocaleString('fr-FR', { maximumFractionDigits: 1 }),
+            seuil: parts.details.percentThreshold
           })
-        : t("Inventaire {{objet}} : l'écart atteint le seuil fixé par l'agence.", { objet: subjectOf(parts) })
+        : parts.amount !== null && parts.threshold !== null
+          ? t('Inventaire {{objet}} : écart de {{montant}} (seuil {{seuil}}).', {
+              objet: subjectOf(parts),
+              montant: parts.amount,
+              seuil: parts.threshold
+            })
+          : t("Inventaire {{objet}} : l'écart atteint le seuil fixé par l'agence.", { objet: subjectOf(parts) })
   },
   COUNT_LINE_SET_ASIDE: {
     title: () => t("Lignes d'inventaire écartées"),

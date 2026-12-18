@@ -18,6 +18,7 @@ export const AUDIT_ACTION_LABELS_FR: Record<string, string> = localizedRecord(()
 
   // Utilisateurs / collaborateurs
   USER_INVITED: t("Envoi d'une invitation à un nouveau collaborateur par e-mail"),
+  USER_INVITATION_REVOKED: t("Révocation d'une invitation de collaborateur en attente"),
   USER_CREATED: t("Création d'un compte collaborateur"),
   USER_UPDATED: t('Modification des informations ou rôles du collaborateur'),
   USER_DISABLED: t('Désactivation du compte collaborateur (accès révoqué)'),
@@ -129,6 +130,11 @@ export const AUDIT_ACTION_LABELS_FR: Record<string, string> = localizedRecord(()
   TENANT_DATA_EXPORT_REQUESTED: t("Demande d'export des données de l'agence"),
   TENANT_DATA_EXPORT_DOWNLOADED: t("Téléchargement d'un export des données de l'agence"),
   TENANT_DATA_EXPORT_DELETED: t("Suppression d'un export des données de l'agence"),
+
+  // Profils d'utilisateurs personnalisés de l'agence
+  TENANT_ROLE_CREATED: t("Création d'un profil d'utilisateurs personnalisé de l'agence"),
+  TENANT_ROLE_UPDATED: t("Modification d'un profil d'utilisateurs personnalisé de l'agence"),
+  TENANT_ROLE_DELETED: t("Suppression d'un profil d'utilisateurs personnalisé de l'agence"),
 
   // Abonnements – détail
   SUBSCRIPTION_ITEM_ADDED: t("Ajout d'un pack ou d'une extension à l'abonnement"),
@@ -381,7 +387,14 @@ export const AUDIT_VISIBILITY_LABELS_FR: Record<string, string> = localizedRecor
   PLATFORM_ONLY: t('Réservée à la plateforme')
 }));
 
-export function getAuditActionLabelFr(actionKey: string): string {
+/**
+ * Libellé d'une action. Les anciennes révocations d'invitation ont été journalisées sous `USER_INVITED`
+ * avec `details.action === 'revoked'` : on les affiche comme `USER_INVITATION_REVOKED`.
+ */
+export function getAuditActionLabelFr(actionKey: string, details?: Record<string, unknown> | null): string {
+  if (actionKey === 'USER_INVITED' && details?.action === 'revoked') {
+    return AUDIT_ACTION_LABELS_FR.USER_INVITATION_REVOKED;
+  }
   return AUDIT_ACTION_LABELS_FR[actionKey] ?? actionKey;
 }
 
@@ -462,6 +475,17 @@ export function getAuditResourceDisplayLabel(
   if (resourceType === 'Invitation') {
     const email = d.email;
     if (email) return { label: `${typeLabel} – ${email}` };
+  }
+
+  // Profil d'utilisateurs : l'audit enregistre son nom sous `roleName` (tenant-role-service).
+  // Le nom seul suffit : l'action de la ligne dit déjà qu'il s'agit d'un profil.
+  if (resourceType === 'Role') {
+    const name = typeof d.roleName === 'string' ? d.roleName.trim() : '';
+    if (name)
+      return {
+        label: name,
+        tooltip: resourceId ? t('Identifiant technique : {{resourceId}}', { resourceId: resourceId }) : undefined
+      };
   }
 
   if (resourceType === 'Tenant') {

@@ -62,7 +62,9 @@ export function MessageThread({ messages, participants, hasMore, loadingMore, on
                 </div>
               ) : null}
               {/* Contenu non fiable : texte brut, retours à la ligne conservés. */}
-              <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{message.body}</div>
+              <div dir="auto" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                {message.body}
+              </div>
               <Text type="secondary" style={{ fontSize: 11 }}>
                 {formatMessageTime(message.createdAt)}
               </Text>

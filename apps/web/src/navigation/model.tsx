@@ -11,6 +11,7 @@ import {
   DashboardOutlined,
   DollarOutlined,
   EllipsisOutlined,
+  FileAddOutlined,
   FileTextOutlined,
   FolderOutlined,
   GoldOutlined,
@@ -681,6 +682,17 @@ function buildNavigation(): Record<PersonaId, PersonaNav> {
           ]
         },
         {
+          // Atelier de production de documents (baux, quittances, courriers…), distinct des
+          // modèles DOCX de « Documents » juste dessous. Pas d'`activeFor` : l'entrée est allumée par préfixe
+          // d'adresse, donc aussi sur l'assistant `/document-generator/new/:typeKey`.
+          key: 'document-generator',
+          label: t('Générateur de documents'),
+          icon: <FileAddOutlined />,
+          zone: 'more',
+          section: 'parametrage',
+          href: '/tenant/:tenantId/document-generator'
+        },
+        {
           key: 'documents',
           label: t('Documents'),
           icon: <FolderOutlined />,
@@ -738,6 +750,7 @@ function buildNavigation(): Record<PersonaId, PersonaNav> {
           children: [
             { key: 'agence-collaborators', label: t('Collaborateurs'), href: '/tenant/:tenantId/collaborators' },
             { key: 'agence-invitations', label: t('Invitations'), href: '/tenant/:tenantId/invitations' },
+            { key: 'agence-roles', label: t("Profils d'utilisateurs"), href: '/tenant/:tenantId/roles' },
             { key: 'agence-settings', label: t("Paramètres de l'agence"), href: '/tenant/:tenantId/settings' },
             {
               key: 'agence-finance-settings',

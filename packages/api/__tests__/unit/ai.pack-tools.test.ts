@@ -101,7 +101,11 @@ describe('ImmoCopilot — outils et prompt par pack', () => {
       'owner_payouts',
       'owner_balances'
     ]);
-    expect(toolsForUser(['OWNER_STATEMENTS_VIEW', 'FINANCE_ACCOUNTS_READ'], ['CORE'])).toEqual([]);
+    expect(
+      toolsForUser(['OWNER_STATEMENTS_VIEW', 'FINANCE_ACCOUNTS_READ'], ['CORE'])
+        .map(tool => tool.name)
+        .filter(name => name.startsWith('owner_'))
+    ).toEqual([]);
   });
   it('réserve les valorisations du patrimoine à son droit personnel et à son module', () => {
     expect(toolsForUser(['PATRIMOINE_PERSONAL_VIEW'], ['PATRIMOINE']).map(tool => tool.name)).toEqual([

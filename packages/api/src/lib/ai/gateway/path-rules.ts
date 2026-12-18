@@ -86,8 +86,25 @@ const SENSITIVE_SEGMENT_PAIRS: ReadonlyArray<readonly [string, string]> = [
   ['contacts-search', 'export']
 ];
 
+/**
+ * Profils d'utilisateurs de l'agence : `/api/tenants/:tenantId/roles` et tout son sous-arbre (liste, droits
+ * attribuables, capacités, détail, création, modification). Composer les droits d'un profil est une gestion
+ * d'accès : une consigne injectée ne doit jamais pouvoir l'élever, en lecture comme en écriture. Règle dédiée
+ * et non `SENSITIVE_EXACT_SEGMENTS` : l'égalité du segment `roles` toucherait aussi
+ * `/crm/contacts/:contactId/roles` (rôles d'un contact), qui reste ordinaire.
+ */
+function isTenantRolesPath(segments: readonly string[]): boolean {
+  return (
+    segments[1] === 'api' &&
+    segments[2] === 'tenants' &&
+    Boolean(segments[3]?.startsWith(':')) &&
+    segments[4] === 'roles'
+  );
+}
+
 export function isSensitivePath(path: string): boolean {
   const segments = path.split('/').map(segment => segment.toLowerCase());
+  if (isTenantRolesPath(segments)) return true;
   // Locatif : la capture privée d'un paiement déclaré (`…/payment-declarations/:id/proof`).
   if (segments[segments.length - 1] === 'proof' && segments.includes('payment-declarations')) return true;
   for (const [first, second] of SENSITIVE_SEGMENT_PAIRS) {

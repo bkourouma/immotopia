@@ -461,7 +461,6 @@
   "Ouvrir l'assistant": "सहायक खोलें",
   "Assistant (Ctrl+J)": "सहायक (Ctrl+J)",
   "Demander à ImmoCopilot": "ImmoCopilot से पूछें",
-  "Retirer le contexte de l’écran": "स्क्रीन का संदर्भ हटाएँ",
   "Le téléchargement a échoué. Réessayez.": "डाउनलोड विफल रहा। फिर कोशिश करें।",
   "Documents du bail": "पट्टे के दस्तावेज़",
   "Documents du bien": "संपत्ति के दस्तावेज़",
@@ -567,5 +566,7 @@
   "Recherche de copropriétés": "सह-स्वामित्व की खोज",
   "Recherche de lots de copropriété": "सह-स्वामित्व इकाइयों की खोज",
   "Recherche de mandats de vente": "बिक्री अधिदेश की खोज",
-  "Recherche de chantiers": "निर्माण स्थलों की खोज"
+  "Recherche de chantiers": "निर्माण स्थलों की खोज",
+  "Retour à l’application": "ऐप्लिकेशन पर वापस जाएँ",
+  "Langue": "भाषा"
 }

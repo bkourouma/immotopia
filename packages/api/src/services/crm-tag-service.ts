@@ -10,14 +10,13 @@ import { ConflictError, NotFoundError } from '../middleware/error-middleware';
  * @param color - Optional tag color
  * @returns Created tag
  */
-export async function createTag(tenantId: string, name: string, color?: string) {
-  // Check if tag already exists for this tenant
-  const existingTag = await prisma.crmTag.findUnique({
+export async function createTag(tenantId: string, rawName: string, color?: string | null) {
+  // Le nom d'un tag est unique dans l'agence sans tenir compte de la casse.
+  const name = rawName.trim();
+  const existingTag = await prisma.crmTag.findFirst({
     where: {
-      tenantId_name: {
-        tenantId,
-        name
-      }
+      tenantId,
+      name: { equals: name, mode: 'insensitive' }
     }
   });
 

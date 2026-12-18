@@ -1,10 +1,25 @@
 import type { NextFunction, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { env } from '../config/env';
-import { t } from '../i18n';
+import { DEFAULT_LANGUAGE, Language, negotiateLanguage, t } from '../i18n';
 import { assertSignupAllowed, normalizeSignupIp } from '../services/signup-guard-service';
 import { LOGIN_LOCKED_REASON } from '../services/login-throttle-service';
 import { hashToken } from '../lib/secure-links/token';
+
+/**
+ * Corps d'une réponse 429 dont le texte est traduit au moment de l'envoi, dans
+ * la langue de la requête. Un `message` statique resterait en français : les
+ * limiteurs montés avant `resolveLanguage` (`globalApiRateLimiter`) n'ont pas
+ * encore de contexte de langue, donc la langue est relue ici sur `req.language`
+ * puis sur `Accept-Language`. Même corps qu'avant : `{ success, code?, message }`.
+ */
+function limitMessage(translate: (language: Language) => string, code?: string) {
+  return (req: Request) => ({
+    success: false,
+    ...(code ? { code } : {}),
+    message: translate(req.language ?? negotiateLanguage(req.headers['accept-language']) ?? DEFAULT_LANGUAGE)
+  });
+}
 
 /**
  * Clé de limiteur par adresse du client (AUTH-01) : IPv4 inchangée, IPv4-mappée
@@ -86,10 +101,9 @@ export function registrationRateLimiter(req: Request, _res: Response, next: Next
  * plafond (`loginLockedRefusalRateLimiter`), car chacun coûte une comparaison
  * bcrypt factice. IPv6 regroupée par /56 (`authBruteForceIpKey`).
  */
-const LOGIN_RATE_LIMIT_MESSAGE = {
-  success: false,
-  message: 'Trop de tentatives de connexion. Veuillez réessayer dans 15 minutes.'
-};
+const LOGIN_RATE_LIMIT_MESSAGE = limitMessage(language =>
+  t('Trop de tentatives de connexion. Veuillez réessayer dans 15 minutes.', undefined, language)
+);
 
 export const loginRateLimiter = rateLimit({
   keyGenerator: req => authBruteForceIpKey(req),
@@ -133,10 +147,7 @@ export const forgotPasswordRateLimiter = rateLimit({
   keyGenerator: req => authBruteForceIpKey(req),
   windowMs: 60 * 60 * 1000, // 1 hour
   max: 3, // 3 requests per window
-  message: {
-    success: false,
-    message: 'Trop de tentatives. Veuillez réessayer dans une heure.'
-  },
+  message: limitMessage(language => t('Trop de tentatives. Veuillez réessayer dans une heure.', undefined, language)),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -149,10 +160,7 @@ export const resendVerificationRateLimiter = rateLimit({
   keyGenerator: req => clientIpKey(req),
   windowMs: 60 * 60 * 1000, // 1 hour
   max: 3, // 3 requests per window
-  message: {
-    success: false,
-    message: 'Trop de tentatives. Veuillez réessayer dans une heure.'
-  },
+  message: limitMessage(language => t('Trop de tentatives. Veuillez réessayer dans une heure.', undefined, language)),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -166,10 +174,9 @@ export const refreshRateLimiter = rateLimit({
   keyGenerator: req => clientIpKey(req),
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 30,
-  message: {
-    success: false,
-    message: 'Trop de tentatives de rafraîchissement. Veuillez réessayer dans quelques minutes.'
-  },
+  message: limitMessage(language =>
+    t('Trop de tentatives de rafraîchissement. Veuillez réessayer dans quelques minutes.', undefined, language)
+  ),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -182,10 +189,9 @@ export const resetPasswordRateLimiter = rateLimit({
   keyGenerator: req => authBruteForceIpKey(req),
   windowMs: 60 * 60 * 1000, // 1 hour
   max: 10,
-  message: {
-    success: false,
-    message: 'Trop de tentatives de réinitialisation. Veuillez réessayer dans une heure.'
-  },
+  message: limitMessage(language =>
+    t('Trop de tentatives de réinitialisation. Veuillez réessayer dans une heure.', undefined, language)
+  ),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -197,10 +203,7 @@ export const invitationAcceptRateLimiter = rateLimit({
   keyGenerator: req => clientIpKey(req),
   windowMs: 60 * 60 * 1000, // 1 hour
   max: 10,
-  message: {
-    success: false,
-    message: 'Trop de tentatives. Veuillez réessayer dans une heure.'
-  },
+  message: limitMessage(language => t('Trop de tentatives. Veuillez réessayer dans une heure.', undefined, language)),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -213,10 +216,7 @@ export const webhookRateLimiter = rateLimit({
   keyGenerator: req => clientIpKey(req),
   windowMs: 60 * 1000, // 1 minute
   max: 120,
-  message: {
-    success: false,
-    message: 'Trop de requêtes.'
-  },
+  message: limitMessage(language => t('Trop de requêtes.', undefined, language)),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -235,10 +235,7 @@ export const whatsappCloudWebhookRateLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
   max: 600,
   keyGenerator: req => `wa-cloud:${clientIpKey(req)}`,
-  message: {
-    success: false,
-    message: 'Trop de requêtes.'
-  },
+  message: limitMessage(language => t('Trop de requêtes.', undefined, language)),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -251,10 +248,7 @@ export const signatureProviderWebhookRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 600,
   keyGenerator: req => `sig-provider:${clientIpKey(req)}`,
-  message: {
-    success: false,
-    message: 'Trop de requêtes.'
-  },
+  message: limitMessage(language => t('Trop de requêtes.', undefined, language)),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -408,7 +402,7 @@ export const livekitWebhookRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 3000,
   keyGenerator: req => `livekit-webhook:${clientIpKey(req)}`,
-  message: { success: false, message: 'Trop de requêtes.' },
+  message: limitMessage(language => t('Trop de requêtes.', undefined, language)),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -746,10 +740,9 @@ export const globalApiRateLimiter = rateLimit({
   keyGenerator: req => clientIpKey(req),
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 1000,
-  message: {
-    success: false,
-    message: 'Trop de requêtes. Veuillez réessayer dans quelques minutes.'
-  },
+  message: limitMessage(language =>
+    t('Trop de requêtes. Veuillez réessayer dans quelques minutes.', undefined, language)
+  ),
   standardHeaders: true,
   legacyHeaders: false,
   // Health checks and static uploads must not consume the budget.
@@ -772,10 +765,9 @@ export const coOwnerPortalPdfRateLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
   max: 30,
   keyGenerator: req => `coowner-pdf:${req.user?.userId ?? clientIpKey(req)}`,
-  message: {
-    success: false,
-    message: 'Trop de requêtes. Veuillez réessayer dans quelques minutes.'
-  },
+  message: limitMessage(language =>
+    t('Trop de requêtes. Veuillez réessayer dans quelques minutes.', undefined, language)
+  ),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -788,10 +780,9 @@ export const coOwnerMeetingAccessRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 10,
   keyGenerator: req => `coowner-meeting-access:${req.user?.userId ?? clientIpKey(req)}`,
-  message: {
-    success: false,
-    message: 'Trop de requêtes. Veuillez réessayer dans quelques minutes.'
-  },
+  message: limitMessage(language =>
+    t('Trop de requêtes. Veuillez réessayer dans quelques minutes.', undefined, language)
+  ),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -805,10 +796,9 @@ export const coOwnerChargeNoticeRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 20,
   keyGenerator: req => (req.user?.userId ? `user:${req.user.userId}` : `ip:${clientIpKey(req)}`),
-  message: {
-    success: false,
-    message: 'Trop de téléchargements. Veuillez réessayer dans une minute.'
-  },
+  message: limitMessage(language =>
+    t('Trop de téléchargements. Veuillez réessayer dans une minute.', undefined, language)
+  ),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -829,11 +819,10 @@ export const receiptPrintRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 5,
   keyGenerator: userTenantKey,
-  message: {
-    success: false,
-    code: 'RATE_LIMITED',
-    message: "Trop d'impressions de quittances en peu de temps. Réessayez dans une minute."
-  },
+  message: limitMessage(
+    language => t("Trop d'impressions de quittances en peu de temps. Réessayez dans une minute.", undefined, language),
+    'RATE_LIMITED'
+  ),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -843,10 +832,28 @@ export const receiptResendRateLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 30,
   keyGenerator: userTenantKey,
-  message: {
-    success: false,
-    code: 'RATE_LIMITED',
-    message: "Trop de renvois d'e-mails en peu de temps. Réessayez plus tard."
+  message: limitMessage(
+    language => t("Trop de renvois d'e-mails en peu de temps. Réessayez plus tard.", undefined, language),
+    'RATE_LIMITED'
+  ),
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+/**
+ * Générateur de documents : génération (rendu PDF/DOCX + écriture de fichier + numéro). 30 par minute
+ * par utilisateur et par agence ; posé APRÈS `authenticate` / `requireTenantAccess` (clé disponible).
+ */
+export const documentGenerateRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 30,
+  keyGenerator: req => `document-generate:${userTenantKey(req)}`,
+  handler: (_req, res) => {
+    res.status(429).json({
+      success: false,
+      code: 'RATE_LIMITED',
+      message: t('Trop de documents générés en peu de temps. Réessayez dans une minute.')
+    });
   },
   standardHeaders: true,
   legacyHeaders: false
@@ -857,11 +864,11 @@ export const chargeScheduleExecuteRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 10,
   keyGenerator: userTenantKey,
-  message: {
-    success: false,
-    code: 'RATE_LIMITED',
-    message: "Trop d'exécutions de programmations en peu de temps. Réessayez dans une minute."
-  },
+  message: limitMessage(
+    language =>
+      t("Trop d'exécutions de programmations en peu de temps. Réessayez dans une minute.", undefined, language),
+    'RATE_LIMITED'
+  ),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -871,11 +878,11 @@ export const chargeCallNoticeRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 30,
   keyGenerator: userTenantKey,
-  message: {
-    success: false,
-    code: 'RATE_LIMITED',
-    message: "Trop de téléchargements d'avis d'appel en peu de temps. Réessayez dans une minute."
-  },
+  message: limitMessage(
+    language =>
+      t("Trop de téléchargements d'avis d'appel en peu de temps. Réessayez dans une minute.", undefined, language),
+    'RATE_LIMITED'
+  ),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -891,11 +898,10 @@ export const patrimoineProjectionRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 30,
   keyGenerator: userTenantKey,
-  message: {
-    success: false,
-    code: 'RATE_LIMITED',
-    message: 'Trop de calculs de projection en peu de temps. Réessayez dans une minute.'
-  },
+  message: limitMessage(
+    language => t('Trop de calculs de projection en peu de temps. Réessayez dans une minute.', undefined, language),
+    'RATE_LIMITED'
+  ),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -911,11 +917,10 @@ export const patrimoineExportRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 10,
   keyGenerator: userTenantKey,
-  message: {
-    success: false,
-    code: 'RATE_LIMITED',
-    message: "Trop d'exports en peu de temps. Réessayez dans une minute."
-  },
+  message: limitMessage(
+    language => t("Trop d'exports en peu de temps. Réessayez dans une minute.", undefined, language),
+    'RATE_LIMITED'
+  ),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -1042,11 +1047,11 @@ export const auditExportRateLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   max: 5,
   keyGenerator: req => `audit-export:${req.user?.userId ?? 'anonyme'}`,
-  message: {
-    success: false,
-    code: 'RATE_LIMITED',
-    message: "Trop d'exports du journal d'audit en peu de temps. Réessayez dans quelques minutes."
-  },
+  message: limitMessage(
+    language =>
+      t("Trop d'exports du journal d'audit en peu de temps. Réessayez dans quelques minutes.", undefined, language),
+    'RATE_LIMITED'
+  ),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -1056,11 +1061,11 @@ export const invitationLinkRateLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   max: 20,
   keyGenerator: req => `invitation-link:${req.user?.userId ?? 'anonyme'}`,
-  message: {
-    success: false,
-    code: 'RATE_LIMITED',
-    message: "Trop de liens d'invitation générés en peu de temps. Réessayez dans quelques minutes."
-  },
+  message: limitMessage(
+    language =>
+      t("Trop de liens d'invitation générés en peu de temps. Réessayez dans quelques minutes.", undefined, language),
+    'RATE_LIMITED'
+  ),
   standardHeaders: true,
   legacyHeaders: false
 });
@@ -1086,11 +1091,15 @@ export const auditIntegrityRateLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   max: 10,
   keyGenerator: req => `audit-integrity:${req.user?.userId ?? 'anonyme'}`,
-  message: {
-    success: false,
-    code: 'RATE_LIMITED',
-    message: "Trop de vérifications d'intégrité du journal en peu de temps. Réessayez dans quelques minutes."
-  },
+  message: limitMessage(
+    language =>
+      t(
+        "Trop de vérifications d'intégrité du journal en peu de temps. Réessayez dans quelques minutes.",
+        undefined,
+        language
+      ),
+    'RATE_LIMITED'
+  ),
   standardHeaders: true,
   legacyHeaders: false
 });

@@ -55,6 +55,7 @@ const groups = [
     files: [
       'isolation.test.ts',
       'isolation-syndic-lot.test.ts',
+      'isolation-tenant-roles.test.ts',
       'external-access.db.test.ts',
       'patrimoine.property-asset.integration.test.ts',
       'signup-guard.integration.test.ts',

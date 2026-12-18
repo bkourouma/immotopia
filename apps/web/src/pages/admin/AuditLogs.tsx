@@ -55,7 +55,7 @@ function buildColumns(onOpen: (log: PlatformAuditLog) => void): ColumnsType<Plat
     },
     { title: t('Agence'), key: 'tenant', width: 160, render: (_, log) => log.tenant?.name ?? '—' },
     { title: t('Acteur'), key: 'actor', width: 200, render: (_, log) => getPlatformActorDisplay(log) },
-    { title: t('Action'), key: 'action', render: (_, log) => getAuditActionLabelFr(log.action) },
+    { title: t('Action'), key: 'action', render: (_, log) => getAuditActionLabelFr(log.action, log.details) },
     { title: t('Ressource'), key: 'resource', render: (_, log) => <AuditResourceCell log={log} /> },
     {
       title: t('Résultat'),

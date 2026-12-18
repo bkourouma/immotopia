@@ -349,7 +349,15 @@ async function main(): Promise<number> {
   const actorUserId = await findSuperAdminActor();
   const passwordHash = await hashPassword(PACK_TEST_PASSWORD);
 
-  for (const entry of PACK_TEST_TENANTS) {
+  // PACK_TEST_ONLY="Promoteur 6 mois" : ne traite que les agences dont le nom contient ce texte (diagnostic, reprise).
+  const only = process.env.PACK_TEST_ONLY?.trim().toLowerCase();
+  const entries = only ? PACK_TEST_TENANTS.filter(e => e.tenantName.toLowerCase().includes(only)) : PACK_TEST_TENANTS;
+  if (only && entries.length === 0) {
+    console.error(`PACK_TEST_ONLY="${process.env.PACK_TEST_ONLY}" ne correspond à aucune agence de test.`);
+    return 1;
+  }
+
+  for (const entry of entries) {
     // eslint-disable-next-line no-await-in-loop -- séquentiel voulu : un journal lisible, une agence à la fois.
     const { outcome, tenantId, adminUserId } = await seedOne(entry, actorUserId, passwordHash);
     console.log(`Agence ${outcome} : ${entry.tenantName} (pack ${entry.pack}, administrateur ${entry.adminEmail}).`);
@@ -372,7 +380,7 @@ async function main(): Promise<number> {
       await seedWhatsappRegistration(registration, tenantId, adminUserId);
     }
   }
-  console.log(`${PACK_TEST_TENANTS.length} agences de test prêtes (idempotent : relançable sans doublon).`);
+  console.log(`${entries.length} agences de test prêtes (idempotent : relançable sans doublon).`);
   return 0;
 }
 

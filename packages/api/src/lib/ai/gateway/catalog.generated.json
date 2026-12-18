@@ -106,7 +106,7 @@
       "path": "/api/tenants/:tenantId/crm/activities",
       "pathParams": [],
       "module": "crm",
-      "summary": "list activities (crm / activities)",
+      "summary": "crm / activities",
       "permissions": ["CRM_ACTIVITIES_VIEW"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -128,7 +128,7 @@
       "path": "/api/tenants/:tenantId/crm/contacts",
       "pathParams": [],
       "module": "crm",
-      "summary": "list contacts (crm / contacts)",
+      "summary": "crm / contacts",
       "permissions": ["CRM_CONTACTS_VIEW"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -161,7 +161,7 @@
       "path": "/api/tenants/:tenantId/crm/contacts/:contactId",
       "pathParams": ["contactId"],
       "module": "crm",
-      "summary": "get contact (crm / contacts / {contactId})",
+      "summary": "crm / contacts / {contactId}",
       "permissions": ["CRM_CONTACTS_VIEW"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -172,7 +172,7 @@
       "path": "/api/tenants/:tenantId/crm/contacts/:contactId/tags",
       "pathParams": ["contactId"],
       "module": "crm",
-      "summary": "get contact tags (crm / contacts / {contactId} / tags)",
+      "summary": "crm / contacts / {contactId} / tags",
       "permissions": ["CRM_CONTACTS_VIEW"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -183,7 +183,7 @@
       "path": "/api/tenants/:tenantId/crm/dashboard",
       "pathParams": [],
       "module": "crm",
-      "summary": "get dashboard (crm / dashboard)",
+      "summary": "crm / dashboard",
       "permissions": ["CRM_CONTACTS_VIEW"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -194,7 +194,7 @@
       "path": "/api/tenants/:tenantId/crm/deals",
       "pathParams": [],
       "module": "crm",
-      "summary": "list deals (crm / deals)",
+      "summary": "crm / deals",
       "permissions": ["CRM_DEALS_VIEW"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -205,7 +205,7 @@
       "path": "/api/tenants/:tenantId/crm/deals/:dealId",
       "pathParams": ["dealId"],
       "module": "crm",
-      "summary": "get deal (crm / deals / {dealId})",
+      "summary": "crm / deals / {dealId}",
       "permissions": ["CRM_DEALS_VIEW"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -216,7 +216,7 @@
       "path": "/api/tenants/:tenantId/crm/deals/:dealId/matches",
       "pathParams": ["dealId"],
       "module": "crm",
-      "summary": "get matches (crm / deals / {dealId} / matches)",
+      "summary": "crm / deals / {dealId} / matches",
       "permissions": ["CRM_MATCHING_VIEW"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -227,7 +227,7 @@
       "path": "/api/tenants/:tenantId/crm/tags",
       "pathParams": [],
       "module": "crm",
-      "summary": "list tags (crm / tags)",
+      "summary": "crm / tags",
       "permissions": ["CRM_CONTACTS_VIEW"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -240,6 +240,50 @@
       "module": "dashboard",
       "summary": "get tenant dashboard (dashboard)",
       "permissions": null,
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "GET /api/tenants/:tenantId/document-generator/catalog",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/document-generator/catalog",
+      "pathParams": [],
+      "module": "document-generator",
+      "summary": "document-generator / catalog",
+      "permissions": ["DOCUMENT_GENERATOR_USE"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "GET /api/tenants/:tenantId/document-generator/entities/:entity",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/document-generator/entities/:entity",
+      "pathParams": ["entity"],
+      "module": "document-generator",
+      "summary": "document-generator / entities / {entity}",
+      "permissions": ["DOCUMENT_GENERATOR_USE"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "GET /api/tenants/:tenantId/document-generator/history",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/document-generator/history",
+      "pathParams": [],
+      "module": "document-generator",
+      "summary": "document-generator / history",
+      "permissions": ["DOCUMENT_GENERATOR_USE"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "GET /api/tenants/:tenantId/document-generator/history/:id/download",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/document-generator/history/:id/download",
+      "pathParams": ["id"],
+      "module": "document-generator",
+      "summary": "document-generator / history / {id} / download",
+      "permissions": ["DOCUMENT_GENERATOR_USE"],
       "anyOfPermissions": null,
       "sensitive": false
     },
@@ -2916,6 +2960,50 @@
       "sensitive": true
     },
     {
+      "id": "GET /api/tenants/:tenantId/roles",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/roles",
+      "pathParams": [],
+      "module": "roles",
+      "summary": "roles",
+      "permissions": null,
+      "anyOfPermissions": [["TENANT_ROLES_MANAGE", "USERS_CREATE", "USERS_EDIT", "USERS_VIEW"]],
+      "sensitive": true
+    },
+    {
+      "id": "GET /api/tenants/:tenantId/roles/:roleId",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/roles/:roleId",
+      "pathParams": ["roleId"],
+      "module": "roles",
+      "summary": "roles / {roleId}",
+      "permissions": null,
+      "anyOfPermissions": [["TENANT_ROLES_MANAGE", "USERS_CREATE", "USERS_EDIT", "USERS_VIEW"]],
+      "sensitive": true
+    },
+    {
+      "id": "GET /api/tenants/:tenantId/roles/capabilities",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/roles/capabilities",
+      "pathParams": [],
+      "module": "roles",
+      "summary": "roles / capabilities",
+      "permissions": null,
+      "anyOfPermissions": [["TENANT_ROLES_MANAGE", "USERS_CREATE", "USERS_EDIT", "USERS_VIEW"]],
+      "sensitive": true
+    },
+    {
+      "id": "GET /api/tenants/:tenantId/roles/permissions",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/roles/permissions",
+      "pathParams": [],
+      "module": "roles",
+      "summary": "roles / permissions",
+      "permissions": ["TENANT_ROLES_MANAGE"],
+      "anyOfPermissions": null,
+      "sensitive": true
+    },
+    {
       "id": "GET /api/tenants/:tenantId/sales/agreements",
       "method": "GET",
       "path": "/api/tenants/:tenantId/sales/agreements",
@@ -4126,6 +4214,17 @@
       "sensitive": false
     },
     {
+      "id": "GET /api/tenants/:tenantId/treasury/fundings",
+      "method": "GET",
+      "path": "/api/tenants/:tenantId/treasury/fundings",
+      "pathParams": [],
+      "module": "treasury",
+      "summary": "treasury / fundings",
+      "permissions": ["FINANCE_ACCOUNTS_READ"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
       "id": "GET /api/tenants/:tenantId/treasury/tax-remittances",
       "method": "GET",
       "path": "/api/tenants/:tenantId/treasury/tax-remittances",
@@ -4219,7 +4318,7 @@
       "path": "/api/tenants/:tenantId/crm/activities/:id/mark-done",
       "pathParams": ["id"],
       "module": "crm",
-      "summary": "mark follow up done (crm / activities / {id} / mark-done)",
+      "summary": "crm / activities / {id} / mark-done",
       "permissions": ["CRM_ACTIVITIES_CREATE"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -4230,7 +4329,7 @@
       "path": "/api/tenants/:tenantId/crm/activities/:id/next-action",
       "pathParams": ["id"],
       "module": "crm",
-      "summary": "reschedule follow up (crm / activities / {id} / next-action)",
+      "summary": "crm / activities / {id} / next-action",
       "permissions": ["CRM_ACTIVITIES_CREATE"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -4241,7 +4340,7 @@
       "path": "/api/tenants/:tenantId/crm/contacts/:contactId",
       "pathParams": ["contactId"],
       "module": "crm",
-      "summary": "update contact (crm / contacts / {contactId})",
+      "summary": "crm / contacts / {contactId}",
       "permissions": ["CRM_CONTACTS_EDIT"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -4252,7 +4351,7 @@
       "path": "/api/tenants/:tenantId/crm/contacts/:contactId/roles",
       "pathParams": ["contactId"],
       "module": "crm",
-      "summary": "update roles (crm / contacts / {contactId} / roles)",
+      "summary": "crm / contacts / {contactId} / roles",
       "permissions": ["CRM_CONTACTS_EDIT"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -4263,7 +4362,7 @@
       "path": "/api/tenants/:tenantId/crm/deals/:dealId",
       "pathParams": ["dealId"],
       "module": "crm",
-      "summary": "update deal (crm / deals / {dealId})",
+      "summary": "crm / deals / {dealId}",
       "permissions": ["CRM_DEALS_EDIT"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -4731,6 +4830,17 @@
       "sensitive": true
     },
     {
+      "id": "PATCH /api/tenants/:tenantId/roles/:roleId",
+      "method": "PATCH",
+      "path": "/api/tenants/:tenantId/roles/:roleId",
+      "pathParams": ["roleId"],
+      "module": "roles",
+      "summary": "roles / {roleId}",
+      "permissions": ["TENANT_ROLES_MANAGE"],
+      "anyOfPermissions": null,
+      "sensitive": true
+    },
+    {
       "id": "PATCH /api/tenants/:tenantId/sales/agreements/:id",
       "method": "PATCH",
       "path": "/api/tenants/:tenantId/sales/agreements/:id",
@@ -5088,7 +5198,7 @@
       "path": "/api/tenants/:tenantId/crm/activities",
       "pathParams": [],
       "module": "crm",
-      "summary": "create activity (crm / activities)",
+      "summary": "crm / activities",
       "permissions": ["CRM_ACTIVITIES_CREATE"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -5099,7 +5209,7 @@
       "path": "/api/tenants/:tenantId/crm/contacts",
       "pathParams": [],
       "module": "crm",
-      "summary": "create contact (crm / contacts)",
+      "summary": "crm / contacts",
       "permissions": ["CRM_CONTACTS_CREATE"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -5154,7 +5264,7 @@
       "path": "/api/tenants/:tenantId/crm/contacts/:contactId/convert",
       "pathParams": ["contactId"],
       "module": "crm",
-      "summary": "convert contact (crm / contacts / {contactId} / convert)",
+      "summary": "crm / contacts / {contactId} / convert",
       "permissions": ["CRM_CONTACTS_EDIT"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -5165,7 +5275,7 @@
       "path": "/api/tenants/:tenantId/crm/contacts/:contactId/tags",
       "pathParams": ["contactId"],
       "module": "crm",
-      "summary": "assign tag (crm / contacts / {contactId} / tags)",
+      "summary": "crm / contacts / {contactId} / tags",
       "permissions": ["CRM_CONTACTS_EDIT"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -5176,7 +5286,7 @@
       "path": "/api/tenants/:tenantId/crm/deals",
       "pathParams": [],
       "module": "crm",
-      "summary": "create deal (crm / deals)",
+      "summary": "crm / deals",
       "permissions": ["CRM_DEALS_CREATE"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -5187,7 +5297,7 @@
       "path": "/api/tenants/:tenantId/crm/deals/:dealId/match",
       "pathParams": ["dealId"],
       "module": "crm",
-      "summary": "match properties (crm / deals / {dealId} / match)",
+      "summary": "crm / deals / {dealId} / match",
       "permissions": ["CRM_MATCHING_RUN"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -5220,7 +5330,7 @@
       "path": "/api/tenants/:tenantId/crm/deals/:dealId/properties/:propertyId/status/legacy",
       "pathParams": ["dealId", "propertyId"],
       "module": "crm",
-      "summary": "update property status (crm / deals / {dealId} / properties / {propertyId} / status / legacy)",
+      "summary": "crm / deals / {dealId} / properties / {propertyId} / status / legacy",
       "permissions": null,
       "anyOfPermissions": [["CRM_DEALS_EDIT", "CRM_MATCHING_RUN"]],
       "sensitive": false
@@ -5231,7 +5341,7 @@
       "path": "/api/tenants/:tenantId/crm/deals/:dealId/properties/legacy",
       "pathParams": ["dealId"],
       "module": "crm",
-      "summary": "add property to shortlist (crm / deals / {dealId} / properties / legacy)",
+      "summary": "crm / deals / {dealId} / properties / legacy",
       "permissions": ["CRM_MATCHING_RUN"],
       "anyOfPermissions": null,
       "sensitive": false
@@ -5253,8 +5363,30 @@
       "path": "/api/tenants/:tenantId/crm/tags",
       "pathParams": [],
       "module": "crm",
-      "summary": "create tag (crm / tags)",
+      "summary": "crm / tags",
       "permissions": ["CRM_CONTACTS_EDIT"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "POST /api/tenants/:tenantId/document-generator/generate",
+      "method": "POST",
+      "path": "/api/tenants/:tenantId/document-generator/generate",
+      "pathParams": [],
+      "module": "document-generator",
+      "summary": "document-generator / generate",
+      "permissions": ["DOCUMENT_GENERATOR_USE"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "POST /api/tenants/:tenantId/document-generator/prefill",
+      "method": "POST",
+      "path": "/api/tenants/:tenantId/document-generator/prefill",
+      "pathParams": [],
+      "module": "document-generator",
+      "summary": "document-generator / prefill",
+      "permissions": ["DOCUMENT_GENERATOR_USE"],
       "anyOfPermissions": null,
       "sensitive": false
     },
@@ -7296,6 +7428,17 @@
       "sensitive": true
     },
     {
+      "id": "POST /api/tenants/:tenantId/roles",
+      "method": "POST",
+      "path": "/api/tenants/:tenantId/roles",
+      "pathParams": [],
+      "module": "roles",
+      "summary": "roles",
+      "permissions": ["TENANT_ROLES_MANAGE"],
+      "anyOfPermissions": null,
+      "sensitive": true
+    },
+    {
       "id": "POST /api/tenants/:tenantId/sales/agreements/:id/cancel",
       "method": "POST",
       "path": "/api/tenants/:tenantId/sales/agreements/:id/cancel",
@@ -8568,6 +8711,28 @@
       "module": "treasury",
       "summary": "treasury / accounts",
       "permissions": ["FINANCE_SETTINGS_MANAGE"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "POST /api/tenants/:tenantId/treasury/fundings",
+      "method": "POST",
+      "path": "/api/tenants/:tenantId/treasury/fundings",
+      "pathParams": [],
+      "module": "treasury",
+      "summary": "treasury / fundings",
+      "permissions": ["FINANCE_TREASURY_FUNDING"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "POST /api/tenants/:tenantId/treasury/fundings/:id/void",
+      "method": "POST",
+      "path": "/api/tenants/:tenantId/treasury/fundings/:id/void",
+      "pathParams": ["id"],
+      "module": "treasury",
+      "summary": "treasury / fundings / {id} / void",
+      "permissions": ["FINANCE_TREASURY_FUNDING"],
       "anyOfPermissions": null,
       "sensitive": false
     },

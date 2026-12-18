@@ -52,7 +52,8 @@ jest.mock('@prisma/client', () => {
         }
         return found as Row;
       },
-      findUnique: async ({ where }: Row) => store.roles.find(r => r.key === where.key) ?? null
+      findUnique: async ({ where }: Row) => store.roles.find(r => r.key === where.key) ?? null,
+      findMany: async ({ where = {} }: Row = {}) => store.roles.filter(r => !where.scope || r.scope === where.scope)
     };
     rolePermission = {
       upsert: async ({ where }: Row) => {

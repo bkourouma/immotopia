@@ -11,13 +11,18 @@ import {
 import { getTenantIdFromRequest } from '../middleware/tenant-isolation-middleware';
 import { CreateMandateRequest } from '../types/property-types';
 
-const createMandateBodySchema = z.object({
-  propertyId: z.string().guid(),
-  startDate: z.coerce.date(),
-  endDate: z.coerce.date().optional().nullable(),
-  scope: z.record(z.string(), z.unknown()).optional().nullable(),
-  notes: z.string().max(5000).optional().nullable()
-});
+const createMandateBodySchema = z
+  .object({
+    propertyId: z.string().guid(),
+    startDate: z.coerce.date(),
+    endDate: z.coerce.date().optional().nullable(),
+    scope: z.record(z.string(), z.unknown()).optional().nullable(),
+    notes: z.string().max(5000).optional().nullable()
+  })
+  .refine(body => !body.endDate || body.endDate >= body.startDate, {
+    path: ['endDate'],
+    message: 'La date de fin doit être postérieure ou égale à la date de début.'
+  });
 
 /**
  * Create mandate handler.

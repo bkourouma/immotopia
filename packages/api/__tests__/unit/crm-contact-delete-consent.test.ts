@@ -6,7 +6,10 @@
 const mockPrisma: Record<string, any> = {
   crmContact: {
     findUnique: jest.fn(async () => null),
-    findFirst: jest.fn(async () => ({ id: 'c1', email: 'a@b.c', firstName: 'A', lastName: 'B' })),
+    // Le contrôle de doublon d'e-mail (where.email) ne trouve rien ; la recherche par id trouve c1.
+    findFirst: jest.fn(async ({ where }: any = {}) =>
+      where?.email ? null : { id: 'c1', email: 'a@b.c', firstName: 'A', lastName: 'B' }
+    ),
     create: jest.fn(async ({ data }: any) => ({ id: 'new', ...data }))
   },
   ownerAccount: { count: jest.fn(async () => 0) },
@@ -26,7 +29,7 @@ jest.mock('../../src/services/whatsapp-group-automation-service', () => ({
 
 import { createContact, deleteContact } from '../../src/services/crm-contact-service';
 import { deleteContactHandler } from '../../src/controllers/crm-controller';
-import { ConflictError } from '../../src/middleware/error-middleware';
+import { ConflictError, errorHandler } from '../../src/middleware/error-middleware';
 
 beforeEach(() => {
   mockPrisma.ownerAccount.count.mockResolvedValue(0);
@@ -67,8 +70,16 @@ describe('deleteContact : garde financière', () => {
   it('le contrôleur renvoie 409 pour ce ConflictError', async () => {
     mockPrisma.ownerAccount.count.mockResolvedValue(1);
     const res: any = { status: jest.fn().mockReturnThis(), json: jest.fn() };
-    const req: any = { params: { contactId: 'c1' }, user: { userId: 'u1' }, crmTenantId: 't1' };
-    await deleteContactHandler(req, res);
+    const req: any = {
+      params: { contactId: 'c1' },
+      user: { userId: 'u1' },
+      crmTenantId: 't1',
+      method: 'DELETE',
+      path: '/'
+    };
+    await deleteContactHandler(req, res, (err?: unknown) => {
+      if (err) errorHandler(err as Error, req, res, () => undefined);
+    });
     expect(res.status).toHaveBeenCalledWith(409);
   });
 });

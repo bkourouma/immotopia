@@ -32,6 +32,7 @@ import rentalOnlineReviewRoutes from './routes/rental-online-review-routes';
 import rentalPaymentReminderRoutes from './routes/rental-payment-reminder-routes';
 import tenantPortalDeclaredPaymentRoutes from './routes/tenant-portal-declared-payment-routes';
 import documentRoutes from './routes/document-routes';
+import documentGeneratorRoutes from './routes/document-generator-routes';
 import aiRoutes from './routes/ai-routes';
 import financeRoutes from './routes/finance-routes';
 import financeSuppliersRoutes from './routes/finance-suppliers-routes';
@@ -285,6 +286,9 @@ app.use('/api/auth', authRoutes);
 // reject anything without a tenant id in the path. /api/admin is platform-wide,
 // so it has to be mounted before them or the whole back-office answers 400.
 app.use('/api/admin', adminRoutes);
+// Journal des notifications, toutes agences (super-admin) : plateforme, donc AVANT les routeurs d'agence
+// montes sur /api dont le requireTenantAccess nu repondait « Tenant ID requis. » (COM-02).
+app.use('/api', platformNotificationRoutes);
 app.use('/api/platform/ai-settings', platformAiSettingsRoutes); // Réglage ImmoCopilot (super-admin)
 app.use('/api/roles', roleRoutes);
 app.use('/api/signatures', signatureRoutes); // Signature electronique, cote agence (spec 044)
@@ -305,6 +309,7 @@ app.use('/api', rentalDeclaredPaymentRoutes); // Paiement de loyer declare, cote
 app.use('/api', rentalOnlineReviewRoutes); // Paiement de loyer en ligne : verification et reversements
 app.use('/api', rentalPaymentReminderRoutes); // Relances de paiement de loyer
 app.use('/api/tenants', documentRoutes); // Document routes are tenant-scoped
+app.use('/api/tenants', documentGeneratorRoutes); // Générateur de documents : catalogue, génération, historique
 app.use('/api/tenants/:tenantId/ai', aiRoutes); // Assistant ImmoCopilot (SSE, confirmation de proposition)
 app.use('/api', financeRoutes); // Finance : balances, releves, campagnes de facturation
 app.use('/api', financeSuppliersRoutes); // Finance lot 2 : fournisseurs, factures, reglements
@@ -383,7 +388,6 @@ app.use('/api', tenantAuditRoutes); // Journal d'activite de l'agence (tenant-sc
 app.use('/api', helpFeedbackTenantRoutes); // Avis d'aide d'une agence (aide interne, lot A) : apres le garde d'abonnement
 app.use('/api', notificationRoutes); // Notifications persistantes de l'utilisateur (tenant-scoped)
 app.use('/api', notificationAdminRoutes); // Journal des notifications de l'agence (TENANT_NOTIFICATIONS_ADMIN)
-app.use('/api', platformNotificationRoutes); // Journal des notifications, toutes agences (super-admin)
 app.use('/api', messagingRoutes); // Messagerie interne agence / clients portail (tenant-scoped)
 app.use('/api', managementFeeRoutes); // Honoraires de gestion : conditions, gestionnaires, commissions
 app.use('/api', ownerAccountRoutes); // Comptes proprietaires et reversements (agence et portail)

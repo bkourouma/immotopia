@@ -20,7 +20,22 @@ jest.mock('../../src/services/platform-payment-service', () => ({
   reconcilePlatformCheckoutPublic: jest.fn(),
   recordPlatformSimulatedOutcome: jest.fn()
 }));
-jest.mock('../../src/lib/payment-gateway/platform-account', () => ({ platformReturnUrl: jest.fn() }));
+const platformReturnUrl = jest.fn();
+jest.mock('../../src/lib/payment-gateway/platform-account', () => ({
+  platformReturnUrl: (...a: any[]) => platformReturnUrl(...a)
+}));
+const findSyndicSimulatorCheckout = jest.fn();
+const reconcileSyndicCheckoutPublic = jest.fn();
+const recordSyndicSimulatedOutcome = jest.fn();
+jest.mock('../../src/lib/syndics/online-payment/checkout-reconcile', () => ({
+  findSyndicSimulatorCheckout: (...a: any[]) => findSyndicSimulatorCheckout(...a),
+  reconcileSyndicCheckoutPublic: (...a: any[]) => reconcileSyndicCheckoutPublic(...a),
+  recordSyndicSimulatedOutcome: (...a: any[]) => recordSyndicSimulatedOutcome(...a)
+}));
+const syndicCheckoutReturnUrl = jest.fn();
+jest.mock('../../src/lib/syndics/online-payment/checkout-start', () => ({
+  syndicCheckoutReturnUrl: (...a: any[]) => syndicCheckoutReturnUrl(...a)
+}));
 
 const findSimulatorCheckout = jest.fn();
 const reconcileCheckoutPublic = jest.fn();
@@ -33,13 +48,16 @@ jest.mock('../../src/lib/payment-gateway/checkout', () => ({
 }));
 
 import { simulatorActionHandler } from '../../src/controllers/payment-gateway-public-controller';
+import * as platformService from '../../src/services/platform-payment-service';
 
 const CODE = 'IMT-abcdefghij0123456789';
+const PLATFORM_CODE = 'IMP-abcdefghij0123456789';
+const SYNDIC_CODE = 'IMS-abcdefghij0123456789';
 const base = env.FRONTEND_URL.replace(/\/$/, '');
 
-async function runAction(outcome: string): Promise<{ status: number; url: string }> {
+async function runAction(outcome: string, code = CODE): Promise<{ status: number; url: string }> {
   return new Promise((resolve, reject) => {
-    const req = { params: { codePaiement: CODE, outcome } } as unknown as Request;
+    const req = { params: { codePaiement: code, outcome } } as unknown as Request;
     const res = { redirect: (status: number, url: string) => resolve({ status, url }) } as unknown as Response;
     simulatorActionHandler(req, res, (error?: unknown) => (error ? reject(error) : undefined));
   });
@@ -76,5 +94,82 @@ describe('simulatorActionHandler — redirection finale', () => {
     reconcileCheckoutPublic.mockRejectedValue(new Error('réseau'));
 
     await expect(runAction('failed')).resolves.toMatchObject({ status: 303 });
+  });
+
+  it('un paiement déjà SUCCESS n’est pas réécrit : /success puis /failed reste idempotent', async () => {
+    findSimulatorCheckout.mockResolvedValue({
+      codePaiement: CODE,
+      tenantId: 'tenant-a',
+      secureLinkId: null,
+      status: 'SUCCESS'
+    });
+
+    const result = await runAction('failed');
+
+    expect(result).toEqual({ status: 303, url: `${base}/tenant/payments?paiement=${CODE}` });
+    expect(recordSimulatedOutcome).not.toHaveBeenCalled();
+    expect(reconcileCheckoutPublic).not.toHaveBeenCalled();
+  });
+
+  it('un paiement encore PENDING enregistre bien l’issue choisie', async () => {
+    findSimulatorCheckout.mockResolvedValue({
+      codePaiement: CODE,
+      tenantId: 'tenant-a',
+      secureLinkId: null,
+      status: 'PENDING'
+    });
+
+    await runAction('success');
+
+    expect(recordSimulatedOutcome).toHaveBeenCalledTimes(1);
+  });
+});
+
+const findPlatformSimulatorCheckout = platformService.findPlatformSimulatorCheckout as jest.Mock;
+const reconcilePlatformCheckoutPublic = platformService.reconcilePlatformCheckoutPublic as jest.Mock;
+const recordPlatformSimulatedOutcome = platformService.recordPlatformSimulatedOutcome as jest.Mock;
+
+describe('simulatorActionHandler — paiement déjà SUCCESS (abonnement et charges)', () => {
+  it('abonnement : /success puis /failed ne réécrit pas l’issue', async () => {
+    findPlatformSimulatorCheckout.mockResolvedValue({ tenantId: 'tenant-a', status: 'SUCCESS' });
+    platformReturnUrl.mockReturnValue('https://app.test/retour-abonnement');
+
+    const result = await runAction('failed', PLATFORM_CODE);
+
+    expect(result).toEqual({ status: 303, url: 'https://app.test/retour-abonnement' });
+    expect(recordPlatformSimulatedOutcome).not.toHaveBeenCalled();
+    expect(reconcilePlatformCheckoutPublic).not.toHaveBeenCalled();
+  });
+
+  it('abonnement encore PENDING : l’issue est enregistrée', async () => {
+    findPlatformSimulatorCheckout.mockResolvedValue({ tenantId: 'tenant-a', status: 'PENDING' });
+    platformReturnUrl.mockReturnValue('https://app.test/retour-abonnement');
+    reconcilePlatformCheckoutPublic.mockResolvedValue(null);
+
+    await runAction('success', PLATFORM_CODE);
+
+    expect(recordPlatformSimulatedOutcome).toHaveBeenCalledTimes(1);
+    expect(reconcilePlatformCheckoutPublic).toHaveBeenCalledWith(PLATFORM_CODE);
+  });
+
+  it('charges de copropriété : /success puis /failed ne réécrit pas l’issue', async () => {
+    findSyndicSimulatorCheckout.mockResolvedValue({ id: 's1', tenantId: 'tenant-a', status: 'SUCCESS' });
+    syndicCheckoutReturnUrl.mockReturnValue('https://app.test/retour-charges');
+
+    const result = await runAction('failed', SYNDIC_CODE);
+
+    expect(result).toEqual({ status: 303, url: 'https://app.test/retour-charges' });
+    expect(recordSyndicSimulatedOutcome).not.toHaveBeenCalled();
+    expect(reconcileSyndicCheckoutPublic).not.toHaveBeenCalled();
+  });
+
+  it('charges de copropriété encore PENDING : l’issue est enregistrée', async () => {
+    findSyndicSimulatorCheckout.mockResolvedValue({ id: 's1', tenantId: 'tenant-a', status: 'PENDING' });
+    syndicCheckoutReturnUrl.mockReturnValue('https://app.test/retour-charges');
+    reconcileSyndicCheckoutPublic.mockResolvedValue(null);
+
+    await runAction('failed', SYNDIC_CODE);
+
+    expect(recordSyndicSimulatedOutcome).toHaveBeenCalledTimes(1);
   });
 });

@@ -21,7 +21,11 @@ export const taxProfileSchema = z
     country: z.enum(FISCAL_COUNTRIES).nullish(),
     builtStatus: z.enum(TAX_PROPERTY_KINDS).nullish(),
     occupancy: z.enum(TAX_OCCUPANCIES).nullish(),
-    declaredRentalValue: z.coerce.number().min(0).nullish(),
+    declaredRentalValue: z.coerce
+      .number()
+      .min(0)
+      .max(999_999_999_999.99, 'Le montant dépasse le maximum autorisé (999 999 999 999,99).')
+      .nullish(),
     exemptUntilYear: z.coerce.number().int().min(2000).max(2100).nullish(),
     exemptionReason: z.string().trim().max(300).nullish(),
     notes: z.string().trim().max(2000).nullish()

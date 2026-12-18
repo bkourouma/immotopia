@@ -16,6 +16,7 @@ import {
 } from '@prisma/client';
 import { BadRequestError, NotFoundError } from '../middleware/error-middleware';
 import { t } from '../i18n';
+import { propertyStatusLabel } from '../lib/patrimoine/export/labels';
 import { sendPropertyPublishedGroupBroadcast } from './whatsapp-group-automation-service';
 
 /**
@@ -163,7 +164,11 @@ export async function validatePublicationRequirements(propertyId: string): Promi
     PropertyStatus.UNDER_OFFER
   ];
   if (!allowedStatuses.includes(property.status)) {
-    errors.push(t('Le statut du bien doit être : {{statuts}}', { statuts: allowedStatuses.join(', ') }));
+    errors.push(
+      t('Le statut du bien doit être : {{statuts}}', {
+        statuts: allowedStatuses.map(statut => propertyStatusLabel(statut)).join(', ')
+      })
+    );
   }
 
   // Required documents must be valid

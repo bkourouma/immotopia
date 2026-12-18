@@ -50,34 +50,59 @@ describe('rôle réservé', () => {
     expect(RESERVED_ROLE_KEYS).toEqual([PERSONAL_SPACE_OWNER_ROLE_KEY]);
   });
 
-  it('invitation avec roleIds:[rôle réservé] -> 400 (même message qu’un rôle inconnu)', async () => {
+  // Profils d'utilisateurs (lot 2) : un rôle hors périmètre d'agence lève
+  // désormais 404 « Profil introuvable. » (avant : 400 « Un ou plusieurs roles
+  // sont introuvables. »), la même réponse qu'un rôle inconnu.
+  it('invitation avec roleIds:[rôle réservé] -> 404 (même message qu’un rôle inconnu)', async () => {
     mockPrisma.role.findMany.mockResolvedValue([
-      { id: 'r-owner', scope: 'TENANT', key: PERSONAL_SPACE_OWNER_ROLE_KEY }
+      {
+        id: 'r-owner',
+        scope: 'TENANT',
+        key: PERSONAL_SPACE_OWNER_ROLE_KEY,
+        name: 'Owner',
+        tenantId: null,
+        permissions: []
+      }
     ]);
     await expect(
       inviteCollaborator({ email: 'x@example.com', tenantId: 't1', roleIds: ['r-owner'], invitedByUserId: 'a' })
-    ).rejects.toMatchObject({ statusCode: 400, message: 'Un ou plusieurs roles sont introuvables.' });
+    ).rejects.toMatchObject({ statusCode: 404, message: 'Profil introuvable.' });
   });
 
-  it('invitation avec un rôle d’agence ordinaire : le contrôle de rôles passe (pas de 400 « introuvables »)', async () => {
-    mockPrisma.role.findMany.mockResolvedValue([{ id: 'r-agent', scope: 'TENANT', key: 'TENANT_AGENT' }]);
+  it('invitation avec un rôle d’agence ordinaire : le contrôle de rôles passe (pas de 404 « introuvable »)', async () => {
+    mockPrisma.role.findMany.mockResolvedValue([
+      { id: 'r-agent', scope: 'TENANT', key: 'TENANT_AGENT', name: 'Agent', tenantId: null, permissions: [] }
+    ]);
     await expect(
       inviteCollaborator({ email: 'x@example.com', tenantId: 't1', roleIds: ['r-agent'], invitedByUserId: 'a' })
-    ).rejects.not.toMatchObject({ message: 'Un ou plusieurs roles sont introuvables.' });
+    ).rejects.not.toMatchObject({ message: 'Profil introuvable.' });
   });
 
-  it('PATCH des rôles d’un membre avec le rôle réservé -> refusé (la requête exclut les clés réservées)', async () => {
-    // Le filtre `notIn` fait que le rôle réservé n'est pas trouvé : le décompte diffère -> erreur.
+  // Lot 2 : updateMemberRoles passe par findAssignableRolesOrThrow ; un rôle réservé
+  // n'est pas trouvé dans le périmètre -> 404 « Profil introuvable. » (avant : 400 « invalides »).
+  it('PATCH des rôles d’un membre avec le rôle réservé -> 404 (le périmètre exclut les clés réservées)', async () => {
     mockPrisma.role.findMany.mockResolvedValue([]);
-    await expect(updateMemberRoles('u1', 't1', { roleIds: ['r-owner'] } as any, 'actor')).rejects.toThrow(/invalides/);
-    expect(mockPrisma.role.findMany).toHaveBeenCalledWith({
-      where: expect.objectContaining({ key: { notIn: RESERVED_ROLE_KEYS } })
+    await expect(updateMemberRoles('u1', 't1', { roleIds: ['r-owner'] } as any, 'actor')).rejects.toMatchObject({
+      statusCode: 404,
+      message: 'Profil introuvable.'
     });
+    expect(mockPrisma.role.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [
+            { id: { in: ['r-owner'] } },
+            expect.objectContaining({ key: { notIn: [...RESERVED_ROLE_KEYS] }, scope: 'TENANT' })
+          ]
+        }
+      })
+    );
     expect(mockPrisma.userRole.deleteMany).not.toHaveBeenCalled();
   });
 
   it('PATCH des autres rôles : le rôle réservé du membre est conservé (deleteMany l’exclut)', async () => {
-    mockPrisma.role.findMany.mockResolvedValue([{ id: 'r-agent' }]);
+    mockPrisma.role.findMany.mockResolvedValue([
+      { id: 'r-agent', scope: 'TENANT', key: 'TENANT_AGENT', name: 'Agent', tenantId: null, permissions: [] }
+    ]);
     // La relecture finale (getMemberById) n'est pas simulée : seule l'écriture compte ici.
     await updateMemberRoles('u1', 't1', { roleIds: ['r-agent'] } as any, 'actor').catch(() => undefined);
     expect(mockPrisma.userRole.deleteMany).toHaveBeenCalledWith({

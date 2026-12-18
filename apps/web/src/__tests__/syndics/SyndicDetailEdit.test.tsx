@@ -251,6 +251,7 @@ const baseSyndicate = {
 
 function mockGetHandlers() {
   mockApiClient.get.mockImplementation((url: string) => {
+    if (url === MENU_ACCESS_ME_URL) return menuAccessSansRestriction();
     if (url === '/tenants/tenant-1/syndics/syndic-1') {
       return Promise.resolve({ data: { success: true, data: baseSyndicate } });
     }
@@ -270,6 +271,13 @@ function mockGetHandlers() {
     return Promise.reject(new Error(`Unhandled GET ${url}`));
   });
 }
+
+// Lecture des droits réussie, sans restriction : un échec masquerait les actions d'écriture.
+const MENU_ACCESS_ME_URL = '/roles/menu-access/me';
+const menuAccessSansRestriction = () =>
+  Promise.resolve({
+    data: { success: true, data: { disabledMenuKeys: [], enabledMenuKeys: [], permissionKeys: null } }
+  });
 
 describe('SyndicDetail — modification de la copropriété', () => {
   beforeEach(() => {

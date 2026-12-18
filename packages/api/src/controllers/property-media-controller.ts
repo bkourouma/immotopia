@@ -9,6 +9,7 @@ import {
 import { PropertyMediaType } from '@prisma/client';
 import { asyncHandler, BadRequestError } from '../middleware/error-middleware';
 import { parseEnumParam, parseIntParam } from '../utils/query-params';
+import { t } from '../i18n';
 
 /**
  * Reference implementation of the target controller shape:
@@ -76,7 +77,7 @@ export const reorderMediaHandler = asyncHandler(async (req: Request, res: Respon
 
   await reorderMedia(propertyId, tenantId, mediaOrders, userId);
 
-  res.json({ success: true, message: 'Media reordered successfully' });
+  res.json({ success: true, message: t('Ordre des médias mis à jour.') });
 });
 
 /**

@@ -20,8 +20,8 @@ import {
   SafetyCertificateOutlined,
   BookOutlined
 } from '@ant-design/icons';
-import { Property, PropertyMedia, PropertyMediaType } from '../../types/property-types';
-import { getProperty } from '../../services/property-service';
+import { Property, PropertyMedia, PropertyMediaType, PropertyTypeTemplate } from '../../types/property-types';
+import { getProperty, getTemplate } from '../../services/property-service';
 import apiClient from '../../utils/api-client';
 import { useAuth } from '../../hooks/useAuth';
 import { useAgencyFeatures } from '../../hooks/useAgencyFeatures';
@@ -40,12 +40,11 @@ import { PropertyMandatesTab } from '../../components/properties/PropertyMandate
 import { API_URL } from '../../config/api';
 import { switchPropertyTab, withTabLifecycle } from './property-detail-tabs';
 
-import { PageHeader, StateBlock, StatusTag, SkeletonDetail } from '../../components/primitives';
+import { PageHeader, StateBlock, StatusTag, SkeletonDetail, formatMoney } from '../../components/primitives';
 import { apiErrorText } from '../../components/properties/property-api-errors';
 import { HelpButton, HelpSectionTitle, helpAnchor } from '../../help';
 import { t } from '../../i18n/t';
 import { localizedRecord } from '../../i18n/localized';
-import { activeLocale } from '../../i18n/format';
 
 const PropertyInsuranceTab = lazy(() =>
   import('../../components/insurance/PropertyInsuranceTab').then(m => ({ default: m.PropertyInsuranceTab }))
@@ -189,6 +188,52 @@ function descriptionUtile(description?: string): string {
   return description.replace(MOTIF_PROPRIETAIRE, '').trim();
 }
 
+/** Clés de `typeSpecificData` non affichées comme caractéristiques du gabarit. */
+const CLES_SPECIFIQUES_IGNOREES = new Set([
+  'commune',
+  'region',
+  'country',
+  'communeId',
+  'regionId',
+  'countryId',
+  'pointsOfInterest',
+  'commissionMode',
+  'commissionAmount',
+  'generalCondition',
+  'standing',
+  'constructionYear',
+  'deposit'
+]);
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Libellé lisible d'une valeur de liste du gabarit (codes techniques). */
+function libelleOption(valeur: string): string {
+  const options: Record<string, string> = {
+    NORTH: t('Nord'),
+    SOUTH: t('Sud'),
+    EAST: t('Est'),
+    WEST: t('Ouest'),
+    GARAGE_1: t('Garage : 1 véhicule'),
+    GARAGE_2: t('Garage : 2 véhicules'),
+    SHOWER: t('Douche'),
+    BATHTUB: t('Baignoire'),
+    PRIVATE: t('Privée'),
+    SHARED: t('Partagée'),
+    NONE: t('Aucune')
+  };
+  return options[valeur] || valeur;
+}
+
+/** `bathroom_type` → « Bathroom type », faute de libellé dans le gabarit. */
+function cleLisible(cle: string): string {
+  const texte = cle
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+    .trim();
+  return texte.charAt(0).toUpperCase() + texte.slice(1);
+}
+
 /** Un chiffre clé du bandeau de synthèse. */
 const ChiffreCle: React.FC<{ valeur: React.ReactNode; libelle: string }> = ({ valeur, libelle }) => (
   <div>
@@ -224,6 +269,27 @@ export const PropertyDetail: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [newsletterModalOpen, setNewsletterModalOpen] = useState(false);
+  const [gabarit, setGabarit] = useState<PropertyTypeTemplate | null>(null);
+
+  // Libellés des caractéristiques spécifiques : ceux du gabarit du type de
+  // bien. Sans gabarit (échec ou type sans modèle), la fiche retombe sur des
+  // libellés tirés des clés.
+  const typeDuBien = property?.propertyType;
+  useEffect(() => {
+    if (!typeDuBien) return undefined;
+    let annule = false;
+    (async () => {
+      try {
+        const charge = await getTemplate(typeDuBien);
+        if (!annule) setGabarit(charge);
+      } catch {
+        if (!annule) setGabarit(null);
+      }
+    })();
+    return () => {
+      annule = true;
+    };
+  }, [typeDuBien]);
 
   useEffect(() => {
     if (effectiveTenantId && id) {
@@ -282,8 +348,9 @@ export const PropertyDetail: React.FC = () => {
 
   const formatPrice = (price?: number, currency?: string, propertyType?: string) => {
     if (!price) return propertyType === 'IMMEUBLE' ? '' : t('Prix sur demande');
-    const formatted = new Intl.NumberFormat(activeLocale()).format(price);
-    return `${formatted} ${currency || 'XOF'}`;
+    // Même formateur que la liste des biens : le franc CFA s'écrit « FCFA »
+    // quel que soit le code stocké (XOF, CFA).
+    return formatMoney(price, { currency });
   };
 
   if (!effectiveTenantId) {
@@ -348,6 +415,35 @@ export const PropertyDetail: React.FC = () => {
       : null
   ].filter(Boolean) as DescriptionsProps['items'];
 
+  /**
+   * Caractéristiques saisies à l'étape « Spécificités » (`typeSpecificData`) :
+   * valeurs vides ignorées, booléens en Oui/Non, jamais d'identifiant brut.
+   */
+  const specifiques = (property.typeSpecificData || {}) as Record<string, unknown>;
+  const champsGabarit = new Map<string, { label?: string; unit?: string }>();
+  (gabarit?.fieldDefinitions || []).forEach(champ => champsGabarit.set(champ.key, champ as any));
+  const deja = new Set((caracteristiques || []).map(item => String(item?.label).toLowerCase()));
+  Object.entries(specifiques).forEach(([cle, valeur]) => {
+    if (CLES_SPECIFIQUES_IGNOREES.has(cle) || /Id$/.test(cle)) return;
+    if (valeur === null || valeur === undefined || valeur === '') return;
+    if (Array.isArray(valeur) && valeur.length === 0) return;
+    let texte: string;
+    if (typeof valeur === 'boolean') texte = valeur ? t('Oui') : t('Non');
+    else if (Array.isArray(valeur)) texte = valeur.map(element => libelleOption(String(element))).join(', ');
+    else if (typeof valeur === 'object') return;
+    else texte = libelleOption(String(valeur));
+    if (UUID.test(texte)) return;
+    const champ = champsGabarit.get(cle);
+    const libelle = champ?.label || cleLisible(cle);
+    if (deja.has(libelle.toLowerCase())) return;
+    deja.add(libelle.toLowerCase());
+    caracteristiques!.push({
+      key: `specifique-${cle}`,
+      label: libelle,
+      children: champ?.unit && typeof valeur === 'number' ? `${texte} ${champ.unit}` : texte
+    });
+  });
+
   const informations: DescriptionsProps['items'] = [
     { key: 'reference', label: t('Référence'), children: property.internalReference || '—' },
     {
@@ -398,6 +494,16 @@ export const PropertyDetail: React.FC = () => {
   const localisation: DescriptionsProps['items'] = [
     { key: 'address', label: t('Adresse'), children: property.address || '—' },
     property.locationZone ? { key: 'zone', label: t('Zone'), children: property.locationZone } : null,
+    ...(
+      [
+        ['commune', t('Commune')],
+        ['region', t('Région')],
+        ['country', t('Pays')]
+      ] as const
+    ).map(([cle, libelle]) => {
+      const valeur = specifiques[cle];
+      return typeof valeur === 'string' && valeur.trim() ? { key: cle, label: libelle, children: valeur } : null;
+    }),
     property.latitude && property.longitude
       ? {
           key: 'gps',

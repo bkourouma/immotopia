@@ -56,6 +56,7 @@ import { appendThirdPartyMovementTx } from './ledger';
 import { roundMoneyXof } from './money';
 import { toAmountOrZero } from './types';
 import { ensureDefaultTreasuryAccountTx } from '../treasury/accounts';
+import { assertTreasuryCanPayTx } from '../treasury/balance';
 import type {
   CreateEmployeeTx,
   CreateSalaryNoteTx,
@@ -86,6 +87,8 @@ interface OperationalAccounts {
   personnelPayableAccountId: string;
   /** Caisse : la même trésorerie que partout ailleurs, résolue par `treasury/accounts.ts`. */
   cashAccountId: string;
+  /** Libellé du compte de caisse, pour le message de refus de solde insuffisant. */
+  cashLabel: string;
 }
 
 /**
@@ -116,7 +119,8 @@ async function resolveOperationalAccounts(
     journalId,
     personnelExpenseAccountId: exiger('661'),
     personnelPayableAccountId: exiger('422'),
-    cashAccountId: cashTreasury.chartOfAccountId
+    cashAccountId: cashTreasury.chartOfAccountId,
+    cashLabel: cashTreasury.label
   };
 }
 
@@ -599,16 +603,23 @@ export const validateSalaryPaymentTx: ValidateSalaryPaymentTx = async (
   // D'où sort l'argent : le compte de trésorerie désigné à la saisie, sinon la
   // caisse par défaut. Un compte disparu ou d'une autre agence : introuvable.
   let creditAccountId = accounts.cashAccountId;
+  let creditLabel = accounts.cashLabel;
   if (payment.treasuryAccountId) {
     const treasury = await tx.treasuryAccount.findFirst({
       where: { id: payment.treasuryAccountId, tenantId },
-      select: { id: true, chartOfAccountId: true }
+      select: { id: true, chartOfAccountId: true, label: true }
     });
     if (!treasury) {
       throw notFound('Compte de trésorerie introuvable');
     }
     creditAccountId = treasury.chartOfAccountId;
+    creditLabel = treasury.label;
   }
+
+  // Pas de sortie a decouvert : meme regle que les reglements fournisseurs
+  // (BUG-2026-09-29-003, recette F2 FIN-05), sous verrou du compte, dans la
+  // transaction qui poste l'ecriture.
+  await assertTreasuryCanPayTx(tx, tenantId, { chartOfAccountId: creditAccountId, label: creditLabel }, amount);
 
   // Journal : débit des rémunérations dues (422), crédit du compte de trésorerie (571 par défaut) —
   // la dette envers l'employé s'éteint, la trésorerie sort.
