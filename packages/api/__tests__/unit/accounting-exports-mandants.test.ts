@@ -3,6 +3,7 @@
  * propriétaire, grand livre d'un propriétaire, balance auxiliaire paginée.
  * Prisma est mocké ; les agrégats sont fournis tels que Postgres les rendrait.
  */
+export {};
 
 const mockPrisma = {
   agencyFinanceSettings: { findUnique: jest.fn() },

@@ -2,6 +2,7 @@
  * Unit tests for payment allocation algorithm
  * Tests priority-based allocation: oldest overdue first, then earliest due date
  */
+export {};
 
 describe('Payment Allocation Algorithm', () => {
   describe('Priority Sorting', () => {
@@ -49,8 +50,3 @@ describe('Payment Allocation Algorithm', () => {
     });
   });
 });
-
-
-
-
-

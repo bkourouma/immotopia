@@ -7,6 +7,7 @@
  * montant et laisserait l'écart au compte : le locataire devrait un loyer
  * qu'on vient d'annuler.
  */
+export {};
 
 jest.mock('../../src/utils/database', () => ({ prisma: {} }));
 
