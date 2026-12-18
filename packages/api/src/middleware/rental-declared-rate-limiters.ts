@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import { t } from '../i18n';
+import { clientIpKey } from './rate-limit-middleware';
 
 /**
  * Limiteurs du paiement locatif déclaré (contrat 049, §1.3, §1.5, §1.6).
@@ -18,7 +19,7 @@ function handler(_req: Request, res: Response): void {
 
 function portalKey(req: Request): string {
   const portal = req.tenantPortal;
-  return portal ? `${portal.tenantId}:${portal.tenantClientId}` : `ip:${req.ip ?? 'inconnue'}`;
+  return portal ? `${portal.tenantId}:${portal.tenantClientId}` : `ip:${clientIpKey(req)}`;
 }
 
 function managerKey(req: Request): string {
