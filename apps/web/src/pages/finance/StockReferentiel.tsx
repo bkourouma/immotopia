@@ -1153,6 +1153,7 @@ export const StockReferentiel: React.FC = () => {
             <Input
               id="article-reference"
               autoFocus
+              maxLength={100}
               value={saisieCreation.reference}
               onChange={event => setSaisieCreation({ ...saisieCreation, reference: event.target.value })}
               placeholder={t('Ex. CIM-42')}
@@ -1166,6 +1167,7 @@ export const StockReferentiel: React.FC = () => {
             <label htmlFor="article-designation">{t('Désignation')}</label>
             <Input
               id="article-designation"
+              maxLength={200}
               value={saisieCreation.label}
               onChange={event => setSaisieCreation({ ...saisieCreation, label: event.target.value })}
               placeholder={t('Ex. Ciment CPJ 42,5')}
@@ -1178,6 +1180,7 @@ export const StockReferentiel: React.FC = () => {
                 « fût ». */}
             <Input
               id="article-unite"
+              maxLength={30}
               value={saisieCreation.unit}
               onChange={event => setSaisieCreation({ ...saisieCreation, unit: event.target.value })}
               placeholder={t('Ex. sac, tonne, barre, m³')}
@@ -1192,6 +1195,7 @@ export const StockReferentiel: React.FC = () => {
             <label htmlFor="article-famille">{t('Famille (facultatif)')}</label>
             <Input
               id="article-famille"
+              maxLength={100}
               value={saisieCreation.category}
               onChange={event => setSaisieCreation({ ...saisieCreation, category: event.target.value })}
               placeholder={t('Ex. Gros œuvre')}
@@ -1387,6 +1391,7 @@ export const StockReferentiel: React.FC = () => {
             <Input
               id="lieu-libelle"
               autoFocus
+              maxLength={200}
               onPressEnter={() => {
                 if (peutCreerLieu && !creationLieuEnCours) void creerLieu();
               }}

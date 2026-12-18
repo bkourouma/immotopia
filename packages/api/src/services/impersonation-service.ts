@@ -150,7 +150,8 @@ export async function listImpersonationTargets(tenantId: string): Promise<Impers
       fullName: member.user.fullName,
       kind: 'MEMBER',
       roleLabel: (rolesByUser.get(member.user.id) ?? []).sort().join(', ') || null,
-      isActive: member.user.isActive,
+      // Statut de l'accès à l'agence, pas seulement du compte (P6-07).
+      isActive: member.user.isActive && member.status === MembershipStatus.ACTIVE,
       canImpersonate: reason === undefined,
       ...(reason ? { reason } : {})
     });

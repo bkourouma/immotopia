@@ -150,3 +150,42 @@ describe('consolidateHoldings', () => {
     expect(totals.latentCapitalGain).toBe(15_000_000 - 12_000_000);
   });
 });
+
+describe('consolidateHoldings — arrondi à 2 décimales', () => {
+  it('ne renvoie plus de flottants du type 9414644.799999997', () => {
+    const { totals, properties } = consolidateHoldings([
+      {
+        propertyId: 'p1',
+        title: 'Bien 1',
+        internalReference: 'REF-1',
+        sharePercent: 33.33,
+        pending: false,
+        yieldInput: yieldInput({
+          annualRent: 12_345_678.9,
+          currentValue: 634_262_093.9,
+          annualExpenses: 1_111_111.11,
+          annualLoanPayments: 987_654.32
+        }),
+        outstandingDebt: 28_251_400.4
+      }
+    ]);
+    const decimals = (value: number) => (String(value).split('.')[1] ?? '').length;
+    for (const value of [
+      properties[0].estimatedValue,
+      properties[0].outstandingDebt,
+      properties[0].annualRent,
+      properties[0].annualCashFlow,
+      totals.estimatedValue,
+      totals.outstandingDebt,
+      totals.netEquity,
+      totals.annualRent,
+      totals.annualExpenses,
+      totals.annualLoanPayments,
+      totals.annualCashFlow,
+      totals.latentCapitalGain ?? 0
+    ]) {
+      expect(decimals(value)).toBeLessThanOrEqual(2);
+    }
+    expect(properties[0].estimatedValue).toBeCloseTo(634_262_093.9 * 0.3333, 2);
+  });
+});

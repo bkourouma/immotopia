@@ -11,6 +11,7 @@ import { DEFAULT_WITHHOLDING_ACCOUNT, getAgencyFinanceSettings } from '../settin
 import { ensureChartAccountTx, ensureDefaultTreasuryAccountTx, journalForKind } from './accounts';
 import { assertTreasuryCanPayTx } from './balance';
 import { escapeLike } from '../../utils/like-escape';
+import { t } from '../../i18n';
 
 /**
  * Trésorerie de l'agence — lot 10 (conformité SYSCOHADA).
@@ -104,7 +105,7 @@ export async function listAccounts(tenantId: string): Promise<TreasuryAccountDto
   return accounts.map(a => toAccountDto(a, balances.get(a.chartOfAccountId) ?? 0));
 }
 
-const optionalText = (max: number) =>
+export const optionalText = (max: number) =>
   z
     .string()
     .trim()
@@ -128,7 +129,12 @@ const ACCOUNT_NUMBER_PREFIXES: Record<TreasuryAccountKind, string[]> = {
 function assertAccountNumberMatchesKind(kind: TreasuryAccountKind, accountNumber: string) {
   const prefixes = ACCOUNT_NUMBER_PREFIXES[kind];
   if (!prefixes.some(prefix => accountNumber.startsWith(prefix))) {
-    throw badRequest(`Le numéro de compte doit commencer par ${prefixes.join(' ou ')} pour la nature ${kind}`);
+    throw badRequest(
+      t('Le numéro de compte doit commencer par {{prefixes}} pour la nature {{nature}}', {
+        prefixes: prefixes.join(' ou '),
+        nature: kind
+      })
+    );
   }
 }
 
@@ -150,7 +156,8 @@ export async function createAccount(tenantId: string, body: unknown): Promise<Tr
     where: { tenantId, accountNumber: input.accountNumber },
     select: { id: true }
   });
-  if (already) throw conflict(`Un compte de trésorerie porte déjà le numéro ${input.accountNumber}`);
+  if (already)
+    throw conflict(t('Un compte de trésorerie porte déjà le numéro {{numero}}', { numero: input.accountNumber }));
 
   const created = await prisma.$transaction(async tx => {
     const chartOfAccountId = await ensureChartAccountTx(tx, tenantId, input.accountNumber, input.label, 'ASSET');
@@ -211,7 +218,28 @@ export async function patchAccount(tenantId: string, accountId: string, body: un
     }
   }
 
+  // Un compte désactivé ne peut pas porter le « défaut » de sa nature (recette F1, FIN-03).
+  const willBeActive = input.isActive ?? account.isActive;
+  if (input.isDefault && !willBeActive) {
+    throw badRequest(t('Un compte désactivé ne peut pas être le compte par défaut de sa nature.'));
+  }
+
   const updated = await prisma.$transaction(async tx => {
+    const sameGroup = {
+      tenantId,
+      kind: account.kind,
+      ...(account.kind === TreasuryAccountKind.MOBILE_MONEY ? { mmOperator: account.mmOperator } : {})
+    };
+    if (!willBeActive && account.isDefault) {
+      // Le défaut passe au plus ancien autre compte actif du même groupe.
+      const successor = await tx.treasuryAccount.findFirst({
+        where: { ...sameGroup, isActive: true, id: { not: account.id } },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true }
+      });
+      if (successor)
+        await tx.treasuryAccount.update({ where: { id: successor.id, tenantId }, data: { isDefault: true } });
+    }
     if (input.isDefault) {
       await tx.treasuryAccount.updateMany({
         where: {
@@ -232,7 +260,7 @@ export async function patchAccount(tenantId: string, accountId: string, body: un
         ...(input.label !== undefined ? { label: input.label } : {}),
         ...(input.bankName !== undefined ? { bankName: input.bankName } : {}),
         ...(input.bankAccountRef !== undefined ? { bankAccountRef: input.bankAccountRef } : {}),
-        ...(input.isDefault !== undefined ? { isDefault: input.isDefault } : {}),
+        ...(!willBeActive ? { isDefault: false } : input.isDefault !== undefined ? { isDefault: input.isDefault } : {}),
         ...(input.isActive !== undefined ? { isActive: input.isActive } : {})
       }
     });
@@ -256,7 +284,7 @@ async function userNames(ids: Array<string | null | undefined>): Promise<Map<str
   return new Map(users.map(u => [u.id, u.fullName || u.email]));
 }
 
-async function accountLabels(tenantId: string, ids: string[]): Promise<Map<string, string>> {
+export async function accountLabels(tenantId: string, ids: string[]): Promise<Map<string, string>> {
   const unique = Array.from(new Set(ids));
   if (!unique.length) return new Map();
   const accounts = await prisma.treasuryAccount.findMany({
@@ -312,36 +340,36 @@ function toTransferDto(row: TransferRow, labels: Map<string, string>, names: Map
 }
 
 /** Vrai si `v` (AAAA-MM-JJ) est un vrai jour du calendrier : 2026-02-31 devient le 3 mars, donc refusé. */
-const isRealDay = (v: string) => {
+export const isRealDay = (v: string) => {
   const d = new Date(`${v}T00:00:00.000Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 };
 
-const ymd = z
+export const ymd = z
   .string()
   .trim()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ.')
   .refine(isRealDay, 'Date invalide.');
-const emptyToUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
-const listPageParam = z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(1_000_000).optional());
-const listLimitParam = z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100).optional());
+export const emptyToUndefined = (v: unknown) => (typeof v === 'string' && v.trim() === '' ? undefined : v);
+export const listPageParam = z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(1_000_000).optional());
+export const listLimitParam = z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100).optional());
 
 /** Bornes [from 00:00:00, to 23:59:59.999] (UTC). */
-function parseRange(from: string | undefined, to: string | undefined) {
+export function parseRange(from: string | undefined, to: string | undefined) {
   const start = from ? new Date(`${from}T00:00:00.000Z`) : undefined;
   const end = to ? new Date(`${to}T23:59:59.999Z`) : undefined;
   const invalid = (start && Number.isNaN(start.getTime())) || (end && Number.isNaN(end.getTime()));
   return { start, end, invalid: Boolean(invalid), reversed: Boolean(start && end && start > end) };
 }
 
-function refineRange(v: { from?: string; to?: string }, ctx: z.RefinementCtx) {
+export function refineRange(v: { from?: string; to?: string }, ctx: z.RefinementCtx) {
   const r = parseRange(v.from, v.to);
   if (r.invalid) ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Date invalide.' });
   else if (r.reversed)
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'La date de début doit précéder la date de fin.' });
 }
 
-const statusListSchema = z.preprocess(
+export const statusListSchema = z.preprocess(
   v => {
     const raw = emptyToUndefined(v);
     return typeof raw === 'string'
@@ -429,11 +457,26 @@ export async function listTransfers(tenantId: string, filters: ListTransfersFilt
   return paged ? { items, total, page, pageSize: limit } : items;
 }
 
+/**
+ * Date d'une pièce de trésorerie. `z.coerce.date()` seul laisse passer le
+ * 31 février (reporté au 3 mars) et l'an 1900 ou 2099 (recette F1, FIN-04) :
+ * on exige un vrai jour du calendrier, à partir de 2000, jamais dans le futur
+ * (même règle que la date d'un reversement propriétaire ; un jour de marge
+ * pour les fuseaux).
+ */
+export const operationDate = z
+  .preprocess(
+    v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) && !isRealDay(v.slice(0, 10)) ? 'invalide' : v),
+    z.coerce.date()
+  )
+  .refine(d => d.getUTCFullYear() >= 2000, { message: 'La date est trop ancienne (avant 2000).' })
+  .refine(d => d.getTime() <= Date.now() + 24 * 3600 * 1000, { message: 'La date ne peut pas être dans le futur.' });
+
 const createTransferSchema = z.object({
   fromTreasuryAccountId: z.string().trim().min(1),
   toTreasuryAccountId: z.string().trim().min(1),
   amount: z.coerce.number().positive(),
-  transferredAt: z.coerce.date(),
+  transferredAt: operationDate,
   reference: optionalText(60),
   notes: optionalText(500)
 });
@@ -452,8 +495,8 @@ export async function createTransfer(
     prisma.treasuryAccount.findFirst({ where: { id: input.fromTreasuryAccountId, tenantId } }),
     prisma.treasuryAccount.findFirst({ where: { id: input.toTreasuryAccountId, tenantId } })
   ]);
-  if (!from) throw badRequest('Compte de trésorerie source introuvable');
-  if (!to) throw badRequest('Compte de trésorerie destination introuvable');
+  if (!from) throw notFound('Compte de trésorerie source introuvable');
+  if (!to) throw notFound('Compte de trésorerie destination introuvable');
   if (!from.isActive) throw badRequest('Le compte de trésorerie source est désactivé');
   if (!to.isActive) throw badRequest('Le compte de trésorerie destination est désactivé');
 
@@ -515,7 +558,7 @@ export async function createTransfer(
   return toTransferDto(created, labels, names);
 }
 
-const voidSchema = z.object({
+export const voidSchema = z.object({
   reason: z.string().trim().min(3).max(500)
 });
 
@@ -535,8 +578,9 @@ export async function voidTransfer(
   const updated = await prisma.$transaction(async tx => {
     // Le statut lu plus haut peut être périmé : on le revérifie ICI, de façon
     // atomique. L'`updateMany` conditionnel prend le verrou de la ligne ; une
-    // annulation concurrente attend, puis voit count = 0 et s'arrête avant toute
-    // contre-passation.
+    // annulation concurrente attend, puis voit count = 0 et s'arrête (409 « déjà
+    // annulé ») AVANT le contrôle de solde : sinon elle recevrait un 400 trompeur.
+    // Si le contrôle échoue ensuite, le rollback annule la revendication.
     const claimed = await tx.treasuryTransfer.updateMany({
       where: { id: transfer.id, tenantId, status: TreasuryDocumentStatus.VALIDATED },
       data: {
@@ -547,6 +591,16 @@ export async function voidTransfer(
       }
     });
     if (claimed.count !== 1) throw conflict('Ce virement est déjà annulé.');
+    // Annuler un virement reprend l'argent du compte destination : si celui-ci
+    // l'a déjà dépensé, la contre-passation le rendrait négatif (recette F1,
+    // FIN-02). Même contrôle, même verrou, que pour toute autre sortie.
+    const destination = await tx.treasuryAccount.findFirst({
+      where: { id: transfer.toTreasuryAccountId, tenantId },
+      select: { chartOfAccountId: true, label: true }
+    });
+    if (destination) {
+      await assertTreasuryCanPayTx(tx, tenantId, destination, Number(transfer.amount));
+    }
     const journalFor = journalResolver(tx, tenantId);
     await reverseDocumentEntryTx(tx, {
       tenantId,
@@ -712,7 +766,7 @@ export async function listTaxRemittances(tenantId: string, filters: ListTaxRemit
 
 const createRemittanceSchema = z.object({
   amount: z.coerce.number().positive(),
-  paidAt: z.coerce.date(),
+  paidAt: operationDate,
   periodLabel: z.string().trim().min(1).max(60),
   treasuryAccountId: z.string().trim().min(1),
   reference: optionalText(60)
@@ -727,7 +781,7 @@ export async function createTaxRemittance(
   const amount = roundMoney(input.amount);
 
   const treasury = await prisma.treasuryAccount.findFirst({ where: { id: input.treasuryAccountId, tenantId } });
-  if (!treasury) throw badRequest('Compte de trésorerie introuvable');
+  if (!treasury) throw notFound('Compte de trésorerie introuvable');
   if (!treasury.isActive) throw badRequest('Ce compte de trésorerie est désactivé');
 
   const settings = await getAgencyFinanceSettings(tenantId);
@@ -741,7 +795,10 @@ export async function createTaxRemittance(
     const { due } = await computeWithholdingDue(tenantId, tx);
     if (amount > due) {
       throw conflict(
-        `Le versement (${amount.toLocaleString('fr-FR')} FCFA) dépasse le montant dû à la DGI (${due.toLocaleString('fr-FR')} FCFA).`
+        t('Le versement ({{montant}} FCFA) dépasse le montant dû à la DGI ({{du}} FCFA).', {
+          montant: amount.toLocaleString('fr-FR'),
+          du: due.toLocaleString('fr-FR')
+        })
       );
     }
     // Un versement à la DGI est une sortie de trésorerie : même contrôle de solde.

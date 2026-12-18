@@ -171,6 +171,15 @@ function evaluerCellule(champ: ChampDocument, texte: string, contexte: ContexteI
           erreur: t('« {{champ}} » ne peut pas être négatif.', { champ: t(champ.libelle) })
         };
       }
+      // Un montant obligatoire à zéro ne fait pas une pièce : l'API le refuserait ligne par ligne à l'import
+      // (recette F1, FIN-18). Les autres montants (prix unitaire, avance…) peuvent valoir zéro.
+      if (champ.cle === 'amount' && champ.obligatoire && valeur === 0) {
+        return {
+          texte,
+          valeur: null,
+          erreur: t('« {{champ}} » doit être supérieur à 0.', { champ: t(champ.libelle) })
+        };
+      }
       if (champ.type === 'quantite' && valeur === 0) {
         return {
           texte,

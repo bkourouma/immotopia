@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams } from 'react-router-dom';
-import { App, Card, Button, Modal, Tag, Space, Spin, DatePicker, Typography } from 'antd';
+import { App, Card, Button, Modal, Tag, Space, Spin, DatePicker, Typography, Table as AntTable } from 'antd';
 import {
   PlusOutlined,
   SendOutlined,
   EditOutlined,
   EyeOutlined,
   CalendarOutlined,
-  StopOutlined
+  StopOutlined,
+  UnorderedListOutlined
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { CampaignForm } from '../../components/newsletter/CampaignForm';
@@ -17,7 +18,8 @@ import {
   type NewsletterCampaignFilters,
   type NewsletterList,
   type NewsletterTemplate,
-  type NewsletterCampaign
+  type NewsletterCampaign,
+  type NewsletterCampaignRecipient
 } from '../../services/newsletter.service';
 import { Table, useConfirmAction } from '../../components/primitives';
 import { collectAllPages } from '../../utils/table-export/collect';
@@ -233,6 +235,31 @@ export function NewsletterCampaignsPage() {
     });
   };
 
+  const [journalCampaign, setJournalCampaign] = useState<NewsletterCampaign | null>(null);
+  const [journalRows, setJournalRows] = useState<NewsletterCampaignRecipient[]>([]);
+  const [journalPage, setJournalPage] = useState({ current: 1, pageSize: 20, total: 0 });
+  const [journalLoading, setJournalLoading] = useState(false);
+
+  const loadJournal = async (campaign: NewsletterCampaign, page = 1, limit = 20) => {
+    if (!tenantId) return;
+    setJournalLoading(true);
+    try {
+      const data = await newsletterService.getCampaignRecipients(tenantId, campaign.id, { page, limit });
+      setJournalRows(data.recipients);
+      setJournalPage({ current: page, pageSize: limit, total: data.pagination.total });
+    } catch (e) {
+      message.error((e as Error).message || t('Erreur lors du chargement'));
+    } finally {
+      setJournalLoading(false);
+    }
+  };
+
+  const openJournal = (campaign: NewsletterCampaign) => {
+    setJournalCampaign(campaign);
+    setJournalRows([]);
+    void loadJournal(campaign);
+  };
+
   const handlePreview = async (campaignId: string) => {
     if (!tenantId) return;
     try {
@@ -266,7 +293,7 @@ export function NewsletterCampaignsPage() {
       title: t('Statistiques'),
       key: 'stats',
       exportValue: (r: NewsletterCampaign) =>
-        r.status === 'SENT' || r.status === 'SENDING'
+        r.status === 'SENT' || r.status === 'SENDING' || r.status === 'FAILED'
           ? [
               `${t('Mails envoyés')} : ${r.sentCount ?? 0}`,
               `${t('Mails ouverts')} : ${r.openCount ?? 0}`,
@@ -276,7 +303,7 @@ export function NewsletterCampaignsPage() {
               .join(' — ')
           : '',
       render: (_: unknown, r: NewsletterCampaign) =>
-        r.status === 'SENT' || r.status === 'SENDING' ? (
+        r.status === 'SENT' || r.status === 'SENDING' || r.status === 'FAILED' ? (
           <Space wrap size="middle">
             <span title={t('Mails envoyés')}>
               {t('Envoyés:')} {r.sentCount ?? 0}
@@ -284,6 +311,11 @@ export function NewsletterCampaignsPage() {
             <span title={t('Mails ouverts')}>
               {t('Ouverts :')} {r.openCount ?? 0}
             </span>
+            {(r.unsubscribeCount ?? 0) > 0 && (
+              <span title={t('Désabonné')}>
+                {t('Désabonné')} : {r.unsubscribeCount}
+              </span>
+            )}
             {(r.failedCount ?? 0) > 0 && (
               <span style={{ color: '#ff4d4f' }} title={t('Retournés / email invalide')}>
                 {t('Retournés:')} {r.failedCount}
@@ -346,6 +378,11 @@ export function NewsletterCampaignsPage() {
                 {t('Envoyer')}
               </Button>
             </>
+          )}
+          {(record.status === 'SENT' || record.status === 'FAILED' || record.status === 'SENDING') && (
+            <Button type="link" size="small" icon={<UnorderedListOutlined />} onClick={() => openJournal(record)}>
+              {t("Journal d'envoi")}
+            </Button>
           )}
           {record.status === 'SCHEDULED' && (
             <Button
@@ -475,6 +512,61 @@ export function NewsletterCampaignsPage() {
               style={{ border: '1px solid #d9d9d9', width: '100%', height: 400, background: '#fff' }}
             />
           </div>
+        )}
+      </Modal>
+
+      <Modal
+        title={t("Journal d'envoi")}
+        open={journalCampaign !== null}
+        onCancel={() => setJournalCampaign(null)}
+        footer={null}
+        width={800}
+      >
+        {journalCampaign && (
+          <>
+            <p>
+              <strong>{t('Sujet :')}</strong> {journalCampaign.subject}
+            </p>
+            <AntTable<NewsletterCampaignRecipient>
+              size="small"
+              rowKey="id"
+              loading={journalLoading}
+              dataSource={journalRows}
+              scroll={{ x: 'max-content' }}
+              pagination={{
+                ...journalPage,
+                onChange: (page, pageSize) => void loadJournal(journalCampaign, page, pageSize)
+              }}
+              columns={[
+                { title: t('Email'), dataIndex: 'email', key: 'email' },
+                {
+                  title: t('Statut'),
+                  dataIndex: 'status',
+                  key: 'status',
+                  render: (s: string) =>
+                    s === 'SENT' ? <Tag color="success">{t('Envoyée')}</Tag> : <Tag color="error">{t('Échec')}</Tag>
+                },
+                {
+                  title: t('Date'),
+                  dataIndex: 'sentAt',
+                  key: 'sentAt',
+                  render: (v: string | null) => (v ? dayjs(v).format('DD/MM/YYYY HH:mm') : '—')
+                },
+                {
+                  title: t('Ouverts :'),
+                  dataIndex: 'openedAt',
+                  key: 'openedAt',
+                  render: (v: string | null) => (v ? dayjs(v).format('DD/MM/YYYY HH:mm') : '—')
+                },
+                {
+                  title: t('Retournés / email invalide'),
+                  dataIndex: 'failureReason',
+                  key: 'failureReason',
+                  render: (v: string | null) => v || '—'
+                }
+              ]}
+            />
+          </>
         )}
       </Modal>
 

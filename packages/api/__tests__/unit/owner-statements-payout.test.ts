@@ -5,9 +5,14 @@
 const statementFindFirst = jest.fn();
 const clientFindFirst = jest.fn();
 const payoutRows = jest.fn();
+// Solde de la caisse (débit - crédit) lu par le contrôle de solde d'un reversement.
+const treasuryDebit = jest.fn(() => 10_000_000);
 const tx: any = {
   $queryRaw: jest.fn(async () => [{ id: 'acc-1' }]),
   $executeRaw: jest.fn(async () => 1),
+  journalEntryLine: {
+    aggregate: jest.fn(async () => ({ _sum: { debit: treasuryDebit(), credit: 0 } }))
+  },
   thirdPartyAccount: { findUnique: jest.fn(async () => ({ balance: -500000 })) },
   ownerPayout: {
     findFirst: jest.fn(async (args: any) => {
@@ -62,7 +67,10 @@ jest.mock('../../src/utils/database', () => ({
     tenantClient: { findFirst: (a: any) => clientFindFirst(a) }
   }
 }));
-jest.mock('../../src/lib/finance/accounting', () => ({ postDocumentEntryTx: jest.fn() }));
+const postDocumentEntryTx = jest.fn();
+jest.mock('../../src/lib/finance/accounting', () => ({
+  postDocumentEntryTx: (...a: any[]) => postDocumentEntryTx(...a)
+}));
 jest.mock('../../src/lib/finance/ledger', () => ({ appendThirdPartyMovementTx: jest.fn() }));
 jest.mock('../../src/lib/rental-fees/materialize', () => ({ materializeManagementFees: jest.fn() }));
 jest.mock('../../src/lib/settings/finance-settings', () => ({
@@ -100,6 +108,7 @@ beforeEach(() => {
     status: 'SENT'
   });
   payoutRows.mockReturnValue([]);
+  treasuryDebit.mockReturnValue(10_000_000);
 });
 
 describe('createOwnerPayout : relevé rattaché', () => {
@@ -126,6 +135,17 @@ describe('createOwnerPayout : relevé rattaché', () => {
     expect(tx.ownerStatement.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ status: 'PAID' }) })
     );
+  });
+});
+
+describe('createOwnerPayout : contrôle de solde de trésorerie', () => {
+  it('refuse en 400 un reversement supérieur au solde du compte payeur, sans écriture comptable', async () => {
+    treasuryDebit.mockReturnValue(500);
+    await expect(createOwnerPayout(TENANT, 'owner-1', body(1000), 'u1')).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining('Solde insuffisant')
+    });
+    expect(postDocumentEntryTx).not.toHaveBeenCalled();
   });
 });
 

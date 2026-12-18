@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { ClearOutlined, DatabaseOutlined } from '@ant-design/icons';
-import { Button, ConfigProvider, Drawer, Modal, Result, Skeleton, Switch, Typography } from 'antd';
+import { Alert, Button, ConfigProvider, Drawer, Modal, Result, Skeleton } from 'antd';
 import type { TextAreaRef } from 'antd/es/input/TextArea';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ConversationHistory } from '../../components/copilot/ConversationHistory';
@@ -18,17 +17,20 @@ import { ArtifactPanel } from '../../components/copilot/artifact/ArtifactPanel';
 import { filenameFromDisposition, saveBlob } from '../../utils/save-blob';
 import { sanitizeArtifact } from '../../utils/copilot-artifact';
 import { CopilotComposer } from '../../components/copilot/CopilotComposer';
+import { CopilotComposerOptions } from '../../components/copilot/CopilotComposerOptions';
 import { CopilotThread } from '../../components/copilot/CopilotThread';
 import { getCopilotPageContext } from '../../components/copilot/copilot-page-context';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
-import { HelpButton, HelpSectionTitle } from '../../help';
+import { HelpSectionTitle } from '../../help';
 import { useCopilotChat } from '../../hooks/useCopilotChat';
 import { useCopilotStatus } from '../../hooks/useCopilotStatus';
 import { t } from '../../i18n/t';
-import { assistantLanguageCodes, assistantLanguages, isAssistantLanguage } from '../../i18n/assistant-language';
+import { isAssistantLanguage } from '../../i18n/assistant-language';
 import { assistantComponentLocales } from '../../i18n/assistant-component-locales';
 import { useAssistantTranslation } from '../../i18n/useAssistantTranslation';
-import type { AssistantBriefingItem, CopilotStatus } from '../../types/copilot';
+import type { AssistantBriefingItem, CopilotPageContext, CopilotStatus } from '../../types/copilot';
+import { AssistantHeader } from './AssistantHeader';
+import { AssistantToolbar } from './AssistantToolbar';
 import {
   MAX_RESULT_WIDTH,
   MIN_RESULT_WIDTH,
@@ -37,9 +39,15 @@ import {
   saveResultWidth
 } from './ResultPaneDivider';
 import './result-pane.css';
+import './assistant-page.css';
 
 /** Colonne de lecture : les messages ne s'étirent pas sur tout un grand écran. */
 const READING_WIDTH = 820;
+
+/** Largeur de la colonne des conversations (bureau), voir `.it-assistant-history`. */
+const HISTORY_WIDTH = 300;
+/** Gouttière et marges autour du panneau de résultats ancré (voir `.it-assistant-results`). */
+const RESULTS_GUTTER = 32;
 
 function cycleResultFocus(event: React.KeyboardEvent<HTMLDivElement>) {
   const { currentTarget, target, shiftKey } = event;
@@ -55,17 +63,15 @@ function cycleResultFocus(event: React.KeyboardEvent<HTMLDivElement>) {
 }
 
 /**
- * Hauteur de la page : la fenêtre moins l'en-tête de la coquille (64 px) et les
- * marges de son contenu, pour que seul le fil des messages défile. Sous 992 px
- * la barre d'onglets basse prend sa place (voir `AppShell`, qui réserve
- * `--control-h-lg + --space-6 + zone sûre` sous le contenu). Le bas est
- * parenthésé : sans cela, `a - b + c` AJOUTAIT la réserve au lieu de la retrancher.
+ * Hauteur de la page, pour que seul le fil des messages défile. Sur cette page
+ * la coquille n'affiche ni son en-tête ni sa barre d'onglets (voir `AppShell`) :
+ * reste le bandeau d'accès support, nul hors accès. Sur ordinateur, le contenu
+ * garde la marge de la coquille en haut et en bas ; sous 992 px, la page occupe
+ * tout l'écran, sans marge.
  */
-export function pageHeight(hasTabs: boolean): string {
-  const bottom = hasTabs
-    ? '(var(--control-h-lg) + var(--space-6) + env(safe-area-inset-bottom, 0px))'
-    : 'var(--page-padding)';
-  return `calc(100dvh - 64px - var(--page-padding) - ${bottom})`;
+export function pageHeight(fullBleed: boolean): string {
+  const top = '100dvh - var(--impersonation-banner-h, 0px)';
+  return fullBleed ? `calc(${top})` : `calc(${top} - var(--page-padding) - var(--page-padding))`;
 }
 
 /** Pourquoi l'assistant est indisponible, d'après l'état renvoyé par l'API. */
@@ -91,10 +97,10 @@ export function unavailableMessage(
   };
 }
 
-const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; hasTabs: boolean; dockResults: boolean }> = ({
+const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; narrow: boolean; dockResults: boolean }> = ({
   tenantId,
   status,
-  hasTabs,
+  narrow,
   dockResults
 }) => {
   const { language, selected, t } = useAssistantTranslation();
@@ -113,6 +119,8 @@ const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; hasTabs: boo
   const { pathname } = location;
   const navigate = useNavigate();
   const dispatchedPrompt = useRef<string>();
+  /** Contexte d'écran retenu à l'arrivée depuis le raccourci : consommé par la première question. */
+  const launchContext = useRef<CopilotPageContext>();
   const chat = useCopilotChat(tenantId, true);
   const { conversationId, restoreConversation, reset, selectArtifact, artifacts } = chat;
   const [params, setParams] = useSearchParams();
@@ -165,6 +173,7 @@ const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; hasTabs: boo
   const [showBriefing, setShowBriefing] = useState(false);
   const [deep, setDeep] = useState(false);
   const selectConversation = (id: string | null) => {
+    launchContext.current = undefined;
     reset();
     setArchivedThread(false);
     setDraft('');
@@ -250,15 +259,34 @@ const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; hasTabs: boo
   const send = chat.send;
   useEffect(() => {
     const launch = location.state as { prompt?: string; sourcePath?: string } | null;
-    if (activeId || !launch?.prompt || dispatchedPrompt.current === location.key) return;
+    if (dispatchedPrompt.current === location.key) return;
+    const originOf = (sourcePath?: string) => {
+      const origin = sourcePath?.startsWith(`/tenant/${tenantId}/`) ? sourcePath : pathname;
+      const [originPath, originQuery] = origin.split('?', 2);
+      return getCopilotPageContext(originPath, originQuery);
+    };
+    if (launch?.prompt) {
+      if (activeId) return;
+      dispatchedPrompt.current = location.key;
+      navigate(pathname, { replace: true, state: null });
+      void send(launch.prompt, originOf(launch.sourcePath)).finally(() => setHistoryRefresh(value => value + 1));
+      return;
+    }
+    if (typeof launch?.sourcePath !== 'string') return;
+    // Raccourci de l'application : conversation neuve et vide, rien n'est envoyé.
     dispatchedPrompt.current = location.key;
-    navigate(pathname, { replace: true, state: null });
-    const origin = launch.sourcePath?.startsWith(`/tenant/${tenantId}/`) ? launch.sourcePath : pathname;
-    const [originPath, originQuery] = origin.split('?', 2);
-    void send(launch.prompt, getCopilotPageContext(originPath, originQuery)).finally(() =>
-      setHistoryRefresh(value => value + 1)
-    );
-  }, [activeId, location.key, location.state, navigate, pathname, send, tenantId]);
+    launchContext.current = originOf(launch.sourcePath);
+    reset();
+    setArchivedThread(false);
+    setDraft('');
+    setFiles([]);
+    setFocus(undefined);
+    const search = new URLSearchParams(location.search);
+    for (const key of ['c', 'resultat', 'version']) search.delete(key);
+    const query = search.toString();
+    navigate({ pathname, search: query ? `?${query}` : '' }, { replace: true, state: null });
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, [activeId, location.key, location.search, location.state, navigate, pathname, reset, send, tenantId]);
   const artifactCount = artifacts.length;
   const hasArtifacts = artifactCount > 0;
   const [desktopOpen, setDesktopOpen] = useState(true);
@@ -291,8 +319,8 @@ const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; hasTabs: boo
     const frame = frameRef.current;
     if (!dockResults || !frame || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(([entry]) => {
-      // La zone de conversation démarre après l’historique et l’espacement.
-      const usable = entry.contentRect.width - 246;
+      // La zone de conversation démarre après la colonne des conversations et les marges du panneau.
+      const usable = entry.contentRect.width - HISTORY_WIDTH - RESULTS_GUTTER;
       setMaxWidth(Math.max(MIN_RESULT_WIDTH, Math.min(MAX_RESULT_WIDTH, Math.floor(usable * 0.6))));
     });
     observer.observe(frame);
@@ -536,14 +564,16 @@ const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; hasTabs: boo
   const submit = (text: string) => {
     const value = text.trim() || (files.length ? t('Analyse les fichiers joints.') : '');
     if (!value || streaming || loadingHistory || archivedThread || (activeId && activeId !== conversationId)) return;
+    const pageContext = launchContext.current ?? context;
+    launchContext.current = undefined;
     setDraft('');
     setFiles([]);
     setFocus(undefined);
     const request = focus
-      ? chat.send(value, context, deep, files, { artifactId: focus.artifactId, version: focus.version })
+      ? chat.send(value, pageContext, deep, files, { artifactId: focus.artifactId, version: focus.version })
       : files.length
-        ? chat.send(value, context, deep, files)
-        : chat.send(value, context, deep);
+        ? chat.send(value, pageContext, deep, files)
+        : chat.send(value, pageContext, deep);
     void request.finally(() => {
       setHistoryRefresh(value => value + 1);
     });
@@ -556,6 +586,8 @@ const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; hasTabs: boo
       disabled={streaming}
       refresh={historyRefresh}
       onSelect={selectConversation}
+      onNew={() => selectConversation(null)}
+      newDisabled={(chat.messages.length === 0 && !activeId) || streaming}
       onArchive={(id, archived) => {
         if (id === activeId) setArchivedThread(archived);
       }}
@@ -566,349 +598,275 @@ const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; hasTabs: boo
   return (
     <div
       ref={frameRef}
+      className={`it-assistant-page${narrow ? ' it-assistant-page--narrow' : ''}`}
       dir={direction}
       lang={language}
-      style={{ display: 'flex', height: pageHeight(hasTabs), minHeight: 320, gap: 'var(--space-4)' }}
+      style={
+        { height: pageHeight(narrow), '--it-assistant-reading-width': `${READING_WIDTH}px` } as React.CSSProperties
+      }
     >
-      {sharedConversation && (
-        <ShareAnalysisDialog
-          tenantId={tenantId}
-          reference={{ conversationId: sharedConversation }}
-          onClose={() => setSharedConversation(undefined)}
-        />
-      )}
-      {(analysesOpen || initialAnalysis) && (
-        <SavedAnalyses
-          key={analysisArtifact ?? ''}
-          tenantId={tenantId}
-          agencyTimeZone={status.agencyTimeZone}
-          initialAnalysis={initialAnalysis}
-          onCreateTask={analysis => setTaskDraft({ analysis })}
-          onNotify={analysis => setNotificationDraft({ analysis })}
-          onReportCreated={() => {
-            setAnalysesOpen(false);
-            setParams(previous => {
-              const next = new URLSearchParams(previous);
-              next.delete('fil');
-              next.delete('analyse');
-              next.set('rapports', '1');
-              return next;
-            });
-          }}
-          onClose={() => {
-            setAnalysesOpen(false);
-            if (initialAnalysis)
-              setParams(
-                previous => {
-                  const next = new URLSearchParams(previous);
-                  next.delete('fil');
-                  next.delete('analyse');
-                  return next;
-                },
-                { replace: true }
-              );
-          }}
-        />
-      )}
-      {reportsOpen && <ScheduledReports tenantId={tenantId} onClose={() => setReportsOpen(false)} />}
-      {rentalAlertsOpen && (
-        <RentalAlerts
-          tenantId={tenantId}
-          tools={status.tools}
-          params={params}
-          onClose={() => closeRentalAlerts(true)}
-          onDraftClosed={() => closeRentalAlerts(false)}
-        />
-      )}
-      {notificationDraft && (
-        <NotifyColleaguesDialog
-          tenantId={tenantId}
-          analysis={notificationDraft.analysis}
-          onClose={() => setNotificationDraft(undefined)}
-        />
-      )}
-      {tasksOpen && (
-        <AssistantTasks
-          key={taskId ?? ''}
-          tenantId={tenantId}
-          focus={taskId}
-          onCreate={() => setTaskDraft({})}
-          onClose={() =>
-            setParams(previous => {
-              const next = new URLSearchParams(previous);
-              next.delete('taches');
-              next.delete('tache');
-              return next;
-            })
-          }
-        />
-      )}
-      {taskDraft && (
-        <CreateAssistantTaskDialog
-          tenantId={tenantId}
-          analysis={taskDraft.analysis}
-          onClose={() => setTaskDraft(undefined)}
-          onCreated={id => {
-            setTaskDraft(undefined);
-            setAnalysesOpen(false);
-            setParams(previous => {
-              const next = new URLSearchParams(previous);
-              next.delete('fil');
-              next.delete('analyse');
-              next.delete('taches');
-              next.set('tache', id);
-              return next;
-            });
-          }}
-        />
-      )}
-      {(sharesOpen || sharedId) && (
-        <AnalysisShares
-          key={sharedId ?? ''}
-          tenantId={tenantId}
-          initialShareId={sharedId ?? undefined}
-          onClose={() => {
-            setSharesOpen(false);
-            if (sharedId)
-              setParams(
-                previous => {
-                  const next = new URLSearchParams(previous);
-                  next.delete('partage');
-                  return next;
-                },
-                { replace: true }
-              );
-          }}
-        />
-      )}
-      {!hasTabs ? (
-        <nav ref={historyRef} aria-label={t('Historique des conversations')} style={{ flex: '0 0 230px', minWidth: 0 }}>
-          {history}
-        </nav>
-      ) : (
-        <Drawer
-          title={t('Historique des conversations')}
-          placement={direction === 'rtl' ? 'right' : 'left'}
-          open={historyOpen}
-          onClose={() => setHistoryOpen(false)}
-        >
-          {history}
-        </Drawer>
-      )}
-      <section
-        ref={conversationRef}
-        aria-label={t('Conversation')}
-        style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}
-      >
-        <div
-          style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
-        >
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            <HelpSectionTitle title={t('Assistant')} helpId="communication.assistant.conversation" />
-          </Typography.Title>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4 }}>
-            <select
-              aria-label={t('Langue de l’assistant')}
-              value={selected ?? ''}
-              disabled={streaming || savingLanguage}
-              onChange={event => void changeLanguage(event.target.value)}
-              style={{
-                maxInlineSize: '100%',
-                minBlockSize: 32,
-                border: '1px solid var(--border-subtle, #d9d9d9)',
-                borderRadius: 6,
-                background: 'var(--surface-card, #fff)',
-                color: 'inherit'
-              }}
-            >
-              <option value="">{t('Langue de l’interface')}</option>
-              {assistantLanguageCodes.map(code => (
-                <option value={code} key={code} lang={code}>
-                  {assistantLanguages[code].label}
-                </option>
-              ))}
-            </select>
-            <Button type="text" onClick={() => setAnalysesOpen(true)}>
-              {t('Mes analyses')}
-            </Button>
-            <Button type="text" onClick={() => setSharesOpen(true)}>
-              {t('Partages')}
-            </Button>
-            <Button type="text" onClick={() => setReportsOpen(true)}>
-              {t('Rapports')}
-            </Button>
-            {canOpenRentalAlerts && (
-              <Button
-                type="text"
-                onClick={() =>
-                  setParams(previous => {
-                    const next = new URLSearchParams(previous);
-                    next.set('alertes-locatives', '1');
-                    return next;
-                  })
-                }
-              >
-                {t('Alertes locatives')}
-              </Button>
-            )}
-            <Button type="text" onClick={() => setNotificationDraft({})}>
-              {t('Notifier des collègues')}
-            </Button>
-            <Button
-              type="text"
-              onClick={() =>
-                setParams(previous => {
-                  const next = new URLSearchParams(previous);
-                  next.set('taches', '1');
-                  return next;
-                })
-              }
-            >
-              {t('Tâches')}
-            </Button>
-            {conversationId && activeId === conversationId && !streaming && (
-              <Button type="text" onClick={() => setSharedConversation(conversationId)}>
-                {t('Partager la conversation')}
-              </Button>
-            )}
-            {hasTabs && (
-              <Button type="text" onClick={() => setHistoryOpen(true)}>
-                {t('Historique')}
-              </Button>
-            )}
-            {hasArtifacts && <HelpButton helpId="communication.assistant.resultats" size="small" />}
-            {hasArtifacts && (!dockResults || !desktopOpen) && (
-              <Button type="text" icon={<DatabaseOutlined aria-hidden />} ref={resultsRef} onClick={openResults}>
-                {t('Résultats ({{count}})', { count: artifactCount })}
-              </Button>
-            )}
-            <Button
-              type="text"
-              icon={<ClearOutlined />}
-              disabled={chat.messages.length === 0 && !activeId}
-              onClick={() => selectConversation(null)}
-            >
-              {t('Nouvelle conversation')}
-            </Button>
-          </div>
-        </div>
-        {!activeId && chat.messages.length === 0 && briefing.length > 0 && (
-          <section aria-label={t('Briefing du jour')} style={{ maxHeight: '36%', overflowY: 'auto', paddingBlock: 8 }}>
-            <Typography.Title level={5}>{t('Briefing du jour')}</Typography.Title>
-            <ul style={{ paddingInlineStart: 20 }}>
-              {briefing.slice(0, showBriefing ? briefing.length : 6).map(task => (
-                <li key={task.id} style={{ marginBlockEnd: 8 }}>
-                  <Link to={task.href}>{task.title}</Link>
-                  <Typography.Text type="secondary" style={{ display: 'block' }}>
-                    {task.description}
-                  </Typography.Text>
-                </li>
-              ))}
-            </ul>
-            {briefing.length > 6 && (
-              <Button type="link" aria-expanded={showBriefing} onClick={() => setShowBriefing(value => !value)}>
-                {showBriefing ? t('Voir moins') : t('Voir tout')}
-              </Button>
-            )}
-          </section>
+      <AssistantHeader backTo="/dashboard" />
+      <div className="it-assistant-body">
+        {sharedConversation && (
+          <ShareAnalysisDialog
+            tenantId={tenantId}
+            reference={{ conversationId: sharedConversation }}
+            onClose={() => setSharedConversation(undefined)}
+          />
         )}
-        <CopilotThread
-          chat={chat}
-          tenantId={tenantId}
-          status={status}
-          pathname={pathname}
-          onSuggestion={submit}
-          maxWidth={READING_WIDTH}
-          onOpenArtifact={openArtifact}
-        />
-        <div
-          style={{ width: '100%', maxWidth: READING_WIDTH, marginInline: 'auto', paddingBlockStart: 'var(--space-2)' }}
-        >
-          {loadingHistory ? (
-            <Skeleton active paragraph={false} />
-          ) : archivedThread ? (
-            <Typography.Text type="secondary">{t('Cette conversation est archivée.')}</Typography.Text>
-          ) : (
-            <>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBlockEnd: 8 }}>
-                <Switch
-                  size="small"
-                  checked={deep}
-                  onChange={setDeep}
-                  disabled={streaming}
-                  aria-label={t('Analyse approfondie')}
-                />
-                {t('Analyse approfondie')}
-              </label>
-              {(canRegenerate || regenerating) && (
-                <Button size="small" loading={regenerating} onClick={() => void regenerate()}>
-                  {t('Régénérer la dernière réponse')}
-                </Button>
-              )}
-              {focus && (
-                <Button
-                  type="text"
-                  onClick={() => setFocus(undefined)}
-                  aria-label={t('Retirer le résultat de la question')}
-                >
-                  {focus.title} ×
-                </Button>
-              )}
-              <CopilotComposer
-                key={activeId ?? 'new'}
-                transcribe={
-                  status.transcription
-                    ? (audio, signal, durationSeconds) =>
-                        copilotService.transcribe(tenantId, audio, signal, durationSeconds)
-                    : undefined
-                }
-                inputRef={inputRef}
-                value={draft}
-                onChange={setDraft}
-                files={files}
-                onFilesChange={setFiles}
-                onSubmit={submit}
-                onStop={() => {
-                  if (regeneration.current) regeneration.current.abort();
-                  else stop();
-                }}
-                streaming={streaming}
-                maxChars={status.limits.maxMessageChars || undefined}
-              />
-            </>
-          )}
-        </div>
-      </section>
-      {dockResults && desktopOpen && hasArtifacts && !expanded && (
-        <aside
-          ref={dockRef}
-          id={dockId}
-          tabIndex={-1}
-          aria-label={t('Résultats et documents')}
-          style={{
-            position: 'relative',
-            flex: `0 0 ${width}px`,
-            minWidth: 0,
-            padding: 'var(--space-4)',
-            border: '1px solid var(--border-subtle, #d9d9d9)',
-            borderRadius: 'var(--radius-lg, 12px)',
-            background: 'var(--surface-card, transparent)'
-          }}
-        >
-          <ResultPaneDivider
-            label={t('Redimensionner le panneau de résultats')}
-            width={width}
-            maximum={maxWidth}
-            rtl={direction === 'rtl'}
-            controls={dockId}
-            onResize={value => {
-              setSavedWidth(value);
-              saveResultWidth(value);
+        {(analysesOpen || initialAnalysis) && (
+          <SavedAnalyses
+            key={analysisArtifact ?? ''}
+            tenantId={tenantId}
+            agencyTimeZone={status.agencyTimeZone}
+            initialAnalysis={initialAnalysis}
+            onCreateTask={analysis => setTaskDraft({ analysis })}
+            onNotify={analysis => setNotificationDraft({ analysis })}
+            onReportCreated={() => {
+              setAnalysesOpen(false);
+              setParams(previous => {
+                const next = new URLSearchParams(previous);
+                next.delete('fil');
+                next.delete('analyse');
+                next.set('rapports', '1');
+                return next;
+              });
+            }}
+            onClose={() => {
+              setAnalysesOpen(false);
+              if (initialAnalysis)
+                setParams(
+                  previous => {
+                    const next = new URLSearchParams(previous);
+                    next.delete('fil');
+                    next.delete('analyse');
+                    return next;
+                  },
+                  { replace: true }
+                );
             }}
           />
-          {panel}
-        </aside>
-      )}
+        )}
+        {reportsOpen && <ScheduledReports tenantId={tenantId} onClose={() => setReportsOpen(false)} />}
+        {rentalAlertsOpen && (
+          <RentalAlerts
+            tenantId={tenantId}
+            tools={status.tools}
+            params={params}
+            onClose={() => closeRentalAlerts(true)}
+            onDraftClosed={() => closeRentalAlerts(false)}
+          />
+        )}
+        {notificationDraft && (
+          <NotifyColleaguesDialog
+            tenantId={tenantId}
+            analysis={notificationDraft.analysis}
+            onClose={() => setNotificationDraft(undefined)}
+          />
+        )}
+        {tasksOpen && (
+          <AssistantTasks
+            key={taskId ?? ''}
+            tenantId={tenantId}
+            focus={taskId}
+            onCreate={() => setTaskDraft({})}
+            onClose={() =>
+              setParams(previous => {
+                const next = new URLSearchParams(previous);
+                next.delete('taches');
+                next.delete('tache');
+                return next;
+              })
+            }
+          />
+        )}
+        {taskDraft && (
+          <CreateAssistantTaskDialog
+            tenantId={tenantId}
+            analysis={taskDraft.analysis}
+            onClose={() => setTaskDraft(undefined)}
+            onCreated={id => {
+              setTaskDraft(undefined);
+              setAnalysesOpen(false);
+              setParams(previous => {
+                const next = new URLSearchParams(previous);
+                next.delete('fil');
+                next.delete('analyse');
+                next.delete('taches');
+                next.set('tache', id);
+                return next;
+              });
+            }}
+          />
+        )}
+        {(sharesOpen || sharedId) && (
+          <AnalysisShares
+            key={sharedId ?? ''}
+            tenantId={tenantId}
+            initialShareId={sharedId ?? undefined}
+            onClose={() => {
+              setSharesOpen(false);
+              if (sharedId)
+                setParams(
+                  previous => {
+                    const next = new URLSearchParams(previous);
+                    next.delete('partage');
+                    return next;
+                  },
+                  { replace: true }
+                );
+            }}
+          />
+        )}
+        {!narrow ? (
+          <nav ref={historyRef} className="it-assistant-history" aria-label={t('Historique des conversations')}>
+            {history}
+          </nav>
+        ) : (
+          <Drawer
+            title={t('Historique des conversations')}
+            placement={direction === 'rtl' ? 'right' : 'left'}
+            open={historyOpen}
+            onClose={() => setHistoryOpen(false)}
+          >
+            {history}
+          </Drawer>
+        )}
+        <section ref={conversationRef} className="it-assistant-conversation" aria-label={t('Conversation')}>
+          <AssistantToolbar
+            title={<HelpSectionTitle title={t('Assistant')} helpId="communication.assistant.conversation" />}
+            languageValue={selected ?? ''}
+            onLanguageChange={value => void changeLanguage(value)}
+            languageDisabled={streaming || savingLanguage}
+            onOpenAnalyses={() => setAnalysesOpen(true)}
+            onOpenReports={() => setReportsOpen(true)}
+            onOpenTasks={() =>
+              setParams(previous => {
+                const next = new URLSearchParams(previous);
+                next.set('taches', '1');
+                return next;
+              })
+            }
+            onOpenShares={() => setSharesOpen(true)}
+            onOpenRentalAlerts={() =>
+              setParams(previous => {
+                const next = new URLSearchParams(previous);
+                next.set('alertes-locatives', '1');
+                return next;
+              })
+            }
+            onOpenNotify={() => setNotificationDraft({})}
+            onShareConversation={() => {
+              if (conversationId) setSharedConversation(conversationId);
+            }}
+            canOpenRentalAlerts={canOpenRentalAlerts}
+            canShareConversation={Boolean(conversationId && activeId === conversationId && !streaming)}
+            showHistoryButton={narrow}
+            onOpenHistory={() => setHistoryOpen(true)}
+            hasResults={hasArtifacts}
+            showResults={hasArtifacts && (!dockResults || !desktopOpen)}
+            resultsCount={artifactCount}
+            resultsRef={resultsRef}
+            onOpenResults={openResults}
+          />
+          {!activeId && chat.messages.length === 0 && briefing.length > 0 && (
+            <div className="it-assistant-briefing-wrap">
+              <section className="it-assistant-briefing it-assistant-reading" aria-label={t('Briefing du jour')}>
+                <h3 className="it-assistant-briefing-title">{t('Briefing du jour')}</h3>
+                <ul className="it-assistant-briefing-list">
+                  {briefing.slice(0, showBriefing ? briefing.length : 6).map(task => (
+                    <li key={task.id} className="it-assistant-briefing-item">
+                      <Link to={task.href}>{task.title}</Link>
+                      <span className="it-assistant-briefing-desc">{task.description}</span>
+                    </li>
+                  ))}
+                </ul>
+                {briefing.length > 6 && (
+                  <Button type="link" aria-expanded={showBriefing} onClick={() => setShowBriefing(value => !value)}>
+                    {showBriefing ? t('Voir moins') : t('Voir tout')}
+                  </Button>
+                )}
+              </section>
+            </div>
+          )}
+          <CopilotThread
+            chat={chat}
+            tenantId={tenantId}
+            status={status}
+            pathname={pathname}
+            onSuggestion={submit}
+            maxWidth={READING_WIDTH}
+            onOpenArtifact={openArtifact}
+          />
+          <div className="it-assistant-footer">
+            <div className="it-assistant-reading">
+              {loadingHistory ? (
+                <Skeleton active paragraph={false} />
+              ) : archivedThread ? (
+                <Alert type="info" showIcon banner message={t('Cette conversation est archivée.')} />
+              ) : (
+                <>
+                  <CopilotComposerOptions
+                    deep={deep}
+                    onDeepChange={setDeep}
+                    disabled={streaming}
+                    canRegenerate={Boolean(canRegenerate)}
+                    regenerating={regenerating}
+                    onRegenerate={() => void regenerate()}
+                    focus={focus ? { title: focus.title } : undefined}
+                    onClearFocus={() => setFocus(undefined)}
+                  />
+                  <CopilotComposer
+                    key={activeId ?? 'new'}
+                    autoFocus
+                    transcribe={
+                      status.transcription
+                        ? (audio, signal, durationSeconds) =>
+                            copilotService.transcribe(tenantId, audio, signal, durationSeconds)
+                        : undefined
+                    }
+                    inputRef={inputRef}
+                    value={draft}
+                    onChange={setDraft}
+                    files={files}
+                    onFilesChange={setFiles}
+                    onSubmit={submit}
+                    onStop={() => {
+                      if (regeneration.current) regeneration.current.abort();
+                      else stop();
+                    }}
+                    streaming={streaming}
+                    maxChars={status.limits.maxMessageChars || undefined}
+                  />
+                </>
+              )}
+            </div>
+          </div>
+        </section>
+        {dockResults && desktopOpen && hasArtifacts && !expanded && (
+          <aside
+            ref={dockRef}
+            id={dockId}
+            tabIndex={-1}
+            aria-label={t('Résultats et documents')}
+            className="it-assistant-results"
+            style={{ flex: `0 0 ${width}px` }}
+          >
+            <ResultPaneDivider
+              label={t('Redimensionner le panneau de résultats')}
+              width={width}
+              maximum={maxWidth}
+              rtl={direction === 'rtl'}
+              controls={dockId}
+              onResize={value => {
+                setSavedWidth(value);
+                saveResultWidth(value);
+              }}
+            />
+            {panel}
+          </aside>
+        )}
+      </div>
       {dockResults && (
         <Modal
           open={expanded}
@@ -941,7 +899,7 @@ const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; hasTabs: boo
           }}
           title={t('Résultats et documents')}
           placement={direction === 'rtl' ? 'left' : 'right'}
-          size={hasTabs ? '100%' : 'min(720px, 100%)'}
+          size={narrow ? '100%' : 'min(720px, 100%)'}
           focusable={{ trap: true, focusTriggerAfterClose: false }}
           destroyOnHidden
         >
@@ -972,7 +930,7 @@ const AssistantPage: React.FC = () => {
         key={tenantId}
         tenantId={tenantId}
         status={status}
-        hasTabs={!isDesktop}
+        narrow={!isDesktop}
         dockResults={Boolean(screens.xl)}
       />
     </ConfigProvider>

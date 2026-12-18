@@ -108,6 +108,9 @@ describe('FormFieldSettingsPage', () => {
     );
     expect(invalidateFormFieldModes).toHaveBeenCalledWith('syndic.declared-payment-manager');
     expect(await screen.findByText('Réglages du formulaire enregistrés.')).toBeInTheDocument();
+    // P6-09 : après le rechargement, le formulaire reste ouvert (la liste ne se replie pas).
+    await waitFor(() => expect(getFormSettings).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('button', { name: /Enregistrer/ })).toBeInTheDocument();
   });
 
   it('reste en lecture seule sans TENANT_SETTINGS_EDIT', async () => {

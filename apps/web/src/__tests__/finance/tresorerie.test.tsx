@@ -30,6 +30,9 @@ const getWithholdingSummary = vi.fn();
 const listTaxRemittances = vi.fn();
 const createTaxRemittance = vi.fn();
 const voidTaxRemittance = vi.fn();
+const listTreasuryFundings = vi.fn();
+const createTreasuryFunding = vi.fn();
+const voidTreasuryFunding = vi.fn();
 
 vi.mock('../../services/treasury-service', () => ({
   listTreasuryAccounts: (...a: unknown[]) => listTreasuryAccounts(...a),
@@ -41,7 +44,15 @@ vi.mock('../../services/treasury-service', () => ({
   getWithholdingSummary: (...a: unknown[]) => getWithholdingSummary(...a),
   listTaxRemittances: (...a: unknown[]) => listTaxRemittances(...a),
   createTaxRemittance: (...a: unknown[]) => createTaxRemittance(...a),
-  voidTaxRemittance: (...a: unknown[]) => voidTaxRemittance(...a)
+  voidTaxRemittance: (...a: unknown[]) => voidTaxRemittance(...a),
+  listTreasuryFundings: (...a: unknown[]) => listTreasuryFundings(...a),
+  createTreasuryFunding: (...a: unknown[]) => createTreasuryFunding(...a),
+  voidTreasuryFunding: (...a: unknown[]) => voidTreasuryFunding(...a)
+}));
+
+// Sans le droit d'enregistrer un apport : ni bouton ni action (voir tresorerie-apports.test.tsx).
+vi.mock('../../hooks/useAuth', () => ({
+  useAuth: () => ({ isLoading: false, isAuthenticated: true, activeTenantId: 'agence-1', hasPermission: () => false })
 }));
 
 vi.mock('../../hooks/useBreakpoint', () => ({

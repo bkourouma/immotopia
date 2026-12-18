@@ -61,6 +61,12 @@ export const WhatsappSimulator: React.FC<WhatsappSimulatorProps> = ({ tenantId, 
     ...registrations.filter(registration => registration.status === 'REVOKED')
   ];
   const [sender, setSender] = useState<string | undefined>(ordered[0]?.id);
+  // Ouvert par lien direct (`?onglet=simulateur`), l'onglet se monte avant l'arrivée des
+  // inscriptions : sans cette reprise l'expéditeur restait vide et la saisie désactivée.
+  const firstSenderId = ordered[0]?.id;
+  useEffect(() => {
+    if (sender === undefined && firstSenderId !== undefined) setSender(firstSenderId);
+  }, [sender, firstSenderId]);
   const [sendRefused, setSendRefused] = useState<string | null>(null);
   const [freePhone, setFreePhone] = useState('');
   const [text, setText] = useState('');
@@ -148,6 +154,14 @@ export const WhatsappSimulator: React.FC<WhatsappSimulatorProps> = ({ tenantId, 
   useEffect(() => {
     if (lastMessageId) invalidateOverview();
   }, [lastMessageId, invalidateOverview]);
+
+  // Le fil défile jusqu'au dernier message : sans cela la réponse du bot, qui
+  // arrive en bas d'une zone de 420 px, reste cachée tant qu'on ne défile pas.
+  const threadRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const zone = threadRef.current;
+    if (zone) zone.scrollTop = zone.scrollHeight;
+  }, [lastMessageId]);
 
   const send = async (
     payload:
@@ -268,7 +282,7 @@ export const WhatsappSimulator: React.FC<WhatsappSimulatorProps> = ({ tenantId, 
           session ? <Typography.Text type="secondary">{sessionStateLabel(session.state)}</Typography.Text> : undefined
         }
       >
-        <div style={{ maxHeight: 420, overflowY: 'auto' }}>
+        <div ref={threadRef} style={{ maxHeight: 420, overflowY: 'auto' }}>
           <ConversationThread
             messages={messages}
             replyDisabled={sending || !target}

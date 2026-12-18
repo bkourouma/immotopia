@@ -47,7 +47,7 @@ function buildColumns(onOpen: (log: TenantAuditLog) => void): ColumnsType<Tenant
       render: (iso: string) => formatDate(iso)
     },
     { title: t('Acteur'), key: 'actor', width: 200, render: (_, log) => getAuditActorDisplay(log) },
-    { title: t('Action'), key: 'action', render: (_, log) => getAuditActionLabelFr(log.action) },
+    { title: t('Action'), key: 'action', render: (_, log) => getAuditActionLabelFr(log.action, log.details) },
     { title: t('Ressource'), key: 'resource', render: (_, log) => <AuditResourceCell log={log} /> },
     {
       title: t('Résultat'),

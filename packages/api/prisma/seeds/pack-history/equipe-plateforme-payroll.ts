@@ -15,6 +15,7 @@ import { MembershipStatus } from '@prisma/client';
 import { between } from './types';
 import type { HistoryContext } from './types';
 import { EMPLOYEE_PLANS, monthDate } from './equipe-plateforme-data';
+import { fundCashOutflowForTx } from './treasury-funding';
 
 type SalaryServices = typeof import('../../../src/lib/finance/salaries');
 type Tx = Parameters<SalaryServices['createEmployeeTx']>[0];
@@ -151,6 +152,7 @@ export async function seedPayroll(ctx: HistoryContext): Promise<PayrollResult> {
             amount,
             createdByUserId: creatorId
           });
+          await fundCashOutflowForTx(tx as never, tenantId, 'salaryPayment', draft.id);
           return salaries.validateSalaryPaymentTx(tx as unknown as Tx, tenantId, draft.id, validatorId);
         });
         // eslint-disable-next-line no-await-in-loop -- une écriture par règlement.
@@ -181,9 +183,9 @@ export async function seedPayroll(ctx: HistoryContext): Promise<PayrollResult> {
         amount: advance.amount,
         createdByUserId: creatorId
       });
-      return advance.validate
-        ? salaries.validateSalaryPaymentTx(tx as unknown as Tx, tenantId, draft.id, validatorId)
-        : draft;
+      if (!advance.validate) return draft;
+      await fundCashOutflowForTx(tx as never, tenantId, 'salaryPayment', draft.id);
+      return salaries.validateSalaryPaymentTx(tx as unknown as Tx, tenantId, draft.id, validatorId);
     });
     // eslint-disable-next-line no-await-in-loop -- trois avances.
     await prisma.salaryPayment.update({

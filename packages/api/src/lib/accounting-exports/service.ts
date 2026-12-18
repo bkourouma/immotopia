@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs';
 import { toCsvString } from '../csv';
 import { MandantFundsNature } from '@prisma/client';
 import { prisma } from '../../utils/database';
+import { t } from '../../i18n';
 import { badRequest } from '../errors';
 import type { TrialBalanceData } from './types';
 import { roundMoney } from '../finance/money';
@@ -30,12 +31,26 @@ export interface Period {
   toLabel: string;
 }
 
-function parseIsoDate(value: string, label: string): Date {
+type DateKind = 'from' | 'to' | 'date';
+
+const DATE_FORMAT_MESSAGES: Record<DateKind, () => string> = {
+  from: () => t('La date de début attendue au format AAAA-MM-JJ'),
+  to: () => t('La date de fin attendue au format AAAA-MM-JJ'),
+  date: () => t('La date attendue au format AAAA-MM-JJ')
+};
+const DATE_MISSING_MESSAGES: Record<DateKind, () => string> = {
+  from: () => t("La date de début n'existe pas"),
+  to: () => t("La date de fin n'existe pas"),
+  date: () => t("La date n'existe pas")
+};
+
+function parseIsoDate(value: string, kind: DateKind): Date {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!match) throw badRequest(`${label} attendue au format AAAA-MM-JJ`);
+  if (!match) throw badRequest(DATE_FORMAT_MESSAGES[kind]());
   const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
   const date = new Date(Date.UTC(y, m - 1, d));
-  if (date.getUTCDate() !== d) throw badRequest(`${label} n'existe pas`);
+  // Mois 13 ou jour 31 d'un mois court : `Date.UTC` reporte au mois suivant (recette F1, FIN-05).
+  if (date.getUTCMonth() !== m - 1 || date.getUTCDate() !== d) throw badRequest(DATE_MISSING_MESSAGES[kind]());
   return date;
 }
 
@@ -44,8 +59,8 @@ export function parsePeriod(query: { from?: unknown; to?: unknown }, now: Date =
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   const fromLabel = typeof query.from === 'string' && query.from ? query.from : `${now.getUTCFullYear()}-01-01`;
   const toLabel = typeof query.to === 'string' && query.to ? query.to : iso(now);
-  const from = parseIsoDate(fromLabel, 'La date de début');
-  const toStart = parseIsoDate(toLabel, 'La date de fin');
+  const from = parseIsoDate(fromLabel, 'from');
+  const toStart = parseIsoDate(toLabel, 'to');
   if (from.getTime() > toStart.getTime()) throw badRequest('La date de début est postérieure à la date de fin');
   const to = new Date(toStart.getTime() + 24 * 3600 * 1000 - 1);
   return { from, to, fromLabel, toLabel };
@@ -60,7 +75,7 @@ export interface AsOfDate {
 export function parseAsOfDate(query: { date?: unknown }, now: Date = new Date()): AsOfDate {
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   const label = typeof query.date === 'string' && query.date ? query.date : iso(now);
-  const start = parseIsoDate(label, 'La date');
+  const start = parseIsoDate(label, 'date');
   const date = new Date(start.getTime() + 24 * 3600 * 1000 - 1);
   return { date, label };
 }

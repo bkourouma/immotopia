@@ -29,6 +29,9 @@ export type { MoneyValueProps } from './MoneyValue';
 export { AccessDenied } from './AccessDenied';
 export type { AccessDeniedProps, AccessDeniedReason } from './AccessDenied';
 
+export { AccessReadError } from './AccessReadError';
+export type { AccessReadErrorProps } from './AccessReadError';
+
 export { NotFound } from './NotFound';
 
 export { AccountNotLinked } from './AccountNotLinked';

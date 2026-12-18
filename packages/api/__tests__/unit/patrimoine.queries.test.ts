@@ -222,6 +222,27 @@ describe('getPatrimoineOverview — occupation bornee a 100 %', () => {
   });
 });
 
+describe('getPatrimoineOverview — biens cédés exclus de la valeur', () => {
+  it('filtre les valorisations sur les biens détenus (ni vendus/archivés, ni actif cédé/archivé) et garde la dette en défaut', async () => {
+    propertyFindMany.mockResolvedValue([]);
+    assetValuationFindMany.mockResolvedValue([]);
+    propertyLoanFindMany.mockResolvedValue([]);
+    propertyExpenseFindMany.mockResolvedValue([]);
+    rentalLeaseFindMany.mockResolvedValue([]);
+
+    await getPatrimoineOverview(TENANT);
+
+    const valuationWhere = assetValuationFindMany.mock.calls[0][0].where;
+    expect(valuationWhere.property).toEqual({
+      ownershipType: 'TENANT',
+      status: { notIn: ['SOLD', 'ARCHIVED'] },
+      // Un bien sans actif reste compté : seul un actif non ACTIVE l'écarte.
+      OR: [{ asset: { is: null } }, { asset: { is: { status: 'ACTIVE' } } }]
+    });
+    expect(propertyLoanFindMany.mock.calls[0][0].where.status).toEqual({ in: ['ACTIVE', 'DEFAULTED'] });
+  });
+});
+
 describe("updatePropertyWorkProgram — 409 seulement si actualCost recu DIFFERE de l'existant", () => {
   it('refuse une saisie manuelle qui changerait le cout derive du chantier', async () => {
     workProgramFindFirst.mockResolvedValue({ id: 'wp-1', constructionSiteId: 'site-1', actualCost: 1_000_000 as any });
@@ -394,7 +415,8 @@ describe('getPatrimoineOverview — patrimoine PROPRE de l agence uniquement', (
 
     const own = { ownershipType: 'TENANT' };
     expect(propertyFindMany.mock.calls.at(-1)[0].where).toEqual(expect.objectContaining(own));
-    expect(assetValuationFindMany.mock.calls.at(-1)[0].where.property).toEqual(own);
+    // Les valorisations excluent en plus les biens vendus/archivés ou à actif cédé (HELD_PROPERTY_FILTER).
+    expect(assetValuationFindMany.mock.calls.at(-1)[0].where.property).toEqual(expect.objectContaining(own));
     expect(propertyLoanFindMany.mock.calls.at(-1)[0].where.property).toEqual(own);
     expect(propertyExpenseFindMany.mock.calls.at(-1)[0].where.property).toEqual(own);
     expect(rentalLeaseFindMany.mock.calls.at(-1)[0].where.property).toEqual(own);

@@ -9,7 +9,9 @@ import {
   enableMember,
   Member
 } from '../../services/membership-service';
-import apiClient from '../../utils/api-client';
+import { listTenantRoles, type TenantRoleSummary } from '../../services/tenant-role-service';
+import { roleDisplayName, roleDisplayDescription } from '../../utils/role-display';
+import { CustomRoleTag } from '../../components/tenant/CustomRoleTag';
 import { Edit, Key, LogOut, UserX, UserCheck } from 'lucide-react';
 import { App, Button, Input, Modal, Typography } from 'antd';
 import { PageHeader, SkeletonDetail, StateBlock, StatusTag, useConfirmAction } from '../../components/primitives';
@@ -17,20 +19,13 @@ import { t } from '../../i18n/t';
 import { HelpSectionTitle } from '../../help';
 
 import { activeLocale } from '../../i18n/format';
-interface Role {
-  id: string;
-  key: string;
-  name: string;
-  description: string | null;
-}
-
 export const AdminCollaboratorDetail: React.FC = () => {
   const { message } = App.useApp();
   const confirmAction = useConfirmAction();
   const { tenantId, userId } = useParams<{ tenantId: string; userId: string }>();
   const navigate = useNavigate();
   const [member, setMember] = useState<Member | null>(null);
-  const [availableRoles, setAvailableRoles] = useState<Role[]>([]);
+  const [availableRoles, setAvailableRoles] = useState<TenantRoleSummary[]>([]);
   const [rolesLoading, setRolesLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -42,36 +37,48 @@ export const AdminCollaboratorDetail: React.FC = () => {
 
   useEffect(() => {
     if (tenantId && userId) {
+      setMember(null); // autre collaborateur : on n'affiche pas les rôles du précédent
       loadMember();
       loadAvailableRoles();
     }
   }, [tenantId, userId]);
 
-  const loadMember = async () => {
-    if (!tenantId || !userId) return;
+  // Renvoie le collaborateur relu (ou null en cas d'échec). Ne touche jamais à la sélection de rôles :
+  // voir `initializedFor` ci-dessous.
+  const loadMember = async (): Promise<Member | null> => {
+    if (!tenantId || !userId) return null;
     setLoading(true);
     setError(null);
     try {
       const response = await getMember(tenantId, userId);
       if (response.success) {
         setMember(response.data);
-        setSelectedRoleIds(response.data.roles.map(r => r.id));
-      } else {
-        setError(t('Erreur lors du chargement du collaborateur'));
+        return response.data;
       }
+      setError(t('Erreur lors du chargement du collaborateur'));
     } catch (err: any) {
       setError(err.response?.data?.message || t('Erreur lors du chargement du collaborateur'));
     } finally {
       setLoading(false);
     }
+    return null;
   };
+
+  // La sélection ne vient du serveur qu'au premier chargement de ce collaborateur (et après un
+  // enregistrement réussi, plus bas) : un rechargement (changement de statut, « Réessayer »)
+  // ne doit jamais écraser des cases cochées et pas encore enregistrées.
+  const [initializedFor, setInitializedFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!member || initializedFor === member.userId) return;
+    setInitializedFor(member.userId);
+    setSelectedRoleIds(member.roles.map(r => r.id));
+  }, [member, initializedFor]);
+  // Sélection prête : initialisée depuis les rôles du collaborateur chargé (pas de message pendant le chargement).
+  const selectionEmpty = member !== null && initializedFor === member.userId && selectedRoleIds.length === 0;
 
   const loadAvailableRoles = async () => {
     try {
-      const response = await apiClient.get('/roles?scope=TENANT');
-      if (response.data.success) {
-        setAvailableRoles(response.data.data || []);
-      }
+      if (tenantId) setAvailableRoles(await listTenantRoles(tenantId));
     } catch (err) {
       console.error('Error loading roles:', err);
     } finally {
@@ -96,11 +103,13 @@ export const AdminCollaboratorDetail: React.FC = () => {
   }, [rolesDirty]);
 
   const handleSaveRoles = async () => {
-    if (!tenantId || !userId) return;
+    if (!tenantId || !userId || selectedRoleIds.length === 0) return;
     setSaving(true);
     try {
       await updateMember(tenantId, userId, { roleIds: selectedRoleIds });
-      await loadMember();
+      // Relecture après enregistrement : la sélection reprend alors l'état du serveur.
+      const fresh = await loadMember();
+      if (fresh) setSelectedRoleIds(fresh.roles.map(r => r.id));
       message.success(t('Rôles mis à jour avec succès'));
     } catch (err: any) {
       message.error(err.response?.data?.message || t('Erreur lors de la mise à jour'));
@@ -264,8 +273,10 @@ export const AdminCollaboratorDetail: React.FC = () => {
             icon: <Edit className="h-4 w-4" />,
             onClick: () => void handleSaveRoles(),
             loading: saving,
-            disabled: !rolesDirty,
-            disabledReason: t('Aucun changement de rôle à enregistrer')
+            disabled: !rolesDirty || selectionEmpty,
+            disabledReason: selectionEmpty
+              ? t('Veuillez sélectionner au moins un rôle')
+              : t('Aucun changement de rôle à enregistrer')
           }}
         />
 
@@ -312,8 +323,13 @@ export const AdminCollaboratorDetail: React.FC = () => {
                     className="h-5 w-5 text-primary focus:ring-primary border-gray-300 rounded"
                   />
                   <div className="ms-3">
-                    <div className="text-sm font-medium text-gray-900">{role.name}</div>
-                    {role.description && <div className="text-sm text-gray-500">{role.description}</div>}
+                    <div className="text-sm font-medium text-gray-900">
+                      {roleDisplayName(role)}
+                      {role.isCustom && <CustomRoleTag />}
+                    </div>
+                    {roleDisplayDescription(role) && (
+                      <div className="text-sm text-gray-500">{roleDisplayDescription(role)}</div>
+                    )}
                   </div>
                 </label>
               ))}
@@ -322,11 +338,16 @@ export const AdminCollaboratorDetail: React.FC = () => {
                   type="primary"
                   onClick={() => void handleSaveRoles()}
                   loading={saving}
-                  disabled={!rolesDirty}
+                  disabled={!rolesDirty || selectionEmpty}
                   style={{ minHeight: 44 }}
                 >
                   {saving ? t('Enregistrement...') : t('Enregistrer les rôles')}
                 </Button>
+                {selectionEmpty && (
+                  <Typography.Text type="danger" role="alert">
+                    {t('Veuillez sélectionner au moins un rôle')}
+                  </Typography.Text>
+                )}
                 {rolesDirty && (
                   <Typography.Text type="warning" role="status">
                     {t('Modifications non enregistrées')}

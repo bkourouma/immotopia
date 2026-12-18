@@ -70,9 +70,9 @@ export async function getList(tenantId: string, listId: string) {
   }
 
   const [totalCount, activeCount, unsubscribedCount] = await Promise.all([
-    prisma.newsletterSubscriber.count({ where: { listId } }),
-    prisma.newsletterSubscriber.count({ where: { listId, status: 'ACTIVE' } }),
-    prisma.newsletterSubscriber.count({ where: { listId, status: 'UNSUBSCRIBED' } })
+    prisma.newsletterSubscriber.count({ where: { listId, tenantId } }),
+    prisma.newsletterSubscriber.count({ where: { listId, tenantId, status: 'ACTIVE' } }),
+    prisma.newsletterSubscriber.count({ where: { listId, tenantId, status: 'UNSUBSCRIBED' } })
   ]);
 
   return { ...list, totalCount, activeCount, unsubscribedCount };
@@ -91,9 +91,9 @@ export async function getListsWithCounts(tenantId: string) {
         return { ...list, ...derived };
       }
       const [totalCount, activeCount, unsubscribedCount] = await Promise.all([
-        prisma.newsletterSubscriber.count({ where: { listId: list.id } }),
-        prisma.newsletterSubscriber.count({ where: { listId: list.id, status: 'ACTIVE' } }),
-        prisma.newsletterSubscriber.count({ where: { listId: list.id, status: 'UNSUBSCRIBED' } })
+        prisma.newsletterSubscriber.count({ where: { listId: list.id, tenantId } }),
+        prisma.newsletterSubscriber.count({ where: { listId: list.id, tenantId, status: 'ACTIVE' } }),
+        prisma.newsletterSubscriber.count({ where: { listId: list.id, tenantId, status: 'UNSUBSCRIBED' } })
       ]);
       return { ...list, totalCount, activeCount, unsubscribedCount };
     })
@@ -123,6 +123,16 @@ export async function updateList(tenantId: string, listId: string, data: { name?
 export async function deleteList(tenantId: string, listId: string) {
   const list = await prisma.newsletterList.findFirst({ where: { id: listId, tenantId } });
   if (!list) throw new NotFoundError(t('Liste non trouvée.'));
+
+  // La suppression emporte les campagnes de la liste (cascade) : une campagne planifiée ou en cours
+  // d'envoi disparaîtrait sans avoir été envoyée ni annulée. On exige de l'annuler d'abord.
+  const pending = await prisma.newsletterCampaign.findFirst({
+    where: { listId, tenantId, status: { in: ['SCHEDULED', 'SENDING'] } },
+    select: { id: true }
+  });
+  if (pending) {
+    throw new ConflictError(t("Cette liste est utilisée par une campagne planifiée ou en cours d'envoi."));
+  }
 
   await prisma.newsletterList.delete({ where: { id: listId, tenantId } });
   return { success: true };

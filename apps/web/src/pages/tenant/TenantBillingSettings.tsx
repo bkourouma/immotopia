@@ -7,7 +7,7 @@ import { TenantInvoicesSection } from '../../components/subscription/TenantInvoi
 import { AccountAccessReserved } from '../../components/subscription/AccountAccessReserved';
 import { useMenuEntryAccess } from '../../hooks/useMenuAccess';
 import { ASSET_USAGE_QUERY_KEY } from '../../services/personal-space-service';
-import { PageHeader } from '../../components/primitives';
+import { AccessReadError, PageHeader } from '../../components/primitives';
 import { t } from '../../i18n/t';
 
 /**
@@ -44,7 +44,8 @@ export const TenantBillingSettings: React.FC = () => {
         subtitle={t('Vos factures ImmoTopia : consultation, PDF et paiement en ligne.')}
       />
 
-      {access.ready && !access.allowed && <AccountAccessReserved />}
+      {access.ready && access.failed && <AccessReadError onRetry={access.retry} />}
+      {access.ready && !access.failed && !access.allowed && <AccountAccessReserved />}
 
       {entitlements?.manualReadOnlyReason ? (
         <Alert

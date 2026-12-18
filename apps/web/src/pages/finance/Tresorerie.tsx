@@ -38,8 +38,15 @@ import type {
   TaxRemittanceDto,
   TreasuryAccountDto,
   TreasuryAccountKind,
+  TreasuryFundingDto,
   TreasuryTransferDto
 } from '../../services/treasury-service';
+import {
+  ModalAnnulationApport,
+  ModalApport,
+  OngletApports
+} from '../../components/finance/treasury/TreasuryFundingSection';
+import { usePermissions } from '../../hooks/usePermissions';
 import { queryKey, entityKeyPrefix, STALE_TIME } from '../../lib/query-keys';
 import { useListSearch } from '../../hooks/useListSearch';
 import { collectAllPages } from '../../utils/table-export/collect';
@@ -49,6 +56,7 @@ import {
   PageHeader,
   StateBlock,
   MoneyValue,
+  formatMoney,
   StatCard,
   DataView,
   DataCard,
@@ -82,7 +90,7 @@ const { TextArea } = Input;
  * tresorerie.test.tsx`) mockent ce service.
  */
 
-type Onglet = 'comptes' | 'virements' | 'retenues';
+type Onglet = 'comptes' | 'virements' | 'apports' | 'retenues';
 
 const KIND_LABEL: Record<TreasuryAccountKind, string> = localizedRecord(() => ({
   CASH: t('Caisse'),
@@ -203,10 +211,13 @@ interface OngletComptesProps {
   query: UseQueryResult<TreasuryAccountDto[]>;
   onNouveau: () => void;
   onModifier: (compte: TreasuryAccountDto) => void;
+  /** Droit d'enregistrer un apport : le bouton n'apparaît qu'avec lui. */
+  peutApporter: boolean;
+  onApport: () => void;
 }
 
 /** Onglet « Comptes » : liste locale (quelques dizaines de comptes), préfixe d'URL `cpt`. */
-function OngletComptes({ query, onNouveau, onModifier }: OngletComptesProps) {
+function OngletComptes({ query, onNouveau, onModifier, peutApporter, onApport }: OngletComptesProps) {
   const criteres: SearchCriterion[] = [
     { key: 'q', type: 'text', label: t('Rechercher'), placeholder: t('Libellé, numéro, banque, opérateur…') },
     { key: 'nature', type: 'multiSelect', label: t('Nature'), primary: true, options: OPTIONS_NATURE },
@@ -277,9 +288,21 @@ function OngletComptes({ query, onNouveau, onModifier }: OngletComptesProps) {
             'Numérotation SYSCOHADA : caisses 5711x, banques 5211x, Mobile Money 552x (5521 Wave, 5522 Orange Money, 5523 MTN), chèques à encaisser 513, cartes 515.'
           )}
         </Text>
-        <Button type="primary" icon={<PlusOutlined />} onClick={onNouveau} {...helpAnchor('tresorerie-nouveau-compte')}>
-          {t('Nouveau compte')}
-        </Button>
+        <Space wrap>
+          {peutApporter && (
+            <Button icon={<PlusOutlined />} onClick={onApport}>
+              {t('Enregistrer un apport')}
+            </Button>
+          )}
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={onNouveau}
+            {...helpAnchor('tresorerie-nouveau-compte')}
+          >
+            {t('Nouveau compte')}
+          </Button>
+        </Space>
       </div>
 
       <div {...helpAnchor('tresorerie-comptes')}>
@@ -598,6 +621,7 @@ export const Tresorerie: React.FC = () => {
   const { message } = App.useApp();
   const { tenantId } = useParams<{ tenantId: string }>();
   const queryClient = useQueryClient();
+  const peutApporter = usePermissions(tenantId).can('FINANCE_TREASURY_FUNDING');
 
   const [onglet, setOnglet] = useState<Onglet>('comptes');
 
@@ -616,6 +640,10 @@ export const Tresorerie: React.FC = () => {
   const [virementAAnnuler, setVirementAAnnuler] = useState<TreasuryTransferDto | null>(null);
   const [motifAnnulationVirement, setMotifAnnulationVirement] = useState('');
   const [annulationVirementEnCours, setAnnulationVirementEnCours] = useState(false);
+
+  // --- Apports -------------------------------------------------------------
+  const [modalApportOuvert, setModalApportOuvert] = useState(false);
+  const [apportAAnnuler, setApportAAnnuler] = useState<TreasuryFundingDto | null>(null);
 
   // --- Retenue à la source -------------------------------------------------
   const [modalVersementOuvert, setModalVersementOuvert] = useState(false);
@@ -639,12 +667,16 @@ export const Tresorerie: React.FC = () => {
     staleTime: STALE_TIME.list
   });
 
+  // Doit précéder le retour anticipé ci-dessous (règle des hooks).
+  const idCompteDepart = Form.useWatch('fromTreasuryAccountId', formulaireVirement);
+
   if (!tenantId) {
     return <StateBlock variant="empty" title={t('Aucune agence sélectionnée')} />;
   }
 
   const comptes = comptesQuery.data ?? [];
   const comptesActifs = comptes.filter(c => c.isActive);
+  const compteDepart = comptes.find(c => c.id === idCompteDepart);
 
   // --- Comptes : création et modification ----------------------------------
 
@@ -725,7 +757,13 @@ export const Tresorerie: React.FC = () => {
   };
 
   const ongletComptes = (
-    <OngletComptes query={comptesQuery} onNouveau={ouvrirCreationCompte} onModifier={ouvrirEditionCompte} />
+    <OngletComptes
+      query={comptesQuery}
+      onNouveau={ouvrirCreationCompte}
+      onModifier={ouvrirEditionCompte}
+      peutApporter={peutApporter}
+      onApport={() => setModalApportOuvert(true)}
+    />
   );
 
   // --- Virements internes --------------------------------------------------
@@ -763,7 +801,7 @@ export const Tresorerie: React.FC = () => {
       fermerModalVirement();
     } catch (err: any) {
       if (err?.errorFields) return;
-      message.error(err?.response?.data?.message || t('L’enregistrement du virement a échoué.'));
+      message.error(err?.response?.data?.message || t('L’enregistrement du virement a échoué.'), 8);
     } finally {
       setEnregistrementVirement(false);
     }
@@ -784,7 +822,7 @@ export const Tresorerie: React.FC = () => {
       setVirementAAnnuler(null);
       setMotifAnnulationVirement('');
     } catch (err: any) {
-      message.error(err?.response?.data?.message || t("L'annulation du virement a échoué."));
+      message.error(err?.response?.data?.message || t("L'annulation du virement a échoué."), 8);
     } finally {
       setAnnulationVirementEnCours(false);
     }
@@ -796,6 +834,18 @@ export const Tresorerie: React.FC = () => {
       comptes={comptes}
       onNouveau={ouvrirCreationVirement}
       onAnnuler={setVirementAAnnuler}
+    />
+  );
+
+  // --- Apports ---------------------------------------------------------------
+
+  const ongletApports = (
+    <OngletApports
+      tenantId={tenantId}
+      comptes={comptes}
+      peutGerer={peutApporter}
+      onNouveau={() => setModalApportOuvert(true)}
+      onAnnuler={setApportAAnnuler}
     />
   );
 
@@ -832,7 +882,7 @@ export const Tresorerie: React.FC = () => {
       fermerModalVersement();
     } catch (err: any) {
       if (err?.errorFields) return;
-      message.error(err?.response?.data?.message || t('L’enregistrement du versement a échoué.'));
+      message.error(err?.response?.data?.message || t('L’enregistrement du versement a échoué.'), 8);
     } finally {
       setEnregistrementVersement(false);
     }
@@ -931,6 +981,7 @@ export const Tresorerie: React.FC = () => {
           items={[
             { key: 'comptes', label: t('Comptes'), children: ongletComptes },
             { key: 'virements', label: t('Virements internes'), children: ongletVirements },
+            { key: 'apports', label: t('Apports'), children: ongletApports },
             { key: 'retenues', label: t('Retenues à la source'), children: ongletRetenues }
           ]}
         />
@@ -1074,6 +1125,13 @@ export const Tresorerie: React.FC = () => {
             name="fromTreasuryAccountId"
             label={t('Compte de départ')}
             rules={[{ required: true, message: t('Le compte de départ est obligatoire.') }]}
+            extra={
+              compteDepart
+                ? t('Solde disponible : {{solde}}. Un virement supérieur au solde est refusé.', {
+                    solde: formatMoney(compteDepart.balance)
+                  })
+                : t('Un virement supérieur au solde du compte de départ est refusé.')
+            }
           >
             <Select
               showSearch
@@ -1155,6 +1213,16 @@ export const Tresorerie: React.FC = () => {
           </Space>
         )}
       </Modal>
+
+      {/* Enregistrement et annulation d'un apport. */}
+      <ModalApport
+        tenantId={tenantId}
+        open={modalApportOuvert}
+        onClose={() => setModalApportOuvert(false)}
+        comptes={comptes}
+        comptesEnChargement={comptesQuery.isPending}
+      />
+      <ModalAnnulationApport tenantId={tenantId} apport={apportAAnnuler} onClose={() => setApportAAnnuler(null)} />
 
       {/* Nouveau versement à la DGI. */}
       <Modal

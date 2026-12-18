@@ -68,6 +68,13 @@ jest.mock('../../src/lib/rental-fees/materialize', () => ({ materializeManagemen
 jest.mock('../../src/lib/settings/finance-settings', () => ({
   getAgencyFinanceSettings: jest.fn().mockResolvedValue({})
 }));
+// Contrôle de solde de trésorerie (recette F1, FIN-08) : testé dans treasury.test.ts.
+const assertTreasuryCanPayTx = jest.fn(async () => {
+  calls.push('treasury-balance');
+});
+jest.mock('../../src/lib/treasury/balance', () => ({
+  assertTreasuryCanPayTx: (...args: any[]) => (assertTreasuryCanPayTx as any)(...args)
+}));
 jest.mock('../../src/lib/treasury/accounts', () => ({
   assertTreasuryAccountUsableTx: jest.fn(),
   resolveTreasuryAccountTx: jest.fn().mockResolvedValue({ journal: 'CASH', chartOfAccountId: 'c1' })
@@ -96,6 +103,9 @@ describe('verrou du compte propriétaire', () => {
     expect(calls.indexOf('lock')).toBeGreaterThanOrEqual(0);
     expect(calls.indexOf('lock')).toBeLessThan(calls.indexOf('read-balance'));
     expect(calls.indexOf('lock')).toBeLessThan(calls.indexOf('movement'));
+    // Le solde de trésorerie est contrôlé, dans la même transaction et après le verrou (FIN-08).
+    expect(calls.indexOf('treasury-balance')).toBeGreaterThan(-1);
+    expect(calls.indexOf('treasury-balance')).toBeGreaterThan(calls.indexOf('lock'));
   });
 
   it('voidOwnerPayout : verrou avant la relecture du reversement et le mouvement', async () => {

@@ -187,10 +187,18 @@ function renderWithRoute(search = '') {
   );
 }
 
+// Lecture des droits réussie, sans restriction : un échec masquerait les actions d'écriture.
+const MENU_ACCESS_ME_URL = '/roles/menu-access/me';
+const menuAccessSansRestriction = () =>
+  Promise.resolve({
+    data: { success: true, data: { disabledMenuKeys: [], enabledMenuKeys: [], permissionKeys: null } }
+  });
+
 describe('Syndics budgets page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockApiClient.get.mockImplementation((url: string) => {
+      if (url === MENU_ACCESS_ME_URL) return menuAccessSansRestriction();
       if (url.endsWith('/budgets')) {
         return Promise.resolve({
           data: {
@@ -293,6 +301,7 @@ describe('Syndics budgets page — clôture (anomalie N.8-2)', () => {
     vi.clearAllMocks();
     (Modal.confirm as any).mockClear?.();
     mockApiClient.get.mockImplementation((url: string) => {
+      if (url === MENU_ACCESS_ME_URL) return menuAccessSansRestriction();
       if (url.endsWith('/budgets')) {
         return Promise.resolve({ data: { success: true, data: [budgetApproved] } });
       }
@@ -356,6 +365,7 @@ describe('Syndics budgets page — budget clôturé (lecture seule)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockApiClient.get.mockImplementation((url: string) => {
+      if (url === MENU_ACCESS_ME_URL) return menuAccessSansRestriction();
       if (url.endsWith('/budgets')) {
         return Promise.resolve({ data: { success: true, data: [budgetClosed] } });
       }
@@ -395,6 +405,7 @@ describe('Syndics budgets page — répartition des lots par budget', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockApiClient.get.mockImplementation((url: string) => {
+      if (url === MENU_ACCESS_ME_URL) return menuAccessSansRestriction();
       if (url.endsWith('/budgets')) {
         return Promise.resolve({
           data: {
@@ -487,6 +498,7 @@ describe('Syndics budgets page — onglets paresseux (?tab=)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockApiClient.get.mockImplementation((url: string) => {
+      if (url === MENU_ACCESS_ME_URL) return menuAccessSansRestriction();
       if (url.endsWith('/budgets')) return Promise.resolve({ data: { success: true, data: [] } });
       if (url.endsWith('/charges/batch')) return Promise.resolve({ data: { success: true, data: [] } });
       if (url.endsWith('/lots')) return Promise.resolve({ data: { success: true, data: [] } });

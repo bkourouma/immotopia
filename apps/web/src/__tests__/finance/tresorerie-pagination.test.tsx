@@ -25,7 +25,14 @@ vi.mock('../../services/treasury-service', () => ({
   getWithholdingSummary: (...a: unknown[]) => getWithholdingSummary(...a),
   listTaxRemittances: (...a: unknown[]) => listTaxRemittances(...a),
   createTaxRemittance: vi.fn(),
-  voidTaxRemittance: vi.fn()
+  voidTaxRemittance: vi.fn(),
+  listTreasuryFundings: vi.fn().mockResolvedValue([]),
+  createTreasuryFunding: vi.fn(),
+  voidTreasuryFunding: vi.fn()
+}));
+
+vi.mock('../../hooks/useAuth', () => ({
+  useAuth: () => ({ isLoading: false, isAuthenticated: true, activeTenantId: 'agence-1', hasPermission: () => false })
 }));
 
 vi.mock('../../hooks/useBreakpoint', () => ({

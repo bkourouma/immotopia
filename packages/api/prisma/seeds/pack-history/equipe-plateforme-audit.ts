@@ -439,12 +439,12 @@ async function genTeamEvents(g: Gen): Promise<void> {
     if (inv.status === 'REVOKED' && inv.revokedAt) {
       b.emit(
         inv.revokedAt,
-        AuditActionKey.USER_UPDATED,
+        AuditActionKey.USER_INVITATION_REVOKED,
         admin,
         'Invitation',
         inv.id,
         {
-          payload: { action: 'invitation_revoked', email: inv.email }
+          payload: { action: 'revoked', email: inv.email }
         },
         false
       );

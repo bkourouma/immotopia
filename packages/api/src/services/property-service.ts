@@ -266,6 +266,9 @@ export async function createProperty(
   // TEN-01 : parent (immeuble) accessible a l'agence, AVANT toute ecriture.
   if (data.containerParentId) {
     await assertContainerParentUsable(tenantId, actorUserId ?? ownerUserId, data.containerParentId);
+    if (data.propertyType === PropertyType.IMMEUBLE) {
+      throw new BadRequestError(t('Un immeuble ne peut pas contenir un autre immeuble.'));
+    }
   }
 
   // Validate ownership type matches provided IDs
@@ -694,6 +697,15 @@ export async function updateProperty(
     throw new BadRequestError(t('Le propriétaire de ce bien ne peut pas être retiré.'));
   }
 
+  // Un bien de client sans propriétaire est refusé à la création : même règle
+  // à la mise à jour (propriétaire reçu — id ou e-mail — ou déjà présent).
+  if (data.ownershipType === PropertyOwnershipType.CLIENT) {
+    const proprietaire = data.ownerUserId !== undefined ? data.ownerUserId : existing.ownerUserId;
+    if (!proprietaire && !data.ownerEmail) {
+      throw new BadRequestError(t('Un bien de client doit avoir un propriétaire.'));
+    }
+  }
+
   // TEN-07 : nouveau proprietaire designe = membre ACTIF ou client de l'agence.
   // Un proprietaire inchange (le formulaire renvoie l'ancien) n'est pas re-controle.
   if (tenantId && data.ownerUserId && data.ownerUserId !== existing.ownerUserId) {
@@ -783,7 +795,7 @@ export async function updateProperty(
       );
 
       if (!validation.valid) {
-        throw new BadRequestError(validation.error || 'Invalid status transition');
+        throw new BadRequestError(validation.error || t('Transition de statut impossible.'));
       }
 
       // Record status history before updating

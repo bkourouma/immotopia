@@ -4,13 +4,16 @@ import { requireTenantAccess } from '../middleware/tenant-middleware';
 import { requirePermission } from '../middleware/rbac-middleware';
 import {
   createAccountHandler,
+  createFundingHandler,
   createTaxRemittanceHandler,
   createTransferHandler,
   getWithholdingHandler,
   listAccountsHandler,
+  listFundingsHandler,
   listTaxRemittancesHandler,
   listTransfersHandler,
   patchAccountHandler,
+  voidFundingHandler,
   voidTaxRemittanceHandler,
   voidTransferHandler
 } from '../controllers/treasury-controller';
@@ -25,6 +28,9 @@ import {
  * - Virements et versements DGI (`POST /transfers`, `POST /tax-remittances`) →
  *   `FINANCE_DOCUMENTS_CREATE`.
  * - Annulations (`POST .../void`) → `FINANCE_DOCUMENTS_VALIDATE`.
+ * - Apports / soldes d'ouverture (`POST /fundings`, `POST /fundings/:id/void`) →
+ *   `FINANCE_TREASURY_FUNDING` : permission propre, car alimenter la trésorerie
+ *   crée de l'argent dans les comptes (la lecture reste `FINANCE_ACCOUNTS_READ`).
  */
 const router = Router();
 const BASE = '/tenants/:tenantId/treasury';
@@ -37,6 +43,10 @@ router.patch(`${BASE}/accounts/:id`, ...guard('FINANCE_SETTINGS_MANAGE'), patchA
 router.get(`${BASE}/transfers`, ...guard('FINANCE_ACCOUNTS_READ'), listTransfersHandler);
 router.post(`${BASE}/transfers`, ...guard('FINANCE_DOCUMENTS_CREATE'), createTransferHandler);
 router.post(`${BASE}/transfers/:id/void`, ...guard('FINANCE_DOCUMENTS_VALIDATE'), voidTransferHandler);
+
+router.get(`${BASE}/fundings`, ...guard('FINANCE_ACCOUNTS_READ'), listFundingsHandler);
+router.post(`${BASE}/fundings`, ...guard('FINANCE_TREASURY_FUNDING'), createFundingHandler);
+router.post(`${BASE}/fundings/:id/void`, ...guard('FINANCE_TREASURY_FUNDING'), voidFundingHandler);
 
 router.get(`${BASE}/withholding`, ...guard('FINANCE_ACCOUNTS_READ'), getWithholdingHandler);
 

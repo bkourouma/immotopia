@@ -133,7 +133,13 @@ const mockPrisma: Row = {
       const created = { id: nextId('line'), createdAt: new Date(), ...data };
       store.budgetLines.push(created);
       return created;
-    })
+    }),
+    // Lecture de l'enveloppe d'un poste (contrôle des avenants, FIN-04).
+    findMany: jest.fn(async ({ where }: Row) =>
+      store.budgetLines
+        .filter(l => l.budgetId === where.budgetId && where.costCategoryId.in.includes(l.costCategoryId))
+        .map(l => ({ ...l, costCategory: categoryOf(l.costCategoryId) }))
+    )
   },
 
   budgetAmendment: {
@@ -166,11 +172,33 @@ const mockPrisma: Row = {
       const created = { id: nextId('aline'), createdAt: new Date(), ...data };
       store.amendmentLines.push(created);
       return created;
+    }),
+    findMany: jest.fn(async ({ where }: Row) => {
+      // Deux formes : les lignes d'un avenant (`amendmentId`), ou les lignes
+      // des avenants VALIDÉS d'un budget pour certains postes.
+      if (where.amendmentId) {
+        return store.amendmentLines.filter(l => l.amendmentId === where.amendmentId);
+      }
+      const filtre = where.amendment ?? {};
+      return store.amendmentLines.filter(l => {
+        const amendment = store.amendments.find(a => a.id === l.amendmentId);
+        if (!amendment) return false;
+        if (filtre.budgetId && amendment.budgetId !== filtre.budgetId) return false;
+        if (filtre.status && amendment.status !== filtre.status) return false;
+        if (filtre.id?.not && amendment.id === filtre.id.not) return false;
+        return where.costCategoryId.in.includes(l.costCategoryId);
+      });
     })
   },
 
   $transaction: jest.fn(async (callback: (tx: Row) => Promise<any>) => callback(mockPrisma))
 };
+
+// L'évaluation du seuil d'alerte (déclenchée à la validation d'un budget ou
+// d'un avenant) a ses propres tests ; ici elle est neutralisée.
+jest.mock('../../src/lib/finance/budget-alerts', () => ({
+  raiseBudgetAlertIfNeededTx: jest.fn(async () => null)
+}));
 
 jest.mock('../../src/utils/database', () => ({
   prisma: new Proxy(
@@ -492,8 +520,8 @@ describe('createBudgetAmendmentTx', () => {
       amendmentDate: new Date('2026-09-19'),
       reason: 'Rallonge chantier',
       lines: [
-        { costCategoryId: catA, amountDelta: 50000 },
-        { costCategoryId: catB, amountDelta: -20000 }
+        { costCategoryId: catA, amountDelta: -20000 },
+        { costCategoryId: catB, amountDelta: 50000 }
       ],
       createdByUserId: USER_ID
     });
@@ -502,7 +530,33 @@ describe('createBudgetAmendmentTx', () => {
     expect(amendment.totalDelta).toBe(30000);
     expect(amendment.createdByLabel).toBe('Ibrahima Sow');
     const deltaByCat = new Map(amendment.lines.map((l: any) => [l.costCategoryId, l.amountDelta]));
-    expect(deltaByCat.get(catB)).toBe(-20000);
+    expect(deltaByCat.get(catA)).toBe(-20000);
+  });
+
+  it("refuse un avenant qui rendrait negative l'enveloppe d'un poste (FIN-04)", async () => {
+    const siteId = createSite();
+    const catA = createCategory({ label: 'Gros œuvre' });
+    const validated = await budgetValide(siteId, catA);
+
+    // Le poste porte 1 000 000 : retirer 1 000 001 est refuse, 1 000 000 passe.
+    await expect(
+      createBudgetAmendmentTx(tx(), TENANT_ID, {
+        budgetId: validated.id,
+        amendmentDate: new Date('2026-09-19'),
+        reason: 'Trop',
+        lines: [{ costCategoryId: catA, amountDelta: -1000001 }],
+        createdByUserId: USER_ID
+      })
+    ).rejects.toThrow(/rendrait n/);
+
+    const ok = await createBudgetAmendmentTx(tx(), TENANT_ID, {
+      budgetId: validated.id,
+      amendmentDate: new Date('2026-09-19'),
+      reason: 'Limite',
+      lines: [{ costCategoryId: catA, amountDelta: -1000000 }],
+      createdByUserId: USER_ID
+    });
+    expect(ok.totalDelta).toBe(-1000000);
   });
 
   it("refuse un avenant sur un budget qui n'est pas valide (brouillon)", async () => {

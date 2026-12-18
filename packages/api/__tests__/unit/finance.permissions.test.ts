@@ -130,7 +130,7 @@ describe('Finance permissions seed', () => {
     mockPrisma.__seedRole('TENANT_AGENT');
   });
 
-  it('creates the seven permissions declared by the finance middleware', async () => {
+  it('creates the eight permissions declared by the finance middleware', async () => {
     await seedFinancePermissions();
 
     const created = await mockPrisma.permission.findMany();
@@ -144,7 +144,8 @@ describe('Finance permissions seed', () => {
         'FINANCE_REPORTS_READ',
         'FINANCE_SETTINGS_MANAGE',
         'FINANCE_SITE_PROGRESS_RECORD',
-        'FINANCE_SITES_MANAGE'
+        'FINANCE_SITES_MANAGE',
+        'FINANCE_TREASURY_FUNDING'
       ].sort()
     );
     expect([...ALL_KEYS].sort()).toEqual(keys);
@@ -161,14 +162,14 @@ describe('Finance permissions seed', () => {
     const adminLinksAfterSecondRun = mockPrisma.__linksForRole(adminRole.id);
 
     expect(afterSecondRun).toHaveLength(afterFirstRun.length);
-    expect(afterSecondRun).toHaveLength(7);
+    expect(afterSecondRun).toHaveLength(8);
     expect(adminLinksAfterSecondRun).toHaveLength(adminLinksAfterFirstRun.length);
-    expect(adminLinksAfterSecondRun).toHaveLength(7);
+    expect(adminLinksAfterSecondRun).toHaveLength(8);
     // Jamais de creation directe : seul upsert est utilise, cote permission.
     expect(mockPrisma.permission.create).not.toHaveBeenCalled();
   });
 
-  it('grants TENANT_ADMIN all seven finance permissions (validateur cible)', async () => {
+  it('grants TENANT_ADMIN all eight finance permissions (validateur cible)', async () => {
     await seedFinancePermissions();
     expect(await grantedKeysForRole('TENANT_ADMIN')).toEqual([...ALL_KEYS].sort());
   });
@@ -177,11 +178,22 @@ describe('Finance permissions seed', () => {
     await seedFinancePermissions();
     const granted = await grantedKeysForRole('TENANT_ACCOUNTANT');
 
-    expect(granted).toEqual([...READ_KEYS, 'FINANCE_DOCUMENTS_CREATE'].sort());
+    expect(granted).toEqual([...READ_KEYS, 'FINANCE_DOCUMENTS_CREATE', 'FINANCE_TREASURY_FUNDING'].sort());
     expect(granted).not.toContain('FINANCE_DOCUMENTS_VALIDATE');
     expect(granted).not.toContain('FINANCE_SITES_MANAGE');
     expect(granted).not.toContain('FINANCE_SETTINGS_MANAGE');
     expect(granted).not.toContain('FINANCE_SITE_PROGRESS_RECORD');
+  });
+
+  it('FINANCE_TREASURY_FUNDING : TENANT_ADMIN et comptable seulement', async () => {
+    await seedFinancePermissions();
+    expect(await grantedKeysForRole('TENANT_ADMIN')).toContain('FINANCE_TREASURY_FUNDING');
+    expect(await grantedKeysForRole('TENANT_ACCOUNTANT')).toContain('FINANCE_TREASURY_FUNDING');
+    for (const roleKey of ['TENANT_MANAGER', 'TENANT_AGENT']) {
+      expect(await grantedKeysForRole(roleKey)).not.toContain('FINANCE_TREASURY_FUNDING');
+    }
+    // Le Chef de chantier (aveugle) ne l'a pas non plus.
+    expect(SITE_MANAGER_PERMISSION_KEYS).not.toContain('FINANCE_TREASURY_FUNDING');
   });
 
   it('grants TENANT_MANAGER read-only finance access', async () => {

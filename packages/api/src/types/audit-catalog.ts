@@ -84,12 +84,17 @@ export const AUDIT_CATALOG: Record<AuditActionKey, AuditCatalogEntry> = {
 
   // Utilisateurs et rôles
   [AuditActionKey.USER_INVITED]: tenant('ADMIN'),
+  [AuditActionKey.USER_INVITATION_REVOKED]: tenant('ADMIN'),
   [AuditActionKey.USER_CREATED]: tenant('ADMIN'),
   [AuditActionKey.USER_UPDATED]: tenant('ADMIN'),
   [AuditActionKey.USER_DISABLED]: tenant('ADMIN', { critical: true }),
   [AuditActionKey.USER_ENABLED]: tenant('ADMIN', { critical: true }),
   [AuditActionKey.ROLE_ASSIGNED]: tenant('SECURITY', { critical: true }),
   [AuditActionKey.ROLE_REMOVED]: tenant('SECURITY', { critical: true }),
+  // Profils d'utilisateurs de l'agence : les droits d'un profil changent, trace dans la transaction.
+  [AuditActionKey.TENANT_ROLE_CREATED]: tenant('SECURITY', { critical: true }),
+  [AuditActionKey.TENANT_ROLE_UPDATED]: tenant('SECURITY', { critical: true }),
+  [AuditActionKey.TENANT_ROLE_DELETED]: tenant('SECURITY', { critical: true }),
   [AuditActionKey.PASSWORD_RESET]: tenant('SECURITY', { critical: true }),
   [AuditActionKey.SESSIONS_REVOKED]: tenant('SECURITY', { critical: true }),
 
@@ -277,6 +282,7 @@ export const AUDIT_CATALOG: Record<AuditActionKey, AuditCatalogEntry> = {
   // Documents
   [AuditActionKey.DOCUMENT_GENERATED]: tenant('DATA'),
   [AuditActionKey.DOCUMENT_REGENERATED]: tenant('DATA'),
+  [AuditActionKey.DOCUMENT_VOIDED]: tenant('DATA'),
   [AuditActionKey.DOCUMENT_TEMPLATE_UPLOADED]: tenant('ADMIN'),
   [AuditActionKey.DOCUMENT_TEMPLATE_ACTIVATED]: tenant('ADMIN'),
   [AuditActionKey.DOCUMENT_TEMPLATE_DEACTIVATED]: tenant('ADMIN'),
@@ -337,6 +343,10 @@ export const AUDIT_CATALOG: Record<AuditActionKey, AuditCatalogEntry> = {
   [AuditActionKey.DIRECT_DEBIT_LINE_REJECTED]: tenant('BILLING', { critical: true }),
   [AuditActionKey.DIRECT_DEBIT_RETURN_IMPORTED]: tenant('BILLING', { critical: true }),
   [AuditActionKey.DIRECT_DEBIT_MANDATE_AUTO_SUSPENDED]: tenant('BILLING', { critical: true }),
+
+  // Trésorerie : apport / solde d'ouverture, visibles de l'agence.
+  [AuditActionKey.TREASURY_FUNDING_RECORDED]: tenant('DATA', { critical: true }),
+  [AuditActionKey.TREASURY_FUNDING_VOIDED]: tenant('DATA', { critical: true }),
 
   // Contrôle du stock de chantier (spec 040, B6-R1) : visibles de l'agence.
   [AuditActionKey.STOCK_RECEIPT_RECORDED]: tenant('DATA', { critical: true }),

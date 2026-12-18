@@ -374,7 +374,7 @@ describe('Synthese des droits', () => {
     const e = build();
     expect(e).toMatchObject({ status: 'ACTIVE', phase: 'ACTIVE', readOnly: false, packs: ['AGENCE', 'SYNDIC'] });
     expect(e.modules).toEqual(['MODULE_AGENCY', 'MODULE_SYNDIC']);
-    expect(e.features).toEqual(['CORE', 'CRM', 'SALES', 'RENTAL', 'PATRIMOINE', 'SYNDIC']);
+    expect(e.features).toEqual(['CORE', 'CRM', 'SALES', 'RENTAL', 'PATRIMOINE', 'SYNDIC', 'CUSTOM_ROLES']);
     expect(e.capacities.LOTS).toEqual({
       included: 200,
       extensions: 20,
@@ -510,7 +510,7 @@ describe('Synthese des droits', () => {
     const e = build({ items: [item(PACK.PROMOTEUR), item(PACK.PATRIMOINE_ESSENTIEL)], overrides: [] });
     expect(e.packs).toEqual(['PROMOTEUR', 'PATRIMOINE_ESSENTIEL']);
     expect(e.modules).toEqual(['MODULE_PROMOTER', 'MODULE_PATRIMOINE']);
-    expect(e.features).toEqual(['CORE', 'CRM', 'SALES', 'RENTAL', 'PATRIMOINE', 'CONSTRUCTION']);
+    expect(e.features).toEqual(['CORE', 'CRM', 'SALES', 'RENTAL', 'PATRIMOINE', 'CONSTRUCTION', 'CUSTOM_ROLES']);
     expect(e.capacities.CHANTIERS).toMatchObject({ included: 2, limit: 2 });
     expect(e.capacities.LOTS).toMatchObject({ included: 150, limit: 150 });
     expect(e.capacities.BIENS_DETENUS).toMatchObject({ included: 10, limit: 10 });
@@ -562,13 +562,19 @@ describe('Option AG en direct (SYNDIC_LIVE)', () => {
   });
 
   it('Syndic seul : pas de SYNDIC_LIVE', () => {
-    expect(featuresOf([item(PACK.SYNDIC)])).toEqual(['CORE', 'SYNDIC']);
+    expect(featuresOf([item(PACK.SYNDIC)])).toEqual(['CORE', 'SYNDIC', 'CUSTOM_ROLES']);
   });
 
   it('Syndic + extension : SYNDIC_LIVE ; extension retiree (ENDED) : plus de SYNDIC_LIVE', () => {
-    expect(featuresOf([item(PACK.SYNDIC), item('EXT_AG_EN_DIRECT')])).toEqual(['CORE', 'SYNDIC', 'SYNDIC_LIVE']);
-    expect(featuresOf([item(PACK.SYNDIC), item('EXT_AG_EN_DIRECT', { status: 'ENDED' })])).toEqual(['CORE', 'SYNDIC']);
-    expect(featuresOf([item(PACK.SYNDIC), item('EXT_AG_EN_DIRECT', { endsAt: days(-1) })])).toEqual(['CORE', 'SYNDIC']);
+    const withoutLive = ['CORE', 'SYNDIC', 'CUSTOM_ROLES'];
+    expect(featuresOf([item(PACK.SYNDIC), item('EXT_AG_EN_DIRECT')])).toEqual([
+      'CORE',
+      'SYNDIC',
+      'SYNDIC_LIVE',
+      'CUSTOM_ROLES'
+    ]);
+    expect(featuresOf([item(PACK.SYNDIC), item('EXT_AG_EN_DIRECT', { status: 'ENDED' })])).toEqual(withoutLive);
+    expect(featuresOf([item(PACK.SYNDIC), item('EXT_AG_EN_DIRECT', { endsAt: days(-1) })])).toEqual(withoutLive);
   });
 
   it('Operateur integre : SYNDIC_LIVE d office, sans extension', () => {

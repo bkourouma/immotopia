@@ -218,7 +218,18 @@ const mockPrisma: Row = {
   // Verrou consultatif du contrôle de solde : sans objet en mémoire, mais son
   // appel est vérifié (il doit précéder la lecture du solde).
   $executeRaw: jest.fn(async () => 1),
-  $transaction: jest.fn(async (fn: (tx: Row) => Promise<any>) => fn(mockPrisma))
+  // Transaction en mémoire : si le callback échoue, les virements retrouvent leur
+  // état d'avant (rollback), comme en base — la revendication de statut de
+  // `voidTransfer` doit être annulée quand le contrôle de solde échoue ensuite.
+  $transaction: jest.fn(async (fn: (tx: Row) => Promise<any>) => {
+    const snapshot = store.treasuryTransfers.map(r => ({ ...r }));
+    try {
+      return await fn(mockPrisma);
+    } catch (error) {
+      snapshot.forEach((saved, index) => Object.assign(store.treasuryTransfers[index], saved));
+      throw error;
+    }
+  })
 };
 
 jest.mock('../../src/utils/database', () => ({ prisma: mockPrisma }));
@@ -352,6 +363,8 @@ describe('Virements — numérotation VIR-AAAA-NNNN et équilibre', () => {
       amount: 1_000,
       transferredAt: '2026-01-01'
     });
+    // Le mock ne poste pas l'écriture : on crédite à la main le compte destinataire.
+    fund(to, 1_000);
     const voided = await service.voidTransfer(TENANT, 'user-2', transfer.id, { reason: 'Erreur de saisie' });
     expect(voided.status).toBe('VOIDED');
     expect(reverseDocumentEntryTx).toHaveBeenCalledTimes(1);
@@ -359,6 +372,32 @@ describe('Virements — numérotation VIR-AAAA-NNNN et équilibre', () => {
     await expect(service.voidTransfer(TENANT, 'user-2', transfer.id, { reason: 'Encore' })).rejects.toThrow(
       'déjà annulé'
     );
+  });
+});
+
+describe('Annulation — contrôle de solde du compte destinataire (recette F1, FIN-02)', () => {
+  it('refuse d’annuler un virement dont le destinataire a déjà dépensé les fonds', async () => {
+    const from = addAccount({ accountNumber: '5711', kind: 'CASH' });
+    const to = addAccount({ accountNumber: '5211', kind: 'BANK' });
+    fund(from, 5_000);
+    const transfer = await service.createTransfer(TENANT, 'user-1', {
+      fromTreasuryAccountId: from.id,
+      toTreasuryAccountId: to.id,
+      amount: 1_000,
+      transferredAt: '2026-01-01'
+    });
+    // Le destinataire n'a reçu que 300 FCFA de solde net : il a dépensé le reste.
+    fund(to, 300);
+    reverseDocumentEntryTx.mockClear();
+
+    await expect(
+      service.voidTransfer(TENANT, 'user-2', transfer.id, { reason: 'Erreur de saisie' })
+    ).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining('Solde insuffisant')
+    });
+    expect(reverseDocumentEntryTx).not.toHaveBeenCalled();
+    expect(store.treasuryTransfers[0].status).not.toBe('VOIDED');
   });
 });
 
@@ -508,6 +547,8 @@ describe('Concurrence — annulations, numérotation et dû DGI (revue lot 6)', 
       amount: 1_000,
       transferredAt: '2026-01-01'
     });
+    // Le mock ne poste pas l'écriture : on crédite à la main le compte destinataire.
+    fund(to, 1_000);
     reverseDocumentEntryTx.mockClear();
 
     // Les deux appels lisent le statut VALIDATED avant que l'un ou l'autre n'écrive.
@@ -531,6 +572,8 @@ describe('Concurrence — annulations, numérotation et dû DGI (revue lot 6)', 
       amount: 1_000,
       transferredAt: '2026-01-01'
     });
+    // Le mock ne poste pas l'écriture : on crédite à la main le compte destinataire.
+    fund(to, 1_000);
     reverseDocumentEntryTx.mockClear();
     // Lecture hors transaction : « validé » ; entre-temps un autre appel a annulé.
     mockPrisma.treasuryTransfer.findFirst.mockImplementationOnce(async () => {
@@ -542,6 +585,29 @@ describe('Concurrence — annulations, numérotation et dû DGI (revue lot 6)', 
       status: 409
     });
     expect(reverseDocumentEntryTx).not.toHaveBeenCalled();
+  });
+
+  it('annulation concurrente : déjà annulé gagne sur « solde insuffisant » (409, pas 400)', async () => {
+    const from = addAccount({ accountNumber: '5711', kind: 'CASH' });
+    const to = addAccount({ accountNumber: '5211', kind: 'BANK' });
+    fund(from, 5_000);
+    const transfer = await service.createTransfer(TENANT, 'user-1', {
+      fromTreasuryAccountId: from.id,
+      toTreasuryAccountId: to.id,
+      amount: 1_000,
+      transferredAt: '2026-01-01'
+    });
+    // Le destinataire n'a plus de quoi rendre les fonds, ET une autre annulation est passée avant.
+    fund(to, 300);
+    mockPrisma.treasuryTransfer.findFirst.mockImplementationOnce(async () => {
+      const stale = { ...store.treasuryTransfers[0] };
+      store.treasuryTransfers[0].status = 'VOIDED';
+      return stale;
+    });
+    await expect(service.voidTransfer(TENANT, 'user-2', transfer.id, { reason: 'Tardif' })).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining('déjà annulé')
+    });
   });
 
   it('double annulation concurrente d’un versement DGI : une seule contre-passation, la seconde est un 409', async () => {

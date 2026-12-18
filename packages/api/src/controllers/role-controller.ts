@@ -13,6 +13,7 @@ import {
   UnauthorizedError
 } from '../middleware/error-middleware';
 import { typeErrors, visibleIssues } from '../lib/zod-compat';
+import { SYSTEM_ROLE_WHERE, CUSTOM_ROLE_KEY_PREFIX, isCustomRoleKey } from '../lib/rbac/tenant-roles';
 
 /**
  * List roles
@@ -32,7 +33,8 @@ export async function listRolesHandler(req: Request, res: Response): Promise<voi
       return;
     }
 
-    const where: any = {};
+    // Catalogue plateforme : jamais un profil personnalisé d'une agence, super-admin compris.
+    const where: any = { ...SYSTEM_ROLE_WHERE };
     if (scope) {
       where.scope = scope;
     }
@@ -58,17 +60,25 @@ export async function listRolesHandler(req: Request, res: Response): Promise<voi
       // Fallback defensif: en cas d'erreur liée au filtre scope en base,
       // on renvoie les rôles et on filtre côté applicatif.
       const allRoles = await prisma.role.findMany({
+        where: { ...SYSTEM_ROLE_WHERE },
         select: {
           id: true,
           key: true,
           name: true,
           description: true,
-          scope: true
+          scope: true,
+          tenantId: true
         },
         orderBy: { name: 'asc' }
       });
 
-      roles = scope ? allRoles.filter(r => String(r.scope).toUpperCase() === scope) : allRoles;
+      // Filtre applicatif défensif : jamais de profil personnalisé, même si la base le renvoyait.
+      const isSuperAdmin = req.user?.globalRole === 'SUPER_ADMIN';
+      roles = allRoles
+        .filter(r => r.tenantId === null)
+        .filter(r => isSuperAdmin || !RESERVED_ROLE_KEYS.includes(r.key))
+        .filter(r => !scope || String(r.scope).toUpperCase() === scope)
+        .map(({ tenantId: _tenantId, ...rest }) => rest);
 
       console.warn('[roles] filtered query failed, fallback applied:', filteredQueryError);
     }
@@ -91,8 +101,9 @@ export async function getRoleHandler(req: Request, res: Response): Promise<void>
   try {
     const { id } = req.params;
 
-    const role = await prisma.role.findUnique({
-      where: { id },
+    // Profils standards seulement : un profil d'agence répond comme un rôle inexistant.
+    const role = await prisma.role.findFirst({
+      where: { id, ...SYSTEM_ROLE_WHERE },
       include: {
         permissions: {
           include: {
@@ -183,8 +194,9 @@ export async function updateRolePermissionsHandler(req: Request, res: Response):
     }
 
     // Verify role exists
-    const role = await prisma.role.findUnique({
-      where: { id }
+    // Profils standards seulement : un profil d'agence répond comme un rôle inexistant.
+    const role = await prisma.role.findFirst({
+      where: { id, ...SYSTEM_ROLE_WHERE }
     });
 
     if (!role) {
@@ -242,8 +254,8 @@ export async function updateRolePermissionsHandler(req: Request, res: Response):
     }
 
     // Return updated role with permissions
-    const updatedRole = await prisma.role.findUnique({
-      where: { id },
+    const updatedRole = await prisma.role.findFirst({
+      where: { id, ...SYSTEM_ROLE_WHERE },
       include: {
         permissions: {
           include: {
@@ -323,7 +335,22 @@ export const listMenuAccessHandler = asyncHandler(async (req: Request, res: Resp
   }
 
   const { getMenuAccess } = await import('../services/role-menu-service');
-  const data = await getMenuAccess(tenantId);
+  const all = await getMenuAccess(tenantId);
+
+  // Jamais d'entrée d'un profil personnalisé d'une autre agence (ni, sans agence, d'aucun profil personnalisé).
+  const customKeys = Object.keys(all).filter(isCustomRoleKey);
+  let data = all;
+  if (customKeys.length > 0) {
+    const ownKeys = new Set<string>();
+    if (tenantId) {
+      const own = await prisma.role.findMany({
+        where: { tenantId, key: { startsWith: CUSTOM_ROLE_KEY_PREFIX } },
+        select: { key: true }
+      });
+      for (const r of own) ownKeys.add(r.key);
+    }
+    data = Object.fromEntries(Object.entries(all).filter(([key]) => !isCustomRoleKey(key) || ownKeys.has(key)));
+  }
   res.status(200).json({ success: true, data });
 });
 
@@ -447,8 +474,13 @@ export const updateMenuAccessHandler = asyncHandler(async (req: Request, res: Re
   const isPortalRole = roleKey === PORTAL_OWNER_ROLE_KEY || roleKey === PORTAL_RENTER_ROLE_KEY;
   let isPlatformRole = false;
   if (!isPortalRole) {
-    const role = await prisma.role.findUnique({ where: { key: roleKey }, select: { scope: true } });
+    const role = await prisma.role.findUnique({ where: { key: roleKey }, select: { scope: true, tenantId: true } });
     if (!role) {
+      throw new NotFoundError(`Rôle inconnu: ${roleKey}.`);
+    }
+    // Profil personnalisé : seulement avec le tenantId de SON agence, sinon même réponse que « inconnu ».
+    // Clé non préfixée portée par une ligne d'agence : refusée de même (défense en profondeur).
+    if (isCustomRoleKey(roleKey) ? !tenantId || role.tenantId !== tenantId : role.tenantId != null) {
       throw new NotFoundError(`Rôle inconnu: ${roleKey}.`);
     }
     isPlatformRole = role.scope === RoleScope.PLATFORM;

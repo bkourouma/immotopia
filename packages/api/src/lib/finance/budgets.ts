@@ -48,6 +48,7 @@
 import { prisma } from '../../utils/database';
 import type { PrismaTransactionClient } from '../../utils/database';
 import { badRequest, conflict, notFound } from '../errors';
+import { raiseBudgetAlertIfNeededTx } from './budget-alerts';
 import { roundLineQuantity, roundMoneyXof } from './money';
 import { toAmount, toAmountOrZero } from './types';
 import type {
@@ -428,6 +429,10 @@ export const validateSiteBudgetTx: ValidateSiteBudgetTx = async (tx, tenantId, b
     throw error;
   }
 
+  // Un seuil déjà configuré et des engagements déjà passés avant la validation
+  // du budget : l'alerte se lève ici, pas seulement au prochain engagement.
+  await raiseBudgetAlertIfNeededTx(tx, tenantId, budget.siteId);
+
   return toBudgetRecord(await fetchBudgetRowOrThrow(tx, tenantId, budgetId));
 };
 
@@ -454,6 +459,57 @@ export const listSiteBudgets: ListSiteBudgets = async (tenantId, siteId) => {
   });
   return (rows as BudgetRow[]).map(toBudgetRecord);
 };
+
+/**
+ * Refuse un avenant qui rendrait négative l'enveloppe d'un poste : montant
+ * prévu au budget + avenants VALIDÉS + écarts de cet avenant < 0 (FIN-04).
+ * Joué à la saisie ET à la validation (d'autres avenants ont pu être validés
+ * entre-temps). `excludeAmendmentId` écarte l'avenant lui-même du cumul.
+ */
+async function assertAmendmentKeepsCategoriesNonNegativeTx(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  budgetId: string,
+  lines: Array<{ costCategoryId: string; amountDelta: number }>,
+  excludeAmendmentId?: string
+): Promise<void> {
+  const deltaByCategory = new Map<string, number>();
+  for (const line of lines) {
+    deltaByCategory.set(line.costCategoryId, (deltaByCategory.get(line.costCategoryId) ?? 0) + round(line.amountDelta));
+  }
+  const categoryIds = [...deltaByCategory.keys()];
+
+  const budgetLines = await tx.siteBudgetLine.findMany({
+    where: { budgetId, costCategoryId: { in: categoryIds }, budget: { tenantId } },
+    select: { costCategoryId: true, amountForecast: true, costCategory: { select: { label: true } } }
+  });
+  const validatedLines = await tx.budgetAmendmentLine.findMany({
+    where: {
+      costCategoryId: { in: categoryIds },
+      amendment: {
+        tenantId,
+        budgetId,
+        status: 'VALIDATED',
+        ...(excludeAmendmentId ? { id: { not: excludeAmendmentId } } : {})
+      }
+    },
+    select: { costCategoryId: true, amountDelta: true }
+  });
+
+  for (const [categoryId, delta] of deltaByCategory) {
+    const base = budgetLines
+      .filter((l: Record<string, any>) => l.costCategoryId === categoryId)
+      .reduce((sum: number, l: Record<string, any>) => sum + toAmountOrZero(l.amountForecast), 0);
+    const validated = validatedLines
+      .filter((l: Record<string, any>) => l.costCategoryId === categoryId)
+      .reduce((sum: number, l: Record<string, any>) => sum + toAmountOrZero(l.amountDelta), 0);
+    if (round(base + validated + delta) < 0) {
+      throw badRequest(
+        "Cet avenant rendrait négative l'enveloppe d'un poste de dépense : un avenant ne peut pas retirer plus que ce que le poste porte"
+      );
+    }
+  }
+}
 
 // ---------------------------------------------------------------------------
 // D. Création d'un avenant (brouillon) à un budget validé
@@ -495,6 +551,8 @@ export const createBudgetAmendmentTx: CreateBudgetAmendmentTx = async (tx, tenan
     tenantId,
     params.lines.map(line => ({ costCategoryId: line.costCategoryId }))
   );
+
+  await assertAmendmentKeepsCategoriesNonNegativeTx(tx, tenantId, params.budgetId, params.lines);
 
   const amendment = await tx.budgetAmendment.create({
     data: {
@@ -544,6 +602,21 @@ export const validateBudgetAmendmentTx: ValidateBudgetAmendmentTx = async (
     throw conflict('Cet avenant est déjà validé — ce qui est validé ne se revalide pas');
   }
 
+  const draftLines = await tx.budgetAmendmentLine.findMany({
+    where: { amendmentId, amendment: { tenantId } },
+    select: { costCategoryId: true, amountDelta: true }
+  });
+  await assertAmendmentKeepsCategoriesNonNegativeTx(
+    tx,
+    tenantId,
+    amendment.budgetId,
+    draftLines.map((l: Record<string, any>) => ({
+      costCategoryId: l.costCategoryId as string,
+      amountDelta: toAmountOrZero(l.amountDelta)
+    })),
+    amendmentId
+  );
+
   // Aucune unicité à protéger ici : plusieurs avenants VALIDÉS peuvent
   // coexister sur un même budget (le révisé est leur somme), à la différence
   // du budget lui-même. Une mise à jour conditionnelle suffit donc, sans
@@ -554,6 +627,16 @@ export const validateBudgetAmendmentTx: ValidateBudgetAmendmentTx = async (
   });
   if (updateResult.count !== 1) {
     throw conflict("Cet avenant vient d'être validé par ailleurs");
+  }
+
+  // Le budget révisé a changé : le seuil d'alerte de dépassement est réévalué
+  // (une réduction d'enveloppe peut le franchir sans nouvel engagement).
+  const parentBudget = await tx.siteBudget.findFirst({
+    where: { id: amendment.budgetId, tenantId },
+    select: { siteId: true }
+  });
+  if (parentBudget) {
+    await raiseBudgetAlertIfNeededTx(tx, tenantId, parentBudget.siteId);
   }
 
   return toAmendmentRecord(await fetchAmendmentRowOrThrow(tx, tenantId, amendmentId));

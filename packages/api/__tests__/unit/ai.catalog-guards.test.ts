@@ -16,6 +16,7 @@ import app from '../../src/app';
 import { buildCatalog, COMMUNICATION_PERMISSION_FLOOR } from '../../src/lib/ai/gateway/catalog-builder';
 import { writeSensitivity } from '../../src/lib/ai/gateway/path-rules';
 import {
+  findCatalogEntry,
   findWritableEntry,
   getCatalogEntries,
   isPermittedByCatalog,
@@ -112,6 +113,37 @@ describe('catalogue IA — gardes de routeur', () => {
     expect(built.entries.filter(isMessaging)).toEqual([]);
     expect(getCatalogEntries().filter(isMessaging)).toEqual([]);
     expect(findWritableEntry('POST /api/tenants/:tenantId/messages/conversations/:id/messages')).toBeUndefined();
+  });
+
+  it('les profils d’utilisateurs de l’agence sont interdits à l’assistant (lecture comme écriture), pas les rôles d’un contact', () => {
+    const rolesRoutes = [
+      'GET /api/tenants/:tenantId/roles',
+      'GET /api/tenants/:tenantId/roles/permissions',
+      'GET /api/tenants/:tenantId/roles/capabilities',
+      'GET /api/tenants/:tenantId/roles/:roleId',
+      'POST /api/tenants/:tenantId/roles',
+      'PATCH /api/tenants/:tenantId/roles/:roleId'
+    ];
+    const isTenantRoles = (e: { path: string }) => e.path.startsWith('/api/tenants/:tenantId/roles');
+    // Générées depuis la pile réelle : toute route future du sous-arbre est sensible, donc ni lisible ni planifiable.
+    const built = buildCatalog(collectRoutes(app));
+    const roles = built.entries.filter(isTenantRoles);
+    expect(roles.map(e => e.id)).toEqual(expect.arrayContaining(rolesRoutes));
+    expect(roles.filter(e => !e.sensitive)).toEqual([]);
+    for (const id of rolesRoutes) {
+      expect(findWritableEntry(id)).toBeUndefined();
+      expect(findCatalogEntry(id)?.sensitive ?? true).toBe(true);
+    }
+    expect(
+      searchCapabilities({ module: 'roles', kind: 'read', permissions: new Set(['USERS_VIEW', 'TENANT_ROLES_MANAGE']) })
+        .entries
+    ).toEqual([]);
+    expect(
+      searchCapabilities({ module: 'roles', kind: 'write', permissions: new Set(['TENANT_ROLES_MANAGE']) }).entries
+    ).toEqual([]);
+    // Un autre chemin qui contient un segment `roles` n'est pas touché.
+    const contactRoles = built.entries.find(e => e.id === 'PATCH /api/tenants/:tenantId/crm/contacts/:contactId/roles');
+    expect(contactRoles?.sensitive).toBe(false);
   });
 
   it('le renvoi d’une notification (envoi sortant vers des clients) est une écriture sensible : mot de confirmation exigé', () => {

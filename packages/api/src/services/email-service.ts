@@ -147,6 +147,21 @@ function applyTemplate(tpl: string, vars: Record<string, string>, escapeValues =
 }
 
 /**
+ * Rend le sujet et le corps personnalises d'une agence (variables {{x}}, valeurs echappees dans le corps).
+ * Pour les envois dont le gabarit n'est pas celui du catalogue mais qui doivent honorer la
+ * personnalisation saisie dans « Notifications email » (COM-04). Un champ vide reste `null`.
+ */
+export function renderTemplateOverrides(
+  overrides: TemplateOverrides,
+  vars: Record<string, string>
+): { subject: string | null; bodyHtml: string | null } {
+  return {
+    subject: overrides.subject ? applyTemplate(overrides.subject, vars) : null,
+    bodyHtml: overrides.bodyHtml ? applyTemplate(overrides.bodyHtml, vars, true) : null
+  };
+}
+
+/**
  * Normalize email for SMTP: remove accents from local part to avoid "553 Must declare SMTPUTF8"
  * when the server requires SMTPUTF8 but doesn't advertise it correctly.
  * Domain is left as-is (already ASCII or punycode).

@@ -7,12 +7,14 @@ import {
   CORE_ONLY_ACCESS,
   useFeatureAccessState,
   useFilteredNavigation,
+  useMenuAccessReadFailure,
   useMyMenuAccess,
   useOwnAssetsOnly
 } from '../../hooks/useMenuAccess';
 import { useScrollRestoration } from '../../hooks/useScrollRestoration';
 import { actionForPath } from '../../navigation/actions';
-import { getNavigation } from '../../navigation/model';
+import { MORE_TAB_HREF, getNavigation } from '../../navigation/model';
+import type { PersonaNav } from '../../navigation/model';
 import { featureForAgencyPath, isAgencyPathNotIncluded } from '../../navigation/route-features';
 import { particulierNavigation } from '../../navigation/particulier';
 import { useTenantType } from '../../hooks/useTenantType';
@@ -34,7 +36,10 @@ import { SkeletonDetail } from '../primitives/Skeleton';
 import { AppHeader } from './AppHeader';
 import { AppNavigation } from './AppNavigation';
 import { BottomTabBar } from './BottomTabBar';
+import { ShellHeaderSlotContext } from './shell-header-slot';
+import { UserMenu } from './UserMenu';
 import { TenantSuspendedBanner } from '../TenantSuspendedBanner';
+import { MenuAccessErrorBanner } from './MenuAccessErrorBanner';
 import { t } from '../../i18n/t';
 import { useLanguage } from '../../i18n/useLanguage';
 import apiClient from '../../utils/api-client';
@@ -165,7 +170,13 @@ export const AppShell: React.FC = () => {
    * decide de montrer a ce role. Sans ce filtrage, l'ecran d'administration ne
    * serait qu'une declaration d'intention.
    */
-  const { disabled: disabledMenuKeys, enabled: enabledMenuKeys, permissions } = useMyMenuAccess(navContext.tenantId);
+  const {
+    disabled: disabledMenuKeys,
+    enabled: enabledMenuKeys,
+    permissions,
+    ready: menuAccessReady
+  } = useMyMenuAccess(navContext.tenantId);
+  const { failed: menuAccessFailed, retry: retryMenuAccess } = useMenuAccessReadFailure();
   // Abonnement de l'agence : seul le collaborateur a un menu d'agence.
   const { access: featureAccess, loading: featureAccessLoading } = useFeatureAccessState(
     navContext.tenantId,
@@ -227,7 +238,7 @@ export const AppShell: React.FC = () => {
   // Le socle (contacts, biens, tableau de bord…) monte aussitôt.
   const awaitingModuleAccess = featureAccessLoading && featureForAgencyPath(location.pathname) !== null;
 
-  const nav = useFilteredNavigation(
+  const filteredNav = useFilteredNavigation(
     personaNav,
     effectiveDisabledMenuKeys,
     // Pendant la lecture des droits : socle seul, pas de menu complet qui clignote.
@@ -235,6 +246,16 @@ export const AppShell: React.FC = () => {
     ownAssetsOnly,
     permissions,
     enabledMenuKeys
+  );
+  // Refus par défaut : tant que les droits et les menus coupés du collaborateur
+  // ne sont pas lus, aucune entrée (BUG-2026-12-12-004). Le cadre reste posé,
+  // donc pas de saut de mise en page ; l'API reste juge de chaque accès.
+  const nav = useMemo<PersonaNav | null>(
+    () =>
+      filteredNav && filteredNav.id === 'collaborateur' && !menuAccessReady
+        ? { ...filteredNav, tree: [], tabs: filteredNav.tabs.filter(tab => tab.href === MORE_TAB_HREF) }
+        : filteredNav,
+    [filteredNav, menuAccessReady]
   );
 
   // Refus d'abonnement (403 MODULE_NOT_INCLUDED / MODULE_READ_ONLY /
@@ -263,13 +284,38 @@ export const AppShell: React.FC = () => {
   // Tant que le persona n'est pas tranché, on rend la coquille sans menu
   // plutôt qu'un menu faux : afficher le menu public à un collaborateur, même
   // une seconde, est pire que de n'afficher aucun menu.
+  //
+  // Page Assistant : plein écran sous son propre en-tête de marque. Ni menu
+  // latéral, ni barre d'onglets, ni en-tête de la coquille : ses actions utiles
+  // (cloche, messagerie, compte) passent dans l'en-tête de la page par
+  // `ShellHeaderSlotContext`. Sous 992 px, le contenu n'a plus de marge — la
+  // page calcule sa hauteur en conséquence (`pageHeight`, AssistantPage).
   const assistantPage = /\/assistant\/?$/.test(location.pathname);
   const showSidebar = Boolean(nav) && isDesktop && !assistantPage;
   const showRail = Boolean(nav) && isTablet && !assistantPage;
-  const showTabs = Boolean(nav) && !isDesktop && (nav?.tabs.length ?? 0) > 0;
-  const canOpenDrawer = Boolean(nav) && (!isDesktop || assistantPage);
+  const showTabs = Boolean(nav) && !isDesktop && !assistantPage && (nav?.tabs.length ?? 0) > 0;
+  // Assistant plein cadre sous 992 px : aucune marge, y compris en bas.
+  const fullBleed = assistantPage && !isDesktop;
+  const canOpenDrawer = Boolean(nav) && !isDesktop;
 
   const sidebarWidth = showSidebar ? 256 : showRail ? 72 : 0;
+
+  // Cloche et messagerie : dans l'en-tête de la coquille, ou dans celui de la
+  // page Assistant quand la coquille masque le sien.
+  // Espace PARTICULIER : l'API refuse ces compteurs (403), l'en-tête reste sans actions.
+  const headerActions =
+    tenantType !== 'PARTICULIER' &&
+    ((persona === 'collaborateur' && navContext.tenantId) ||
+      persona === 'proprietaire' ||
+      persona === 'locataire' ||
+      persona === 'coproprietaire') ? (
+      <Suspense fallback={null}>
+        <HeaderActions
+          showAssistant={Boolean(persona === 'collaborateur' && !assistantPage && copilotStatus?.enabled)}
+          isDesktop={isDesktop}
+        />
+      </Suspense>
+    ) : null;
 
   /**
    * Action primaire de l'ecran courant, rendue en FAB sous 992 px (§4.3).
@@ -330,29 +376,20 @@ export const AppShell: React.FC = () => {
           }}
         >
           <TenantSuspendedBanner />
-          <AppHeader
-            actions={
-              (persona === 'collaborateur' && navContext.tenantId) ||
-              persona === 'proprietaire' ||
-              persona === 'locataire' ||
-              persona === 'coproprietaire' ? (
-                <Suspense fallback={null}>
-                  <HeaderActions
-                    showAssistant={Boolean(persona === 'collaborateur' && !assistantPage && copilotStatus?.enabled)}
-                    isDesktop={isDesktop}
-                  />
-                </Suspense>
-              ) : null
-            }
-            onOpenNavigation={
-              canOpenDrawer
-                ? () => {
-                    setDrawerOnlyMore(false);
-                    setDrawerOpen(true);
-                  }
-                : undefined
-            }
-          />
+          {persona === 'collaborateur' && menuAccessFailed && <MenuAccessErrorBanner onRetry={retryMenuAccess} />}
+          {!assistantPage && (
+            <AppHeader
+              actions={headerActions}
+              onOpenNavigation={
+                canOpenDrawer
+                  ? () => {
+                      setDrawerOnlyMore(false);
+                      setDrawerOpen(true);
+                    }
+                  : undefined
+              }
+            />
+          )}
 
           <Layout.Content
             id="main"
@@ -360,12 +397,14 @@ export const AppShell: React.FC = () => {
             // Cible focalisable par programme du lien d'évitement.
             tabIndex={-1}
             style={{
-              padding: 'var(--page-padding)',
+              padding: fullBleed ? 0 : 'var(--page-padding)',
               // Réserve la hauteur de la barre d'onglets, sinon le dernier
               // élément d'une liste passe dessous.
-              paddingBottom: showTabs
-                ? 'calc(var(--control-h-lg) + var(--space-6) + env(safe-area-inset-bottom, 0px))'
-                : 'var(--page-padding)'
+              paddingBottom: fullBleed
+                ? 0
+                : showTabs
+                  ? 'calc(var(--control-h-lg) + var(--space-6) + env(safe-area-inset-bottom, 0px))'
+                  : 'var(--page-padding)'
             }}
           >
             {/* Le squelette remplace le `Spin` plein écran : la coquille est
@@ -378,7 +417,18 @@ export const AppShell: React.FC = () => {
                   settingsPath={navContext.tenantId ? `/tenant/${navContext.tenantId}/settings/abonnement` : undefined}
                 />
               ) : (
-                <Outlet />
+                <ShellHeaderSlotContext.Provider
+                  value={
+                    assistantPage ? (
+                      <>
+                        {headerActions}
+                        <UserMenu />
+                      </>
+                    ) : null
+                  }
+                >
+                  <Outlet />
+                </ShellHeaderSlotContext.Provider>
               )}
             </Suspense>
           </Layout.Content>

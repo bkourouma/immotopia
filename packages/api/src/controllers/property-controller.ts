@@ -9,7 +9,7 @@ import {
   deleteProperty,
   getChildProperties
 } from '../services/property-service';
-import { getLatestQualityScore, calculateQualityScore } from '../services/property-quality-service';
+import { calculateQualityScore } from '../services/property-quality-service';
 import { getTemplateByType, getAllTemplates } from '../services/property-template-service';
 import { getTenantIdFromRequest } from '../middleware/tenant-isolation-middleware';
 import { CreatePropertyRequest, UpdatePropertyRequest } from '../types/property-types';
@@ -297,30 +297,10 @@ export const getQualityScoreHandler = asyncHandler(async (req: Request, res: Res
     throw new NotFoundError(t('Bien introuvable ou accès refusé'));
   }
 
-  // Get latest score or calculate new one
-  const recalculate = req.query.recalculate === 'true';
-  let qualityScore;
-
-  if (recalculate) {
-    qualityScore = await calculateQualityScore(propertyId, tenantId);
-  } else {
-    const latest = await getLatestQualityScore(propertyId, tenantId);
-    if (latest) {
-      qualityScore = {
-        score: latest.score,
-        suggestions: latest.suggestions as string[],
-        breakdown: {
-          requiredFields: 0,
-          media: 0,
-          geolocation: 0,
-          description: 0
-        }
-      };
-    } else {
-      // Calculate if no score exists
-      qualityScore = await calculateQualityScore(propertyId, tenantId);
-    }
-  }
+  // Le détail par critère (breakdown) n'est pas stocké avec le score : on le
+  // recalcule toujours, sans quoi la réponse affichait quatre zéros pour un
+  // score de 90. `recalculate=true` reste accepté pour compatibilité.
+  const qualityScore = await calculateQualityScore(propertyId, tenantId);
 
   res.json({
     success: true,

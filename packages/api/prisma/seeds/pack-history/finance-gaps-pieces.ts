@@ -22,6 +22,7 @@ import { between, pick } from './types';
 import type { HistoryContext } from './types';
 import { DAY, loadTreasury, roundTo } from './finance-transverse-ops';
 import type { TreasuryRef } from './finance-transverse-ops';
+import { fundPaymentTx } from './treasury-funding';
 
 type Tx = Parameters<Parameters<typeof import('../../../src/utils/database').prisma.$transaction>[0]>[0];
 
@@ -247,6 +248,7 @@ export async function seedPartialInvoices(ctx: HistoryContext, staff: string[]):
           allocations: [{ invoiceId: inv.id, amount: paid }],
           createdByUserId: authors[k % authors.length]
         });
+        await fundPaymentTx(tx, tenantId, pay.id);
         await supplierSvc.validateSupplierPaymentTx(tx, tenantId, pay.id, ctx.adminUserId);
         const row = await tx.supplierPayment.update({
           where: { id: pay.id, tenantId },

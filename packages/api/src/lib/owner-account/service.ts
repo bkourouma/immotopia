@@ -8,6 +8,7 @@ import { roundMoney } from '../finance/money';
 import { materializeManagementFees } from '../rental-fees/materialize';
 import { getAgencyFinanceSettings } from '../settings/finance-settings';
 import { assertTreasuryAccountUsableTx, resolveTreasuryAccountTx } from '../treasury/accounts';
+import { assertTreasuryCanPayTx } from '../treasury/balance';
 import { ensureRentalAccountsTx, journalResolver } from './accounts';
 import { auPlusDeuxDecimales } from '../../utils/montant';
 import {
@@ -367,7 +368,11 @@ export const payoutSchema = z.object({
 function payoutDate(value: string): Date {
   const [year, month, day] = value.split('-').map(Number);
   const date = new Date(Date.UTC(year, month - 1, day, 12));
-  if (date.getUTCDate() !== day) throw badRequest("La date du reversement n'existe pas");
+  // Mois 13 ou jour 31 d'un mois court : `Date.UTC` reporte au mois suivant (recette F1, FIN-09).
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    throw badRequest("La date du reversement n'existe pas");
+  }
+  if (year < 2000) throw badRequest('La date du reversement est trop ancienne (avant 2000)');
   const now = new Date();
   if (Date.UTC(year, month - 1, day) > Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())) {
     throw badRequest('La date du reversement ne peut pas être dans le futur');
@@ -482,6 +487,9 @@ export async function createOwnerPayout(
       method: input.method,
       treasuryAccountId: input.treasuryAccountId
     });
+    // Un reversement est une sortie de trésorerie : pas de découvert (recette F1,
+    // FIN-08). Contrôle et écriture dans la même transaction, sous le verrou du compte.
+    await assertTreasuryCanPayTx(tx, tenantId, treasury, value);
     const journalFor = journalResolver(tx, tenantId);
     await postDocumentEntryTx(tx, {
       tenantId,

@@ -77,6 +77,14 @@ jest.mock('../../src/lib/treasury/accounts', () => ({
   })
 }));
 
+// Recette F2 (FIN-05) : une sortie de caisse ne peut pas rendre le compte negatif.
+// Le controle reel (verrou + lecture du solde) se joue en base : ici on verifie
+// qu'il est appele avec le bon compte et le bon montant, et qu'un refus arrete tout.
+const assertTreasuryCanPayTx = jest.fn();
+jest.mock('../../src/lib/treasury/balance', () => ({
+  assertTreasuryCanPayTx: (...args: any[]) => assertTreasuryCanPayTx(...args)
+}));
+
 jest.mock('../../src/lib/finance/accounting', () => ({
   postDocumentEntryTx: (...args: any[]) => postDocumentEntryTx(...args),
   ensureOperationalJournalTx: async () => 'journal-caisse',
@@ -559,6 +567,24 @@ describe('createCashVoucherTx — brouillon', () => {
 });
 
 describe('validateCashVoucherTx — écriture et imputation, en une transaction', () => {
+  it("FIN-05 : une sortie de caisse a decouvert est refusee et n'ecrit rien", async () => {
+    const site = seedSite();
+    const category = seedCategory();
+    const voucher = await createVoucher(site, category, { amount: 20000 });
+    assertTreasuryCanPayTx.mockRejectedValueOnce(Object.assign(new Error('Solde insuffisant'), { statusCode: 400 }));
+
+    await expect(validateVoucher(voucher.id)).rejects.toThrow('Solde insuffisant');
+
+    expect(assertTreasuryCanPayTx).toHaveBeenCalledWith(
+      expect.anything(),
+      TENANT_ID,
+      expect.objectContaining({ chartOfAccountId: 'compte-571' }),
+      20000
+    );
+    expect(postDocumentEntryTx).not.toHaveBeenCalled();
+    expect(store.allocations).toHaveLength(0);
+  });
+
   it('valide une pièce brouillon : écriture équilibrée, imputation, statut VALIDATED', async () => {
     const site = seedSite();
     const category = seedCategory();

@@ -16,6 +16,12 @@ export const MAX_VISIT_DURATION_MINUTES = 480;
 /** Statuts qui occupent le créneau : une visite annulée, faite ou absente ne bloque rien. */
 const ACTIVE_VISIT_STATUSES: PropertyVisitStatus[] = [PropertyVisitStatus.SCHEDULED, PropertyVisitStatus.CONFIRMED];
 
+/**
+ * Statuts définitifs : une visite effectuée ne se rouvre pas (son compte-rendu
+ * est acquis). Une visite annulée, elle, peut être réactivée (créneau revérifié).
+ */
+const TERMINAL_VISIT_STATUSES: PropertyVisitStatus[] = [PropertyVisitStatus.DONE];
+
 const MINUTE_MS = 60_000;
 
 /**
@@ -347,7 +353,11 @@ export async function updateVisitStatus(
     }
   }
 
-  // Re-activating a canceled/done visit takes its slot back: re-check it.
+  if (TERMINAL_VISIT_STATUSES.includes(visit.status) && visit.status !== status) {
+    throw new BadRequestError(t('Une visite effectuée ne peut plus changer de statut.'));
+  }
+
+  // Re-activating a canceled visit takes its slot back: re-check it.
   if (!ACTIVE_VISIT_STATUSES.includes(visit.status) && ACTIVE_VISIT_STATUSES.includes(status)) {
     await assertNoVisitOverlap({
       propertyId: visit.propertyId,

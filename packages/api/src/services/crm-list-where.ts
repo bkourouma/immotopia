@@ -87,6 +87,40 @@ export interface ActivityListFilters extends PageFilters {
   endDate?: string;
 }
 
+/** Nombre maximal de mots pris en compte dans une saisie de recherche. */
+const SEARCH_MAX_WORDS = 5;
+
+/** Découpe une saisie en mots (espaces, trim), 5 mots au plus, mots vides ignorés. */
+export function splitSearchWords(search: string): string[] {
+  return search
+    .split(/\s+/)
+    .filter(word => word.length > 0)
+    .slice(0, SEARCH_MAX_WORDS);
+}
+
+/**
+ * Clause de recherche texte « Prénom Nom » : chaque mot doit correspondre à au
+ * moins une colonne (ET de OU). `wholeFields` (téléphone, e-mail) garde aussi la
+ * correspondance de la chaîne entière, pour un numéro saisi avec ses espaces.
+ * Un seul mot : un simple OU sur les colonnes, comme avant. Retourne `null` si
+ * la saisie est vide.
+ */
+export function buildWordsSearchClause(
+  search: string,
+  fields: (escaped: string) => any[],
+  wholeFields?: (escaped: string) => any[]
+): any | null {
+  const words = splitSearchWords(search);
+  if (words.length === 0) return null;
+  if (words.length === 1) return { OR: fields(escapeLike(words[0])) };
+
+  const allWords = { AND: words.map(word => ({ OR: fields(escapeLike(word)) })) };
+  if (!wholeFields) return allWords;
+  return { OR: [...wholeFields(escapeLike(search.trim())), allWords] };
+}
+
+const ci = (field: string, escaped: string) => ({ [field]: { contains: escaped, mode: 'insensitive' } });
+
 /** Une valeur, ou `{ in: [...] }` pour plusieurs ; `undefined` si rien à filtrer. */
 function oneOrMany<T>(value: T | T[] | undefined): T | { in: T[] } | undefined {
   if (value === undefined) return undefined;
@@ -143,20 +177,15 @@ export function buildContactListWhere(tenantId: string, filters: ContactListFilt
   // Build AND conditions array for complex filters
   const andConditions: any[] = [];
 
-  if (filters.search) {
-    andConditions.push({
-      OR: [
-        { firstName: { contains: escapeLike(filters.search), mode: 'insensitive' } },
-        { lastName: { contains: escapeLike(filters.search), mode: 'insensitive' } },
-        { legalName: { contains: escapeLike(filters.search), mode: 'insensitive' } },
-        { email: { contains: escapeLike(filters.search), mode: 'insensitive' } },
-        { phonePrimary: { contains: escapeLike(filters.search), mode: 'insensitive' } },
-        { phoneSecondary: { contains: escapeLike(filters.search), mode: 'insensitive' } },
-        { whatsappNumber: { contains: escapeLike(filters.search), mode: 'insensitive' } },
-        { source: { contains: escapeLike(filters.search), mode: 'insensitive' } }
-      ]
-    });
-  }
+  const contactSearch = buildWordsSearchClause(
+    filters.search ?? '',
+    q =>
+      ['firstName', 'lastName', 'legalName', 'email', 'phonePrimary', 'phoneSecondary', 'whatsappNumber', 'source'].map(
+        f => ci(f, q)
+      ),
+    q => ['email', 'phonePrimary', 'phoneSecondary', 'whatsappNumber'].map(f => ci(f, q))
+  );
+  if (contactSearch) andConditions.push(contactSearch);
 
   // Étiquettes : au moins une des étiquettes demandées (celles de CETTE agence seulement).
   if (filters.tagIds && filters.tagIds.length > 0) {
@@ -270,22 +299,21 @@ export function buildDealListWhere(tenantId: string, filters: DealListFilters): 
     where.contactId = filters.contactId;
   }
 
-  const search = filters.search?.trim();
-  if (search) {
+  const dealSearch = buildWordsSearchClause(
+    filters.search ?? '',
+    q => [
+      ci('locationZone', q),
+      ci('closedReason', q),
+      ...['firstName', 'lastName', 'legalName', 'email', 'phonePrimary', 'phoneSecondary'].map(f => ({
+        contact: ci(f, q)
+      })),
+      { assignedTo: ci('fullName', q) }
+    ],
+    q => ['email', 'phonePrimary', 'phoneSecondary'].map(f => ({ contact: ci(f, q) }))
+  );
+  if (dealSearch) {
     where.AND = where.AND || [];
-    where.AND.push({
-      OR: [
-        { locationZone: { contains: escapeLike(search), mode: 'insensitive' } },
-        { closedReason: { contains: escapeLike(search), mode: 'insensitive' } },
-        { contact: { firstName: { contains: escapeLike(search), mode: 'insensitive' } } },
-        { contact: { lastName: { contains: escapeLike(search), mode: 'insensitive' } } },
-        { contact: { legalName: { contains: escapeLike(search), mode: 'insensitive' } } },
-        { contact: { email: { contains: escapeLike(search), mode: 'insensitive' } } },
-        { contact: { phonePrimary: { contains: escapeLike(search), mode: 'insensitive' } } },
-        { contact: { phoneSecondary: { contains: escapeLike(search), mode: 'insensitive' } } },
-        { assignedTo: { fullName: { contains: escapeLike(search), mode: 'insensitive' } } }
-      ]
-    });
+    where.AND.push(dealSearch);
   }
 
   if (filters.budgetMin !== undefined || filters.budgetMax !== undefined) {
@@ -368,25 +396,20 @@ export function buildActivityListWhere(tenantId: string, filters: ActivityListFi
     where.nextActionAt = filters.hasNextAction ? { not: null } : null;
   }
 
-  const search = filters.search?.trim();
-  if (search) {
-    where.AND = [
-      {
-        OR: [
-          { subject: { contains: escapeLike(search), mode: 'insensitive' } },
-          { content: { contains: escapeLike(search), mode: 'insensitive' } },
-          { outcome: { contains: escapeLike(search), mode: 'insensitive' } },
-          { nextActionType: { contains: escapeLike(search), mode: 'insensitive' } },
-          { contact: { firstName: { contains: escapeLike(search), mode: 'insensitive' } } },
-          { contact: { lastName: { contains: escapeLike(search), mode: 'insensitive' } } },
-          { contact: { legalName: { contains: escapeLike(search), mode: 'insensitive' } } },
-          { contact: { email: { contains: escapeLike(search), mode: 'insensitive' } } },
-          { createdBy: { fullName: { contains: escapeLike(search), mode: 'insensitive' } } },
-          { createdBy: { email: { contains: escapeLike(search), mode: 'insensitive' } } }
-        ]
-      }
-    ];
-  }
+  const activitySearch = buildWordsSearchClause(
+    filters.search ?? '',
+    q => [
+      ci('subject', q),
+      ci('content', q),
+      ci('outcome', q),
+      ci('nextActionType', q),
+      ...['firstName', 'lastName', 'legalName', 'email'].map(f => ({ contact: ci(f, q) })),
+      { createdBy: ci('fullName', q) },
+      { createdBy: ci('email', q) }
+    ],
+    q => [{ contact: ci('email', q) }, { createdBy: ci('email', q) }]
+  );
+  if (activitySearch) where.AND = [activitySearch];
 
   // Date range filter for occurredAt
   if (filters.startDate || filters.endDate) {

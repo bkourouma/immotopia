@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { uuidPathParamSchema as sharedUuidPathParamSchema } from './schemas';
+import { MAX_MONEY_AMOUNT } from './schemas-suppliers';
 
 /**
  * Validation Zod des neuf points d'entrée des salaires — lot 4, troisième
@@ -94,7 +95,10 @@ export const createSalaryNoteSchema = z
   .object({
     periodYear: z.number().int('L’année de période doit être un entier.').min(2000).max(2100),
     periodMonth: z.number().int('Le mois de période doit être un entier.').min(1).max(12),
-    amount: z.number().positive('Le montant de la note de salaire doit être positif.'),
+    amount: z
+      .number()
+      .positive('Le montant de la note de salaire doit être positif.')
+      .max(MAX_MONEY_AMOUNT, 'Le montant est trop élevé.'),
     siteId: z.string().guid('Identifiant de chantier invalide.').nullable().optional(),
     costCategoryId: z.string().guid('Identifiant de poste de dépense invalide.').nullable().optional()
   })
@@ -135,7 +139,10 @@ export type CreateSalaryNoteInput = z.infer<typeof createSalaryNoteSchema>;
 export const createSalaryPaymentSchema = z
   .object({
     paymentDate: z.coerce.date({ error: () => ({ message: 'Date de règlement invalide.' }) }),
-    amount: z.number().positive('Le montant du règlement doit être positif.'),
+    amount: z
+      .number()
+      .positive('Le montant du règlement doit être positif.')
+      .max(MAX_MONEY_AMOUNT, 'Le montant est trop élevé.'),
     treasuryAccountId: z.string().guid('Identifiant de compte de trésorerie invalide.').nullish()
   })
   .strict();

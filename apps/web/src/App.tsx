@@ -517,6 +517,14 @@ const InviteCollaborator = lazy(() =>
 const InvitationsList = lazy(() =>
   import(/* webpackChunkName: "tenant" */ './pages/tenant/InvitationsList').then(m => ({ default: m.InvitationsList }))
 );
+const TenantRolesList = lazy(() =>
+  import(/* webpackChunkName: "tenant" */ './pages/tenant/TenantRolesList').then(m => ({ default: m.TenantRolesList }))
+);
+const TenantRoleEditor = lazy(() =>
+  import(/* webpackChunkName: "tenant" */ './pages/tenant/TenantRoleEditor').then(m => ({
+    default: m.TenantRoleEditor
+  }))
+);
 const TenantSettings = lazy(() =>
   import(/* webpackChunkName: "tenant" */ './pages/tenant/TenantSettings').then(m => ({ default: m.TenantSettings }))
 );
@@ -708,6 +716,17 @@ const DocumentTemplates = lazy(() =>
   import(/* webpackChunkName: "documents" */ './pages/documents/DocumentTemplates').then(m => ({
     default: m.DocumentTemplates
   }))
+);
+// Générateur de documents : catalogue + historique, puis assistant pas-à-pas.
+const DocumentGeneratorPage = lazy(() =>
+  import(/* webpackChunkName: "document-generator" */ './pages/documents/generator/DocumentGeneratorPage').then(m => ({
+    default: m.DocumentGeneratorPage
+  }))
+);
+const DocumentGeneratorWizardPage = lazy(() =>
+  import(/* webpackChunkName: "document-generator" */ './pages/documents/generator/DocumentGeneratorWizardPage').then(
+    m => ({ default: m.DocumentGeneratorWizardPage })
+  )
 );
 const SignaturesPage = lazy(() => import(/* webpackChunkName: "signatures" */ './pages/signatures/SignaturesPage'));
 // Notifications persistantes et messagerie interne (lot 3).
@@ -1122,6 +1141,9 @@ function App() {
                           <Route path="/tenant/:tenantId/collaborators/:userId" element={<CollaboratorDetail />} />
                           <Route path="/tenant/:tenantId/invite" element={<InviteCollaborator />} />
                           <Route path="/tenant/:tenantId/invitations" element={<InvitationsList />} />
+                          <Route path="/tenant/:tenantId/roles" element={<TenantRolesList />} />
+                          <Route path="/tenant/:tenantId/roles/new" element={<TenantRoleEditor />} />
+                          <Route path="/tenant/:tenantId/roles/:roleId" element={<TenantRoleEditor />} />
                           <Route path="/tenant/:tenantId/settings" element={<TenantSettings />} />
                           <Route path="/tenant/:tenantId/activity" element={<TenantActivityLog />} />
                           <Route path="/tenant/:tenantId/demarrage" element={<OnboardingPage />} />
@@ -1141,6 +1163,11 @@ function App() {
                           <Route path="/tenant/:tenantId/settings/formulaires" element={<FormFieldSettingsPage />} />
                           <Route path="/tenant/:tenantId/settings/facturation" element={<TenantBillingSettings />} />
                           <Route path="/tenant/:tenantId/documents/templates" element={<DocumentTemplates />} />
+                          <Route path="/tenant/:tenantId/document-generator" element={<DocumentGeneratorPage />} />
+                          <Route
+                            path="/tenant/:tenantId/document-generator/new/:typeKey"
+                            element={<DocumentGeneratorWizardPage />}
+                          />
                           <Route path="/tenant/:tenantId/signatures" element={<SignaturesPage />} />
                           <Route path="/tenant/:tenantId/notifications-journal" element={<NotificationJournalPage />} />
                           <Route path="/tenant/:tenantId/crm/contacts" element={<Contacts />} />

@@ -7,7 +7,8 @@ import { PropertyStatus, PropertyOwnershipType, PropertyAvailability } from '@pr
 import { getPropertyById } from './property-service';
 import { syncLotActivationsTx } from './lot-registry-service';
 import { t } from '../i18n';
-import { NotFoundError } from '../middleware/error-middleware';
+import { BadRequestError, NotFoundError } from '../middleware/error-middleware';
+import { propertyStatusLabel } from '../lib/patrimoine/export/labels';
 
 /**
  * Valid status transitions
@@ -64,18 +65,21 @@ export function validateStatusTransition(
   hasPermission: boolean
 ): { valid: boolean; error?: string } {
   if (!hasPermission) {
-    return { valid: false, error: 'Permission denied: PROPERTIES_EDIT required' };
+    return { valid: false, error: t('Permission refusée : le droit PROPERTIES_EDIT est requis.') };
   }
 
   if (currentStatus === newStatus) {
-    return { valid: false, error: 'Status is already set to this value' };
+    return { valid: false, error: t('Le bien a déjà ce statut.') };
   }
 
   const allowedNextStatuses = ALLOWED_TRANSITIONS[currentStatus];
   if (!allowedNextStatuses.includes(newStatus)) {
     return {
       valid: false,
-      error: `Invalid status transition from ${currentStatus} to ${newStatus}`
+      error: t('Transition de statut impossible : de « {{de}} » à « {{vers}} ».', {
+        de: propertyStatusLabel(currentStatus),
+        vers: propertyStatusLabel(newStatus)
+      })
     };
   }
 
@@ -128,7 +132,7 @@ export async function updatePropertyStatus(
   const validation = validateStatusTransition(property.status, newStatus, property.ownershipType, hasPermission);
 
   if (!validation.valid) {
-    throw new Error(validation.error || 'Invalid status transition');
+    throw new BadRequestError(validation.error || t('Transition de statut impossible.'));
   }
 
   // When status becomes RENTED or SOLD, set availability to UNAVAILABLE for consistency

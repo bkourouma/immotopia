@@ -326,6 +326,87 @@ const entries: HelpEntry[] = [
       { label: 'Templates overview', helpId: 'communication.documents.modeles' }
     ],
     keywords: ['document type', 'residential lease', 'commercial lease', 'rent receipt', 'account statement', 'receipt']
+  },
+  {
+    id: 'communication.documents.generateur',
+    kind: 'page',
+    title: 'Document generator',
+    summary:
+      'Produce a document (lease, receipt, letter, certificate…) from the catalogue of types, as PDF or Word, then find it again in the history.',
+    purpose:
+      'The catalogue groups more than 200 document types into categories. For each type, ImmoTopia takes the information of the property, lease or contact you pick and pre-fills the document; you check it, complete it, then generate.\n\nTemplates are written in French. Their legal value is indicative: have them reviewed by a lawyer before anything is signed.',
+    steps: [
+      {
+        title: 'Choose a document type',
+        detail:
+          'In the « Catalogue » tab, type a word in « Search for a document (lease, rent receipt, termination…) » or filter by category, then click the type you want.'
+      },
+      {
+        title: 'Select the items concerned',
+        detail:
+          'The first steps ask for the property, lease, contact… concerned. Later steps unlock once the previous one is chosen.'
+      },
+      {
+        title: 'Check the pre-filled values',
+        detail:
+          'Review each field and correct it if needed. Required fields are flagged; an optional step may stay empty.'
+      },
+      {
+        title: 'Review the summary',
+        detail: 'The last step, « Summary », gathers your choices. « Edit » takes you back to the step concerned.'
+      },
+      {
+        title: 'Generate the document',
+        detail:
+          'Choose the « PDF » or « Word (.docx) » format, then click « Generate the document ». You can then download it or click « Generate another ».'
+      },
+      {
+        title: 'Find a generated document',
+        detail:
+          'The « History » tab lists documents already generated: « Download » gets them again, « Cancel » marks them as cancelled.'
+      }
+    ],
+    consequences: [
+      'Cancelling a document gives it the « Cancelled » status; the file is not deleted and can still be downloaded.',
+      'The amounts you enter are not recalculated by ImmoTopia: check them before generating.',
+      'A value left empty or corrected by hand is not carried back to the property, lease or contact.'
+    ],
+    faq: [
+      {
+        q: 'Why can’t I see a given document type?',
+        a: 'Each type only appears if you have the matching permission. Ask an administrator of your agency to grant it.'
+      },
+      {
+        q: 'Is the document legally valid?',
+        a: 'Templates are in French and their legal value is indicative. Have the document reviewed by a lawyer before signing.'
+      },
+      {
+        q: 'Pre-filling failed: what should I do?',
+        a: 'Enter the values by hand: the message says so and generation remains possible.'
+      },
+      {
+        q: 'Can I customise the Word templates for leases and receipts?',
+        a: 'Yes, from the agency’s document templates: see the linked entry below.'
+      }
+    ],
+    permissions: {
+      note: 'Each document type requires its own permission: only the authorised types are shown in the catalogue.'
+    },
+    related: [{ label: 'Document templates', helpId: 'communication.documents.modeles' }],
+    keywords: [
+      'generator',
+      'generate a document',
+      'lease',
+      'receipt',
+      'letter',
+      'certificate',
+      'catalogue',
+      'history',
+      'pdf',
+      'word',
+      'docx',
+      'cancel a document'
+    ]
   }
 ];
 

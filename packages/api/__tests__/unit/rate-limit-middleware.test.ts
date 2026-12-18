@@ -149,3 +149,102 @@ describe('limiteurs ImmoCopilot et accès support — message traduit', () => {
     expect((await request(app).post('/execute')).status).toBe(429);
   });
 });
+
+describe('message 429 traduit dans la langue de la requête', () => {
+  afterEach(() => {
+    jest.dontMock('express-rate-limit');
+  });
+
+  /** Connexion échouée 5 fois puis une 6e : renvoie la réponse bloquée (429). */
+  async function sixiemeEchec(langue?: string) {
+    const app = appFactice();
+    for (let i = 0; i < 5; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await request(app).post('/login').send({ email: 'a@a.com', password: 'mauvais' });
+    }
+    const requete = request(app).post('/login');
+    if (langue) requete.set('Accept-Language', langue);
+    return requete.send({ email: 'a@a.com', password: 'mauvais' });
+  }
+
+  it('loginRateLimiter : arabe, anglais, puis français inchangé sans en-tête (corps identique)', async () => {
+    const ar = await sixiemeEchec('ar');
+    expect(ar.status).toBe(429);
+    expect(ar.body.success).toBe(false);
+    expect(ar.body.message).toMatch(/[\u0600-\u06FF]/);
+    expect(ar.body.message).not.toMatch(/Trop de tentatives/);
+
+    const en = await sixiemeEchec('en');
+    expect(en.status).toBe(429);
+    expect(en.body.message).toMatch(/Too many/);
+
+    const fr = await sixiemeEchec();
+    expect(fr.status).toBe(429);
+    expect(fr.body).toEqual({
+      success: false,
+      message: 'Trop de tentatives de connexion. Veuillez réessayer dans 15 minutes.'
+    });
+  });
+
+  /**
+   * Remplace express-rate-limit par un limiteur qui refuse toujours, en appliquant
+   * `handler` ou `message` comme la vraie bibliothèque, et garde les options de chacun.
+   */
+  function limiteursToujoursRefuses() {
+    const crees: any[] = [];
+    jest.doMock('express-rate-limit', () => ({
+      __esModule: true,
+      default: (options: any) => {
+        const middleware = (req: Request, res: Response) => {
+          if (options.handler) return options.handler(req, res, () => undefined, options);
+          const corps = typeof options.message === 'function' ? options.message(req, res) : options.message;
+          return res.status(429).json(corps);
+        };
+        crees.push({ options, middleware });
+        return middleware;
+      }
+    }));
+    return crees;
+  }
+
+  it('globalApiRateLimiter, monté SANS resolveLanguage avant lui (comme app.ts) : arabe sur Accept-Language: ar', async () => {
+    const crees = limiteursToujoursRefuses();
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { globalApiRateLimiter } = require('../../src/middleware/rate-limit-middleware');
+    expect(crees.some(c => c.middleware === globalApiRateLimiter && c.options.max === 1000)).toBe(true);
+
+    const app = express();
+    app.use(globalApiRateLimiter);
+
+    const ar = await request(app).get('/api/x').set('Accept-Language', 'ar-DZ,ar;q=0.9');
+    expect(ar.status).toBe(429);
+    expect(ar.body.success).toBe(false);
+    expect(ar.body.message).toMatch(/[\u0600-\u06FF]/);
+
+    const fr = await request(app).get('/api/x');
+    expect(fr.body.message).toBe('Trop de requêtes. Veuillez réessayer dans quelques minutes.');
+  });
+
+  it("garde-fou : aucun limiteur du fichier ne répond en français quand la langue demandée est l'arabe", async () => {
+    const crees = limiteursToujoursRefuses();
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    require('../../src/middleware/rate-limit-middleware');
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { resolveLanguage } = require('../../src/middleware/language-middleware');
+    expect(crees.length).toBeGreaterThan(40);
+
+    const enFrancais: string[] = [];
+    for (const { options, middleware } of crees) {
+      const app = express();
+      app.use(resolveLanguage);
+      app.get('/', middleware);
+      // eslint-disable-next-line no-await-in-loop
+      const res = await request(app).get('/').set('Accept-Language', 'ar');
+      expect(res.status).toBe(429);
+      if (!/[\u0600-\u06FF]/.test(String(res.body?.message))) {
+        enFrancais.push(`${options.keyGenerator?.name ?? '?'} : ${res.body?.message}`);
+      }
+    }
+    expect(enFrancais).toEqual([]);
+  });
+});

@@ -119,8 +119,8 @@ describe('remboursement du dépôt : compte de trésorerie de sortie', () => {
     expect(store.movements[0].treasury_account_id).toBe('t-cash');
   });
 
-  it('refuse un compte d’une autre agence (400, rien n’est écrit)', async () => {
-    await expect(refund('t-autre-agence')).rejects.toMatchObject({ status: 400 });
+  it('refuse un compte d’une autre agence (404, comme un compte inexistant, rien n’est écrit)', async () => {
+    await expect(refund('t-autre-agence')).rejects.toMatchObject({ status: 404 });
     expect(store.movements).toHaveLength(0);
   });
 
