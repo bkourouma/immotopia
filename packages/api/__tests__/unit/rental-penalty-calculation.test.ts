@@ -2,6 +2,7 @@
  * Unit tests for penalty calculation algorithm
  * Tests penalty calculation with different modes and cap application
  */
+export {};
 
 describe('Penalty Calculation Algorithm', () => {
   describe('FIXED_AMOUNT Mode', () => {
@@ -58,8 +59,3 @@ describe('Penalty Calculation Algorithm', () => {
     });
   });
 });
-
-
-
-
-

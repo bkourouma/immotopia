@@ -6,6 +6,7 @@
  * 70611 honoraires), et un même numéro ne peut pas porter deux rôles. La
  * trésorerie se résout ailleurs (`lib/treasury/accounts.ts`).
  */
+export {};
 
 jest.mock('../../src/utils/database', () => ({ prisma: {} }));
 

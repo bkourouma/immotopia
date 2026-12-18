@@ -1,5 +1,6 @@
 // Jest setup file for backend tests
 // This file runs before all tests
+export {};
 
 // Set test environment variables
 process.env.NODE_ENV = 'test';
