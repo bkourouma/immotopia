@@ -5,6 +5,7 @@
  * 30 août et saisi le 2 septembre tombait dans le relevé propriétaire de
  * septembre, et dans le tableau de bord de septembre.
  */
+export {};
 
 jest.mock('../../src/utils/database', () => ({ prisma: {} }));
 

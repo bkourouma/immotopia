@@ -6,6 +6,7 @@
  * détails de travers, et le fichier s'ouvre en une colonne ou en caractères
  * illisibles.
  */
+export {};
 
 jest.mock('../../src/utils/database', () => ({ prisma: {} }));
 jest.mock('../../src/lib/owner-account/service', () => ({ syncAllOwnerAccounts: jest.fn() }));

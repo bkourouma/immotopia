@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** SUR-08 : une config SIMULATOR n'est utilisable que si le simulateur est disponible. */
+export {};
+
 jest.mock('../../src/utils/database', () => ({ prisma: {} }));
 jest.mock('../../src/lib/treasury/accounts', () => ({ ensureChartAccountTx: jest.fn() }));
 

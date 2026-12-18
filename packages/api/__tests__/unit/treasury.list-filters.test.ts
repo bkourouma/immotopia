@@ -3,6 +3,7 @@
  * chaque paramètre atteint le `where` Prisma, toujours avec `tenantId`, et une
  * valeur invalide donne une ZodError (400 via le middleware d'erreurs).
  */
+export {};
 
 const transferFindMany = jest.fn(async (..._a: any[]) => [] as any[]);
 const remittanceFindMany = jest.fn(async (..._a: any[]) => [] as any[]);

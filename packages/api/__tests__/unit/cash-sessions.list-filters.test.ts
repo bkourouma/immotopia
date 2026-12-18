@@ -2,6 +2,7 @@
  * Filtres de l'historique des sessions de caisse : validation Zod (400) et
  * `where` Prisma toujours borné par `tenantId`.
  */
+export {};
 
 const sessionFindMany = jest.fn(async (..._a: any[]) => [] as any[]);
 const sessionCount = jest.fn(async (..._a: any[]) => 0);

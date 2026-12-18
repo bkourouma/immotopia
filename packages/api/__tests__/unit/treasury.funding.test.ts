@@ -6,6 +6,7 @@
  * le magasin (la pièce EST l'écriture) : la liste, le solde et l'annulation
  * lisent donc ce que la création a posé.
  */
+export {};
 
 type Row = Record<string, any>;
 

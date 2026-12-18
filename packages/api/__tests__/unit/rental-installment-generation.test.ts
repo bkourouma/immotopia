@@ -2,6 +2,7 @@
  * Unit tests for installment generation algorithm
  * Tests the core business logic for generating installments based on billing frequency
  */
+export {};
 
 describe('Installment Generation Algorithm', () => {
   describe('Billing Period Days Calculation', () => {
@@ -46,7 +47,3 @@ describe('Installment Generation Algorithm', () => {
     });
   });
 });
-
-
-
-
