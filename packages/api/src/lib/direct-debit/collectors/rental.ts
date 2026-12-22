@@ -1,15 +1,15 @@
-import { DocumentType, RentalDocumentStatus, RentalDocumentType, RentalPaymentStatus } from '@prisma/client';
+import { RentalPaymentStatus } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import { t } from '../../../i18n';
 import { AppError, ConflictError, NotFoundError } from '../../../middleware/error-middleware';
-import { generateDocument } from '../../../services/document-generation-service';
 import { compteLocataireDuBailTx } from '../../../services/rental-installment-service';
 import { allocatePaymentTx, updatePaymentStatusTx } from '../../../services/rental-payment-service';
-import { prisma, type PrismaTransactionClient } from '../../../utils/database';
+import type { PrismaTransactionClient } from '../../../utils/database';
 import { logger } from '../../../utils/logger';
-import { withExclusiveSection } from '../../ai/advisory-lock';
 import { appendThirdPartyMovementTx } from '../../finance/ledger';
 import { roundMoney } from '../../finance/money';
+import { ensurePaymentReceipt, ReceiptNotEligibleError } from '../../rental/payment-receipt';
+import { voidReceiptsOfPaymentTx } from '../../rental/payment-receipt-void';
 import type { CollectorContext, CollectorLine, DirectDebitCollector, Tx } from './types';
 
 /**
@@ -27,8 +27,6 @@ import type { CollectorContext, CollectorLine, DirectDebitCollector, Tx } from '
 
 /** Source du mouvement de compte de tiers et clé du frais dans `RentalInstallmentItem.metadata`. */
 export const REJECT_FEE_KIND = 'DIRECT_DEBIT_REJECT_FEE';
-
-const RECEIPT_LOCK_OPTIONS = { maxWaitMs: 10_000, timeoutMs: 120_000 };
 
 const errorNameOf = (error: unknown) => (error instanceof Error ? error.name : 'UnknownError');
 
@@ -56,44 +54,25 @@ async function generateReceipt(
     logger.info('Prélèvement : quittance non générée (aucun utilisateur à l’origine du constat)', { tenantId });
     return;
   }
-  await withExclusiveSection(
-    `direct-debit-receipt:${tenantId}:${paymentId}`,
-    async () => {
-      // Entre le commit et ici, un rejet tardif a pu contre-passer l'encaissement : pas de quittance valide.
-      const payment = await prisma.rentalPayment.findFirst({
-        where: { id: paymentId, tenant_id: tenantId },
-        select: { status: true }
-      });
-      if (payment?.status !== RentalPaymentStatus.SUCCESS) {
+  try {
+    await ensurePaymentReceipt(tenantId, paymentId, actorUserId, { installmentId });
+  } catch (error) {
+    if (error instanceof ReceiptNotEligibleError) {
+      if (error.reason === 'NO_LEASE') {
+        logger.info('Prélèvement : quittance non générée (paiement sans bail)', { tenantId });
+      } else {
+        // Entre le commit et ici, un rejet tardif a pu contre-passer l'encaissement : pas de quittance valide.
         logger.info('Prélèvement : quittance non générée (encaissement plus réussi)', { tenantId });
-        return;
       }
-      const existing = await prisma.rentalDocument.findFirst({
-        where: {
-          tenant_id: tenantId,
-          type: RentalDocumentType.RENT_RECEIPT,
-          status: RentalDocumentStatus.FINAL,
-          payment_id: paymentId
-        },
-        select: { id: true }
-      });
-      if (existing) return;
-      try {
-        await generateDocument(
-          tenantId,
-          DocumentType.RENT_RECEIPT,
-          paymentId,
-          undefined,
-          { installmentId },
-          actorUserId
-        );
-      } catch (error) {
-        // Typiquement : aucun modèle DOCX de quittance configuré. Le règlement, lui, est constaté.
-        logger.warn('Prélèvement : quittance non générée', { tenantId, errorName: errorNameOf(error) });
-      }
-    },
-    RECEIPT_LOCK_OPTIONS
-  );
+      return;
+    }
+    if (error instanceof NotFoundError) {
+      logger.warn('Prélèvement : quittance non générée (paiement introuvable)', { tenantId });
+      return;
+    }
+    // Typiquement : aucun modèle DOCX de quittance configuré. Le règlement, lui, est constaté.
+    logger.warn('Prélèvement : quittance non générée', { tenantId, errorName: errorNameOf(error) });
+  }
 }
 
 async function settleTx(
@@ -192,15 +171,7 @@ async function reverseTx(
     );
   }
   // La quittance d'un encaissement contre-passé n'a plus de valeur.
-  await tx.rentalDocument.updateMany({
-    where: {
-      tenant_id: ctx.tenantId,
-      payment_id: payment.id,
-      type: RentalDocumentType.RENT_RECEIPT,
-      status: RentalDocumentStatus.FINAL
-    },
-    data: { status: RentalDocumentStatus.VOID }
-  });
+  await voidReceiptsOfPaymentTx(extended(tx), ctx.tenantId, payment.id);
   return {};
 }
 

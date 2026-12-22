@@ -47,6 +47,7 @@ function makeTx(installment: Row | null): Row {
       })),
       update: jest.fn(async ({ data }: Row) => ({ id: 'pay-1', ...data, allocations: [] }))
     },
+    rentalDocument: { updateMany: jest.fn(async () => ({ count: 0 })) },
     rentalPaymentAllocation: {
       findMany: jest.fn(async ({ select }: Row) =>
         select?.installment_id ? [{ id: 'al-1', installment_id: 'inst-1', installment: null }] : []

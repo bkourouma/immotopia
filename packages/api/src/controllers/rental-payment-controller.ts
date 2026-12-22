@@ -16,6 +16,7 @@ import { parsePagination } from '../utils/pagination-helper';
 import { parseEnumParam } from '../utils/query-params';
 import { createPaymentSchema, allocatePaymentSchema, updatePaymentStatusSchema } from '../lib/rental/payment-schemas';
 import { parsePaymentListExtras } from '../lib/rental/payment-list-filters';
+import { loadLatestReceipts, type PaymentReceiptRef } from '../lib/rental/payment-receipt';
 
 /**
  * Lot 7 : `onlineCheckout` sort en `OnlineCheckoutSummary` (contrat §3.2),
@@ -28,6 +29,11 @@ function withOnlineCheckoutSummary<T extends { onlineCheckout?: unknown }>(payme
     ...rest,
     onlineCheckout: onlineCheckout ? toOnlineCheckoutSummaryDto(onlineCheckout as any) : null
   };
+}
+
+/** Quittance FINAL la plus récente du paiement (`null` si aucune), jointe à la sortie de la liste et de la fiche. */
+function withReceipt<T extends object>(payment: T, receipts: Map<string, PaymentReceiptRef>) {
+  return { ...payment, receipt: receipts.get((payment as { id: string }).id) ?? null };
 }
 
 /**
@@ -138,9 +144,11 @@ export const getPaymentHandler = asyncHandler(async (req: Request, res: Response
     throw new NotFoundError('Paiement introuvable');
   }
 
+  const receipts = await loadLatestReceipts(tenantId, [payment.id]);
+
   res.json({
     success: true,
-    data: withOnlineCheckoutSummary(payment)
+    data: withReceipt(withOnlineCheckoutSummary(payment), receipts)
   });
 });
 
@@ -181,10 +189,17 @@ export const listPaymentsHandler = asyncHandler(async (req: Request, res: Respon
 
   const result = await listPayments(tenantId, filters, { page, limit });
 
+  // UNE requête pour toute la page (pas de N+1).
+  const rows = result.data as any[];
+  const receipts = await loadLatestReceipts(
+    tenantId,
+    rows.map(row => row.id)
+  );
+
   res.json({
     success: true,
     ...result,
-    data: (result.data as any[]).map(withOnlineCheckoutSummary)
+    data: rows.map(row => withReceipt(withOnlineCheckoutSummary(row), receipts))
   });
 });
 

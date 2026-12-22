@@ -14,6 +14,7 @@ import { appendThirdPartyMovementTx } from '../lib/finance/ledger';
 import { syncDirectRentPaymentEntryTx } from '../lib/finance/rental-direct-ledger';
 import { roundMoney } from '../lib/finance/money';
 import { isWholeUnitCurrency, roundForCurrency } from '../lib/finance/currency-rounding';
+import { voidReceiptsOfPaymentTx } from '../lib/rental/payment-receipt-void';
 import { hasForbiddenDecimals } from '../lib/rental/payment-schemas';
 import { assertTreasuryAccountUsableTx } from '../lib/treasury/accounts';
 import {
@@ -1355,6 +1356,11 @@ export async function updatePaymentStatusTx(
         }
       }
     });
+
+    // Une quittance n'a de valeur que tant que le paiement est réussi.
+    if (status !== RentalPaymentStatus.SUCCESS) {
+      await voidReceiptsOfPaymentTx(tx, tenantId, paymentId);
+    }
 
     // Encaissé : écriture de trésorerie ; annulé ou échoué : contre-passation.
     await syncDirectRentPaymentEntryTx(tx, tenantId, paymentId);
