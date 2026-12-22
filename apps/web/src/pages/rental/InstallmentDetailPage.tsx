@@ -3,6 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { Card, Row, Col, Typography, Descriptions, Space, Table } from 'antd';
 import { DollarOutlined, CalendarOutlined } from '@ant-design/icons';
 import { getInstallment, RentalInstallment, AffectationEcheance } from '../../services/rental-service';
+import { PaymentReceiptButton } from '../../components/rental/PaymentReceiptButton';
+import { usePaymentReceipt } from '../../hooks/usePaymentReceipt';
 import { InstallmentPaymentLinksPanel } from '../../components/rental/InstallmentPaymentLinksPanel';
 import { InstallmentReminderButton } from '../../components/rental/reminders/InstallmentReminderButton';
 import { InstallmentRemindersHistoryPanel } from '../../components/rental/reminders/InstallmentRemindersHistoryPanel';
@@ -28,6 +30,8 @@ export const InstallmentDetailPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [remindersRefresh, setRemindersRefresh] = useState(0);
+  // Droits de la quittance lus UNE fois pour tout le tableau des paiements affectés.
+  const quittance = usePaymentReceipt(tenantId);
 
   useEffect(() => {
     if (tenantId && installmentId) {
@@ -239,6 +243,19 @@ export const InstallmentDetailPage: React.FC = () => {
                 key: 'montant',
                 align: 'end',
                 render: (_, a) => formatCurrency(Number(a.amount), a.currency || installment.currency)
+              },
+              {
+                title: t('Actions'),
+                key: 'actions',
+                render: (_, a) =>
+                  a.payment ? (
+                    <PaymentReceiptButton
+                      tenantId={tenantId}
+                      payment={{ id: a.payment.id, status: a.payment.status, lease_id: installment.lease_id }}
+                      controller={quittance}
+                      short
+                    />
+                  ) : null
               }
             ]}
           />

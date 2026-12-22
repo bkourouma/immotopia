@@ -17,6 +17,7 @@ import {
   AllocatePaymentRequest,
   updatePaymentStatus
 } from '../../services/rental-service';
+import { PaymentReceiptButton } from '../../components/rental/PaymentReceiptButton';
 import { AllocatePaymentForm } from '../../components/rental/AllocatePaymentForm';
 import { OnlineCheckoutStatus } from '../../components/rental/OnlineCheckoutStatus';
 import { t } from '../../i18n/t';
@@ -230,6 +231,13 @@ export const PaymentDetailPage: React.FC = () => {
           ]}
           extra={
             <Space>
+              <PaymentReceiptButton
+                tenantId={tenantId}
+                payment={payment}
+                type="default"
+                icon
+                onChanged={() => void loadPayment()}
+              />
               <HelpButton helpId="locatif.paiements.fiche.statut" size="small" />
               <Select
                 showSearch
@@ -281,6 +289,12 @@ export const PaymentDetailPage: React.FC = () => {
                 </Descriptions.Item>
                 <Descriptions.Item label={t('Méthode de paiement')}>{getMethodLabel(payment.method)}</Descriptions.Item>
                 <Descriptions.Item label={t('Statut')}>{getStatusTag(payment.status)}</Descriptions.Item>
+                {payment.receipt && (
+                  <Descriptions.Item label={t('Quittance de loyer')}>
+                    {payment.receipt.document_number || t('Émise')}
+                    {payment.receipt.issued_at && ` – ${formatDate(payment.receipt.issued_at)}`}
+                  </Descriptions.Item>
+                )}
                 {payment.mm_operator && (
                   <Descriptions.Item label={t('Opérateur Mobile Money')}>
                     {libelleOperateurMobileMoney(payment.mm_operator)}

@@ -456,6 +456,18 @@ export interface RentalPayment {
   renterClient?: { id: string; user?: { fullName?: string | null; email?: string | null } | null } | null;
   /** Paiement en ligne (Lot 7) : `null` si ce paiement n'a pas été initié depuis le portail. */
   onlineCheckout?: OnlineCheckoutSummary | null;
+  /**
+   * Quittance valide du paiement (liste et fiche), `null` s'il n'en a pas.
+   * Absent des paiements imbriqués dans une autre réponse (échéance, par exemple).
+   */
+  receipt?: PaymentReceiptSummary | null;
+}
+
+/** Quittance d'un paiement, telle que l'API la résume dans la liste et la fiche des paiements. */
+export interface PaymentReceiptSummary {
+  id: string;
+  document_number: string | null;
+  issued_at: string | null;
 }
 
 export interface CreatePaymentRequest {
@@ -503,6 +515,68 @@ export interface PaymentListResponse {
     limit: number;
     total: number;
     totalPages: number;
+  };
+}
+
+// ==================== QUITTANCE D'UN PAIEMENT ====================
+
+/**
+ * Génère la quittance d'un paiement « Réussi » lié à un bail. Idempotent : si la
+ * quittance existe déjà, l'API répond 200 avec `created: false` et la renvoie.
+ */
+export async function generatePaymentReceipt(
+  tenantId: string,
+  paymentId: string
+): Promise<{ success: boolean; data: RentalDocument; created: boolean }> {
+  // Génération et conversion PDF côté serveur : délai long, comme `generateDocument`.
+  const response = await apiClient.post(
+    `/tenants/${tenantId}/rental/payments/${paymentId}/receipt`,
+    {},
+    { timeout: FILE_DOWNLOAD_TIMEOUT_MS }
+  );
+  return response.data;
+}
+
+export type PaymentReceiptBatchOutcome = 'CREATED' | 'EXISTING' | 'SKIPPED';
+export type PaymentReceiptSkipReason = 'NOT_FOUND' | 'NOT_SUCCESS' | 'NO_LEASE' | 'FAILED';
+
+/** Résultat d'un paiement de la génération groupée, dans l'ordre demandé. */
+export interface PaymentReceiptBatchResult {
+  paymentId: string;
+  outcome: PaymentReceiptBatchOutcome;
+  reason?: PaymentReceiptSkipReason;
+  message?: string;
+  document?: PaymentReceiptSummary;
+}
+
+/** Nombre maximal de paiements par génération groupée (et de documents par archive). */
+export const PAYMENT_RECEIPTS_BATCH_MAX = 50;
+
+export async function generatePaymentReceiptsBatch(
+  tenantId: string,
+  paymentIds: string[]
+): Promise<{ success: boolean; data: { results: PaymentReceiptBatchResult[] } }> {
+  const response = await apiClient.post(
+    `/tenants/${tenantId}/rental/payments/receipts/batch`,
+    { paymentIds },
+    { timeout: FILE_DOWNLOAD_TIMEOUT_MS }
+  );
+  return response.data;
+}
+
+/** Archive ZIP des documents choisis (50 au plus). Le nom du fichier vient de `Content-Disposition`. */
+export async function downloadDocumentsArchive(
+  tenantId: string,
+  documentIds: string[]
+): Promise<{ blob: Blob; filename: string }> {
+  const response = await apiClient.post<Blob>(
+    `/tenants/${tenantId}/rental/documents/archive`,
+    { documentIds },
+    { responseType: 'blob', timeout: FILE_DOWNLOAD_TIMEOUT_MS }
+  );
+  return {
+    blob: response.data,
+    filename: filenameFromDisposition(response.headers?.['content-disposition'], 'quittances.zip')
   };
 }
 

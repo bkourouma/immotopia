@@ -6,6 +6,9 @@ import { PlusOutlined } from '@ant-design/icons';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   listPayments,
+  generatePaymentReceiptsBatch,
+  PAYMENT_RECEIPTS_BATCH_MAX,
+  type PaymentReceiptBatchResult as BatchResultRow,
   createPayment,
   allocatePayment,
   RentalPayment,
@@ -19,6 +22,10 @@ import { PaymentForm } from '../../components/rental/PaymentForm';
 import { AllocatePaymentForm } from '../../components/rental/AllocatePaymentForm';
 import { PaymentDeclarationsList } from '../../components/rental/PaymentDeclarationsList';
 import { OnlineCheckoutStatus } from '../../components/rental/OnlineCheckoutStatus';
+import { PaymentReceiptButton, receiptActionLabel } from '../../components/rental/PaymentReceiptButton';
+import { PaymentReceiptsBatchResult } from '../../components/rental/PaymentReceiptsBatchResult';
+import { usePaymentReceipt } from '../../hooks/usePaymentReceipt';
+import { writeErrorMessage } from '../../utils/error-handler';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { useListSearch } from '../../hooks/useListSearch';
 import { paymentCriteria } from './payment-search-criteria';
@@ -126,6 +133,8 @@ export const Payments: React.FC<PaymentsProps> = ({ leaseId: propLeaseId }) => {
   const { permissions, ready } = useMyMenuAccess(tenantId);
   const peutEncaisser = permissions === null || permissions.has('RENTAL_PAYMENTS_CREATE');
   const peutAffecter = permissions === null || permissions.has('RENTAL_PAYMENTS_ALLOCATE');
+  // La génération groupée de quittances exige RENTAL_DOCUMENTS_GENERATE : sans ce droit, pas de cases à cocher.
+  const peutGenererQuittances = ready && (permissions === null || permissions.has('RENTAL_DOCUMENTS_GENERATE'));
 
   // Recherche multicritères dans l'URL. Dans l'onglet d'un bail, préfixe `pai` (le bail porte
   // ses propres onglets) ; sur la page autonome, clés brutes (liens existants conservés).
@@ -138,6 +147,10 @@ export const Payments: React.FC<PaymentsProps> = ({ leaseId: propLeaseId }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [saisieOuverte, setSaisieOuverte] = useState(false);
   const [affectePour, setAffectePour] = useState<RentalPayment | null>(null);
+  // Sélection pour la génération groupée de quittances (tableau uniquement) et son récapitulatif.
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [generationEnCours, setGenerationEnCours] = useState(false);
+  const [recapitulatif, setRecapitulatif] = useState<BatchResultRow[] | null>(null);
 
   // Sous-onglet Paiements / Déclarations dans l'URL : `onglet` (page), `pai.onglet` (onglet d'un bail).
   const ongletKey = leaseId ? 'pai.onglet' : 'onglet';
@@ -179,6 +192,9 @@ export const Payments: React.FC<PaymentsProps> = ({ leaseId: propLeaseId }) => {
   const rafraichirCompteur = () =>
     queryClient.invalidateQueries({ queryKey: ['rental-declarations-pending', tenantId] });
 
+  // Action « quittance » des cartes (mobile). Appelé avant le retour conditionnel : règle des hooks.
+  const quittance = usePaymentReceipt(tenantId, () => void rafraichir());
+
   const handleCreate = async (donnees: CreatePaymentRequest) => {
     if (!tenantId) return;
     // Les erreurs remontent au formulaire, qui les affiche lui-même.
@@ -198,6 +214,38 @@ export const Payments: React.FC<PaymentsProps> = ({ leaseId: propLeaseId }) => {
     // paiement suivant.
     await Promise.all([rafraichir(), queryClient.invalidateQueries({ queryKey: ['installments', tenantId] })]);
     message.success(t('Paiement affecté.'));
+  };
+
+  /** Génère les quittances des paiements cochés ; les refus de l'API s'affichent tels quels. */
+  const genererLesQuittances = async () => {
+    if (!tenantId || generationEnCours || selectedKeys.length === 0) return;
+    if (selectedKeys.length > PAYMENT_RECEIPTS_BATCH_MAX) {
+      message.error(
+        t('{{max}} paiements au plus par génération groupée : retirez-en {{n}}.', {
+          max: PAYMENT_RECEIPTS_BATCH_MAX,
+          n: selectedKeys.length - PAYMENT_RECEIPTS_BATCH_MAX
+        })
+      );
+      return;
+    }
+    setGenerationEnCours(true);
+    try {
+      const reponse = await generatePaymentReceiptsBatch(tenantId, selectedKeys);
+      const resultats = reponse.data.results;
+      setSelectedKeys([]);
+      setRecapitulatif(resultats);
+      if (resultats.some(r => r.outcome === 'CREATED')) void rafraichir();
+    } catch (err: unknown) {
+      message.error(
+        writeErrorMessage(
+          err,
+          t('La génération des quittances a échoué.'),
+          t("Vous n'avez pas le droit de générer ce document.")
+        )
+      );
+    } finally {
+      setGenerationEnCours(false);
+    }
   };
 
   if (!tenantId) {
@@ -292,6 +340,7 @@ export const Payments: React.FC<PaymentsProps> = ({ leaseId: propLeaseId }) => {
           <Button type="link" onClick={() => navigate(`/tenant/${tenantId}/rental/payments/${p.id}`)}>
             {t('Voir')}
           </Button>
+          <PaymentReceiptButton tenantId={tenantId} payment={p} controller={quittance} />
           {peutAffecter && resteAAffecter(p) > 0 && (
             <Button type="primary" onClick={() => setAffectePour(p)}>
               {t('Affecter')}
@@ -304,7 +353,47 @@ export const Payments: React.FC<PaymentsProps> = ({ leaseId: propLeaseId }) => {
 
   const listeDesPaiements = (
     <div {...helpAnchor('paiements-tableau')}>
+      {peutGenererQuittances && isDesktop && selectedKeys.length > 0 && (
+        <Space
+          role="region"
+          aria-label={t('Action groupée sur les paiements')}
+          wrap
+          style={{ marginBottom: 'var(--space-3)' }}
+        >
+          <span>
+            {selectedKeys.length > 1
+              ? t('{{n}} paiements sélectionnés', { n: selectedKeys.length })
+              : t('{{n}} paiement sélectionné', { n: selectedKeys.length })}
+          </span>
+          <Button type="primary" loading={generationEnCours} onClick={() => void genererLesQuittances()}>
+            {t('Générer les quittances')}
+          </Button>
+          <Button disabled={generationEnCours} onClick={() => setSelectedKeys([])}>
+            {t('Désélectionner')}
+          </Button>
+        </Space>
+      )}
       <DataView<RentalPayment>
+        // Cases à cocher (tableau seulement) : un paiement ouvre une quittance s'il est réussi et lié à un bail.
+        selection={
+          peutGenererQuittances
+            ? {
+                selectedKeys,
+                onChange: setSelectedKeys,
+                isSelectable: p => p.status === 'SUCCESS' && Boolean(p.lease_id),
+                checkboxLabel: p =>
+                  p.status !== 'SUCCESS'
+                    ? t('Paiement du {{value}} : quittance impossible, paiement non réussi', {
+                        value: dateDuReglement(p)
+                      })
+                    : !p.lease_id
+                      ? t('Paiement du {{value}} : quittance impossible, paiement sans bail', {
+                          value: dateDuReglement(p)
+                        })
+                      : t('Sélectionner le paiement du {{value}}', { value: dateDuReglement(p) })
+              }
+            : undefined
+        }
         helpId="locatif.paiements.liste.tableau"
         // Export de TOUS les paiements, avec les mêmes filtres que la liste affichée.
         export={{
@@ -342,6 +431,7 @@ export const Payments: React.FC<PaymentsProps> = ({ leaseId: propLeaseId }) => {
         aria-label={t('Paiements')}
         renderCard={p => {
           const reste = resteAAffecter(p);
+          const actionQuittance = quittance.actionFor(p);
           return (
             <DataCard
               title={<MoneyValue value={p.amount} currency={deviseAffichee(p.currency)} />}
@@ -381,6 +471,18 @@ export const Payments: React.FC<PaymentsProps> = ({ leaseId: propLeaseId }) => {
               onOpen={() => navigate(`/tenant/${tenantId}/rental/payments/${p.id}`)}
               primaryAction={
                 peutAffecter && reste > 0 ? { label: t('Affecter'), onClick: () => setAffectePour(p) } : undefined
+              }
+              secondaryActions={
+                actionQuittance
+                  ? [
+                      {
+                        key: 'quittance',
+                        label: receiptActionLabel(actionQuittance),
+                        disabled: quittance.enCours !== null,
+                        onClick: () => void quittance.run(p)
+                      }
+                    ]
+                  : undefined
               }
             />
           );
@@ -491,6 +593,16 @@ export const Payments: React.FC<PaymentsProps> = ({ leaseId: propLeaseId }) => {
           ]}
         />
       </div>
+
+      {recapitulatif && (
+        <PaymentReceiptsBatchResult
+          open
+          tenantId={tenantId}
+          results={recapitulatif}
+          payments={paiements}
+          onClose={() => setRecapitulatif(null)}
+        />
+      )}
 
       {boite(
         saisieOuverte,
