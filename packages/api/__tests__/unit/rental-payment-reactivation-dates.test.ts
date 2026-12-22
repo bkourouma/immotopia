@@ -41,6 +41,7 @@ function makeTx(payment: Row): Row {
       })),
       update: jest.fn(async ({ data }: Row) => ({ id: 'pay-1', ...data, allocations: [] }))
     },
+    rentalDocument: { updateMany: jest.fn(async () => ({ count: 0 })) },
     rentalPaymentAllocation: { findMany: jest.fn(async () => []), deleteMany: jest.fn(async () => ({ count: 0 })) },
     rentalInstallment: { findUnique: jest.fn(async () => null), findMany: jest.fn(async () => []), update: jest.fn() },
     rentalDepositMovement: { findMany: jest.fn(async () => []) },

@@ -7120,6 +7120,17 @@
       "sensitive": false
     },
     {
+      "id": "POST /api/tenants/:tenantId/rental/documents/archive",
+      "method": "POST",
+      "path": "/api/tenants/:tenantId/rental/documents/archive",
+      "pathParams": [],
+      "module": "rental",
+      "summary": "rental / documents / archive",
+      "permissions": ["RENTAL_DOCUMENTS_VIEW"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
       "id": "POST /api/tenants/:tenantId/rental/installments/:installmentId/payment-link",
       "method": "POST",
       "path": "/api/tenants/:tenantId/rental/installments/:installmentId/payment-link",
@@ -7391,6 +7402,28 @@
       "module": "rental",
       "summary": "rental / payments / {paymentId} / online-check",
       "permissions": ["RENTAL_PAYMENTS_ALLOCATE"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "POST /api/tenants/:tenantId/rental/payments/:paymentId/receipt",
+      "method": "POST",
+      "path": "/api/tenants/:tenantId/rental/payments/:paymentId/receipt",
+      "pathParams": ["paymentId"],
+      "module": "rental",
+      "summary": "rental / payments / {paymentId} / receipt",
+      "permissions": ["RENTAL_DOCUMENTS_GENERATE"],
+      "anyOfPermissions": null,
+      "sensitive": false
+    },
+    {
+      "id": "POST /api/tenants/:tenantId/rental/payments/receipts/batch",
+      "method": "POST",
+      "path": "/api/tenants/:tenantId/rental/payments/receipts/batch",
+      "pathParams": [],
+      "module": "rental",
+      "summary": "rental / payments / receipts / batch",
+      "permissions": ["RENTAL_DOCUMENTS_GENERATE"],
       "anyOfPermissions": null,
       "sensitive": false
     },

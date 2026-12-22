@@ -269,6 +269,38 @@ describe('encaisseur RENTAL_LEASE / règlement', () => {
       expect(mockServices.generate).not.toHaveBeenCalled();
     });
 
+    it('paiement sans bail : journalise « paiement sans bail », sans lever ni générer', async () => {
+      const result = await rentalCollector.settleTx(mockTx as any, ctx, collectorLine(), SETTLED_AT);
+      mockState.payments[0].status = 'SUCCESS';
+      mockState.payments[0].lease_id = null;
+      await expect(result.afterCommit?.()).resolves.toBeUndefined();
+      expect(mockServices.generate).not.toHaveBeenCalled();
+      expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('paiement sans bail'), { tenantId: TENANT });
+      expect(logger.info).not.toHaveBeenCalledWith(
+        expect.stringContaining('encaissement plus réussi'),
+        expect.anything()
+      );
+    });
+
+    it('encaissement plus réussi : journalise « encaissement plus réussi »', async () => {
+      const result = await rentalCollector.settleTx(mockTx as any, ctx, collectorLine(), SETTLED_AT);
+      mockState.payments[0].status = 'FAILED';
+      await result.afterCommit?.();
+      expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('encaissement plus réussi'), {
+        tenantId: TENANT
+      });
+    });
+
+    it('paiement introuvable : avertissement dédié, sans lever ni générer', async () => {
+      const result = await rentalCollector.settleTx(mockTx as any, ctx, collectorLine(), SETTLED_AT);
+      mockState.payments.length = 0;
+      await expect(result.afterCommit?.()).resolves.toBeUndefined();
+      expect(mockServices.generate).not.toHaveBeenCalled();
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('paiement introuvable'), {
+        tenantId: TENANT
+      });
+    });
+
     it('journalise l’absence de modèle sans lever', async () => {
       mockServices.generate.mockRejectedValue(new Error('Aucun modèle de quittance'));
       const result = await rentalCollector.settleTx(mockTx as any, ctx, collectorLine(), SETTLED_AT);
