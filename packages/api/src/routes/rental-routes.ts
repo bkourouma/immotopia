@@ -153,8 +153,8 @@ router.get('/:tenantId/rental/payments', requirePaymentsView, listPaymentsHandle
 router.post(
   '/:tenantId/rental/payments/receipts/batch',
   requireDocumentsGenerate,
-  receiptBatchTenantRateLimiter,
   receiptBatchRateLimiter,
+  receiptBatchTenantRateLimiter,
   ensurePaymentReceiptsBatchHandler
 );
 router.get('/:tenantId/rental/payments/:paymentId', requirePaymentsView, getPaymentHandler);

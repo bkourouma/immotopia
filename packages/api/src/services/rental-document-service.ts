@@ -210,11 +210,13 @@ export async function updateDocumentStatus(
     throw new NotFoundError(t('Document introuvable'));
   }
 
-  // Une quittance annulée ne redevient jamais valide, et une quittance FINAL exige un paiement réussi lié à un bail.
-  if (document.type === RentalDocumentType.RENT_RECEIPT && status === RentalDocumentStatus.FINAL) {
-    if (document.status === RentalDocumentStatus.VOID) {
+  // Une quittance annulée ne redevient jamais valide (aucune sortie de VOID), et une quittance FINAL exige un paiement réussi lié à un bail.
+  if (document.type === RentalDocumentType.RENT_RECEIPT) {
+    if (document.status === RentalDocumentStatus.VOID && status !== RentalDocumentStatus.VOID) {
       throw new BadRequestError(t('Une quittance annulée ne peut pas redevenir valide.'));
     }
+  }
+  if (document.type === RentalDocumentType.RENT_RECEIPT && status === RentalDocumentStatus.FINAL) {
     if (!document.payment_id) {
       throw new BadRequestError(t("Ce paiement n'est lié à aucun bail : aucune quittance possible."));
     }
