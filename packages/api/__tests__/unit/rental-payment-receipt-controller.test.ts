@@ -37,6 +37,8 @@ function buildApp(user: any = { userId: 'user-1' }) {
   return app;
 }
 
+type Row = Record<string, any>;
+
 const doc = { id: 'd1', tenant_id: TENANT, document_number: 'Q-1', file_path: '/x/y.docx', status: 'FINAL' };
 
 beforeEach(() => jest.resetAllMocks());
@@ -99,7 +101,70 @@ describe('POST /payments/receipts/batch', () => {
       .send({ paymentIds: [P2, P1] });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ success: true, data: { results } });
-    expect(ensurePaymentReceiptsBatch).toHaveBeenCalledWith(TENANT, [P2, P1], 'user-1');
+    expect(ensurePaymentReceiptsBatch).toHaveBeenCalledWith(TENANT, [P2, P1], 'user-1', {
+      isAborted: expect.any(Function)
+    });
+  });
+
+  it('isAborted reflète res.destroyed et le socket, jamais req.destroyed', async () => {
+    const seen: boolean[] = [];
+    ensurePaymentReceiptsBatch.mockImplementation(async (...args: any[]) => {
+      seen.push(args[3].isAborted());
+      return [];
+    });
+    await request(buildApp())
+      .post(`${BASE}/receipts/batch`)
+      .send({ paymentIds: [P1] });
+    expect(seen).toEqual([false]);
+
+    // Appel direct du handler avec de faux req/res : marquer le vrai socket « détruit » empêcherait la réponse HTTP.
+    const callDirect = async (reqOver: Row, resOver: Row) => {
+      const req: Row = {
+        params: { tenantId: 'URL-TENANT' },
+        body: { paymentIds: [P1] },
+        tenantContext: { tenantId: TENANT },
+        user: { userId: 'user-1' },
+        socket: { destroyed: false },
+        destroyed: false,
+        ...reqOver
+      };
+      const res: Row = { destroyed: false, json: jest.fn(), status: jest.fn().mockReturnThis(), ...resOver };
+      await new Promise<void>(resolve => {
+        ensurePaymentReceiptsBatchHandler(req as any, res as any, () => resolve());
+        // Le handler asynchrone répond via res.json : on attend un tour de boucle.
+        setImmediate(resolve);
+      });
+    };
+
+    // Réponse détruite : le prédicat devient vrai.
+    await callDirect({}, { destroyed: true });
+    expect(seen).toEqual([false, true]);
+
+    // Socket détruit : idem.
+    await callDirect({ socket: { destroyed: true } }, {});
+    expect(seen).toEqual([false, true, true]);
+  });
+
+  it("req.destroyed seul n'abandonne pas : le prédicat reste faux", async () => {
+    const seen: boolean[] = [];
+    ensurePaymentReceiptsBatch.mockImplementation(async (...args: any[]) => {
+      seen.push(args[3].isAborted());
+      return [];
+    });
+    const req: Row = {
+      params: { tenantId: 'URL-TENANT' },
+      body: { paymentIds: [P1] },
+      tenantContext: { tenantId: TENANT },
+      user: { userId: 'user-1' },
+      socket: { destroyed: false },
+      destroyed: true // corps lu : vrai en Node récent, sans que le client soit parti
+    };
+    const res: Row = { destroyed: false, json: jest.fn(), status: jest.fn().mockReturnThis() };
+    await new Promise<void>(resolve => {
+      ensurePaymentReceiptsBatchHandler(req as any, res as any, () => resolve());
+      setImmediate(resolve);
+    });
+    expect(seen).toEqual([false]);
   });
 
   const many = Array.from({ length: 51 }, (_v, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
