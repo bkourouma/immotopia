@@ -34,12 +34,22 @@ const entries: HelpEntry[] = [
       {
         title: 'Export',
         detail: 'Button "Export": all payments matching your filters are exported, not only the displayed page.'
+      },
+      {
+        title: 'Generate a receipt',
+        detail:
+          'On the row of a "Successful" payment linked to a lease, click "Generate receipt" (or "Download receipt" if one already exists): the receipt is created if needed, then downloaded.'
+      },
+      {
+        title: 'Generate several receipts at once',
+        detail:
+          'On a computer, tick "Successful" payments linked to a lease (50 at most at a time), then click "Generate the receipts". Then download the archive (ZIP file).'
       }
     ],
     consequences: [
       '"New payment" records the payment directly with the status "Successful" but does not settle any instalment: allocation does that. No message is sent to the tenant when you record it.',
       'Allocation updates the instalments ("Partial" or "Paid") and notifies the tenant by e-mail and the owner by e-mail, if these notifications are enabled for your agency. The tenant also receives a WhatsApp message if WhatsApp sending is enabled.',
-      'No receipt is created automatically by a payment: it is generated separately, from the lease documents.'
+      'A receipt is not created automatically when the payment is recorded: it is generated from the "Generate receipt" action on the row, or in bulk with "Generate the receipts".'
     ],
     faq: [
       {
@@ -57,12 +67,20 @@ const entries: HelpEntry[] = [
       {
         q: 'How do I correct a payment entered by mistake?',
         a: 'Open it with "View" and change its status to "Cancelled": its allocations are undone and the instalments are recalculated.'
+      },
+      {
+        q: "How do I get a payment's receipt?",
+        a: 'Click "Generate receipt" (or "Download receipt" if one already exists) on the payment row: the receipt is created if needed, then downloaded. For several payments, tick them (on a computer) and click "Generate the receipts".'
+      },
+      {
+        q: 'I do not see the "Generate receipt" button. Why?',
+        a: 'Generating a receipt requires the "Generate rental documents" right; downloading an existing receipt requires "View rental documents" or that same right. The button appears only for a "Successful" payment linked to a lease.'
       }
     ],
     permissions: {
       feature: 'RENTAL',
       roles: ['Manager', 'Accountant (read-only)'],
-      note: 'Viewing the list requires "View payments", recording requires "Create payments", allocating and processing declarations require "Allocate payments".'
+      note: 'Viewing the list requires "View payments", recording requires "Create payments", allocating and processing declarations require "Allocate payments". The receipt requires "Generate rental documents"; to only download an existing receipt, "View rental documents" is enough.'
     },
     related: [
       { label: 'How to read the payment table', helpId: 'locatif.paiements.liste.tableau' },
@@ -71,7 +89,18 @@ const entries: HelpEntry[] = [
       { label: 'Payment declarations from tenants', helpId: 'locatif.paiements.declarations' },
       { label: 'Instalment list', helpId: 'locatif.echeances.liste' }
     ],
-    keywords: ['payment', 'collection', 'collect', 'settlement', 'rent received', 'allocate', 'tenant paid'],
+    keywords: [
+      'payment',
+      'collection',
+      'collect',
+      'settlement',
+      'rent received',
+      'allocate',
+      'tenant paid',
+      'receipt',
+      'rent receipt',
+      'bulk receipts'
+    ],
     tour: {
       autoStart: true,
       steps: [
@@ -131,7 +160,7 @@ const entries: HelpEntry[] = [
           key: 'actions',
           label: 'Actions',
           description:
-            '"View" opens the payment; "Allocate" appears if there is an amount left to allocate and you have the right to allocate.'
+            '"View" opens the payment; "Allocate" appears if there is an amount left to allocate and you have the right to allocate. "Generate receipt" (or "Download receipt" if one already exists) creates the receipt of the payment if needed, then downloads it; it appears only for a "Successful" payment linked to a lease, and if you have the right to generate or view rental documents.'
         }
       ],
       statuses: [
@@ -146,13 +175,21 @@ const entries: HelpEntry[] = [
           description: 'Part of the payment has been refunded.'
         }
       ],
-      notes: ['On a phone, each payment is shown as a card with "Already allocated" and "Left to allocate".']
+      notes: [
+        'On a phone, each payment is shown as a card with "Already allocated" and "Left to allocate".',
+        'Multiple selection: on a computer, tick the boxes of "Successful" payments linked to a lease (the others are greyed out), then click "Generate the receipts" (50 at most at a time). A summary lists the receipts created, those that already existed and the payments skipped with the reason; "Download archive" gets a ZIP file of the receipts.'
+      ]
     },
     steps: [
       { title: 'Search', detail: 'Type a reference, a lease number, a property or a tenant name.' },
       { title: 'Filter', detail: 'Status, Period, Tenant, Method and Amount (in FCFA) narrow the list.' },
       { title: 'Allocate a payment', detail: 'Click "Allocate" on the row.' },
-      { title: 'Open a payment', detail: 'Click "View".' }
+      { title: 'Open a payment', detail: 'Click "View".' },
+      {
+        title: 'Generate receipts',
+        detail:
+          'Click "Generate receipt" (or "Download receipt" if one already exists) on the row, or tick several "Successful" payments and click "Generate the receipts".'
+      }
     ],
     faq: [
       {
@@ -667,13 +704,18 @@ const entries: HelpEntry[] = [
         detail: '"Use of the payment" card: instalments and security deposit that received money.'
       },
       { title: 'Allocate the remainder', detail: 'Click "Allocate to instalments" if an amount is still available.' },
-      { title: 'Change the status', detail: 'Use the "Status" list at the top of the page.' }
+      { title: 'Change the status', detail: 'Use the "Status" list at the top of the page.' },
+      {
+        title: 'Generate or download the receipt',
+        detail:
+          'Use the "Generate receipt" button (or "Download receipt" if one exists) in the header of the page, for a "Successful" payment linked to a lease.'
+      }
     ],
     consequences: [
       '"Cancelled" or "Failed" undoes all allocations of the payment, cancels the security deposit collection linked to it and recalculates the instalments. A confirmation is asked.',
       'Reactivating a canceled or failed payment ("Successful") does not restore its former allocations: it must be allocated again.',
       'Each status change is recorded in the audit history.',
-      'No e-mail is sent when the status changes. No receipt is generated from this page.'
+      'No e-mail is sent when the status changes. The receipt is generated from the "Generate receipt" button in the header of this page; a cancelled or failed payment no longer has a valid receipt.'
     ],
     faq: [
       {
@@ -690,12 +732,12 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Where is the receipt?',
-        a: 'It is not created automatically by a payment: generate it from the lease documents.'
+        a: 'Click "Generate receipt" in the header of the page, or "Download receipt" if it already exists. Its number is shown in "Financial information", "Rent receipt" line.'
       }
     ],
     permissions: {
       feature: 'RENTAL',
-      note: 'Viewing requires "View payments"; allocating and changing the status require "Allocate payments".'
+      note: 'Viewing requires "View payments"; allocating and changing the status require "Allocate payments". The receipt requires "Generate rental documents" (to only download an existing receipt, "View rental documents" is enough).'
     },
     related: [
       { label: 'Financial information', helpId: 'locatif.paiements.fiche.informations' },
@@ -716,7 +758,8 @@ const entries: HelpEntry[] = [
         '"Available amount": amount minus allocated amount. It is 0 for a failed or canceled payment.',
         '"Payment method": cash, transfer, cheque, Mobile money, direct debit, card or other.',
         '"Mobile Money operator" and "Phone number" appear only for a Mobile Money payment.',
-        'Dates are in the neighbouring "Dates" card: "Payment date" is the day the tenant paid.'
+        'Dates are in the neighbouring "Dates" card: "Payment date" is the day the tenant paid.',
+        '"Rent receipt": number of the payment receipt; this line appears only once a receipt exists.'
       ],
       statuses: [
         { value: 'PENDING', label: 'Pending', description: 'Not yet received.' },
