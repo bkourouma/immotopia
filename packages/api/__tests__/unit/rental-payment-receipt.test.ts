@@ -9,6 +9,7 @@ type Row = Record<string, any>;
 const mockState: { payments: Row[]; documents: Row[] } = { payments: [], documents: [] };
 const mockGenerate = jest.fn();
 const mockCalls: string[] = [];
+const mockSections = { entered: 0, exited: 0, open: 0, maxOpen: 0 };
 
 const matches = (row: Row, where: Row = {}) =>
   Object.entries(where).every(([key, expected]) => expected === undefined || row[key] === expected);
@@ -18,6 +19,11 @@ const mockPrisma = {
     findFirst: jest.fn(async ({ where }: Row) => mockState.payments.find(row => matches(row, where)) ?? null)
   },
   rentalDocument: {
+    updateMany: jest.fn(async ({ where, data }: Row) => {
+      const rows = mockState.documents.filter(row => matches(row, where));
+      rows.forEach(row => Object.assign(row, data));
+      return { count: rows.length };
+    }),
     findFirst: jest.fn(async ({ where }: Row) => mockState.documents.find(row => matches(row, where)) ?? null),
     findMany: jest.fn(async ({ where }: Row) =>
       mockState.documents.filter(
@@ -37,7 +43,15 @@ jest.mock('../../src/services/document-generation-service', () => ({
 jest.mock('../../src/lib/ai/advisory-lock', () => ({
   withExclusiveSection: jest.fn(async (key: string, fn: () => Promise<unknown>) => {
     mockCalls.push(`lock:${key}`);
-    return fn();
+    mockSections.entered += 1;
+    mockSections.open += 1;
+    mockSections.maxOpen = Math.max(mockSections.maxOpen, mockSections.open);
+    try {
+      return await fn();
+    } finally {
+      mockSections.open -= 1;
+      mockSections.exited += 1;
+    }
   })
 }));
 
@@ -47,6 +61,7 @@ import {
   ensurePaymentReceipt,
   ensurePaymentReceiptsBatch,
   loadLatestReceipts,
+  RECEIPT_BATCH_TIME_BUDGET_MS,
   receiptLockKey,
   ReceiptNotEligibleError
 } from '../../src/lib/rental/payment-receipt';
@@ -65,6 +80,7 @@ const payment = (id: string, over: Row = {}): Row => ({
 beforeEach(() => {
   jest.clearAllMocks();
   mockCalls.length = 0;
+  Object.assign(mockSections, { entered: 0, exited: 0, open: 0, maxOpen: 0 });
   mockState.payments = [
     payment('pay-1'),
     payment('pay-2'),
@@ -163,6 +179,44 @@ describe('ensurePaymentReceipt', () => {
       payment_id: 'pay-1'
     });
   });
+
+  it('paiement toujours SUCCESS après le rendu : quittance renvoyée, aucune annulation', async () => {
+    const result = await ensurePaymentReceipt(TENANT, 'pay-1', 'user-1');
+    expect(result.created).toBe(true);
+    expect(mockPrisma.rentalDocument.updateMany).not.toHaveBeenCalled();
+    // Garde + relecture après l'insertion, toutes deux filtrées par tenant_id.
+    expect(mockPrisma.rentalPayment.findFirst).toHaveBeenCalledTimes(2);
+    for (const [args] of mockPrisma.rentalPayment.findFirst.mock.calls) {
+      expect(args.where.tenant_id).toBe(TENANT);
+    }
+  });
+
+  it('statut changé PENDANT le rendu : document passé VOID, NOT_SUCCESS levée, created jamais renvoyé', async () => {
+    mockGenerate.mockImplementationOnce(async (_tenant: string, _type: string, paymentId: string) => {
+      const document = {
+        id: `doc-${paymentId}`,
+        tenant_id: TENANT,
+        type: RentalDocumentType.RENT_RECEIPT,
+        status: RentalDocumentStatus.FINAL,
+        payment_id: paymentId
+      };
+      mockState.documents.push(document);
+      // Annulation validée pendant le rendu : son VOID ne voyait pas encore le document.
+      mockState.payments.find(row => row.id === paymentId)!.status = 'FAILED';
+      return document;
+    });
+
+    const error = await ensurePaymentReceipt(TENANT, 'pay-1', 'user-1').catch(e => e);
+
+    expect(error).toBeInstanceOf(ReceiptNotEligibleError);
+    expect(error.reason).toBe('NOT_SUCCESS');
+    expect(mockPrisma.rentalDocument.updateMany).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.rentalDocument.updateMany).toHaveBeenCalledWith({
+      where: { id: 'doc-pay-1', tenant_id: TENANT },
+      data: { status: RentalDocumentStatus.VOID }
+    });
+    expect(mockState.documents[0].status).toBe(RentalDocumentStatus.VOID);
+  });
 });
 
 describe('ensurePaymentReceiptsBatch', () => {
@@ -221,6 +275,91 @@ describe('ensurePaymentReceiptsBatch', () => {
     expect(results[0].reason).toBe('FAILED');
     expect(results[0].message).toBeTruthy();
     expect(results[0].message).not.toContain('ECONNRESET');
+    expect(results[1].outcome).toBe('CREATED');
+  });
+
+  it('chaque paiement prend et relâche SA section : jamais une section tenue sur tout le lot', async () => {
+    const openBetween: number[] = [];
+    await ensurePaymentReceiptsBatch(TENANT, ['pay-1', 'pay-2', 'pay-pending'], 'user-1', {
+      // Appelé entre deux paiements, avant le suivant.
+      isAborted: () => {
+        openBetween.push(mockSections.open);
+        return false;
+      }
+    });
+
+    expect(mockSections.entered).toBe(3);
+    expect(mockSections.exited).toBe(3);
+    expect(mockSections.maxOpen).toBe(1);
+    expect(openBetween).toEqual([0, 0, 0]);
+    expect(mockCalls).toEqual([
+      'lock:direct-debit-receipt:tenant-a:pay-1',
+      'lock:direct-debit-receipt:tenant-a:pay-2',
+      'lock:direct-debit-receipt:tenant-a:pay-pending'
+    ]);
+  });
+
+  it('abandon entre deux paiements : les suivants ne démarrent jamais, les résultats obtenus sont renvoyés', async () => {
+    let calls = 0;
+    const results = await ensurePaymentReceiptsBatch(TENANT, ['pay-1', 'pay-2', 'pay-pending'], 'user-1', {
+      isAborted: () => ++calls > 1
+    });
+
+    expect(results.map(r => [r.paymentId, r.outcome])).toEqual([['pay-1', 'CREATED']]);
+    expect(mockSections.entered).toBe(1);
+    expect(mockGenerate).toHaveBeenCalledTimes(1);
+  });
+
+  it('abandon dès le départ : aucun travail', async () => {
+    const results = await ensurePaymentReceiptsBatch(TENANT, ['pay-1'], 'user-1', { isAborted: () => true });
+    expect(results).toEqual([]);
+    expect(mockSections.entered).toBe(0);
+  });
+
+  it('budget dépassé : le paiement et tous les suivants sont SKIPPED/FAILED, ordre et résultats faits conservés', async () => {
+    let clock = 1_000;
+    // now() : 1 appel au départ, puis 1 avant chaque paiement ; le 2e paiement dépasse le budget.
+    const ticks = [1_000, 1_000, 1_000 + 5_001, 1_000 + 6_000];
+    const now = jest.fn(() => ticks.shift() ?? (clock += 1));
+
+    const results = await ensurePaymentReceiptsBatch(TENANT, ['pay-1', 'pay-2', 'pay-pending'], 'user-1', {
+      timeBudgetMs: 5_000,
+      now
+    });
+
+    const message = 'Temps imparti dépassé : relancez la génération pour ce paiement.';
+    expect(results).toEqual([
+      expect.objectContaining({ paymentId: 'pay-1', outcome: 'CREATED' }),
+      { paymentId: 'pay-2', outcome: 'SKIPPED', reason: 'FAILED', message },
+      { paymentId: 'pay-pending', outcome: 'SKIPPED', reason: 'FAILED', message }
+    ]);
+    expect(mockSections.entered).toBe(1);
+    expect(mockGenerate).toHaveBeenCalledTimes(1);
+  });
+
+  it('le budget par défaut est de 90 secondes', () => {
+    expect(RECEIPT_BATCH_TIME_BUDGET_MS).toBe(90_000);
+  });
+
+  it("un échec n'interrompt pas les suivants, même avec les options", async () => {
+    mockGenerate.mockRejectedValueOnce(new ValidationError('Aucun modèle de quittance'));
+    const results = await ensurePaymentReceiptsBatch(TENANT, ['pay-1', 'pay-2'], 'user-1', {
+      isAborted: () => false,
+      now: () => 0
+    });
+    expect(results.map(r => r.outcome)).toEqual(['SKIPPED', 'CREATED']);
+  });
+
+  it('paiement qui quitte SUCCESS pendant le rendu : SKIPPED/NOT_SUCCESS dans le lot', async () => {
+    mockGenerate.mockImplementationOnce(async (_t: string, _ty: string, paymentId: string) => {
+      const document = { id: `doc-${paymentId}`, tenant_id: TENANT, status: 'FINAL', payment_id: paymentId };
+      mockState.documents.push(document);
+      mockState.payments.find(row => row.id === paymentId)!.status = 'FAILED';
+      return document;
+    });
+    const results = await ensurePaymentReceiptsBatch(TENANT, ['pay-1', 'pay-2'], 'user-1');
+    expect(results[0]).toMatchObject({ paymentId: 'pay-1', outcome: 'SKIPPED', reason: 'NOT_SUCCESS' });
+    expect(results[0].document).toBeUndefined();
     expect(results[1].outcome).toBe('CREATED');
   });
 });

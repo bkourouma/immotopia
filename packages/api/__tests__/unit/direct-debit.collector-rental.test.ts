@@ -309,6 +309,34 @@ describe('encaisseur RENTAL_LEASE / règlement', () => {
       expect(logger.warn).toHaveBeenCalled();
     });
 
+    it('paiement rejeté PENDANT le rendu : quittance passée VOID, info sans levée', async () => {
+      const result = await rentalCollector.settleTx(mockTx as any, ctx, collectorLine(), SETTLED_AT);
+      mockState.payments[0].status = 'SUCCESS';
+      mockServices.generate.mockImplementationOnce(async () => {
+        mockState.documents.push({
+          id: 'doc-late',
+          tenant_id: TENANT,
+          payment_id: 'pay-1',
+          type: 'RENT_RECEIPT',
+          status: 'FINAL'
+        });
+        mockState.payments[0].status = 'FAILED'; // rejet validé pendant le rendu
+        return { id: 'doc-late' };
+      });
+
+      await expect(result.afterCommit?.()).resolves.toBeUndefined();
+
+      expect(mockTx.rentalDocument.updateMany).toHaveBeenCalledWith({
+        where: { id: 'doc-late', tenant_id: TENANT },
+        data: { status: 'VOID' }
+      });
+      expect(mockState.documents.find(doc => doc.id === 'doc-late')?.status).toBe('VOID');
+      expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('encaissement plus réussi'), {
+        tenantId: TENANT
+      });
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
     it('sans utilisateur à l’origine du constat, aucune quittance n’est fabriquée', async () => {
       const result = await rentalCollector.settleTx(
         mockTx as any,

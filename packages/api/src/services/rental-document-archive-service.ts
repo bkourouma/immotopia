@@ -1,3 +1,4 @@
+import { RentalDocumentStatus } from '@prisma/client';
 import archiver from 'archiver';
 import type { Response } from 'express';
 import { t } from '../i18n';
@@ -73,7 +74,8 @@ export function uniqueArchiveNames(baseNames: string[], extensions: string[] = [
 async function loadEntries(tenantId: string, documentIds: string[]): Promise<ArchiveEntry[]> {
   const distinct = [...new Set(documentIds)];
   const rows = await prisma.rentalDocument.findMany({
-    where: { id: { in: distinct }, tenant_id: tenantId },
+    // Un document annulé (VOID) n'est pas téléchargeable : même 404 qu'un identifiant inconnu.
+    where: { id: { in: distinct }, tenant_id: tenantId, status: { not: RentalDocumentStatus.VOID } },
     select: { id: true, document_number: true, file_path: true, mime_type: true }
   });
   // Une seule réponse pour « inconnu » et « d'une autre agence » : rien ne dit quel identifiant est fautif.
@@ -91,12 +93,40 @@ async function loadEntries(tenantId: string, documentIds: string[]): Promise<Arc
   return entries;
 }
 
-function streamZip(res: Response, entries: ArchiveEntry[], filename: string): Promise<void> {
+export function streamZip(res: Response, entries: ArchiveEntry[], filename: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const zip = archiver('zip', { zlib: { level: 6 } });
-    zip.on('error', reject);
-    res.on('close', resolve);
-    res.on('finish', resolve);
+    let settled = false;
+    let finished = false;
+    const done = (err?: Error) => {
+      if (settled) return;
+      settled = true;
+      if (err) reject(err);
+      else resolve();
+    };
+    zip.on('error', err => {
+      if (settled) return;
+      if (res.headersSent) {
+        // Réponse déjà engagée : on coupe la connexion, le gestionnaire d'erreurs ne peut plus répondre.
+        settled = true;
+        res.destroy(err);
+        resolve();
+        return;
+      }
+      // En-têtes pas encore partis : le gestionnaire d'erreurs peut répondre proprement.
+      res.removeHeader('Content-Type');
+      res.removeHeader('Content-Disposition');
+      done(err);
+    });
+    res.on('close', () => {
+      // Client parti avant la fin : on arrête la compression.
+      if (!finished) zip.abort();
+      done();
+    });
+    res.on('finish', () => {
+      finished = true;
+      done();
+    });
     res.status(200);
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);

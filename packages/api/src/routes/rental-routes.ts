@@ -84,7 +84,8 @@ import { uploadDocument } from '../middleware/upload-middleware';
 import {
   documentGenerateRateLimiter,
   receiptArchiveRateLimiter,
-  receiptBatchRateLimiter
+  receiptBatchRateLimiter,
+  receiptBatchTenantRateLimiter
 } from '../middleware/rate-limit-middleware';
 import {
   ensurePaymentReceiptHandler,
@@ -152,6 +153,7 @@ router.get('/:tenantId/rental/payments', requirePaymentsView, listPaymentsHandle
 router.post(
   '/:tenantId/rental/payments/receipts/batch',
   requireDocumentsGenerate,
+  receiptBatchTenantRateLimiter,
   receiptBatchRateLimiter,
   ensurePaymentReceiptsBatchHandler
 );

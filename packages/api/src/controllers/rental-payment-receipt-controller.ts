@@ -54,7 +54,10 @@ export const ensurePaymentReceiptsBatchHandler = asyncHandler(async (req: Reques
   const actorUserId = requireActor(req);
   const { paymentIds } = batchBodySchema.parse(req.body ?? {}) as { paymentIds: string[] };
 
-  const results = await ensurePaymentReceiptsBatch(tenantId, paymentIds, actorUserId);
+  // Client parti : on cesse de lancer des rendus. Jamais `req.destroyed` seul (vrai dès que le corps est lu).
+  const results = await ensurePaymentReceiptsBatch(tenantId, paymentIds, actorUserId, {
+    isAborted: () => res.destroyed || Boolean(req.socket?.destroyed)
+  });
 
   res.json({ success: true, data: { results } });
 });

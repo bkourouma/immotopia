@@ -827,16 +827,28 @@ export const receiptPrintRateLimiter = rateLimit({
   legacyHeaders: false
 });
 
+const receiptBatchLimitMessage = limitMessage(
+  language =>
+    t('Trop de générations groupées de quittances en peu de temps. Réessayez dans une minute.', undefined, language),
+  'RATE_LIMITED'
+);
+
 /** Quittances locatives : génération groupée (rendu DOCX de jusqu'à 50 paiements). 5 par minute. */
 export const receiptBatchRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 5,
   keyGenerator: req => `rental-receipt-batch:${userTenantKey(req)}`,
-  message: limitMessage(
-    language =>
-      t('Trop de générations groupées de quittances en peu de temps. Réessayez dans une minute.', undefined, language),
-    'RATE_LIMITED'
-  ),
+  message: receiptBatchLimitMessage,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+/** Quittances locatives : plafond de lots par AGENCE (tous utilisateurs confondus). 6 par minute. */
+export const receiptBatchTenantRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 6,
+  keyGenerator: req => `rental-receipt-batch-tenant:${req.tenantContext?.tenantId ?? 'aucune-agence'}`,
+  message: receiptBatchLimitMessage,
   standardHeaders: true,
   legacyHeaders: false
 });

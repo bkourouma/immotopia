@@ -98,9 +98,27 @@ describe('POST /documents/archive', () => {
     getDocumentFile.mockResolvedValue(Buffer.from('x'));
     await post({ documentIds: [D1] });
     expect(findMany).toHaveBeenCalledWith({
-      where: { id: { in: [D1] }, tenant_id: TENANT },
+      where: { id: { in: [D1] }, tenant_id: TENANT, status: { not: 'VOID' } },
       select: { id: true, document_number: true, file_path: true, mime_type: true }
     });
+  });
+
+  it('un document VOID parmi d’autres : 404 global, aucun octet, aucun fichier lu', async () => {
+    // La base exclut D2 (VOID) : seuls D1 et D3 reviennent.
+    findMany.mockResolvedValue([
+      { id: D1, document_number: 'A' },
+      { id: D3, document_number: 'C' }
+    ]);
+    const res = await post({ documentIds: [D1, D2, D3] });
+    expect(res.status).toBe(404);
+    expect(res.headers['content-type']).not.toMatch(/zip/);
+    expect((res.body as Buffer).toString()).toContain('Document introuvable.');
+    expect(findMany.mock.calls[0][0].where).toEqual({
+      id: { in: [D1, D2, D3] },
+      tenant_id: TENANT,
+      status: { not: 'VOID' }
+    });
+    expect(getDocumentFile).not.toHaveBeenCalled();
   });
 
   it('404 global si un identifiant est inconnu ou étranger : aucun octet, aucun fichier lu', async () => {
@@ -187,6 +205,7 @@ describe('routes/rental-routes.ts : gardes', () => {
       );
       jest.doMock('../../src/middleware/rate-limit-middleware', () => ({
         documentGenerateRateLimiter: named('limiter:generate'),
+        receiptBatchTenantRateLimiter: named('limiter:batch-tenant'),
         receiptBatchRateLimiter: named('limiter:batch'),
         receiptArchiveRateLimiter: named('limiter:archive')
       }));
@@ -205,7 +224,11 @@ describe('routes/rental-routes.ts : gardes', () => {
       };
       const P = '/:tenantId/rental/payments';
       expect(guards('post', `${P}/:paymentId/receipt`)).toEqual(['perm:requireDocumentsGenerate', 'limiter:generate']);
-      expect(guards('post', `${P}/receipts/batch`)).toEqual(['perm:requireDocumentsGenerate', 'limiter:batch']);
+      expect(guards('post', `${P}/receipts/batch`)).toEqual([
+        'perm:requireDocumentsGenerate',
+        'limiter:batch-tenant',
+        'limiter:batch'
+      ]);
       expect(guards('post', '/:tenantId/rental/documents/archive')).toEqual([
         'perm:requireDocumentsView',
         'limiter:archive'
@@ -214,4 +237,66 @@ describe('routes/rental-routes.ts : gardes', () => {
       expect(paths.indexOf(`${P}/receipts/batch`)).toBeLessThan(paths.indexOf(`${P}/:paymentId`));
     });
   }, 120000);
+});
+
+describe('streamZip : client coupé et erreur d’archiver', () => {
+  function load() {
+    const { EventEmitter } = require('events');
+    const zip: any = new EventEmitter();
+    zip.pipe = jest.fn();
+    zip.append = jest.fn();
+    zip.finalize = jest.fn();
+    zip.abort = jest.fn();
+    let streamZip: any;
+    jest.isolateModules(() => {
+      jest.doMock('archiver', () => () => zip);
+      streamZip = require('../../src/services/rental-document-archive-service').streamZip;
+    });
+    const res: any = new EventEmitter();
+    res.status = jest.fn();
+    res.setHeader = jest.fn();
+    res.removeHeader = jest.fn();
+    res.destroy = jest.fn();
+    res.headersSent = false;
+    return { zip, res, streamZip };
+  }
+
+  it('close avant finish : zip.abort() et la promesse se résout', async () => {
+    const { zip, res, streamZip } = load();
+    const p = streamZip(res, [{ name: 'a.docx', buffer: Buffer.from('x') }], 'q.zip');
+    res.emit('close');
+    await expect(p).resolves.toBeUndefined();
+    expect(zip.abort).toHaveBeenCalledTimes(1);
+  });
+
+  it('finish puis close : pas d’abort', async () => {
+    const { zip, res, streamZip } = load();
+    const p = streamZip(res, [], 'q.zip');
+    res.emit('finish');
+    res.emit('close');
+    await expect(p).resolves.toBeUndefined();
+    expect(zip.abort).not.toHaveBeenCalled();
+  });
+
+  it('erreur après envoi des en-têtes : res.destroy(err), pas de rejet', async () => {
+    const { zip, res, streamZip } = load();
+    const p = streamZip(res, [], 'q.zip');
+    const err = new Error('boom');
+    res.headersSent = true;
+    zip.emit('error', err);
+    zip.emit('error', new Error('encore'));
+    await expect(p).resolves.toBeUndefined();
+    expect(res.destroy).toHaveBeenCalledTimes(1);
+    expect(res.destroy).toHaveBeenCalledWith(err);
+  });
+
+  it('erreur avant les en-têtes : rejet, une seule fois', async () => {
+    const { zip, res, streamZip } = load();
+    const p = streamZip(res, [], 'q.zip');
+    const err = new Error('boom');
+    zip.emit('error', err);
+    res.emit('close');
+    await expect(p).rejects.toBe(err);
+    expect(res.destroy).not.toHaveBeenCalled();
+  });
 });
