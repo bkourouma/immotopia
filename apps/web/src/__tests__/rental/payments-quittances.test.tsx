@@ -203,7 +203,8 @@ describe('Paiements — génération groupée', () => {
     expect(within(dialogue).getByText('1 créée(s)')).toBeInTheDocument();
     expect(within(dialogue).getByText('1 déjà existante(s)')).toBeInTheDocument();
     expect(within(dialogue).getByText('1 ignorée(s)')).toBeInTheDocument();
-    expect(within(dialogue).getByText(/Paiement sans bail : Aucun bail lié\./)).toBeInTheDocument();
+    expect(within(dialogue).getByText('Paiement sans bail')).toBeInTheDocument();
+    expect(within(dialogue).getByText('Aucun bail lié.')).toBeInTheDocument();
     expect(within(dialogue).getByText(/RCU-202612-0001/)).toBeInTheDocument();
     expect(within(dialogue).getByText(/RCU-202612-0002/)).toBeInTheDocument();
     // La sélection est vidée.

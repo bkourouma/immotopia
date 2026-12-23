@@ -28,6 +28,10 @@ jest.mock('../../src/lib/payment-gateway/checkout', () => ({
   reconcileCheckout: jest.fn(),
   toOnlineCheckoutSummaryDto: jest.fn()
 }));
+// La fiche d'un paiement joint sa quittance FINAL la plus récente : ici, aucune.
+jest.mock('../../src/lib/rental/payment-receipt', () => ({
+  loadLatestReceipts: jest.fn(async () => new Map())
+}));
 
 import { ConflictError, NotFoundError, UnauthorizedError } from '../../src/middleware/error-middleware';
 import { createDepositMovementHandler } from '../../src/controllers/rental-deposit-controller';
@@ -89,13 +93,13 @@ describe('erreurs typées des contrôleurs locatifs', () => {
     expect(error).toBeInstanceOf(UnauthorizedError);
   });
 
-  it('un paiement absent : NotFoundError ; présent : réponse de succès inchangée', async () => {
+  it('un paiement absent : NotFoundError ; présent : réponse de succès, sans quittance (receipt null)', async () => {
     mockGetPaymentById.mockResolvedValueOnce(null);
     expect((await run(getPaymentHandler, { params: { paymentId: UUID } })).error).toBeInstanceOf(NotFoundError);
 
     mockGetPaymentById.mockResolvedValueOnce({ id: UUID, onlineCheckout: null });
     const { res, error } = await run(getPaymentHandler, { params: { paymentId: UUID } });
     expect(error).toBeUndefined();
-    expect(res.body).toEqual({ success: true, data: { id: UUID, onlineCheckout: null } });
+    expect(res.body).toEqual({ success: true, data: { id: UUID, onlineCheckout: null, receipt: null } });
   });
 });

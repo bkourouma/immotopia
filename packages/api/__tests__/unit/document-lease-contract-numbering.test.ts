@@ -57,7 +57,9 @@ jest.mock('../../src/utils/database', () => ({
       create: (...a: unknown[]) => (rentalDocumentCreate as any)(...a),
       update: (...a: unknown[]) => (rentalDocumentUpdate as any)(...a)
     },
-    rentalPayment: { findFirst: jest.fn().mockResolvedValue({ id: 'pay-1', lease_id: 'lease-1', allocations: [] }) },
+    rentalPayment: {
+      findFirst: jest.fn().mockResolvedValue({ id: 'pay-1', status: 'SUCCESS', lease_id: 'lease-1', allocations: [] })
+    },
     rentalInstallment: { findFirst: (...a: unknown[]) => (rentalInstallmentFindFirst as any)(...a) },
     documentCounter: { upsert: (...a: unknown[]) => documentCounterUpsert(...a) }
   }
