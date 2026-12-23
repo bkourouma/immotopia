@@ -109,6 +109,7 @@ export function streamZip(res: Response, entries: ArchiveEntry[], filename: stri
       if (res.headersSent) {
         // Réponse déjà engagée : on coupe la connexion, le gestionnaire d'erreurs ne peut plus répondre.
         settled = true;
+        zip.abort();
         res.destroy(err);
         resolve();
         return;
@@ -116,6 +117,8 @@ export function streamZip(res: Response, entries: ArchiveEntry[], filename: stri
       // En-têtes pas encore partis : le gestionnaire d'erreurs peut répondre proprement.
       res.removeHeader('Content-Type');
       res.removeHeader('Content-Disposition');
+      zip.unpipe(res);
+      zip.abort();
       done(err);
     });
     res.on('close', () => {

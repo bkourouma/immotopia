@@ -226,8 +226,8 @@ describe('routes/rental-routes.ts : gardes', () => {
       expect(guards('post', `${P}/:paymentId/receipt`)).toEqual(['perm:requireDocumentsGenerate', 'limiter:generate']);
       expect(guards('post', `${P}/receipts/batch`)).toEqual([
         'perm:requireDocumentsGenerate',
-        'limiter:batch-tenant',
-        'limiter:batch'
+        'limiter:batch',
+        'limiter:batch-tenant'
       ]);
       expect(guards('post', '/:tenantId/rental/documents/archive')).toEqual([
         'perm:requireDocumentsView',
@@ -247,6 +247,7 @@ describe('streamZip : client coupé et erreur d’archiver', () => {
     zip.append = jest.fn();
     zip.finalize = jest.fn();
     zip.abort = jest.fn();
+    zip.unpipe = jest.fn();
     let streamZip: any;
     jest.isolateModules(() => {
       jest.doMock('archiver', () => () => zip);
@@ -288,6 +289,7 @@ describe('streamZip : client coupé et erreur d’archiver', () => {
     await expect(p).resolves.toBeUndefined();
     expect(res.destroy).toHaveBeenCalledTimes(1);
     expect(res.destroy).toHaveBeenCalledWith(err);
+    expect(zip.abort).toHaveBeenCalled();
   });
 
   it('erreur avant les en-têtes : rejet, une seule fois', async () => {
@@ -298,5 +300,7 @@ describe('streamZip : client coupé et erreur d’archiver', () => {
     res.emit('close');
     await expect(p).rejects.toBe(err);
     expect(res.destroy).not.toHaveBeenCalled();
+    expect(zip.unpipe).toHaveBeenCalledWith(res);
+    expect(zip.abort).toHaveBeenCalled();
   });
 });

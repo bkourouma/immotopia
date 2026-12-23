@@ -42,6 +42,18 @@ describe('updateDocumentStatus : quittance', () => {
     expect(mockPaymentFindFirst).not.toHaveBeenCalled();
   });
 
+  it('VOID -> DRAFT : 400, aucune écriture', async () => {
+    mockFindFirst.mockResolvedValue(doc({ status: 'VOID' }));
+    await expect(updateDocumentStatus(T, 'doc-1', 'DRAFT' as any, 'u')).rejects.toBeInstanceOf(BadRequestError);
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('VOID -> VOID : accepté', async () => {
+    mockFindFirst.mockResolvedValue(doc({ status: 'VOID' }));
+    await updateDocumentStatus(T, 'doc-1', 'VOID' as any, 'u');
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+  });
+
   it('DRAFT -> FINAL avec paiement réussi et bail : passe', async () => {
     mockFindFirst.mockResolvedValue(doc({}));
     await updateDocumentStatus(T, 'doc-1', 'FINAL' as any, 'u');
@@ -75,6 +87,12 @@ describe('updateDocumentStatus : autres cas', () => {
     mockFindFirst.mockResolvedValue(doc({ type: 'LEASE_CONTRACT', status: 'VOID', payment_id: null }));
     await updateDocumentStatus(T, 'doc-1', 'FINAL' as any, 'u');
     expect(mockPaymentFindFirst).not.toHaveBeenCalled();
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('autre type (LEASE_CONTRACT) VOID -> DRAFT : passe', async () => {
+    mockFindFirst.mockResolvedValue(doc({ type: 'LEASE_CONTRACT', status: 'VOID', payment_id: null }));
+    await updateDocumentStatus(T, 'doc-1', 'DRAFT' as any, 'u');
     expect(mockUpdate).toHaveBeenCalledTimes(1);
   });
 
