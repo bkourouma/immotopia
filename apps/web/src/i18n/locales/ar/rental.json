@@ -785,6 +785,8 @@
   "La pénalité ne dépassera pas ce montant": "لن تتجاوز الغرامة هذا المبلغ",
   "La photo sera retirée de l’état des lieux.": "ستتم إزالة الصورة من محضر المعاينة.",
   "La propriété est requise": "العقار مطلوب",
+  "La quittance {{numero}} de ce paiement sera annulée définitivement.": "سيتم إلغاء الإيصال {{numero}} الخاص بهذه الدفعة نهائيًا.",
+  "La quittance de ce paiement sera annulée définitivement.": "سيتم إلغاء إيصال هذه الدفعة نهائيًا.",
   "La référence compte 4 à 40 caractères : lettres, chiffres, point ou tiret.": "يتكون المرجع من 4 إلى 40 حرفاً: أحرف أو أرقام أو نقطة أو شرطة.",
   "La régénération a échoué.": "أخفقت إعادة الإنشاء.",
   "La relance n'a pas été envoyée :": "لم يتم إرسال التذكير:",

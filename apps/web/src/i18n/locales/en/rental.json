@@ -785,6 +785,8 @@
   "La pénalité ne dépassera pas ce montant": "The penalty will not exceed this amount",
   "La photo sera retirée de l’état des lieux.": "The photo will be removed from the condition report.",
   "La propriété est requise": "The property is required",
+  "La quittance {{numero}} de ce paiement sera annulée définitivement.": "Receipt {{numero}} for this payment will be permanently cancelled.",
+  "La quittance de ce paiement sera annulée définitivement.": "The receipt for this payment will be permanently cancelled.",
   "La référence compte 4 à 40 caractères : lettres, chiffres, point ou tiret.": "The reference is 4 to 40 characters: letters, digits, dot or hyphen.",
   "La régénération a échoué.": "Regeneration failed.",
   "La relance n'a pas été envoyée :": "The reminder was not sent:",

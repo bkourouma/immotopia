@@ -102,10 +102,26 @@ export const PaymentDetailPage: React.FC = () => {
    */
   const demanderChangementStatut = (newStatus: RentalPaymentStatus) => {
     if (newStatus === 'CANCELED' || newStatus === 'FAILED') {
+      // Un paiement annulé ou échoué annule définitivement sa quittance : on le dit.
+      const quittance = payment?.receipt;
+      const numero = quittance?.document_number;
       modal.confirm({
         title: t('Annuler ce paiement ?'),
-        content: t(
-          'Les affectations aux échéances et la collecte du dépôt de garantie rattachées à ce paiement seront défaites.'
+        content: (
+          <>
+            <p>
+              {t(
+                'Les affectations aux échéances et la collecte du dépôt de garantie rattachées à ce paiement seront défaites.'
+              )}
+            </p>
+            {quittance && (
+              <p>
+                {numero
+                  ? t('La quittance {{numero}} de ce paiement sera annulée définitivement.', { numero })
+                  : t('La quittance de ce paiement sera annulée définitivement.')}
+              </p>
+            )}
+          </>
         ),
         okText: t('Confirmer'),
         cancelText: t('Retour'),

@@ -59,15 +59,24 @@ export const PaymentReceiptsBatchResult: React.FC<PaymentReceiptsBatchResultProp
   const documentIds = obtenues.map(r => (r.document as { id: string }).id);
 
   const paiementDe = (id: string) => payments?.find(p => p.id === id);
-  const description = (id: string): string => {
+  /**
+   * Rappel d'un paiement : chaque morceau (bail, date, montant) est isolé dans un `<bdi>`, sinon
+   * l'algorithme bidirectionnel brouille numéros et dates en arabe.
+   */
+  const description = (id: string): React.ReactNode => {
     const p = paiementDe(id);
-    if (!p) return t('Paiement {{id}}', { id: id.slice(0, 8) });
+    if (!p) return <bdi>{t('Paiement {{id}}', { id: id.slice(0, 8) })}</bdi>;
     const morceaux = [
       p.lease?.lease_number,
       new Date(p.succeeded_at ?? p.initiated_at).toLocaleDateString(activeLocale()),
       formatMoney(p.amount, { currency: deviseAffichee(p.currency) })
-    ];
-    return morceaux.filter(Boolean).join(' · ');
+    ].filter(Boolean);
+    return morceaux.map((morceau, i) => (
+      <React.Fragment key={i}>
+        {i > 0 && ' · '}
+        <bdi>{morceau}</bdi>
+      </React.Fragment>
+    ));
   };
 
   const telecharger = async () => {
@@ -119,8 +128,13 @@ export const PaymentReceiptsBatchResult: React.FC<PaymentReceiptsBatchResultProp
           <ul style={{ paddingInlineStart: 'var(--space-5)' }}>
             {ignorees.map(r => (
               <li key={r.paymentId}>
-                {description(r.paymentId)} — {raison(r.reason)}
-                {r.message ? ` : ${r.message}` : ''}
+                {description(r.paymentId)} — <bdi>{raison(r.reason)}</bdi>
+                {r.message ? (
+                  <>
+                    {' : '}
+                    <bdi>{r.message}</bdi>
+                  </>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -133,7 +147,7 @@ export const PaymentReceiptsBatchResult: React.FC<PaymentReceiptsBatchResultProp
           <ul style={{ paddingInlineStart: 'var(--space-5)' }}>
             {obtenues.map(r => (
               <li key={r.paymentId}>
-                {r.document?.document_number || t('Quittance sans numéro')} — {description(r.paymentId)}
+                <bdi>{r.document?.document_number || t('Quittance sans numéro')}</bdi> — {description(r.paymentId)}
               </li>
             ))}
           </ul>
