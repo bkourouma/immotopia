@@ -153,8 +153,23 @@ interface DataViewBase<T> {
   /** Fiche d'aide de la liste : « ? » en tête de bloc et infobulles de colonnes (`howToRead.columns`). */
   helpId?: string;
 
+  /**
+   * Sélection de lignes (cases à cocher), TABLEAU uniquement : la vue cartes n'en propose pas.
+   * La sélection survit au changement de page (`preserveSelectedRowKeys`). Sans cette prop, rien ne change.
+   */
+  selection?: DataViewSelection<T>;
+
   /** Nom accessible de la liste. */
   'aria-label': string;
+}
+
+export interface DataViewSelection<T> {
+  selectedKeys: string[];
+  onChange: (keys: string[]) => void;
+  /** Faux : la case de la ligne est désactivée. Défaut : toutes sélectionnables. */
+  isSelectable?: (item: T) => boolean;
+  /** Nom accessible de la case d'une ligne. */
+  checkboxLabel?: (item: T) => string;
 }
 
 /**
@@ -205,6 +220,7 @@ export function DataView<T>(props: DataViewProps<T>) {
     sort = null,
     onSortChange,
     scrollX,
+    selection,
     export: exportOption,
     helpId,
     'aria-label': ariaLabel
@@ -392,6 +408,21 @@ export function DataView<T>(props: DataViewProps<T>) {
           dataSource={items}
           columns={displayColumns}
           rowKey={rowKey}
+          rowSelection={
+            selection
+              ? {
+                  selectedRowKeys: selection.selectedKeys,
+                  onChange: keys => selection.onChange(keys.map(String)),
+                  preserveSelectedRowKeys: true,
+                  // `aria-label` n'est pas dans le type des props de la case, mais AntD le transmet à l'<input>.
+                  getCheckboxProps: (item: T) =>
+                    ({
+                      disabled: selection.isSelectable ? !selection.isSelectable(item) : false,
+                      'aria-label': selection.checkboxLabel?.(item)
+                    }) as { disabled: boolean }
+                }
+              : undefined
+          }
           // La pagination est rendue séparément : identique en tableau et en
           // cartes, elle ne doit pas changer de forme avec le palier.
           pagination={false}

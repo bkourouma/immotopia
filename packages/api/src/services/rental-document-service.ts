@@ -4,7 +4,8 @@ import { logger } from '../utils/logger';
 import { logAuditEvent } from './audit-service';
 import { RentalDocumentType, RentalDocumentStatus } from '@prisma/client';
 import { t } from '../i18n';
-import { NotFoundError } from '../middleware/error-middleware';
+import { BadRequestError, NotFoundError } from '../middleware/error-middleware';
+import { assertReceiptPaymentEligible } from '../lib/rental/payment-receipt-eligibility';
 import { applyDocumentListExtras } from '../lib/rental/document-list-filters';
 
 /** Champs de stockage internes d'un document : jamais renvoyes a un client. */
@@ -207,6 +208,19 @@ export async function updateDocumentStatus(
 
   if (!document) {
     throw new NotFoundError(t('Document introuvable'));
+  }
+
+  // Une quittance annulée ne redevient jamais valide (aucune sortie de VOID), et une quittance FINAL exige un paiement réussi lié à un bail.
+  if (document.type === RentalDocumentType.RENT_RECEIPT) {
+    if (document.status === RentalDocumentStatus.VOID && status !== RentalDocumentStatus.VOID) {
+      throw new BadRequestError(t('Une quittance annulée ne peut pas redevenir valide.'));
+    }
+  }
+  if (document.type === RentalDocumentType.RENT_RECEIPT && status === RentalDocumentStatus.FINAL) {
+    if (!document.payment_id) {
+      throw new BadRequestError(t("Ce paiement n'est lié à aucun bail : aucune quittance possible."));
+    }
+    await assertReceiptPaymentEligible(tenantId, document.payment_id);
   }
 
   const updatedDocument = await prisma.rentalDocument.update({

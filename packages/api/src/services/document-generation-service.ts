@@ -5,6 +5,7 @@ import { BadRequestError, NotFoundError } from '../middleware/error-middleware';
 import { t } from '../i18n';
 import { logAuditEvent } from './audit-service';
 import { DocumentType, RentalDocumentStatus, RentalDocumentType } from '@prisma/client';
+import { assertReceiptPaymentEligible } from '../lib/rental/payment-receipt-eligibility';
 import { resolveTemplate } from './document-template-service';
 import { buildDocumentContext, validateContext } from './document-context-builder';
 import { renderDocx, calculateHash, saveGeneratedDocument } from './docx-renderer';
@@ -12,6 +13,9 @@ import { withDocumentNumberLock } from './document-number-lock';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { getGeneratedDocumentsDir, getLegacyGeneratedDocumentsDir, isInsideDir } from '../utils/assets-paths';
+
+// Réexporté pour les appelants existants : la définition unique vit dans lib/rental.
+export { assertReceiptPaymentEligible };
 
 /**
  * Generate document number based on type and period
@@ -229,6 +233,7 @@ export async function generateDocument(
   // Une quittance porte sur un paiement : un bail designe son dernier paiement encaisse.
   if (docType === DocumentType.RENT_RECEIPT) {
     sourceKey = await resolveReceiptPaymentId(tenantId, sourceKey, additionalParams?.installmentId);
+    await assertReceiptPaymentEligible(tenantId, sourceKey);
   }
 
   // 1. Resolve template
@@ -474,6 +479,19 @@ export async function regenerateDocument(
 
   if (!existingDoc) {
     throw new NotFoundError(t('Document introuvable.'));
+  }
+
+  // Une quittance annulée (paiement annulé, échoué ou remboursé) ne redevient jamais valide par régénération,
+  // et une quittance FINAL exige que son paiement soit toujours réussi et lié à un bail.
+  if (existingDoc.type === RentalDocumentType.RENT_RECEIPT) {
+    if (existingDoc.status === RentalDocumentStatus.VOID) {
+      throw new BadRequestError(t('Une quittance annulée ne peut pas être régénérée.'));
+    }
+    // Paiement absent (payment_id nul) : même 400 qu'un paiement sans bail.
+    if (!existingDoc.payment_id) {
+      throw new BadRequestError(t("Ce paiement n'est lié à aucun bail : aucune quittance possible."));
+    }
+    await assertReceiptPaymentEligible(tenantId, existingDoc.payment_id);
   }
 
   // Determine source key and docType

@@ -37,12 +37,22 @@ const entries: HelpEntry[] = [
         title: 'Exporter',
         detail:
           'Bouton « Exporter » : tous les paiements correspondant à vos filtres sont exportés, pas seulement la page affichée.'
+      },
+      {
+        title: 'Générer une quittance',
+        detail:
+          "Sur la ligne d'un paiement « Réussi » lié à un bail, cliquez sur « Générer la quittance » (ou « Télécharger la quittance » si elle existe déjà) : la quittance est créée si besoin, puis téléchargée."
+      },
+      {
+        title: 'Générer plusieurs quittances à la fois',
+        detail:
+          "Sur ordinateur, cochez les paiements « Réussis » liés à un bail (50 au plus à la fois), puis cliquez sur « Générer les quittances ». Téléchargez ensuite l'archive (fichier ZIP)."
       }
     ],
     consequences: [
       "« Nouveau paiement » enregistre le paiement directement au statut « Réussi » mais ne solde aucune échéance : c'est l'affectation qui le fait. Aucun message n'est envoyé au locataire à l'enregistrement.",
       "L'affectation met à jour les échéances (« Partiel » ou « Payé ») et prévient le locataire par e-mail et le propriétaire par e-mail, si ces notifications sont activées pour votre agence. Le locataire reçoit aussi un message WhatsApp si l'envoi WhatsApp est activé.",
-      "Aucune quittance n'est créée automatiquement par un paiement : elle se génère à part, depuis les documents du bail."
+      "Une quittance n'est pas créée automatiquement à l'enregistrement : elle se génère depuis l'action « Générer la quittance » de la ligne, ou par lot avec « Générer les quittances »."
     ],
     faq: [
       {
@@ -60,12 +70,20 @@ const entries: HelpEntry[] = [
       {
         q: 'Comment corriger un paiement saisi par erreur ?',
         a: 'Ouvrez-le avec « Voir » et passez son statut à « Annulé » : ses affectations sont défaites et les échéances sont recalculées.'
+      },
+      {
+        q: "Comment obtenir la quittance d'un paiement ?",
+        a: 'Cliquez sur « Générer la quittance » (ou « Télécharger la quittance » si elle existe déjà) sur la ligne du paiement : la quittance est créée si besoin, puis téléchargée. Pour plusieurs paiements, cochez-les (sur ordinateur) et cliquez sur « Générer les quittances ».'
+      },
+      {
+        q: 'Je ne vois pas le bouton « Générer la quittance ». Pourquoi ?',
+        a: "Générer une quittance demande le droit « Générer des documents location ». Télécharger une quittance déjà créée demande « Voir les documents location » ou ce même droit. Le bouton n'apparaît que pour un paiement « Réussi » lié à un bail."
       }
     ],
     permissions: {
       feature: 'RENTAL',
       roles: ['Gestionnaire', 'Comptable (lecture seule)'],
-      note: 'Voir la liste demande « Voir les paiements », enregistrer demande « Créer des paiements », affecter et traiter les déclarations demandent « Allouer les paiements ».'
+      note: 'Voir la liste demande « Voir les paiements », enregistrer demande « Créer des paiements », affecter et traiter les déclarations demandent « Allouer les paiements ». La quittance demande « Générer des documents location » ; pour seulement télécharger une quittance existante, « Voir les documents location » suffit.'
     },
     related: [
       { label: 'Comment lire le tableau des paiements', helpId: 'locatif.paiements.liste.tableau' },
@@ -82,7 +100,10 @@ const entries: HelpEntry[] = [
       'loyer reçu',
       'affecter',
       'allouer',
-      'locataire a payé'
+      'locataire a payé',
+      'quittance',
+      'reçu de loyer',
+      'quittances groupées'
     ],
     tour: {
       autoStart: true,
@@ -148,7 +169,7 @@ const entries: HelpEntry[] = [
           key: 'actions',
           label: 'Actions',
           description:
-            "« Voir » ouvre le paiement ; « Affecter » apparaît si un reste est à affecter et si vous avez le droit d'allouer."
+            "« Voir » ouvre le paiement ; « Affecter » apparaît si un reste est à affecter et si vous avez le droit d'allouer. « Générer la quittance » (ou « Télécharger la quittance » si elle existe déjà) crée la quittance si besoin, puis la télécharge : il n'apparaît que pour un paiement « Réussi » lié à un bail, avec le droit de documents."
         }
       ],
       statuses: [
@@ -164,14 +185,20 @@ const entries: HelpEntry[] = [
         }
       ],
       notes: [
-        "Sur téléphone, chaque paiement s'affiche sous forme de carte avec « Déjà affecté » et « Reste à affecter »."
+        "Sur téléphone, chaque paiement s'affiche sous forme de carte avec « Déjà affecté » et « Reste à affecter ».",
+        "Sélection multiple : sur ordinateur, les cases à cocher permettent de choisir des paiements « Réussis » liés à un bail (les autres ont la case grisée), puis « Générer les quittances » en crée 50 au plus à la fois. Un récapitulatif indique les quittances créées, celles qui existaient déjà et les paiements ignorés avec la raison ; « Télécharger l'archive » récupère un fichier ZIP des quittances."
       ]
     },
     steps: [
       { title: 'Rechercher', detail: 'Tapez une référence, un numéro de bail, un bien ou un nom de locataire.' },
       { title: 'Filtrer', detail: 'Statut, Période, Locataire, Méthode et Montant (en FCFA) réduisent la liste.' },
       { title: 'Affecter un paiement', detail: 'Cliquez sur « Affecter » sur la ligne.' },
-      { title: 'Ouvrir un paiement', detail: 'Cliquez sur « Voir ».' }
+      { title: 'Ouvrir un paiement', detail: 'Cliquez sur « Voir ».' },
+      {
+        title: 'Générer des quittances',
+        detail:
+          'Cliquez sur « Générer la quittance » (ou « Télécharger la quittance » si elle existe déjà) sur la ligne, ou cochez plusieurs paiements « Réussis » puis cliquez sur « Générer les quittances ».'
+      }
     ],
     faq: [
       {
@@ -714,13 +741,18 @@ const entries: HelpEntry[] = [
         detail: "Carte « Utilisation du paiement » : échéances et dépôt de garantie qui ont reçu de l'argent."
       },
       { title: 'Affecter le reste', detail: "Cliquez sur « Allouer aux échéances » s'il reste un montant disponible." },
-      { title: 'Changer le statut', detail: 'Utilisez la liste « Statut » en haut de la page.' }
+      { title: 'Changer le statut', detail: 'Utilisez la liste « Statut » en haut de la page.' },
+      {
+        title: 'Générer ou télécharger la quittance',
+        detail:
+          "Bouton « Générer la quittance » (ou « Télécharger la quittance » si elle existe) dans l'en-tête de la page, pour un paiement « Réussi » lié à un bail."
+      }
     ],
     consequences: [
       "« Annulé » ou « Échoué » défait toutes les affectations du paiement, annule la collecte du dépôt de garantie qui s'y rattache et recalcule les échéances. Une confirmation est demandée.",
       "Réactiver un paiement annulé ou échoué (« Réussi ») ne rétablit pas ses anciennes affectations : il faut l'affecter de nouveau.",
       "Chaque changement de statut est enregistré dans l'historique d'audit.",
-      "Aucun e-mail n'est envoyé lors d'un changement de statut. Aucune quittance n'est générée depuis cette page."
+      "Aucun e-mail n'est envoyé lors d'un changement de statut. La quittance se génère depuis le bouton de l'en-tête de cette page ; un paiement annulé ou échoué n'a plus de quittance valide."
     ],
     faq: [
       {
@@ -737,12 +769,12 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Où est la quittance ?',
-        a: "Elle n'est pas créée automatiquement par un paiement : générez-la depuis les documents du bail."
+        a: "Cliquez sur « Générer la quittance » dans l'en-tête de la page, ou sur « Télécharger la quittance » si elle existe déjà. Son numéro figure dans « Informations financières », ligne « Quittance de loyer »."
       }
     ],
     permissions: {
       feature: 'RENTAL',
-      note: 'Voir demande « Voir les paiements » ; affecter et changer le statut demandent « Allouer les paiements ».'
+      note: 'Voir demande « Voir les paiements » ; affecter et changer le statut demandent « Allouer les paiements ». La quittance demande « Générer des documents location » (pour seulement télécharger une quittance existante, « Voir les documents location » suffit).'
     },
     related: [
       { label: 'Informations financières', helpId: 'locatif.paiements.fiche.informations' },
@@ -763,7 +795,8 @@ const entries: HelpEntry[] = [
         '« Montant disponible » : montant moins montant alloué. Il vaut 0 pour un paiement échoué ou annulé.',
         '« Méthode de paiement » : espèces, virement, chèque, Mobile Money, prélèvement bancaire, carte ou autre.',
         "« Opérateur Mobile Money » et « Numéro de téléphone » n'apparaissent que pour un paiement Mobile Money.",
-        'Les dates sont dans la carte voisine « Dates » : « Date du règlement » est le jour où le locataire a payé.'
+        'Les dates sont dans la carte voisine « Dates » : « Date du règlement » est le jour où le locataire a payé.',
+        "« Quittance de loyer » : numéro de la quittance du paiement. Cette ligne n'apparaît que lorsque la quittance existe."
       ],
       statuses: [
         { value: 'PENDING', label: 'En attente', description: 'Pas encore encaissé.' },

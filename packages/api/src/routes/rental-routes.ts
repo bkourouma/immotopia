@@ -81,6 +81,17 @@ import {
   updateDocumentStatusHandler
 } from '../controllers/rental-document-controller';
 import { uploadDocument } from '../middleware/upload-middleware';
+import {
+  documentGenerateRateLimiter,
+  receiptArchiveRateLimiter,
+  receiptBatchRateLimiter,
+  receiptBatchTenantRateLimiter
+} from '../middleware/rate-limit-middleware';
+import {
+  ensurePaymentReceiptHandler,
+  ensurePaymentReceiptsBatchHandler
+} from '../controllers/rental-payment-receipt-controller';
+import { downloadDocumentsArchiveHandler } from '../controllers/rental-document-archive-controller';
 import { downloadPenaltyJustificationHandler } from '../controllers/private-file-controller';
 
 const router = Router({ mergeParams: true });
@@ -138,7 +149,21 @@ router.delete(
 // Payment routes
 router.post('/:tenantId/rental/payments', requirePaymentsCreate, createPaymentHandler);
 router.get('/:tenantId/rental/payments', requirePaymentsView, listPaymentsHandler);
+// Quittances : le lot est déclaré AVANT toute route `/payments/:paymentId/...`.
+router.post(
+  '/:tenantId/rental/payments/receipts/batch',
+  requireDocumentsGenerate,
+  receiptBatchRateLimiter,
+  receiptBatchTenantRateLimiter,
+  ensurePaymentReceiptsBatchHandler
+);
 router.get('/:tenantId/rental/payments/:paymentId', requirePaymentsView, getPaymentHandler);
+router.post(
+  '/:tenantId/rental/payments/:paymentId/receipt',
+  requireDocumentsGenerate,
+  documentGenerateRateLimiter,
+  ensurePaymentReceiptHandler
+);
 router.post('/:tenantId/rental/payments/:paymentId/allocate', requirePaymentsAllocate, allocatePaymentHandler);
 router.patch('/:tenantId/rental/payments/:paymentId/status', requirePaymentsAllocate, updatePaymentStatusHandler);
 // Lot 7 : relance le rapprochement d'un paiement en ligne.
@@ -199,6 +224,12 @@ router.get('/:tenantId/rental/deposits/:depositId/movements', requireDepositsVie
 // Document routes
 router.get('/:tenantId/rental/documents', requireDocumentsView, listDocumentsHandler);
 router.post('/:tenantId/rental/documents', requireDocumentsGenerate, generateDocumentHandler);
+router.post(
+  '/:tenantId/rental/documents/archive',
+  requireDocumentsView,
+  receiptArchiveRateLimiter,
+  downloadDocumentsArchiveHandler
+);
 router.get('/:tenantId/rental/documents/:documentId', requireDocumentsView, getDocumentHandler);
 router.patch('/:tenantId/rental/documents/:documentId', requireDocumentsEdit, updateDocumentStatusHandler);
 

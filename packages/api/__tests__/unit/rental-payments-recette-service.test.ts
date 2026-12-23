@@ -80,6 +80,7 @@ function makeTx(pay: Row, opts: { existingAllocations?: Row[]; movements?: Row[]
       findFirst: jest.fn(async () => pay),
       update: jest.fn(async ({ data }: Row) => ({ ...pay, ...data, allocations: [] }))
     },
+    rentalDocument: { updateMany: jest.fn(async () => ({ count: 0 })) },
     rentalPaymentAllocation: {
       findMany: jest.fn(async ({ where }: Row) =>
         where?.installment_id

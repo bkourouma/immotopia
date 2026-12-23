@@ -17,6 +17,7 @@ import {
   AllocatePaymentRequest,
   updatePaymentStatus
 } from '../../services/rental-service';
+import { PaymentReceiptButton } from '../../components/rental/PaymentReceiptButton';
 import { AllocatePaymentForm } from '../../components/rental/AllocatePaymentForm';
 import { OnlineCheckoutStatus } from '../../components/rental/OnlineCheckoutStatus';
 import { t } from '../../i18n/t';
@@ -101,10 +102,26 @@ export const PaymentDetailPage: React.FC = () => {
    */
   const demanderChangementStatut = (newStatus: RentalPaymentStatus) => {
     if (newStatus === 'CANCELED' || newStatus === 'FAILED') {
+      // Un paiement annulé ou échoué annule définitivement sa quittance : on le dit.
+      const quittance = payment?.receipt;
+      const numero = quittance?.document_number;
       modal.confirm({
         title: t('Annuler ce paiement ?'),
-        content: t(
-          'Les affectations aux échéances et la collecte du dépôt de garantie rattachées à ce paiement seront défaites.'
+        content: (
+          <>
+            <p>
+              {t(
+                'Les affectations aux échéances et la collecte du dépôt de garantie rattachées à ce paiement seront défaites.'
+              )}
+            </p>
+            {quittance && (
+              <p>
+                {numero
+                  ? t('La quittance {{numero}} de ce paiement sera annulée définitivement.', { numero })
+                  : t('La quittance de ce paiement sera annulée définitivement.')}
+              </p>
+            )}
+          </>
         ),
         okText: t('Confirmer'),
         cancelText: t('Retour'),
@@ -230,6 +247,13 @@ export const PaymentDetailPage: React.FC = () => {
           ]}
           extra={
             <Space>
+              <PaymentReceiptButton
+                tenantId={tenantId}
+                payment={payment}
+                type="default"
+                icon
+                onChanged={() => void loadPayment()}
+              />
               <HelpButton helpId="locatif.paiements.fiche.statut" size="small" />
               <Select
                 showSearch
@@ -281,6 +305,12 @@ export const PaymentDetailPage: React.FC = () => {
                 </Descriptions.Item>
                 <Descriptions.Item label={t('Méthode de paiement')}>{getMethodLabel(payment.method)}</Descriptions.Item>
                 <Descriptions.Item label={t('Statut')}>{getStatusTag(payment.status)}</Descriptions.Item>
+                {payment.receipt && (
+                  <Descriptions.Item label={t('Quittance de loyer')}>
+                    {payment.receipt.document_number || t('Émise')}
+                    {payment.receipt.issued_at && ` – ${formatDate(payment.receipt.issued_at)}`}
+                  </Descriptions.Item>
+                )}
                 {payment.mm_operator && (
                   <Descriptions.Item label={t('Opérateur Mobile Money')}>
                     {libelleOperateurMobileMoney(payment.mm_operator)}

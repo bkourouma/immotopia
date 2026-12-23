@@ -827,6 +827,45 @@ export const receiptPrintRateLimiter = rateLimit({
   legacyHeaders: false
 });
 
+const receiptBatchLimitMessage = limitMessage(
+  language =>
+    t('Trop de générations groupées de quittances en peu de temps. Réessayez dans une minute.', undefined, language),
+  'RATE_LIMITED'
+);
+
+/** Quittances locatives : génération groupée (rendu DOCX de jusqu'à 50 paiements). 5 par minute. */
+export const receiptBatchRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 5,
+  keyGenerator: req => `rental-receipt-batch:${userTenantKey(req)}`,
+  message: receiptBatchLimitMessage,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+/** Quittances locatives : plafond de lots par AGENCE (tous utilisateurs confondus). 6 par minute. */
+export const receiptBatchTenantRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 6,
+  keyGenerator: req => `rental-receipt-batch-tenant:${req.tenantContext?.tenantId ?? 'aucune-agence'}`,
+  message: receiptBatchLimitMessage,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
+/** Quittances locatives : téléchargement groupé en archive ZIP (jusqu'à 50 fichiers). 10 par minute. */
+export const receiptArchiveRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10,
+  keyGenerator: req => `rental-receipt-archive:${userTenantKey(req)}`,
+  message: limitMessage(
+    language => t('Trop de téléchargements groupés en peu de temps. Réessayez dans une minute.', undefined, language),
+    'RATE_LIMITED'
+  ),
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
 /** Lot S3 : renvoi par e-mail d'un reçu ou d'une quittance. 30 par heure. */
 export const receiptResendRateLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,

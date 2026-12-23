@@ -251,6 +251,7 @@ const mockPrisma: Row = {
     findMany: jest.fn(async () => [])
   },
 
+  rentalDocument: { updateMany: jest.fn(async () => ({ count: 0 })) },
   rentalPaymentAllocation: {
     findMany: jest.fn(async ({ where }: Row) =>
       store.allocations.filter(a => matchRow(a, where)).map(hydrateAllocation)
