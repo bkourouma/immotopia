@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { App, Badge, Button, Space, Tabs, Modal, Drawer } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -151,6 +151,13 @@ export const Payments: React.FC<PaymentsProps> = ({ leaseId: propLeaseId }) => {
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [generationEnCours, setGenerationEnCours] = useState(false);
   const [recapitulatif, setRecapitulatif] = useState<BatchResultRow[] | null>(null);
+
+  // Une sélection ne vaut que pour la liste affichée : elle est vidée quand les critères de
+  // chargement (filtres, recherche, page, taille, tri, bail) changent ou quand les cases disparaissent
+  // (cartes). `apiParams` est stable par contenu : un simple rechargement des mêmes données n'y touche pas.
+  useEffect(() => {
+    setSelectedKeys(prev => (prev.length > 0 ? [] : prev));
+  }, [search.apiParams, leaseId, tenantId, isDesktop]);
 
   // Sous-onglet Paiements / Déclarations dans l'URL : `onglet` (page), `pai.onglet` (onglet d'un bail).
   const ongletKey = leaseId ? 'pai.onglet' : 'onglet';

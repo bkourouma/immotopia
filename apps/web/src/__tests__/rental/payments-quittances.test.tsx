@@ -246,6 +246,42 @@ describe('Paiements — génération groupée', () => {
     expect(screen.queryByText(/sélectionné/)).not.toBeInTheDocument();
   });
 
+  it('vide la sélection quand la page change : le paiement coché n’est plus envoyé', async () => {
+    listPayments.mockImplementation(async (_t: string, params: { page?: number }) => ({
+      success: true,
+      data: [paiement({ id: params.page === 2 ? 'pay-page-2' : 'pay-page-1' })],
+      pagination: { page: params.page ?? 1, limit: 50, total: 120, totalPages: 3 }
+    }));
+    generatePaymentReceiptsBatch.mockResolvedValue({ success: true, data: { results: [] } });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
+        <AntApp>
+          <MemoryRouter initialEntries={['/tenant/agence-1/rental/payments']}>
+            <Routes>
+              <Route path="/tenant/:tenantId/rental/payments" element={<Payments />} />
+            </Routes>
+          </MemoryRouter>
+        </AntApp>
+      </QueryClientProvider>
+    );
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Sélectionner le paiement du/ }, DELAI));
+    expect(screen.getByText('1 paiement sélectionné')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Page 2' }));
+    await waitFor(
+      () => expect(listPayments).toHaveBeenCalledWith('agence-1', expect.objectContaining({ page: 2 })),
+      DELAI
+    );
+    await waitFor(() => expect(screen.queryByText(/sélectionné/)).not.toBeInTheDocument(), DELAI);
+    expect(screen.queryByRole('button', { name: 'Générer les quittances' })).not.toBeInTheDocument();
+
+    // Cocher le paiement de la page 2 n'emporte pas l'ancien identifiant.
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Sélectionner le paiement du/ }, DELAI));
+    await userEvent.click(screen.getByRole('button', { name: 'Générer les quittances' }));
+    await waitFor(() => expect(generatePaymentReceiptsBatch).toHaveBeenCalledTimes(1), DELAI);
+    expect(generatePaymentReceiptsBatch).toHaveBeenCalledWith('agence-1', ['pay-page-2']);
+  }, 60000);
+
   it('sans le droit RENTAL_DOCUMENTS_GENERATE : ni cases ni barre d’action groupée', async () => {
     permissions = new Set(['RENTAL_PAYMENTS_CREATE', 'RENTAL_DOCUMENTS_VIEW']);
     mount([paiement({ id: 'pay-a' })]);
