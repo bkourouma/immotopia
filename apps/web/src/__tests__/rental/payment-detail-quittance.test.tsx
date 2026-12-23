@@ -140,6 +140,57 @@ describe('Fiche paiement — quittance', () => {
     expect(screen.queryByRole('button', { name: /Générer la quittance/ })).not.toBeInTheDocument();
   });
 
+  it('la confirmation d’annulation annonce l’annulation de la quittance quand le paiement en a une', async () => {
+    const user = userEvent.setup();
+    getPayment.mockResolvedValue({ success: true, data: paiement({ receipt: QUITTANCE }) });
+    afficher();
+    await screen.findByText('Informations financières', {}, DELAI);
+
+    await user.click(screen.getByRole('combobox', { name: 'Statut' }));
+    await user.click(await screen.findByTitle('Annulé'));
+
+    // antd rend le titre deux fois (en-tête du dialogue et titre de confirmation).
+    expect((await screen.findAllByText('Annuler ce paiement ?', {}, DELAI)).length).toBeGreaterThan(0);
+    expect(
+      screen.getByText('La quittance RCU-202612-0001 de ce paiement sera annulée définitivement.')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Les affectations aux échéances et la collecte du dépôt de garantie rattachées à ce paiement seront défaites.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('la confirmation d’annulation sans numéro de quittance emploie la phrase sans numéro', async () => {
+    const user = userEvent.setup();
+    getPayment.mockResolvedValue({
+      success: true,
+      data: paiement({ receipt: { id: 'doc-2', document_number: null, issued_at: null } })
+    });
+    afficher();
+    await screen.findByText('Informations financières', {}, DELAI);
+
+    await user.click(screen.getByRole('combobox', { name: 'Statut' }));
+    await user.click(await screen.findByTitle('Annulé'));
+
+    expect(
+      await screen.findByText('La quittance de ce paiement sera annulée définitivement.', {}, DELAI)
+    ).toBeInTheDocument();
+  });
+
+  it('sans quittance, la confirmation d’annulation ne mentionne pas de quittance', async () => {
+    const user = userEvent.setup();
+    getPayment.mockResolvedValue({ success: true, data: paiement({ receipt: null }) });
+    afficher();
+    await screen.findByText('Informations financières', {}, DELAI);
+
+    await user.click(screen.getByRole('combobox', { name: 'Statut' }));
+    await user.click(await screen.findByTitle('Annulé'));
+
+    expect((await screen.findAllByText('Annuler ce paiement ?', {}, DELAI)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/sera annulée définitivement/)).not.toBeInTheDocument();
+  });
+
   it('affiche le message du refus de l’API tel quel', async () => {
     const user = userEvent.setup();
     getPayment.mockResolvedValue({ success: true, data: paiement({ receipt: null }) });
