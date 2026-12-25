@@ -664,6 +664,7 @@ export const BonDeCommande: React.FC = () => {
           <label htmlFor="motif-annulation-bon">{t("Motif de l'annulation")}</label>
           <Input.TextArea
             id="motif-annulation-bon"
+            autoFocus
             rows={3}
             value={motifAnnulation}
             onChange={event => setMotifAnnulation(event.target.value)}

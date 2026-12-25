@@ -19,6 +19,7 @@ import { collectAllPages } from '../../utils/table-export/collect';
 import { useListSearch } from '../../hooks/useListSearch';
 import { useMyMenuAccess } from '../../hooks/useMenuAccess';
 import { platformInvoiceCriteria } from './platform-invoice-criteria';
+import { TenantInvoiceDetailDrawer } from './TenantInvoiceDetailDrawer';
 import {
   INVOICE_NATURE_LABEL,
   INVOICE_STATUS_LABEL,
@@ -74,6 +75,7 @@ export const TenantInvoicesSection: React.FC<Props> = ({ tenantId, onPaid }) => 
   const [returned, setReturned] = useState<PlatformCheckout | null>(null);
   const [stillPending, setStillPending] = useState(false);
   const [unknownPayment, setUnknownPayment] = useState(false);
+  const [opened, setOpened] = useState<PlatformInvoice | null>(null);
   const onPaidRef = useRef(onPaid);
   onPaidRef.current = onPaid;
   // Référence stable : `setSearchParams` change avec l'adresse et relancerait le suivi.
@@ -232,6 +234,13 @@ export const TenantInvoicesSection: React.FC<Props> = ({ tenantId, onPaid }) => 
         <Space wrap>
           <Button
             size="small"
+            aria-label={r.invoiceNumber ? t('Détail de la facture {{number}}', { number: r.invoiceNumber }) : undefined}
+            onClick={() => setOpened(r)}
+          >
+            {t('Détail')}
+          </Button>
+          <Button
+            size="small"
             icon={<FilePdfOutlined />}
             aria-label={r.invoiceNumber ? t('PDF de la facture {{number}}', { number: r.invoiceNumber }) : undefined}
             onClick={() => handlePdf(r)}
@@ -354,6 +363,7 @@ export const TenantInvoicesSection: React.FC<Props> = ({ tenantId, onPaid }) => 
           aria-label={t('Factures')}
           locale={search.isFiltered ? undefined : { emptyText: t('Aucune facture') }}
         />
+        <TenantInvoiceDetailDrawer tenantId={tenantId} invoice={opened} onClose={() => setOpened(null)} />
       </Space>
     </Card>
   );

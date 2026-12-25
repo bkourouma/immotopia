@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { App, DatePicker, Form, Input, InputNumber, Modal, Radio, Space } from 'antd';
+import { App, DatePicker, Form, Input, InputNumber, Modal, Radio, Space, Tabs } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -24,6 +24,7 @@ import { t } from '../../i18n/t';
 import { SaleStatusTag } from './SaleStatusTag';
 import { HelpSectionTitle, helpAnchor } from '../../help';
 import { mandateCriteria } from './mandate-search';
+import { SaleAgreementsList } from './SaleAgreementsList';
 
 interface MandateFormValues {
   propertyId: string;
@@ -57,6 +58,15 @@ export const SaleMandates: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [form] = Form.useForm<MandateFormValues>();
+
+  // `?vue=compromis` rend l'onglet partageable.
+  const vue = searchParams.get('vue') === 'compromis' ? 'compromis' : 'mandats';
+  const changerVue = (cle: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (cle === 'compromis') next.set('vue', cle);
+    else next.delete('vue');
+    setSearchParams(next, { replace: true });
+  };
 
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -187,57 +197,74 @@ export const SaleMandates: React.FC = () => {
         primaryAction={{ label: t('Nouveau mandat'), onClick: ouvrirModale, helpAnchor: 'mandats-nouveau' }}
       />
 
-      <div {...helpAnchor('mandats-tableau')}>
-        <DataView<SaleMandateDto>
-          helpId="commercial.ventes.mandats.tableau"
-          items={rows}
-          total={total}
-          {...recherche.dataViewProps}
-          search={recherche.searchProps}
-          export={{
-            filename: t('Mandats de vente'),
-            fetchAll: () =>
-              collectAllPages(async (page, limit) => {
-                const result = await listSaleMandates(tenantId, {
-                  ...recherche.filterParams,
-                  page,
-                  limit
-                } as ListSaleMandatesFilters & { page: number; limit: number });
-                return result;
-              })
-          }}
-          loading={isPending}
-          isReloading={isFetching && !isPending}
-          error={erreurRequete ? t('Impossible de charger les mandats de vente.') : null}
-          errorCause={erreurRequete}
-          onRetry={() => refetch()}
-          emptyDescription={t('Aucun mandat de vente enregistré.')}
-          emptyAction={{ label: t('Nouveau mandat'), onClick: ouvrirModale }}
-          columns={colonnes}
-          rowKey={m => m.id}
-          aria-label={t('Mandats de vente')}
-          renderCard={m => (
-            <DataCard
-              title={m.propertyLabel}
-              subtitle={`${m.number} · ${m.sellerName}`}
-              highlight={<MoneyValue value={m.askingPrice} />}
-              fields={[
-                { label: t('Type'), value: MANDATE_TYPE_LABELS[m.mandateType] },
-                {
-                  label: t('Statut'),
-                  value: (
-                    <SaleStatusTag
-                      kind="mandate"
-                      status={m.isExpired && m.status === 'ACTIVE' ? 'EXPIRED' : m.status}
+      <Tabs
+        activeKey={vue}
+        onChange={changerVue}
+        items={[
+          {
+            key: 'mandats',
+            label: t('Mandats'),
+            children: (
+              <div {...helpAnchor('mandats-tableau')}>
+                <DataView<SaleMandateDto>
+                  helpId="commercial.ventes.mandats.tableau"
+                  items={rows}
+                  total={total}
+                  {...recherche.dataViewProps}
+                  search={recherche.searchProps}
+                  export={{
+                    filename: t('Mandats de vente'),
+                    fetchAll: () =>
+                      collectAllPages(async (page, limit) => {
+                        const result = await listSaleMandates(tenantId, {
+                          ...recherche.filterParams,
+                          page,
+                          limit
+                        } as ListSaleMandatesFilters & { page: number; limit: number });
+                        return result;
+                      })
+                  }}
+                  loading={isPending}
+                  isReloading={isFetching && !isPending}
+                  error={erreurRequete ? t('Impossible de charger les mandats de vente.') : null}
+                  errorCause={erreurRequete}
+                  onRetry={() => refetch()}
+                  emptyDescription={t('Aucun mandat de vente enregistré.')}
+                  emptyAction={{ label: t('Nouveau mandat'), onClick: ouvrirModale }}
+                  columns={colonnes}
+                  rowKey={m => m.id}
+                  aria-label={t('Mandats de vente')}
+                  renderCard={m => (
+                    <DataCard
+                      title={m.propertyLabel}
+                      subtitle={`${m.number} · ${m.sellerName}`}
+                      highlight={<MoneyValue value={m.askingPrice} />}
+                      fields={[
+                        { label: t('Type'), value: MANDATE_TYPE_LABELS[m.mandateType] },
+                        {
+                          label: t('Statut'),
+                          value: (
+                            <SaleStatusTag
+                              kind="mandate"
+                              status={m.isExpired && m.status === 'ACTIVE' ? 'EXPIRED' : m.status}
+                            />
+                          )
+                        }
+                      ]}
+                      onOpen={() => navigate(`/tenant/${tenantId}/sales/mandates/${m.id}`)}
                     />
-                  )
-                }
-              ]}
-              onOpen={() => navigate(`/tenant/${tenantId}/sales/mandates/${m.id}`)}
-            />
-          )}
-        />
-      </div>
+                  )}
+                />
+              </div>
+            )
+          },
+          {
+            key: 'compromis',
+            label: t('Compromis'),
+            children: <SaleAgreementsList tenantId={tenantId} />
+          }
+        ]}
+      />
 
       <Modal
         title={<HelpSectionTitle title={t('Nouveau mandat de vente')} helpId="commercial.ventes.mandats.nouveau" />}

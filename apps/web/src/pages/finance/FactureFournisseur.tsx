@@ -54,6 +54,7 @@ import { useMyMenuAccess } from '../../hooks/useMenuAccess';
 import { writeErrorMessage } from '../../utils/error-handler';
 import { TreasuryAccountSelector } from '../../components/finance/TreasuryAccountSelector';
 import { SupplierSelect } from '../../components/finance/SupplierSelect';
+import { SupplierInvoicePurchaseOrderModal } from '../../components/finance/SupplierInvoicePurchaseOrderModal';
 import type { TreasuryPaymentMethod } from '../../components/finance/TreasuryAccountSelector';
 import { montantCalcule, montantVerrouille } from '../../utils/ligne-quantite-prix';
 import { montantSaisiProps, saisieNombreProps } from '../../utils/montant-saisi';
@@ -185,6 +186,7 @@ function libelleModeReglement(method: string | undefined): string {
 }
 
 const PERMISSION_VALIDER = 'FINANCE_DOCUMENTS_VALIDATE';
+const PERMISSION_SAISIR = 'FINANCE_DOCUMENTS_CREATE';
 
 // Statuts d'une pièce (facture ou règlement), libellés vivants.
 const OPTIONS_STATUT_PIECE = localizedList(() =>
@@ -232,6 +234,10 @@ export const FactureFournisseur: React.FC = () => {
   // filtrage par permission (administrateur d'agence, chargement, échec réseau).
   const { permissions } = useMyMenuAccess(tenantId);
   const peutValider = permissions === null || permissions.has(PERMISSION_VALIDER);
+  // Rapprocher une facture d'un bon est un geste de saisie (droit de création).
+  // Les bons de commande n'existent qu'avec les chantiers.
+  const peutRapprocher = avecChantiers && (permissions === null || permissions.has(PERMISSION_SAISIR));
+  const [cibleRapprochement, setCibleRapprochement] = useState<SupplierInvoice | null>(null);
 
   const supplierId = searchParams.get('fournisseur');
 
@@ -801,6 +807,15 @@ export const FactureFournisseur: React.FC = () => {
       { title: t('Référence'), dataIndex: 'reference', key: 'reference' },
       { title: t('Date'), key: 'date', render: (_, f) => dateCourte(f.invoiceDate) },
       { title: t('Chantier'), key: 'chantier', render: (_, f) => f.siteLabel ?? '—' },
+      ...(avecChantiers
+        ? [
+            {
+              title: t('Bon de commande'),
+              key: 'bon',
+              render: (_: unknown, f: SupplierInvoice) => f.purchaseOrderReference ?? '—'
+            }
+          ]
+        : []),
       {
         title: t('Montant'),
         key: 'montant',
@@ -849,6 +864,11 @@ export const FactureFournisseur: React.FC = () => {
             >
               {t('Dupliquer')}
             </Button>
+            {f.status === 'DRAFT' && peutRapprocher && (
+              <Button type="link" onClick={() => setCibleRapprochement(f)}>
+                {t('Rapprocher')}
+              </Button>
+            )}
           </Space>
         )
       }
@@ -898,8 +918,14 @@ export const FactureFournisseur: React.FC = () => {
                     ? { label: t('Annuler'), onClick: () => actions.current.ouvrirAnnulation(f) }
                     : undefined
             }
+            fields={
+              f.purchaseOrderReference ? [{ label: t('Bon de commande'), value: f.purchaseOrderReference }] : undefined
+            }
             secondaryActions={[
-              { key: 'dupliquer', label: t('Dupliquer'), onClick: () => actions.current.dupliquerFacture(f) }
+              { key: 'dupliquer', label: t('Dupliquer'), onClick: () => actions.current.dupliquerFacture(f) },
+              ...(f.status === 'DRAFT' && peutRapprocher
+                ? [{ key: 'rapprocher', label: t('Rapprocher'), onClick: () => setCibleRapprochement(f) }]
+                : [])
             ]}
           />
         )}
@@ -916,6 +942,8 @@ export const FactureFournisseur: React.FC = () => {
     erreurFactures,
     refetchFactures,
     peutValider,
+    peutRapprocher,
+    avecChantiers,
     duplicationEnCours,
     langue
   ]);
@@ -1507,6 +1535,12 @@ export const FactureFournisseur: React.FC = () => {
           </Card>
         </>
       )}
+
+      <SupplierInvoicePurchaseOrderModal
+        tenantId={tenantId}
+        invoice={cibleRapprochement}
+        onClose={() => setCibleRapprochement(null)}
+      />
 
       <Modal
         title={

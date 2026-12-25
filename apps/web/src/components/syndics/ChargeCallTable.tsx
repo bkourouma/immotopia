@@ -1,6 +1,14 @@
-﻿import React from 'react';
+﻿import React, { useState } from 'react';
+import { useInRouterContext, useParams } from 'react-router-dom';
 import { Button, Space, Tag, Tooltip, Typography } from 'antd';
-import { BankOutlined, FilePdfOutlined, FileWordOutlined, LinkOutlined, WalletOutlined } from '@ant-design/icons';
+import {
+  BankOutlined,
+  EyeOutlined,
+  FilePdfOutlined,
+  FileWordOutlined,
+  LinkOutlined,
+  WalletOutlined
+} from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { MoneyValue } from '../primitives/MoneyValue';
@@ -13,6 +21,7 @@ import { ChargeCall, ChargeCallStatus } from '../../types/syndic-types';
 import { formatLotLabel } from '../../utils/syndic-lot-label';
 import { t } from '../../i18n/t';
 import { dateFormat } from '../../i18n/format';
+import { ChargeCallDetailDrawer } from './ChargeCallDetailDrawer';
 
 import { localizedRecord } from '../../i18n/localized';
 const { Text } = Typography;
@@ -125,7 +134,8 @@ interface ChargeCallTableProps {
   helpId?: string;
 }
 
-export const ChargeCallTable: React.FC<ChargeCallTableProps> = ({
+const ChargeCallTableView: React.FC<ChargeCallTableProps & { tenantId?: string }> = ({
+  tenantId,
   items,
   loading = false,
   pagination,
@@ -141,6 +151,7 @@ export const ChargeCallTable: React.FC<ChargeCallTableProps> = ({
   helpId
 }) => {
   const { isDesktop } = useBreakpoint();
+  const [viewed, setViewed] = useState<ChargeCall | null>(null);
   const fundNames = new Map((funds || []).map(fund => [fund.id, fund.name]));
 
   /** Statut en texte (jamais la couleur seule) + pastille « Paiement déclaré » si un paiement attend validation. */
@@ -233,7 +244,7 @@ export const ChargeCallTable: React.FC<ChargeCallTableProps> = ({
           }
         ]
       : []),
-    ...(onRecordPayment || onDownloadNotice || onDownloadNoticeWord || onAssignFund || onPaymentLink
+    ...(tenantId || onRecordPayment || onDownloadNotice || onDownloadNoticeWord || onAssignFund || onPaymentLink
       ? [
           {
             title: t('Actions'),
@@ -241,6 +252,16 @@ export const ChargeCallTable: React.FC<ChargeCallTableProps> = ({
             fixed: 'end' as const,
             render: (_: unknown, item: ChargeCall) => (
               <Space size={4} wrap>
+                {tenantId ? (
+                  <Tooltip title={t("Consulter l'appel de charges")}>
+                    <Button
+                      type="text"
+                      icon={<EyeOutlined />}
+                      aria-label={t("Consulter l'appel de charges")}
+                      onClick={() => setViewed(item)}
+                    />
+                  </Tooltip>
+                ) : null}
                 {onRecordPayment ? (
                   <Tooltip title={t('Enregistrer un paiement')}>
                     <Button
@@ -293,6 +314,14 @@ export const ChargeCallTable: React.FC<ChargeCallTableProps> = ({
   const renderCard = (item: ChargeCall) => {
     const isLate = dayjs(item.dueDate).isBefore(dayjs(), 'day') && item.status !== 'PAID';
     const menu: NonNullable<MenuProps['items']> = [];
+    if (tenantId) {
+      menu.push({
+        key: 'view',
+        icon: <EyeOutlined />,
+        label: t("Consulter l'appel de charges"),
+        onClick: () => setViewed(item)
+      });
+    }
     if (onDownloadNotice) {
       menu.push({
         key: 'pdf',
@@ -356,55 +385,81 @@ export const ChargeCallTable: React.FC<ChargeCallTableProps> = ({
     );
   };
 
+  const drawer =
+    tenantId && viewed ? (
+      <ChargeCallDetailDrawer
+        tenantId={tenantId}
+        charge={viewed}
+        statusConfig={chargeCallStatusConfig}
+        fundName={viewed?.fundId ? fundNames.get(viewed.fundId) : undefined}
+        onClose={() => setViewed(null)}
+      />
+    ) : null;
+
   // Sous 992 px : cartes (pagination serveur seulement ; une liste locale garde le tableau).
   if (!isDesktop && pagination) {
     return (
-      <DataView<ChargeCall>
-        aria-label={t('Appels de charges')}
-        helpId={helpId}
-        columns={columns}
-        items={items}
-        total={pagination.total}
-        page={pagination.page}
-        pageSize={pagination.limit}
-        onPageChange={pagination.onChange}
-        loading={loading}
-        isReloading={loading}
-        search={search}
-        export={{ filename: t('Appels de charges'), fetchAll: exportFetchAll }}
-        emptyDescription={t(
-          'Aucun appel de charges pour le moment : créez le premier avec « Nouvel appel de charges ».'
-        )}
-        rowKey={item => item.id}
-        renderCard={renderCard}
-      />
+      <>
+        {drawer}
+        <DataView<ChargeCall>
+          aria-label={t('Appels de charges')}
+          helpId={helpId}
+          columns={columns}
+          items={items}
+          total={pagination.total}
+          page={pagination.page}
+          pageSize={pagination.limit}
+          onPageChange={pagination.onChange}
+          loading={loading}
+          isReloading={loading}
+          search={search}
+          export={{ filename: t('Appels de charges'), fetchAll: exportFetchAll }}
+          emptyDescription={t(
+            'Aucun appel de charges pour le moment : créez le premier avec « Nouvel appel de charges ».'
+          )}
+          rowKey={item => item.id}
+          renderCard={renderCard}
+        />
+      </>
     );
   }
 
   return (
-    <Table
-      helpId={helpId}
-      exportFilename={t('Appels de charges')}
-      rowKey="id"
-      columns={columns}
-      dataSource={items}
-      loading={loading}
-      exportFetchAll={exportFetchAll}
-      pagination={
-        pagination
-          ? {
-              current: pagination.page,
-              pageSize: pagination.limit,
-              total: pagination.total,
-              showSizeChanger: true,
-              pageSizeOptions: [10, 20, 50, 100],
-              onChange: pagination.onChange
-            }
-          : { pageSize: 10, hideOnSinglePage: true }
-      }
-      search={search}
-      locale={search && search.activeCount > 0 ? undefined : { emptyText: t('Aucun appel de charges') }}
-      scroll={{ x: 1200 }}
-    />
+    <>
+      {drawer}
+      <Table
+        helpId={helpId}
+        exportFilename={t('Appels de charges')}
+        rowKey="id"
+        columns={columns}
+        dataSource={items}
+        loading={loading}
+        exportFetchAll={exportFetchAll}
+        pagination={
+          pagination
+            ? {
+                current: pagination.page,
+                pageSize: pagination.limit,
+                total: pagination.total,
+                showSizeChanger: true,
+                pageSizeOptions: [10, 20, 50, 100],
+                onChange: pagination.onChange
+              }
+            : { pageSize: 10, hideOnSinglePage: true }
+        }
+        search={search}
+        locale={search && search.activeCount > 0 ? undefined : { emptyText: t('Aucun appel de charges') }}
+        scroll={{ x: 1200 }}
+      />
+    </>
   );
 };
+
+/** L'agence vient de l'URL de la page : « Consulter » n'est proposé que sous une route d'agence. */
+const RoutedChargeCallTable: React.FC<ChargeCallTableProps> = props => {
+  const { tenantId } = useParams<{ tenantId: string }>();
+  return <ChargeCallTableView {...props} tenantId={tenantId} />;
+};
+
+export const ChargeCallTable: React.FC<ChargeCallTableProps> = props =>
+  useInRouterContext() ? <RoutedChargeCallTable {...props} /> : <ChargeCallTableView {...props} />;

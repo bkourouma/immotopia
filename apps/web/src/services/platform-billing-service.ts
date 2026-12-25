@@ -291,6 +291,23 @@ export async function listOwnPlatformInvoices(
   );
 }
 
+/** Détail d'une facture de l'agence : `lines` en plus de la liste. */
+export async function getOwnPlatformInvoice(tenantId: string, invoiceId: string): Promise<PlatformInvoice> {
+  const response = await apiClient.get<Envelope<PlatformInvoice>>(`${tenantBase(tenantId)}/invoices/${invoiceId}`);
+  return response.data.data;
+}
+
+/** Règlement constaté d'une facture de l'agence, `null` s'il n'y en a pas (contrat différent de la route admin). */
+export async function getOwnInvoicePayment(
+  tenantId: string,
+  invoiceId: string
+): Promise<PlatformInvoicePayment | null> {
+  const response = await apiClient.get<Envelope<PlatformInvoicePayment | null>>(
+    `${tenantBase(tenantId)}/invoices/${invoiceId}/payment`
+  );
+  return response.data.data;
+}
+
 export async function downloadOwnInvoicePdf(
   tenantId: string,
   invoice: Pick<PlatformInvoice, 'id' | 'invoiceNumber'>,

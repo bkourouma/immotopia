@@ -16,6 +16,7 @@ import { PageHeader, StateBlock, MoneyValue, DataView, DataCard, StatusTag } fro
 import { t } from '../../i18n/t';
 import { localizedList } from '../../i18n/localized';
 import { HelpSectionTitle } from '../../help';
+import { CostCategoriesDrawer } from '../../components/finance/CostCategoriesDrawer';
 
 import { activeLocale } from '../../i18n/format';
 /**
@@ -97,6 +98,7 @@ export const Chantiers: React.FC = () => {
   contexteRef.current = { tenantId, queryClient };
 
   const [modalOuvert, setModalOuvert] = useState(false);
+  const [postesOuverts, setPostesOuverts] = useState(false);
   const [creationEnCours, setCreationEnCours] = useState(false);
   const [nom, setNom] = useState('');
   const [zone, setZone] = useState('');
@@ -293,6 +295,7 @@ export const Chantiers: React.FC = () => {
             : undefined
         }
         primaryAction={{ label: t('Nouveau chantier'), icon: <PlusOutlined />, onClick: ouvrirCreation }}
+        extra={<Button onClick={() => setPostesOuverts(true)}>{t('Postes de dépense')}</Button>}
       />
 
       <DataView<ConstructionSite>
@@ -410,6 +413,9 @@ export const Chantiers: React.FC = () => {
           </Space>
         </Space>
       </Modal>
+
+      {/* Monté à l'ouverture seulement : ni droits ni postes ne sont lus avant. */}
+      {postesOuverts && <CostCategoriesDrawer tenantId={tenantId} onClose={() => setPostesOuverts(false)} />}
     </>
   );
 };

@@ -337,6 +337,8 @@ export async function updatePropertyStatus(
   status: UpdatePropertyMatchStatusRequest['status']
 ): Promise<{ success: boolean; data: any }> {
   const response = await apiClient.post(`/tenants/${tenantId}/crm/deals/${dealId}/properties/${propertyId}/status`, {
+    // La route lit `propertyId` dans le corps, pas dans l'URL.
+    propertyId,
     status
   });
   return response.data;

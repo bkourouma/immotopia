@@ -9,6 +9,7 @@ import {
   proxyForLot,
   voterNames
 } from './meeting-governance';
+import { GroupVoteActions, ProxyGroupVote } from './ProxyGroupVote';
 import { formatLotLabel } from '../../utils/syndic-lot-label';
 import { t } from '../../i18n/t';
 
@@ -35,6 +36,8 @@ interface MeetingAgendaProps {
   /** AG cloturee ou annulee : votes figes, plus de saisie. */
   readOnly?: boolean;
   readOnlyReason?: string;
+  /** Vote groupe d'un mandataire, propose seulement si des pouvoirs existent. */
+  groupVote?: GroupVoteActions;
 }
 
 export const MeetingAgenda: React.FC<MeetingAgendaProps> = ({
@@ -44,7 +47,8 @@ export const MeetingAgenda: React.FC<MeetingAgendaProps> = ({
   voting = false,
   proxies = [],
   readOnly = false,
-  readOnlyReason
+  readOnlyReason,
+  groupVote
 }) => {
   const [selectedLotsByResolution, setSelectedLotsByResolution] = useState<Record<string, string>>({});
   const voteLabels: Record<VoteChoice, string> = {
@@ -158,6 +162,10 @@ export const MeetingAgenda: React.FC<MeetingAgendaProps> = ({
                     );
                   })}
                 </Space>
+              ) : null}
+
+              {!readOnly && groupVote && proxies.length > 0 ? (
+                <ProxyGroupVote resolution={resolution} lots={lots} proxies={proxies} {...groupVote} />
               ) : null}
 
               {readOnly ? null : lots.length > 0 ? (

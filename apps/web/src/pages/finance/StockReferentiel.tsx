@@ -42,6 +42,7 @@ import type { SearchCriterion } from '../../utils/list-search';
 import { localizedList } from '../../i18n/localized';
 import { t } from '../../i18n/t';
 import { HelpButton, HelpSectionTitle } from '../../help';
+import { StockArticleDetail } from './StockArticleDetail';
 
 import { activeLocale } from '../../i18n/format';
 const { Title, Text, Paragraph } = Typography;
@@ -429,6 +430,9 @@ export const StockReferentiel: React.FC = () => {
     }
   };
 
+  // Fiche en lecture seule : ouverte à tout lecteur du stock.
+  const [articleConsulte, setArticleConsulte] = useState<string | null>(null);
+
   // ---------------------------------------------------------------------
   // Corriger un article — et l'avertissement sur l'unité
   // ---------------------------------------------------------------------
@@ -720,7 +724,21 @@ export const StockReferentiel: React.FC = () => {
   }
 
   const toutesColonnesArticles: ColumnsType<StockItem> = [
-    { title: t('Référence'), key: 'reference', render: (_, a) => a.reference },
+    {
+      title: t('Référence'),
+      key: 'reference',
+      render: (_, a) => (
+        <Button
+          type="link"
+          style={{ padding: 0 }}
+          aria-label={t("Voir le détail de l'article « {{reference}} »", { reference: a.reference })}
+          onClick={() => setArticleConsulte(a.id)}
+        >
+          {a.reference}
+        </Button>
+      ),
+      exportValue: a => a.reference
+    },
     { title: t('Désignation'), key: 'designation', render: (_, a) => a.label },
     { title: t('Unité'), key: 'unite', render: (_, a) => a.unit },
     {
@@ -877,8 +895,9 @@ export const StockReferentiel: React.FC = () => {
             }
             // Aucune suppression ici non plus : la seule action secondaire est
             // la bascule d'activité.
-            secondaryActions={
-              peutParametrer
+            secondaryActions={[
+              { key: 'detail', label: t('Voir le détail'), onClick: () => setArticleConsulte(a.id) },
+              ...(peutParametrer
                 ? [
                     a.isActive
                       ? {
@@ -894,8 +913,8 @@ export const StockReferentiel: React.FC = () => {
                         }
                       : { key: 'reactiver', label: t('Réactiver'), onClick: () => basculerArticle(a, true) }
                   ]
-                : undefined
-            }
+                : [])
+            ]}
           />
         )}
       />
@@ -1131,6 +1150,8 @@ export const StockReferentiel: React.FC = () => {
           }
         ]}
       />
+
+      <StockArticleDetail tenantId={tenantId} itemId={articleConsulte} onClose={() => setArticleConsulte(null)} />
 
       {/* ------------------------------------------------------------------
           Enregistrer un article

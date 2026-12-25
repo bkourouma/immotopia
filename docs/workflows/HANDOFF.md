@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Écarts wiki / application : interfaces construites (`orch/2026-12-25-ecarts-wiki`) — 2026-12-25
+
+**Fait** — Écrans et actions annoncés par le wiki sans interface, construits par agents (biens, location, patrimoine, finance, CRM, ventes, WhatsApp, abonnement, syndic, portails, super-admin) ; wiki et traductions à jour ; rapport `docs/audits/rapport-ecart-wiki-application-2026-12-25.md`. Copie de travail `.claude/worktrees/ecarts`.
+
+**Reste** — Recette navigateur (aucun nouvel écran essayé) ; relecture de l'arabe ; décisions : lien d'invitation pour les collaborateurs, annonces/vitrine publiques à construire ou retirer, limite de 3 envois groupés WhatsApp par heure. Défauts connus non corrigés : un gestionnaire peut écraser par l'API le vote d'un copropriétaire ; `group-broadcast/send` sans limiteur ; forcer un module ne vide pas le cache des droits (30 s).
+
+**Pièges** — `node_modules` de ce worktree : Prisma généré avec les moteurs d'un autre worktree (téléchargement coupé). La suite web complète échoue par timeouts sous charge : rejouer les fichiers un par un. Les copies `ecarts-lot-1` à `-3` sont des checkouts inachevés, à supprimer sur accord.
+
 ## « Quittance de loyer » à la place de « Reçu de loyer » (`fix/libelle-quittance-de-loyer`) — 2026-12-25
 
 **État** — Branche empilée sur `docs/passation-quittance-staging` (PR #296), PR vers `main`. Demande de l'utilisateur du 2026-12-25 : « remplace par quittance de loyer partout », puis « suivre jusqu'au déploiement de façon autonome » (staging seulement ; la production reste sur accord nommé). Pas de migration.

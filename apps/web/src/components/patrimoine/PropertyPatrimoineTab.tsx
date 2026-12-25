@@ -848,6 +848,8 @@ export const PropertyPatrimoineTab: React.FC<Props> = ({ tenantId, propertyId })
             onAdd={openCreateWorkProgram}
             onEdit={openEditWorkProgram}
             onDelete={removeWorkProgram}
+            tenantId={tenantId}
+            onSiteLinked={() => void loadSection('workPrograms')}
           />
         </Space>
       )

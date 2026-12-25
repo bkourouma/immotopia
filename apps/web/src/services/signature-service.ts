@@ -91,8 +91,8 @@ export async function reissueInPersonToken(requestId: string, signerId: string):
   return unwrap<{ inPersonUrlToken: string }>(response.data);
 }
 
-/** PDF source ou scellé : route authentifiée, jamais un lien direct. */
-export async function fetchSignatureFile(id: string, variant: 'source' | 'signed'): Promise<Blob> {
+/** PDF source, scellé ou dossier de preuve : route authentifiée, jamais un lien direct. */
+export async function fetchSignatureFile(id: string, variant: 'source' | 'signed' | 'evidence'): Promise<Blob> {
   const response = await apiClient.get(`/signatures/${encodeURIComponent(id)}/file`, {
     params: { ...tenantParams(), variant },
     responseType: 'blob'

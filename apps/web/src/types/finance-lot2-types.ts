@@ -136,6 +136,9 @@ export interface SupplierInvoice {
    * porte pas ne doit pas être lu comme « soldée ».
    */
   remainingPayable?: number | null;
+  /** Bon de commande rapproché et sa référence : servis par la LISTE seule. */
+  purchaseOrderId?: string | null;
+  purchaseOrderReference?: string | null;
 }
 
 /**

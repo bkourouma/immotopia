@@ -51,6 +51,8 @@ interface OwnerProfilesTabProps {
   revokingProfileId: string | null;
   onInvite: (profile: LotOwnerProfile) => void;
   onRevoke: (profile: LotOwnerProfile) => void;
+  /** Absent sans le droit SYNDIC_EDIT. */
+  onEdit?: (profile: LotOwnerProfile) => void;
   /** Proposition affichée quand la copropriété n'a encore aucun profil propriétaire. */
   onCreate?: () => void;
 }
@@ -81,6 +83,7 @@ export const OwnerProfilesTab: React.FC<OwnerProfilesTabProps> = ({
   revokingProfileId,
   onInvite,
   onRevoke,
+  onEdit,
   onCreate
 }) => {
   const rows = useMemo<OwnerRow[]>(() => {
@@ -177,6 +180,11 @@ export const OwnerProfilesTab: React.FC<OwnerProfilesTabProps> = ({
       exportable: false,
       render: (_, row) => (
         <Space wrap>
+          {onEdit ? (
+            <Button size="small" onClick={() => onEdit(row)}>
+              {t('Modifier')}
+            </Button>
+          ) : null}
           <Button
             size="small"
             loading={invitingProfileId === row.id}
@@ -246,11 +254,12 @@ export const OwnerProfilesTab: React.FC<OwnerProfilesTabProps> = ({
                     loading: invitingProfileId === row.id
                   }
             }
-            secondaryActions={
-              row.portalAccessEnabled
+            secondaryActions={[
+              ...(onEdit ? [{ key: 'edit', label: t('Modifier'), onClick: () => onEdit(row) }] : []),
+              ...(row.portalAccessEnabled
                 ? [{ key: 'revoke', label: t("Révoquer l'accès"), danger: true, onClick: () => onRevoke(row) }]
-                : undefined
-            }
+                : [])
+            ]}
           />
         )}
       />

@@ -49,6 +49,8 @@ import {
 import { StatusTag, MoneyValue, Table, useConfirmAction, StateBlock, SkeletonDetail } from '../../primitives';
 import { useBreakpoint } from '../../../hooks/useBreakpoint';
 import { ReasonPromptModal } from '../ReasonPromptModal';
+import { ModuleOverrideActions } from './ModuleOverrideActions';
+import { LotReconcileButton } from './LotReconcileButton';
 import { isExtensionAllowed } from '../../../utils/extension-rules';
 import { activeLocale } from '../../../i18n/format';
 import { useLocalListSearch } from '../../../utils/list-search';
@@ -72,7 +74,8 @@ const REQUEST_STATUS_LABEL: Record<
  * packs (docs/architecture/PLAN-ABONNEMENTS.md). Remplace l'ancien écran
  * BASIC/PRO/ELITE (`planKey`, déprécié) : l'abonnement est la somme de ses
  * `SubscriptionItem`. Absorbe l'ancien onglet « Modules » (§2 du plan) :
- * les modules ouverts sont affichés ici, en lecture seule, déduits des packs.
+ * les modules ouverts sont affichés ici, déduits des packs, avec dérogation
+ * manuelle (forcer / lever) pour le super-admin.
  */
 
 const CAPACITY_LABEL: Record<CapacityKeyCode, string> = localizedRecord(() => ({
@@ -1065,9 +1068,12 @@ export const SubscriptionTab: React.FC<{ tenantId: string; tenantName?: string }
           />
         }
         extra={
-          <Button size="small" style={touchStyle} onClick={() => setOverrideOpen(true)}>
-            {t('Accorder une dérogation')}
-          </Button>
+          <Space wrap>
+            <LotReconcileButton tenantId={tenantId} buttonStyle={touchStyle} onDone={load} />
+            <Button size="small" style={touchStyle} onClick={() => setOverrideOpen(true)}>
+              {t('Accorder une dérogation')}
+            </Button>
+          </Space>
         }
       >
         <Space size="large" wrap style={{ width: '100%' }}>
@@ -1163,6 +1169,14 @@ export const SubscriptionTab: React.FC<{ tenantId: string; tenantName?: string }
               <Space key={key} size="small">
                 <Text>{MODULE_LABEL[key] ?? key}</Text>
                 <StatusTag status={access} tone={info.tone} label={info.label} />
+                <ModuleOverrideActions
+                  tenantId={tenantId}
+                  moduleKey={key}
+                  moduleLabel={MODULE_LABEL[key] ?? key}
+                  access={access}
+                  buttonStyle={touchStyle}
+                  onDone={load}
+                />
               </Space>
             );
           })}

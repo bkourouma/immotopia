@@ -2,13 +2,15 @@ import React, { useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { App } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { PlusOutlined, HomeOutlined } from '@ant-design/icons';
+import { PlusOutlined, HomeOutlined, SolutionOutlined } from '@ant-design/icons';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { listProperties, deleteProperty, updateStatus } from '../../services/property-service';
 import { blocageSuppression } from './property-delete-error';
 import { apiErrorText } from '../../components/properties/property-api-errors';
 import type { Property } from '../../types/property-types';
 import { useAuth } from '../../hooks/useAuth';
+import { useOwnAssetsOnly } from '../../hooks/useMenuAccess';
+import { TenantMandatesDrawer } from '../../components/properties/TenantMandatesDrawer';
 import { getAllCommunes, GeographicLocation } from '../../services/geographic-service';
 import { PropertyNewsletterCampaignModal } from '../../components/newsletter/PropertyNewsletterCampaignModal';
 import { fileUrl } from '../../config/api';
@@ -124,6 +126,9 @@ export const Properties: React.FC = () => {
   const effectiveTenantId = tenantId || tenantMembership?.tenantId;
 
   const [newsletterProperty, setNewsletterProperty] = useState<Property | null>(null);
+  const [mandatesOpen, setMandatesOpen] = useState(false);
+  // Pack « détenu en propre » : pas de mandat de gestion (comme sur la fiche).
+  const ownAssetsOnly = useOwnAssetsOnly(effectiveTenantId, true);
 
   const { data: communes = [] } = useQuery({
     queryKey: queryKey('communes', null),
@@ -240,7 +245,23 @@ export const Properties: React.FC = () => {
           icon: <PlusOutlined />,
           onClick: () => navigate(`/tenant/${effectiveTenantId}/properties/new`)
         }}
+        secondaryActions={
+          ownAssetsOnly
+            ? undefined
+            : [
+                {
+                  key: 'mandates',
+                  label: t('Mandats de gestion'),
+                  icon: <SolutionOutlined />,
+                  onClick: () => setMandatesOpen(true)
+                }
+              ]
+        }
       />
+
+      {!ownAssetsOnly && (
+        <TenantMandatesDrawer tenantId={effectiveTenantId} open={mandatesOpen} onClose={() => setMandatesOpen(false)} />
+      )}
 
       <DataView<Property>
         helpId="commercial.biens.liste.cartes"

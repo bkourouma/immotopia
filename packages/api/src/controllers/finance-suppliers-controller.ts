@@ -566,6 +566,18 @@ export const listSupplierInvoicesHandler = asyncHandler(async (req: Request, res
       : [];
   const nomParChantier = new Map(sites.map(site => [site.id, site.name]));
 
+  // Ajout additif : le bon de commande rapproché, avec sa référence, pour que
+  // l'écran des factures sache quoi montrer et quoi défaire.
+  const orderIds = [...new Set(invoices.map((row: any) => row.purchaseOrderId).filter(Boolean))] as string[];
+  const orders =
+    orderIds.length > 0
+      ? await prisma.purchaseOrder.findMany({
+          where: { id: { in: orderIds }, tenantId },
+          select: { id: true, reference: true }
+        })
+      : [];
+  const referenceParBon = new Map(orders.map(order => [order.id, order.reference]));
+
   // Ajout additif du 20 septembre 2026 : le reste dû, pour que l'écran de
   // règlement (`FactureFournisseur.tsx`) cesse de proposer une facture déjà
   // soldée — voir `resolveRemainingPayableByInvoice` plus haut.
@@ -578,7 +590,9 @@ export const listSupplierInvoicesHandler = asyncHandler(async (req: Request, res
     success: true,
     data: invoices.map((row: any) => ({
       ...toSupplierInvoiceResponseFromRow(row, resteParFacture.get(row.id) ?? null),
-      siteLabel: row.siteId ? (nomParChantier.get(row.siteId) ?? null) : null
+      siteLabel: row.siteId ? (nomParChantier.get(row.siteId) ?? null) : null,
+      purchaseOrderId: row.purchaseOrderId ?? null,
+      purchaseOrderReference: row.purchaseOrderId ? (referenceParBon.get(row.purchaseOrderId) ?? null) : null
     }))
   });
 });

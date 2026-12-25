@@ -888,16 +888,12 @@ export async function getDeposit(
   return response.data;
 }
 
+/** Montant cible et devise : repris du bail par l'API, rien à envoyer. */
 export async function createDeposit(
   tenantId: string,
-  leaseId: string,
-  targetAmount: number,
-  currency: string
+  leaseId: string
 ): Promise<{ success: boolean; data: RentalSecurityDeposit }> {
-  const response = await apiClient.post(`/tenants/${tenantId}/rental/leases/${leaseId}/deposit`, {
-    targetAmount,
-    currency
-  });
+  const response = await apiClient.post(`/tenants/${tenantId}/rental/leases/${leaseId}/deposit`);
   return response.data;
 }
 

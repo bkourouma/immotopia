@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { App, Card, Button, Tag, Space, Empty, Typography } from 'antd';
-import { MailOutlined, PlusOutlined, ReloadOutlined, CloseOutlined } from '@ant-design/icons';
+import { App, Card, Button, Tag, Space, Empty, Typography, Input, Modal } from 'antd';
+import { MailOutlined, PlusOutlined, LinkOutlined, ReloadOutlined, CloseOutlined } from '@ant-design/icons';
 import { resendInvitation, revokeInvitation } from '../../services/invitation-service';
 import apiClient from '../../utils/api-client';
 import type { ColumnsType } from 'antd/es/table';
@@ -15,6 +15,7 @@ import {
 } from '../../components/primitives';
 import { useLocalListSearch } from '../../utils/list-search';
 import { useMyMenuAccess } from '../../hooks/useMenuAccess';
+import { useAuth } from '../../hooks/useAuth';
 import { t } from '../../i18n/t';
 
 import { activeLocale } from '../../i18n/format';
@@ -57,6 +58,10 @@ export const InvitationsList: React.FC = () => {
   const canView = can('USERS_VIEW');
   const canInvite = can('USERS_CREATE');
   const canRevoke = can('USERS_EDIT');
+  // L'API ne rend le lien (qui porte le jeton) qu'au super-admin : un administrateur d'agence ne le voit jamais.
+  const { user } = useAuth();
+  const canCopyLink = canInvite && user?.globalRole === 'SUPER_ADMIN';
+  const [shownLink, setShownLink] = useState<{ email: string; url: string } | null>(null);
 
   useEffect(() => {
     if (tenantId && canView) {
@@ -123,6 +128,30 @@ export const InvitationsList: React.FC = () => {
       message.success(t('Invitation révoquée avec succès'));
     } catch (err: any) {
       message.error(err.response?.data?.message || t('Erreur lors de la révocation'));
+    }
+  };
+
+  // Pas de lecture du lien existant (seul son hachage est stocké) : on passe par le renvoi.
+  const handleCopyLink = async ({ id, email }: Invitation) => {
+    if (!tenantId) return;
+    try {
+      const response = await resendInvitation(tenantId, id);
+      const url = (response.data as { acceptUrl?: string }).acceptUrl;
+      await loadInvitations();
+      if (!url) {
+        message.error(t("Erreur lors de la génération du lien d'invitation"));
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        message.success(t("Lien d'invitation copié"));
+      } catch {
+        message.warning(t('Copie impossible : copiez le lien affiché.'));
+      }
+      // Toujours affiché : la copie peut échouer (HTTP local, navigateur restreint).
+      setShownLink({ email, url });
+    } catch (err: any) {
+      message.error(err.response?.data?.message || t("Erreur lors de la génération du lien d'invitation"));
     }
   };
 
@@ -197,6 +226,25 @@ export const InvitationsList: React.FC = () => {
                     />
                   </ConfirmAction>
                 )}
+                {canCopyLink && (
+                  <ConfirmAction
+                    title={t("Générer un nouveau lien d'invitation ?")}
+                    description={t(
+                      "Un nouveau lien invalide le précédent. L'invitation est aussi renvoyée par e-mail à {{email}}.",
+                      { email: record.email }
+                    )}
+                    onConfirm={() => handleCopyLink(record)}
+                    okText={t('Générer le lien')}
+                  >
+                    <Button
+                      type="text"
+                      icon={<LinkOutlined />}
+                      title={t("Copier le lien d'invitation")}
+                      aria-label={t("Copier le lien d'invitation de {{email}}", { email: record.email })}
+                      style={{ minWidth: 44, minHeight: 44 }}
+                    />
+                  </ConfirmAction>
+                )}
                 {canRevoke && (
                   <ConfirmAction
                     title={t("Révoquer l'invitation de {{email}} ?", { email: record.email })}
@@ -230,6 +278,25 @@ export const InvitationsList: React.FC = () => {
 
   return (
     <>
+      <Modal
+        open={shownLink !== null}
+        title={t("Lien d'invitation")}
+        onCancel={() => setShownLink(null)}
+        footer={null}
+        destroyOnClose
+      >
+        {shownLink && (
+          <Space direction="vertical" style={{ width: '100%' }}>
+            <Text type="secondary">{t('Destinataire : {{value}}', { value: shownLink.email })}</Text>
+            <Input
+              readOnly
+              value={shownLink.url}
+              aria-label={t("Lien d'invitation")}
+              onFocus={e => e.target.select()}
+            />
+          </Space>
+        )}
+      </Modal>
       <Space direction="vertical" size="large" style={{ width: '100%' }}>
         {/* Header */}
         <PageHeader

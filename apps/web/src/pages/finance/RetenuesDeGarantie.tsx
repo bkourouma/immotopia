@@ -14,6 +14,7 @@ import {
 } from '../../services/finance-retentions-service';
 import { listConstructionSites, listSupplierInvoices } from '../../services/finance-lot2-service';
 import { SupplierSelect } from '../../components/finance/SupplierSelect';
+import { RetentionDetailDrawer } from '../../components/finance/RetentionDetailDrawer';
 import { listContractorContracts, listProgressStatements } from '../../services/finance-contractors-service';
 import type { RetentionGuarantee, RetentionSourceType } from '../../types/finance-retentions-types';
 import { RETENTION_SOURCE_TYPE_LABELS, RETENTION_STATUS_LABELS } from '../../types/finance-retentions-types';
@@ -36,6 +37,7 @@ import { t } from '../../i18n/t';
 import { HelpSectionTitle } from '../../help';
 
 import { activeLocale } from '../../i18n/format';
+import { submitOnEnter } from '../../components/patrimoine/actifs/form-helpers';
 const { Text } = Typography;
 
 /**
@@ -179,6 +181,9 @@ export const RetenuesDeGarantie: React.FC = () => {
   // Figé au montage : une date qui bougerait entre deux rendus changerait la
   // clé de requête sans que rien ne l'ait demandé.
   const aujourdhui = useMemo(() => dayjs().format('YYYY-MM-DD'), []);
+
+  /** Retenue dont le détail est ouvert. */
+  const [detailId, setDetailId] = useState<string | null>(null);
 
   // --- Formulaire de pose --------------------------------------------------
   const [modalOuvert, setModalOuvert] = useState(false);
@@ -501,14 +506,20 @@ export const RetenuesDeGarantie: React.FC = () => {
       title: t('Actions'),
       key: 'actions',
       align: 'end',
-      render: (_, r) =>
-        r.status === 'HELD' ? (
-          <BoutonLiberer retenue={r} />
-        ) : (
-          <Text type="secondary">
-            {t('Libérée le')} {date(r.releasedAt)}
-          </Text>
-        )
+      render: (_, r) => (
+        <Space size="small" wrap>
+          <Button type="link" onClick={() => setDetailId(r.id)}>
+            {t('Détail')}
+          </Button>
+          {r.status === 'HELD' ? (
+            <BoutonLiberer retenue={r} />
+          ) : (
+            <Text type="secondary">
+              {t('Libérée le')} {date(r.releasedAt)}
+            </Text>
+          )}
+        </Space>
+      )
     }
   ];
 
@@ -610,9 +621,12 @@ export const RetenuesDeGarantie: React.FC = () => {
               { label: t('Chantier'), value: r.siteLabel ?? t('Hors chantier') },
               { label: t('Libération prévue'), value: date(r.plannedReleaseDate) }
             ]}
+            secondaryActions={[{ key: 'detail', label: t('Détail'), onClick: () => setDetailId(r.id) }]}
           />
         )}
       />
+
+      <RetentionDetailDrawer tenantId={tenantId} retentionId={detailId} onClose={() => setDetailId(null)} />
 
       <Modal
         title={<HelpSectionTitle title={t('Poser une retenue de garantie')} helpId="finance.retenues.pose" />}
@@ -625,7 +639,17 @@ export const RetenuesDeGarantie: React.FC = () => {
         destroyOnHidden
         width={620}
       >
-        <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
+        <Space
+          orientation="vertical"
+          size="middle"
+          style={{ width: '100%' }}
+          onKeyDown={event => {
+            // Entrée dans le calendrier confirme la date, pas la pose.
+            if (!(event.target as HTMLElement).closest('.ant-picker')) {
+              submitOnEnter(validerPose, poseEnCours)(event);
+            }
+          }}
+        >
           {refusPose && <Alert type="error" showIcon message={t('La retenue a été refusée')} description={refusPose} />}
           <div>
             <span id="retenue-nature-label">{t('Nature de la pièce')}</span>
@@ -724,6 +748,7 @@ export const RetenuesDeGarantie: React.FC = () => {
                 du taux côté serveur (principe P-4). */}
             <InputNumber
               id="retenue-taux"
+              autoFocus
               style={{ width: '100%' }}
               min={0.01}
               max={99.99}

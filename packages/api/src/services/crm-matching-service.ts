@@ -378,6 +378,13 @@ export async function getDealPropertyMatches(tenantId: string, dealId: string) {
       dealId
     },
     include: {
+      property: {
+        select: {
+          id: true,
+          title: true,
+          internalReference: true
+        }
+      },
       sourceOwner: {
         select: {
           id: true,

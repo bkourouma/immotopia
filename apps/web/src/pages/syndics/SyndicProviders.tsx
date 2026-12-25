@@ -25,11 +25,16 @@ import { useConfirmAction } from '../../components/primitives';
 import {
   createContract,
   createProvider,
+  deleteContract,
   deleteProvider,
   listProvidersContracts,
+  updateContract,
   updateProvider
 } from '../../services/syndic-service';
-import { ServiceProvider, SyndicProvidersPayload } from '../../types/syndic-types';
+import { MaintenanceContract, ServiceProvider, SyndicProvidersPayload } from '../../types/syndic-types';
+import { ContractDetailDrawer, LinkContractModal } from '../../components/syndics/ContractDialogs';
+import { contractStatusLabels } from '../../components/syndics/labels';
+import { useMyMenuAccess } from '../../hooks/useMenuAccess';
 import { useTabParam } from '../../components/syndics/finances/url-params';
 import { useFormFieldModes } from '../../hooks/useFormFieldModes';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
@@ -72,6 +77,12 @@ export const SyndicProviders: React.FC = () => {
   const [openCreateContract, setOpenCreateContract] = useState(false);
   const [submittingContract, setSubmittingContract] = useState(false);
   const [contractForm] = Form.useForm();
+  const [editingContract, setEditingContract] = useState<MaintenanceContract | null>(null);
+  const [viewedContractId, setViewedContractId] = useState<string | null>(null);
+  const [openLinkContract, setOpenLinkContract] = useState(false);
+  // L'API reste l'autorité : on ne retire l'action que lorsque l'absence du droit est connue.
+  const { permissions, ready: permissionsReady } = useMyMenuAccess(effectiveTenantId);
+  const canEdit = !(permissionsReady && permissions !== null && !permissions.has('SYNDIC_EDIT'));
 
   const [openProviderModal, setOpenProviderModal] = useState(false);
   const [editingProvider, setEditingProvider] = useState<ServiceProvider | null>(null);
@@ -197,7 +208,88 @@ export const SyndicProviders: React.FC = () => {
     });
   };
 
-  const handleCreateContract = async () => {
+  const openCreateContractModal = () => {
+    setEditingContract(null);
+    contractForm.resetFields();
+    setOpenCreateContract(true);
+  };
+
+  const openEditContractModal = (contract: MaintenanceContract) => {
+    setEditingContract(contract);
+    contractForm.resetFields();
+    contractForm.setFieldsValue({
+      providerId: contract.providerId,
+      nature: contract.nature,
+      startDate: dayjs(contract.startDate),
+      endDate: contract.endDate ? dayjs(contract.endDate) : undefined,
+      annualAmount: contract.annualAmount != null ? Number(contract.annualAmount) : undefined,
+      currency: contract.currency,
+      renewalAlertDays: contract.renewalAlertDays,
+      status: contract.status
+    });
+    setOpenCreateContract(true);
+  };
+
+  const closeContractModal = () => {
+    setOpenCreateContract(false);
+    setEditingContract(null);
+    contractForm.resetFields();
+  };
+
+  const handleDeleteContract = (contract: MaintenanceContract) => {
+    if (!effectiveTenantId || !syndicId) return;
+    confirmAction({
+      title: t('Supprimer le contrat « {{name}} » ?', { name: contract.nature }),
+      description: t(
+        'Cette action est définitive. Ses rattachements sont supprimés ; les factures et imputations liées sont conservées sans référence au contrat.'
+      ),
+      okText: t('Supprimer le contrat'),
+      danger: true,
+      cancelText: t('Annuler'),
+      onConfirm: async () => {
+        try {
+          await deleteContract(effectiveTenantId, syndicId, contract.id);
+          message.success(t('Contrat supprimé'));
+          await loadData();
+        } catch (err: any) {
+          message.error(err.response?.data?.error || t('Suppression du contrat impossible'));
+        }
+      }
+    });
+  };
+
+  const renderContractActions = (contract: MaintenanceContract) => (
+    <Space wrap>
+      <Button
+        size="small"
+        aria-label={t('Consulter le contrat « {{name}} »', { name: contract.nature })}
+        onClick={() => setViewedContractId(contract.id)}
+      >
+        {t('Consulter')}
+      </Button>
+      {canEdit && (
+        <>
+          <Button
+            size="small"
+            aria-label={t('Modifier le contrat « {{name}} »', { name: contract.nature })}
+            onClick={() => openEditContractModal(contract)}
+          >
+            {t('Modifier')}
+          </Button>
+          <Button
+            size="small"
+            danger
+            aria-label={t('Supprimer le contrat « {{name}} »', { name: contract.nature })}
+            onClick={() => handleDeleteContract(contract)}
+          >
+            {t('Supprimer')}
+          </Button>
+        </>
+      )}
+    </Space>
+  );
+
+  const handleSubmitContract = async () => {
     if (!effectiveTenantId || !syndicId) return;
     let values;
     try {
@@ -208,6 +300,23 @@ export const SyndicProviders: React.FC = () => {
     }
     setSubmittingContract(true);
     try {
+      if (editingContract) {
+        // Un champ masqué n'est pas envoyé ; un champ visible vidé efface la valeur.
+        await updateContract(effectiveTenantId, syndicId, editingContract.id, {
+          providerId: values.providerId,
+          nature: values.nature,
+          startDate: values.startDate.toISOString(),
+          ...(contractFm.isVisible('endDate') ? { endDate: values.endDate ? values.endDate.toISOString() : null } : {}),
+          ...(contractFm.isVisible('annualAmount') ? { annualAmount: values.annualAmount ?? null } : {}),
+          ...(contractFm.isVisible('currency') ? { currency: values.currency || 'XOF' } : {}),
+          ...(contractFm.isVisible('renewalAlertDays') ? { renewalAlertDays: values.renewalAlertDays ?? 30 } : {}),
+          status: values.status
+        });
+        message.success(t('Contrat mis à jour'));
+        closeContractModal();
+        await loadData();
+        return;
+      }
       await createContract(effectiveTenantId, syndicId, {
         providerId: values.providerId,
         nature: values.nature,
@@ -223,7 +332,10 @@ export const SyndicProviders: React.FC = () => {
       contractForm.resetFields();
       await loadData();
     } catch (err: any) {
-      message.error(err.response?.data?.error || t('Création du contrat impossible'));
+      message.error(
+        err.response?.data?.error ||
+          (editingContract ? t('Modification du contrat impossible') : t('Création du contrat impossible'))
+      );
     } finally {
       setSubmittingContract(false);
     }
@@ -261,7 +373,7 @@ export const SyndicProviders: React.FC = () => {
             <Button icon={<PlusOutlined />} onClick={openCreateProviderModal}>
               {t('Nouveau prestataire')}
             </Button>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setOpenCreateContract(true)}>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreateContractModal}>
               {t('Nouveau contrat')}
             </Button>
           </Space>
@@ -304,8 +416,16 @@ export const SyndicProviders: React.FC = () => {
               renderActions={renderProviderActions}
             />
           </Card>
-          <Card title={t('Contrats de maintenance')}>
+          <Card
+            title={t('Contrats de maintenance')}
+            extra={
+              canEdit ? (
+                <Button onClick={() => setOpenLinkContract(true)}>{t('Lier un contrat existant')}</Button>
+              ) : null
+            }
+          >
             <ContractList
+              renderActions={renderContractActions}
               contracts={payload.contracts}
               tenantId={effectiveTenantId ?? undefined}
               syndicId={syndicId ?? undefined}
@@ -344,11 +464,11 @@ export const SyndicProviders: React.FC = () => {
       />
 
       <Modal
-        title={t('Nouveau contrat de maintenance')}
+        title={editingContract ? t('Modifier le contrat de maintenance') : t('Nouveau contrat de maintenance')}
         open={openCreateContract}
-        onCancel={() => setOpenCreateContract(false)}
-        onOk={() => void handleCreateContract()}
-        okText={t('Créer le contrat')}
+        onCancel={closeContractModal}
+        onOk={() => void handleSubmitContract()}
+        okText={editingContract ? t('Enregistrer les modifications') : t('Créer le contrat')}
         cancelText={t('Annuler')}
         confirmLoading={submittingContract}
         maskClosable={!submittingContract}
@@ -484,8 +604,38 @@ export const SyndicProviders: React.FC = () => {
               </Col>
             )}
           </Row>
+          {editingContract && (
+            <Form.Item label={t('Statut')} name="status">
+              <Select
+                options={(Object.keys(contractStatusLabels) as Array<MaintenanceContract['status']>).map(value => ({
+                  value,
+                  label: contractStatusLabels[value]
+                }))}
+              />
+            </Form.Item>
+          )}
         </Form>
       </Modal>
+
+      {effectiveTenantId && syndicId ? (
+        <>
+          <ContractDetailDrawer
+            tenantId={effectiveTenantId}
+            syndicId={syndicId}
+            contractId={viewedContractId}
+            onClose={() => setViewedContractId(null)}
+          />
+          {openLinkContract && (
+            <LinkContractModal
+              tenantId={effectiveTenantId}
+              syndicId={syndicId}
+              contracts={payload.contracts}
+              open={openLinkContract}
+              onClose={() => setOpenLinkContract(false)}
+            />
+          )}
+        </>
+      ) : null}
 
       <Modal
         title={editingProvider ? t('Modifier le prestataire') : t('Nouveau prestataire')}

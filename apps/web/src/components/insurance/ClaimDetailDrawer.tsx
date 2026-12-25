@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Descriptions, Divider, Drawer, Spin, Tag, Timeline, Typography } from 'antd';
-import { getInsuranceClaim } from '../../services/insurance-service';
+import { Alert, Button, Descriptions, Divider, Drawer, Popconfirm, Space, Spin, Tag, Timeline, Typography } from 'antd';
+import { DeleteOutlined, EditOutlined } from '@ant-design/icons';
+import { deleteInsuranceClaim, getInsuranceClaim } from '../../services/insurance-service';
 import type { InsuranceClaimDetailDto } from '../../types/insurance-types';
 import { apiErrorMessage } from '../patrimoine/patrimoine-labels';
+import { feedback } from '../../lib/feedback';
 import { t } from '../../i18n/t';
 import { HelpSectionTitle } from '../../help';
 import { ClaimDocuments } from './ClaimDocuments';
+import { ClaimFormModal } from './ClaimFormModal';
 import { ClaimStatusTimeline } from './ClaimStatusTimeline';
 import { ClaimTransitionActions } from './ClaimTransitionActions';
 import {
@@ -35,6 +38,8 @@ export const ClaimDetailDrawer: React.FC<Props> = ({ tenantId, claimId, canEdit,
   const [claim, setClaim] = useState<InsuranceClaimDetailDto | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
     if (!claimId) return;
@@ -51,12 +56,30 @@ export const ClaimDetailDrawer: React.FC<Props> = ({ tenantId, claimId, canEdit,
 
   useEffect(() => {
     setClaim(null);
+    setEditing(false);
     void load();
   }, [load]);
 
   const changed = () => {
     onChanged();
     void load();
+  };
+
+  // Règles de l'API : modification tant que le sinistre n'est pas clos, suppression au seul statut « Déclaré ».
+  const remove = async (id: string) => {
+    setDeleting(true);
+    try {
+      await deleteInsuranceClaim(tenantId, id);
+      feedback.success(t('Sinistre supprimé.'));
+      onClose();
+      onChanged();
+    } catch (e) {
+      feedback.error(apiErrorMessage(e, t('Suppression impossible.')));
+      // Le statut a pu changer entre-temps : on recharge pour n'offrir que les actions permises.
+      void load();
+    } finally {
+      setDeleting(false);
+    }
   };
 
   return (
@@ -71,6 +94,27 @@ export const ClaimDetailDrawer: React.FC<Props> = ({ tenantId, claimId, canEdit,
       {error && <Alert type="error" showIcon message={error} />}
       {claim && (
         <>
+          {canEdit && claim.status !== 'CLOSED' && (
+            <Space style={{ marginBlockEnd: 16 }}>
+              <Button icon={<EditOutlined />} onClick={() => setEditing(true)}>
+                {t('Modifier')}
+              </Button>
+              {claim.status === 'DECLARED' && (
+                <Popconfirm
+                  title={t('Supprimer ce sinistre ?')}
+                  description={t('Cette action est définitive.')}
+                  okText={t('Supprimer')}
+                  cancelText={t('Annuler')}
+                  okButtonProps={{ danger: true }}
+                  onConfirm={() => remove(claim.id)}
+                >
+                  <Button danger icon={<DeleteOutlined />} loading={deleting}>
+                    {t('Supprimer')}
+                  </Button>
+                </Popconfirm>
+              )}
+            </Space>
+          )}
           <ClaimStatusTimeline status={claim.status} rejectedAt={claim.rejectedAt} />
           <Descriptions column={1} size="small" bordered style={{ marginBlockStart: 16 }}>
             <Descriptions.Item label={t('Statut')}>
@@ -125,6 +169,19 @@ export const ClaimDetailDrawer: React.FC<Props> = ({ tenantId, claimId, canEdit,
             <HelpSectionTitle title={t('Pièces')} helpId="patrimoine.sinistres.documents" />
           </Divider>
           <ClaimDocuments tenantId={tenantId} claim={claim} canEdit={canEdit} onChanged={changed} />
+
+          <ClaimFormModal
+            open={editing}
+            tenantId={tenantId}
+            propertyId={claim.propertyId}
+            policies={[]}
+            claim={claim}
+            onClose={() => setEditing(false)}
+            onSaved={() => {
+              setEditing(false);
+              changed();
+            }}
+          />
         </>
       )}
     </Drawer>

@@ -175,6 +175,17 @@ export const SyndicMeetingDetail: React.FC = () => {
     }
   };
 
+  const groupVote = {
+    cast: async (resolutionId: string, lotId: string, vote: VoteChoice) => {
+      await castResolutionVote(effectiveTenantId!, syndicId!, meetingId!, resolutionId, { lotId, vote });
+    },
+    reload: async () => {
+      const data = await getMeeting(effectiveTenantId!, syndicId!, meetingId!);
+      setMeeting(data);
+      return data.resolutions || [];
+    }
+  };
+
   const handleStatusChange = async (status: MeetingStatus) => {
     if (!effectiveTenantId || !syndicId || !meetingId) return;
     setChangingStatus(true);
@@ -764,6 +775,7 @@ export const SyndicMeetingDetail: React.FC = () => {
             resolutions={meeting.resolutions || []}
             lots={meetingLots}
             onVote={handleVote}
+            groupVote={groupVote}
             voting={voting}
             proxies={meeting.proxies || []}
             readOnly={frozen}

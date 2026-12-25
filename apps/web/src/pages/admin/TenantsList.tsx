@@ -7,6 +7,7 @@ import { listTenants, Tenant, TenantFilters, type ProvisionTenantResult } from '
 import { listCatalog, type CatalogEntry } from '../../services/subscription-v2-service';
 import { getSubscriptionSummaries, type SubscriptionSummary } from '../../services/subscription-extras-service';
 import { CreateTenantDrawer } from '../../components/admin/CreateTenantDrawer';
+import { CatalogDrawer } from '../../components/admin/CatalogDrawer';
 import { Table, PageHeader, StatusTag, StateBlock } from '../../components/primitives';
 import { useListSearch } from '../../hooks/useListSearch';
 import { collectAllPages } from '../../utils/table-export/collect';
@@ -56,6 +57,7 @@ export const TenantsList: React.FC = () => {
   // Packs, % de lots utilisés et prochaine échéance : le catalogue est global
   // (chargé une fois), le résumé de toute la page arrive en UNE requête
   // (`GET /admin/subscriptions/summaries`, vague 3) — plus de N+1.
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const [catalog, setCatalog] = useState<CatalogEntry[]>([]);
   const [summaries, setSummaries] = useState<Record<string, SubscriptionSummary>>({});
 
@@ -306,7 +308,9 @@ export const TenantsList: React.FC = () => {
           title={t('Agences')}
           subtitle={t('Gérez toutes les agences de la plateforme')}
           primaryAction={{ label: t('Nouvelle agence'), icon: <PlusOutlined />, onClick: () => setCreateOpen(true) }}
+          extra={<Button onClick={() => setCatalogOpen(true)}>{t('Catalogue des offres')}</Button>}
         />
+        <CatalogDrawer open={catalogOpen} onClose={() => setCatalogOpen(false)} />
 
         <Table<Tenant>
           aria-label={t('Agences')}

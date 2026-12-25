@@ -6,7 +6,7 @@ import { enforceTenantIsolation } from '../middleware/tenant-isolation-middlewar
 import { BadRequestError } from '../middleware/error-middleware';
 import { assertUploadMatchesDeclaredType } from '../utils/file-signature';
 import { requireCommunicationByMethod } from '../middleware/communication-rbac-middleware';
-import { whatsappTestSendRateLimiter } from '../middleware/rate-limit-middleware';
+import { whatsappGroupInviteAllRateLimiter, whatsappTestSendRateLimiter } from '../middleware/rate-limit-middleware';
 import { requireNotificationKeyFeature } from '../lib/subscription/notification-feature-gate';
 import { requireFeature } from '../middleware/subscription-feature-middleware';
 import {
@@ -66,7 +66,13 @@ router.use(requireCommunicationByMethod);
 router.get('/', listHandler);
 // Envoi réel et facturable : plafonné par utilisateur et par agence.
 router.post('/test-send', ...whatsappTestSendRateLimiter, testSendHandler);
-router.post('/group-invite/send-all', requireFeature('CRM'), sendGroupInviteToAllHandler);
+// Envoi en masse facturable : plafonné par agence.
+router.post(
+  '/group-invite/send-all',
+  requireFeature('CRM'),
+  whatsappGroupInviteAllRateLimiter,
+  sendGroupInviteToAllHandler
+);
 router.post(
   '/group-broadcast/send',
   (req, res, next) => {

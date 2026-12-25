@@ -16,7 +16,7 @@ import {
   Tabs,
   Typography
 } from 'antd';
-import { PlusOutlined, UserAddOutlined } from '@ant-design/icons';
+import { LinkOutlined, PlusOutlined, UserAddOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { ContactForm } from '../../components/crm/ContactForm';
@@ -45,6 +45,8 @@ import { montantSaisiProps } from '../../utils/montant-saisi';
 import { useMyMenuAccess } from '../../hooks/useMenuAccess';
 import { CoOwnerInvitationResult } from '../../components/syndics/CoOwnerInvitationResult';
 import { useTabParam } from '../../components/syndics/finances/url-params';
+import { EditOwnerProfileModal, EditTenantProfileModal } from '../../components/syndics/profiles/EditProfileModals';
+import { LinkMaintenanceRequestModal } from '../../components/syndics/profiles/LinkMaintenanceRequestModal';
 import { IncidentsTab } from '../../components/syndics/profiles/IncidentsTab';
 import { OwnerProfilesTab } from '../../components/syndics/profiles/OwnerProfilesTab';
 import { TenantProfilesTab } from '../../components/syndics/profiles/TenantProfilesTab';
@@ -262,6 +264,9 @@ export const SyndicProfilesIncidents: React.FC = () => {
   const [contracts, setContracts] = useState<MaintenanceContract[]>([]);
   const [endingTenantProfileId, setEndingTenantProfileId] = useState<string | null>(null);
 
+  const [editingOwner, setEditingOwner] = useState<LotOwnerProfile | null>(null);
+  const [editingTenant, setEditingTenant] = useState<LotTenantProfile | null>(null);
+  const [openLink, setOpenLink] = useState(false);
   const [openOwner, setOpenOwner] = useState(false);
   const [openTenant, setOpenTenant] = useState(false);
   const [openIncident, setOpenIncident] = useState(false);
@@ -770,6 +775,9 @@ export const SyndicProfilesIncidents: React.FC = () => {
             <Button icon={<PlusOutlined />} disabled={!canEdit} onClick={openTenantModal}>
               {t('Profil locataire')}
             </Button>
+            <Button icon={<LinkOutlined />} disabled={!canEdit} onClick={() => setOpenLink(true)}>
+              {t('Rattacher une demande de maintenance')}
+            </Button>
             <Button type="primary" icon={<PlusOutlined />} disabled={!canEdit} onClick={openIncidentModal}>
               {t('Nouvel incident')}
             </Button>
@@ -817,6 +825,7 @@ export const SyndicProfilesIncidents: React.FC = () => {
                   revokingProfileId={revokingProfileId}
                   onInvite={profile => void handleInvite(profile)}
                   onRevoke={confirmRevoke}
+                  onEdit={canEdit ? setEditingOwner : undefined}
                   onCreate={openOwnerModal}
                 />
               ) : null
@@ -833,6 +842,7 @@ export const SyndicProfilesIncidents: React.FC = () => {
                   propertiesByInternalReference={propertiesByInternalReference}
                   endingTenantProfileId={endingTenantProfileId}
                   onEnd={confirmEndTenantProfile}
+                  onEdit={canEdit ? setEditingTenant : undefined}
                   onCreate={openTenantModal}
                 />
               ) : null
@@ -861,6 +871,36 @@ export const SyndicProfilesIncidents: React.FC = () => {
           ]}
         />
       </Space>
+
+      {editingOwner ? (
+        <EditOwnerProfileModal
+          tenantId={tenantKey}
+          syndicId={syndicKey}
+          profile={editingOwner}
+          onClose={() => setEditingOwner(null)}
+          onSaved={() => void reload('owners')}
+        />
+      ) : null}
+      {editingTenant ? (
+        <EditTenantProfileModal
+          tenantId={tenantKey}
+          syndicId={syndicKey}
+          profile={editingTenant}
+          onClose={() => setEditingTenant(null)}
+          onSaved={() => void reload('tenants')}
+        />
+      ) : null}
+      {openLink ? (
+        <LinkMaintenanceRequestModal
+          tenantId={tenantKey}
+          syndicId={syndicKey}
+          lotOptions={lots.map(lot => ({
+            value: lot.id,
+            label: getLotOptionLabel(lot, propertiesByInternalReference)
+          }))}
+          onClose={() => setOpenLink(false)}
+        />
+      ) : null}
 
       <Modal
         title={t('Inviter au portail copropriétaire')}

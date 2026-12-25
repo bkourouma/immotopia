@@ -792,6 +792,7 @@ export const Caisse: React.FC = () => {
                 <label htmlFor="caisse-montant-compte">{t('Montant compté (FCFA)')}</label>
                 <InputNumber
                   id="caisse-montant-compte"
+                  autoFocus
                   size="large"
                   style={{ width: '100%' }}
                   min={0}
@@ -817,6 +818,7 @@ export const Caisse: React.FC = () => {
                     </label>
                     <InputNumber
                       id={`caisse-billet-${valeur}`}
+                      autoFocus={valeur === BILLETS[0]}
                       size="large"
                       min={0}
                       step={1}

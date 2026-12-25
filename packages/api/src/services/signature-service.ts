@@ -1,5 +1,7 @@
 import { escapeLike } from '../utils/like-escape';
 import { randomUUID } from 'crypto';
+import { promises as fs } from 'fs';
+import * as path from 'path';
 import { Prisma, type SignatureDocumentKind } from '@prisma/client';
 import { env } from '../config/env';
 import { currentLanguage, t } from '../i18n';
@@ -39,6 +41,7 @@ import { assertSignatureProviderEnabled, getSignatureProvider } from '../lib/sig
 import { getSignatureSource } from '../lib/signature/sources';
 import { sourceGateOf } from '../lib/signature/view-grant';
 import { auditSignatureFileServed } from '../lib/signature/file-audit';
+import { privateUploadPath, privateUploadReadRoots } from '../lib/files/private-files';
 import type { DefaultSigner, LoadedSource } from '../lib/signature/sources';
 import { hasPermission } from './permission-service';
 import { releaseSignature, reserveSignature, resolveSignatureQuotaPolicy } from '../lib/signature/quota';
@@ -684,11 +687,27 @@ async function findRequest(tenantId: string, id: string) {
 }
 
 /** Détail avec historique ; `chainIntact` dit si la piste de preuve est intacte (SG-R8). */
+/** Présence du dossier de preuve, sans le lire ni tracer de lecture. */
+async function evidenceFileExists(tenantId: string, id: string): Promise<boolean> {
+  const relative = privateUploadPath(signatureFileKey(tenantId, id, 'evidence.pdf'), ['signatures', tenantId, id]);
+  if (!relative) return false;
+  for (const root of privateUploadReadRoots()) {
+    try {
+      if ((await fs.stat(path.resolve(root, relative))).isFile()) return true;
+    } catch {
+      // Essayer la racine suivante.
+    }
+  }
+  return false;
+}
+
 export async function getSignatureRequest(tenantId: string, id: string) {
   const row = await findRequest(tenantId, id);
   const events = await listChainedEvents(tenantId, id);
   const dto = toRequestDto(row, { events });
-  return { ...dto, chainIntact: verifyEventChain(events).ok };
+  // Même condition que le téléchargement (sendSignatureFile) : PDF scellé ET fichier présent.
+  const hasEvidenceFile = row.signedFileKey ? await evidenceFileExists(tenantId, id) : false;
+  return { ...dto, chainIntact: verifyEventChain(events).ok, hasEvidenceFile };
 }
 
 /**

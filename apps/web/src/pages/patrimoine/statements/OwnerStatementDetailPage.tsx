@@ -1,10 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Alert, App, Button, Card, Descriptions, Space, Tag } from 'antd';
-import { getOwnerStatementById, recomputeOwnerStatement } from '../../../services/patrimoine-service';
+import {
+  getOwnerStatementById,
+  recomputeOwnerStatement,
+  updateOwnerStatementStatus
+} from '../../../services/patrimoine-service';
 import type { OwnerStatement } from '../../../types/patrimoine-types';
 import { useAuth } from '../../../hooks/useAuth';
-import { MoneyValue, PageHeader, StateBlock, StatusTag, Table } from '../../../components/primitives';
+import { ConfirmAction, MoneyValue, PageHeader, StateBlock, StatusTag, Table } from '../../../components/primitives';
 import { OwnerStatementSecureLinks } from '../../../components/patrimoine/OwnerStatementSecureLinks';
 import {
   isLegacyStatement,
@@ -44,7 +48,7 @@ function rateLabel(rate: number | string | null): string {
 export const OwnerStatementDetailPage: React.FC = () => {
   const { message } = App.useApp();
   const { tenantId, id } = useParams<{ tenantId: string; id: string }>();
-  const { tenantMembership } = useAuth();
+  const { tenantMembership, hasPermission } = useAuth();
   const effectiveTenantId = tenantId || tenantMembership?.tenantId;
 
   const [loading, setLoading] = useState(true);
@@ -84,7 +88,48 @@ export const OwnerStatementDetailPage: React.FC = () => {
     }
   };
 
+  const handleStatus = async (status: 'DRAFT' | 'SENT') => {
+    if (!effectiveTenantId || !statement) return;
+    try {
+      await updateOwnerStatementStatus(effectiveTenantId, statement.id, status);
+      message.success(status === 'SENT' ? t('Relevé marqué comme envoyé.') : t('Relevé repassé en brouillon.'));
+      await load();
+    } catch (e: any) {
+      message.error(statementApiErrorMessage(e, t('Échec de la modification du relevé')));
+    }
+  };
+
   const legacy = statement ? isLegacyStatement(statement) : false;
+  const canEdit = Boolean(effectiveTenantId && hasPermission?.(effectiveTenantId, 'OWNER_STATEMENTS_EDIT'));
+
+  // « Payé » ne vient que d'un reversement ; un relevé de l'ancien calcul ne se marque pas envoyé.
+  const statusActions = () => {
+    if (!statement || !canEdit) return null;
+    if (statement.status === 'DRAFT' && !legacy) {
+      return (
+        <ConfirmAction
+          title={t('Marquer ce relevé comme envoyé ?')}
+          description={t('À utiliser pour une remise en main propre : aucun message n’est envoyé au propriétaire.')}
+          okText={t('Marquer comme envoyé')}
+          onConfirm={() => handleStatus('SENT')}
+        >
+          <Button>{t('Marquer comme envoyé')}</Button>
+        </ConfirmAction>
+      );
+    }
+    if (statement.status === 'SENT') {
+      return (
+        <ConfirmAction
+          title={t('Repasser ce relevé en brouillon ?')}
+          okText={t('Repasser en brouillon')}
+          onConfirm={() => handleStatus('DRAFT')}
+        >
+          <Button>{t('Repasser en brouillon')}</Button>
+        </ConfirmAction>
+      );
+    }
+    return null;
+  };
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
@@ -154,7 +199,7 @@ export const OwnerStatementDetailPage: React.FC = () => {
 
       {error && !statement ? null : (
         <>
-          <Card loading={loading}>
+          <Card loading={loading} extra={statusActions()} title={t('Relevé')}>
             {statement ? (
               <Descriptions bordered column={{ xs: 1, sm: 2 }}>
                 <Descriptions.Item label={t('Période')}>{statement.period}</Descriptions.Item>
