@@ -1597,7 +1597,7 @@ async function main() {
             file_url: `https://storage.example.com/rentals/${lease.id}/receipts/receipt_${installment.id}.pdf`,
             mime_type: 'application/pdf',
             issued_at: payment.succeeded_at,
-            title: `Reçu de loyer - ${periodDate.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}`,
+            title: `Quittance de loyer - ${periodDate.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}`,
             created_by_user_id: allCollaborators[Math.floor(Math.random() * allCollaborators.length)].id
           }
         });

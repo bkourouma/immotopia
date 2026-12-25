@@ -81,7 +81,7 @@ export async function generateDocumentHandler(req: Request, res: Response): Prom
     if ((UNSUPPORTED_DOC_TYPES as readonly string[]).includes(validatedData.docType)) {
       throw new BadRequestError(
         t(
-          "Ce type de document ne peut pas être généré : aucun modèle n'existe pour lui. Types disponibles : contrat de bail, reçu de loyer, relevé."
+          "Ce type de document ne peut pas être généré : aucun modèle n'existe pour lui. Types disponibles : contrat de bail, quittance de loyer, relevé."
         )
       );
     }

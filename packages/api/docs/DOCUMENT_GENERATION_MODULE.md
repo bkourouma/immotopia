@@ -9,7 +9,9 @@ Ce module permet la génération automatique de documents (DOCX) à partir de te
 ### Modèles de données
 
 #### DocumentTemplate
+
 Stocke les templates DOCX avec leurs métadonnées :
+
 - `tenant_id` : Nullable pour templates globaux (fallback)
 - `doc_type` : Type de document (LEASE_HABITATION, LEASE_COMMERCIAL, RENT_RECEIPT, RENT_STATEMENT)
 - `status` : ACTIVE, INACTIVE, DELETED
@@ -17,10 +19,13 @@ Stocke les templates DOCX avec leurs métadonnées :
 - `placeholders` : Liste des placeholders extraits du template
 
 #### DocumentCounter
+
 Gère la numérotation séquentielle des documents par tenant, type et période.
 
 #### RentalDocument (étendu)
+
 Ajout des champs :
+
 - `template_id` : Template utilisé pour générer le document
 - `template_hash` : Hash du template au moment de la génération
 - `file_path` : Chemin du fichier généré
@@ -31,6 +36,7 @@ Ajout des champs :
 ### Services
 
 #### DocumentTemplateService
+
 - `uploadTemplate()` : Télécharge et enregistre un template
 - `listTemplates()` : Liste les templates d'un tenant
 - `activateTemplate()` / `deactivateTemplate()` : Active/désactive un template
@@ -40,19 +46,23 @@ Ajout des champs :
 - `resolveTemplate()` : Résout le template à utiliser selon les règles de priorité
 
 #### DocumentContextBuilder
+
 Construit le contexte de données pour chaque type de document :
+
 - `buildLeaseHabitationContext()` : Contexte pour contrat de bail habitation
 - `buildLeaseCommercialContext()` : Contexte pour contrat de bail commercial
-- `buildRentReceiptContext()` : Contexte pour reçu de loyer
+- `buildRentReceiptContext()` : Contexte pour quittance de loyer
 - `buildRentStatementContext()` : Contexte pour relevé de compte locatif
 - `validateContext()` : Valide que tous les placeholders critiques sont présents
 
 #### DocxRenderer
+
 - `renderDocx()` : Rend un template DOCX avec un contexte de données
 - `calculateHash()` : Calcule le hash SHA-256 d'un buffer
 - `saveGeneratedDocument()` : Sauvegarde un document généré sur disque
 
 #### DocumentGenerationService
+
 - `generateDocument()` : Génère un nouveau document
 - `regenerateDocument()` : Régénère un document (nouvelle révision)
 - `getDocumentFile()` : Récupère le fichier d'un document
@@ -86,18 +96,19 @@ Lors de la génération d'un document, le template est résolu selon cette prior
 
 ## Numérotation des documents
 
-| Type | Format | Période |
-|------|--------|---------|
-| LEASE_HABITATION | BAIL-YYYY-XXXX | Annuelle |
-| LEASE_COMMERCIAL | BAIL-YYYY-XXXX | Annuelle |
-| RENT_RECEIPT | RCU-YYYYMM-XXXX | Mensuelle |
-| RENT_STATEMENT | RLV-YYYYMM-XXXX | Mensuelle |
+| Type             | Format          | Période   |
+| ---------------- | --------------- | --------- |
+| LEASE_HABITATION | BAIL-YYYY-XXXX  | Annuelle  |
+| LEASE_COMMERCIAL | BAIL-YYYY-XXXX  | Annuelle  |
+| RENT_RECEIPT     | RCU-YYYYMM-XXXX | Mensuelle |
+| RENT_STATEMENT   | RLV-YYYYMM-XXXX | Mensuelle |
 
 La numérotation est incrémentale par tenant, type et période.
 
 ## Placeholders disponibles
 
 ### Placeholders communs
+
 - `AGENCE_NOM` : Nom de l'agence (tenant)
 - `AGENCE_ADRESSE` : Adresse de l'agence
 - `AGENCE_TELEPHONE` : Téléphone de l'agence
@@ -105,6 +116,7 @@ La numérotation est incrémentale par tenant, type et période.
 - `DATE_GENERATION` : Date de génération (DD/MM/YYYY)
 
 ### Placeholders pour baux (LEASE_HABITATION, LEASE_COMMERCIAL)
+
 - `BAIL_NUMERO` : Numéro du bail
 - `BAIL_DATE_DEBUT` : Date de début (DD/MM/YYYY)
 - `BAIL_DATE_FIN` : Date de fin (DD/MM/YYYY)
@@ -124,6 +136,7 @@ La numérotation est incrémentale par tenant, type et période.
 - `BIEN_CHAMBRES` : Nombre de chambres
 
 ### Placeholders pour reçus (RENT_RECEIPT)
+
 - `PAIEMENT_MONTANT` : Montant payé (formaté FCFA)
 - `PAIEMENT_METHODE` : Méthode de paiement
 - `PAIEMENT_DATE` : Date de paiement (DD/MM/YYYY)
@@ -132,6 +145,7 @@ La numérotation est incrémentale par tenant, type et période.
 - `PERIODE_ANNEE` : Année
 
 ### Placeholders pour relevés (RENT_STATEMENT)
+
 - `PERIODE_DEBUT` : Date de début de période (DD/MM/YYYY)
 - `PERIODE_FIN` : Date de fin de période (DD/MM/YYYY)
 - `TOTAL_DU` : Total dû (formaté FCFA)
@@ -194,6 +208,7 @@ La numérotation est incrémentale par tenant, type et période.
 Les placeholders sont extraits automatiquement lors de l'upload du template. Le système valide que les placeholders critiques sont présents dans le contexte avant la génération.
 
 Placeholders critiques (doivent être présents) :
+
 - `AGENCE_NOM`
 - `LOCATAIRE_NOM`
 - `BAIL_NUMERO`
@@ -220,11 +235,10 @@ Les autres placeholders sont optionnels mais génèrent un avertissement s'ils s
 ## Tests
 
 Les tests doivent couvrir :
+
 - Résolution du template (priorités)
 - Extraction des placeholders
 - Numérotation incrémentale
 - Sécurité tenant (aucun accès croisé)
 - Validation du contexte
 - Génération et régénération
-
-

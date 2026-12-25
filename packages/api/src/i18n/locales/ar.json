@@ -1390,7 +1390,7 @@
   "Ce ticket est déjà annulé": "هذه التذكرة ملغاة بالفعل",
   "Ce type de document n’est pas disponible au format demandé.": "نوع المستند هذا غير متوفر بالصيغة المطلوبة.",
   "Ce type de document ne peut pas encore être signé.": "لا يمكن توقيع هذا النوع من المستندات بعد.",
-  "Ce type de document ne peut pas être généré : aucun modèle n'existe pour lui. Types disponibles : contrat de bail, reçu de loyer, relevé.": "لا يمكن إنشاء هذا النوع من المستندات: لا يوجد قالب له. الأنواع المتاحة: عقد إيجار، إيصال إيجار، كشف.",
+  "Ce type de document ne peut pas être généré : aucun modèle n'existe pour lui. Types disponibles : contrat de bail, quittance de loyer, relevé.": "لا يمكن إنشاء هذا النوع من المستندات: لا يوجد قالب له. الأنواع المتاحة: عقد إيجار، إيصال إيجار، كشف.",
   "Ce versement est déjà annulé.": "هذه الدفعة ملغاة بالفعل.",
   "Ce virement est déjà annulé.": "هذا التحويل ملغى بالفعل.",
   "Cédé": "تم التصرف فيه",

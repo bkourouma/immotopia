@@ -21,7 +21,7 @@ const ID_ONLY = { id: true } as const;
 
 /**
  * Suffixe du nom des modèles livrés (`DEFAULT_TEMPLATES` de
- * `services/default-document-templates-seeding.ts`, ex. « Reçu de Loyer (Par défaut) »).
+ * `services/default-document-templates-seeding.ts`, ex. « Quittance de loyer (Par défaut) »).
  * Recopié ici pour ne pas charger ce service (fichiers, DOCX) dans l'assistant ; un test
  * vérifie que chaque modèle livré porte bien ce suffixe.
  */
