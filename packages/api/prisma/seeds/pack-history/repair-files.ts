@@ -67,7 +67,7 @@ const GENERATED_DIR_NAME = 'generated_documents';
 const TYPE_LABEL: Record<string, string> = {
   LEASE_CONTRACT: 'Contrat de bail',
   LEASE_ADDENDUM: 'Avenant au bail',
-  RENT_RECEIPT: 'Reçu de loyer',
+  RENT_RECEIPT: 'Quittance de loyer',
   RENT_QUITTANCE: 'Quittance de loyer',
   DEPOSIT_RECEIPT: 'Reçu de dépôt de garantie',
   STATEMENT: 'Relevé de compte'

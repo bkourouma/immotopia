@@ -7,9 +7,9 @@ const entries: HelpEntry[] = [
     kind: 'page',
     title: 'Modèles de documents',
     summary:
-      'Gérez les fichiers Word (.docx) qui servent à produire les baux, reçus de loyer et relevés de compte de votre agence : ajout, modèle par défaut, désactivation, suppression.',
+      'Gérez les fichiers Word (.docx) qui servent à produire les baux, quittances de loyer et relevés de compte de votre agence : ajout, modèle par défaut, désactivation, suppression.',
     purpose:
-      "Un modèle est un document Word contenant des variables entre doubles accolades, par exemple {{AGENCE_NOM}}. À la génération d'un document de location, ImmoTopia les remplace par les vraies informations (agence, loyer, locataire…) et enregistre le résultat au format Word.\n\nSeuls quatre types ont des modèles : Bail Habitation, Bail Commercial, Reçu de Loyer et Relevé de Compte.",
+      "Un modèle est un document Word contenant des variables entre doubles accolades, par exemple {{AGENCE_NOM}}. À la génération d'un document de location, ImmoTopia les remplace par les vraies informations (agence, loyer, locataire…) et enregistre le résultat au format Word.\n\nSeuls quatre types ont des modèles : Bail Habitation, Bail Commercial, Quittance de loyer et Relevé de Compte.",
     howToRead: {
       notes: [
         "ImmoTopia prend d'abord le modèle choisi dans le formulaire de génération (s'il est actif et du bon type), sinon le modèle « Par défaut » de l'agence pour ce type, sinon le dernier modèle actif de l'agence, sinon le modèle standard d'ImmoTopia."
@@ -68,6 +68,7 @@ const entries: HelpEntry[] = [
       'bail',
       'quittance',
       'reçu de loyer',
+      'quittance de loyer',
       'relevé de compte',
       'word',
       'docx',
@@ -91,7 +92,7 @@ const entries: HelpEntry[] = [
         {
           key: 'doc_type',
           label: 'Type',
-          description: 'Bail Habitation, Bail Commercial, Reçu de Loyer ou Relevé de Compte.'
+          description: 'Bail Habitation, Bail Commercial, Quittance de loyer ou Relevé de Compte.'
         },
         {
           key: 'status',
@@ -172,7 +173,7 @@ const entries: HelpEntry[] = [
     summary:
       "Un modèle se prépare dans Word : vous écrivez votre document comme d'habitude et vous placez des variables aux endroits à remplir automatiquement.",
     purpose:
-      'Les variables permettent à un même modèle de servir pour tous vos baux, reçus ou relevés : à chaque génération, elles sont remplacées par les informations du bail ou du paiement concerné.',
+      'Les variables permettent à un même modèle de servir pour tous vos baux, quittances ou relevés : à chaque génération, elles sont remplacées par les informations du bail ou du paiement concerné.',
     steps: [
       {
         title: 'Composer le document dans Word',
@@ -231,7 +232,7 @@ const entries: HelpEntry[] = [
     steps: [
       {
         title: 'Choisir le type de document',
-        detail: 'Bail Habitation (proposé au départ), Bail Commercial, Reçu de Loyer ou Relevé de Compte.'
+        detail: 'Bail Habitation (proposé au départ), Bail Commercial, Quittance de loyer ou Relevé de Compte.'
       },
       {
         title: 'Donner un nom',
@@ -294,8 +295,9 @@ const entries: HelpEntry[] = [
         },
         {
           value: 'RENT_RECEIPT',
-          label: 'Reçu de Loyer',
-          description: "Le reçu (quittance) d'un paiement encaissé. Chaque reçu généré reçoit son propre numéro."
+          label: 'Quittance de loyer',
+          description:
+            "La quittance d'un paiement de loyer encaissé. Chaque quittance générée reçoit son propre numéro."
         },
         {
           value: 'RENT_STATEMENT',
@@ -305,7 +307,7 @@ const entries: HelpEntry[] = [
       ]
     },
     consequences: [
-      "Un modèle n'est proposé que pour les documents de son type : un modèle de reçu ne peut pas servir à produire un contrat.",
+      "Un modèle n'est proposé que pour les documents de son type : un modèle de quittance ne peut pas servir à produire un contrat.",
       'Chaque type a son propre modèle par défaut.'
     ],
     faq: [
@@ -332,6 +334,7 @@ const entries: HelpEntry[] = [
       'bail habitation',
       'bail commercial',
       'reçu de loyer',
+      'quittance de loyer',
       'relevé de compte',
       'quittance'
     ]
@@ -394,7 +397,7 @@ const entries: HelpEntry[] = [
         a: "Saisissez les valeurs à la main : le message l'indique et la génération reste possible."
       },
       {
-        q: 'Puis-je personnaliser les modèles Word des baux et reçus ?',
+        q: 'Puis-je personnaliser les modèles Word des baux et quittances ?',
         a: "Oui, depuis les modèles de documents de l'agence : voir la fiche liée ci-dessous."
       }
     ],

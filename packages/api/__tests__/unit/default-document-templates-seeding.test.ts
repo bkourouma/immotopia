@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -6,6 +7,7 @@ const mockPrisma = {
   user: { findFirst: jest.fn(), create: jest.fn() },
   documentTemplate: {
     findFirst: jest.fn(),
+    findMany: jest.fn(),
     count: jest.fn(),
     update: jest.fn(),
     updateMany: jest.fn()
@@ -25,9 +27,11 @@ jest.mock('../../src/utils/assets-paths', () => ({
 }));
 
 import {
+  DEFAULT_TEMPLATES,
   decideSeedAction,
   ensureTenantDefaultDocumentTemplates,
   MissingSuperAdminError,
+  refreshTenantDefaultDocumentTemplates,
   seedDefaultDocumentTemplates
 } from '../../src/services/default-document-templates-seeding';
 
@@ -173,5 +177,180 @@ describe('ensureTenantDefaultDocumentTemplates', () => {
     const report = await ensureTenantDefaultDocumentTemplates('t1', { dryRun: true });
     expect(report.created).toHaveLength(4);
     expect(mockUpload).not.toHaveBeenCalled();
+  });
+});
+describe('nom et fichier de la quittance de loyer livrée', () => {
+  it('le modèle livré se nomme « Quittance de loyer (Par défaut) » et garde le type RENT_RECEIPT', () => {
+    const config = DEFAULT_TEMPLATES.find(item => item.type === 'RENT_RECEIPT');
+    expect(config?.name).toBe('Quittance de loyer (Par défaut)');
+    expect(config?.previousNames).toEqual(['Reçu de Loyer (Par défaut)']);
+    expect(config?.filename).toBe('RENT_RECEIPT.docx');
+    expect(config?.legacyFilename).toBe('Reçu_Loyer.docx');
+  });
+
+  it('chaque nom livré garde le suffixe « (Par défaut) »', () => {
+    for (const config of DEFAULT_TEMPLATES) expect(config.name.endsWith('(Par défaut)')).toBe(true);
+  });
+});
+
+describe('seedDefaultDocumentTemplates --refresh : modèle global déjà semé', () => {
+  const log = jest.fn();
+  const refresh = { refresh: true, force: false };
+  const shippedReceiptHash = createHash('sha256')
+    .update(fs.readFileSync(path.resolve(__dirname, '../../../../assets/modeles_standard/recu_loyer.docx')))
+    .digest('hex');
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockWriteDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tpl-seed-refresh-'));
+  });
+
+  const mockGlobals = (receipt: { name: string; hash: string }) =>
+    mockPrisma.documentTemplate.findFirst.mockImplementation(async ({ where }: { where: { doc_type: string } }) =>
+      where.doc_type === 'RENT_RECEIPT'
+        ? { id: 'g-receipt', name: receipt.name, tenant_id: null, is_default: true, file_hash_sha256: receipt.hash }
+        : { id: 'g-other', name: 'x', tenant_id: null, is_default: true, file_hash_sha256: 'perso' }
+    );
+
+  it('ancien fichier livré sous l’ancien nom : fichier remplacé ET nom mis à jour', async () => {
+    mockGlobals({
+      name: 'Reçu de Loyer (Par défaut)',
+      hash: '1d401fe59f160f9897ccaffe3d1860b4621848c762b4fa00e14ecb1d3eff64eb'
+    });
+
+    const report = await seedDefaultDocumentTemplates(refresh, log);
+
+    expect(report.refreshed).toEqual(['RENT_RECEIPT']);
+    const call = mockPrisma.documentTemplate.update.mock.calls.find(([arg]) => arg.where.id === 'g-receipt');
+    expect(call?.[0].data).toEqual(
+      expect.objectContaining({
+        file_hash_sha256: shippedReceiptHash,
+        name: 'Quittance de loyer (Par défaut)',
+        version: { increment: 1 }
+      })
+    );
+  });
+
+  it('ancien fichier livré sous un nom personnalisé : fichier remplacé, nom conservé', async () => {
+    mockGlobals({ name: 'Mon modèle', hash: '1d401fe59f160f9897ccaffe3d1860b4621848c762b4fa00e14ecb1d3eff64eb' });
+
+    await seedDefaultDocumentTemplates(refresh, log);
+
+    const call = mockPrisma.documentTemplate.update.mock.calls.find(([arg]) => arg.where.id === 'g-receipt');
+    expect(call?.[0].data).not.toHaveProperty('name');
+  });
+
+  it('modèle global personnalisé (empreinte inconnue) : intact', async () => {
+    mockGlobals({ name: 'Reçu de Loyer (Par défaut)', hash: 'perso' });
+
+    const report = await seedDefaultDocumentTemplates(refresh, log);
+
+    expect(report.refreshed).toEqual([]);
+    expect(mockPrisma.documentTemplate.update).not.toHaveBeenCalled();
+  });
+
+  it('sans --refresh : rien n’est modifié', async () => {
+    mockGlobals({
+      name: 'Reçu de Loyer (Par défaut)',
+      hash: '1d401fe59f160f9897ccaffe3d1860b4621848c762b4fa00e14ecb1d3eff64eb'
+    });
+
+    await seedDefaultDocumentTemplates(insertOnly, log);
+
+    expect(mockPrisma.documentTemplate.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('refreshTenantDefaultDocumentTemplates : copies par défaut des agences', () => {
+  const OLD_SHIPPED = '1d401fe59f160f9897ccaffe3d1860b4621848c762b4fa00e14ecb1d3eff64eb';
+  const LEGACY_SHIPPED = 'c109f874963385c7a4f703247149e99ca8957d8cf765481d2cf6c72c278ca592';
+  const shippedReceiptHash = createHash('sha256')
+    .update(fs.readFileSync(path.resolve(__dirname, '../../../../assets/modeles_standard/recu_loyer.docx')))
+    .digest('hex');
+  const types = ['RENT_RECEIPT'] as const;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockWriteDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tpl-tenant-refresh-'));
+  });
+
+  it('copie intacte sous l’ancien nom : fichier ET nom mis à jour, dans l’agence seulement', async () => {
+    mockPrisma.documentTemplate.findMany.mockResolvedValue([
+      { id: 'c1', name: 'Reçu de Loyer (Par défaut)', file_hash_sha256: OLD_SHIPPED }
+    ]);
+
+    const report = await refreshTenantDefaultDocumentTemplates('t1', { types });
+
+    expect(report.refreshed).toEqual(['RENT_RECEIPT']);
+    expect(mockPrisma.documentTemplate.findMany.mock.calls[0][0].where).toEqual(
+      expect.objectContaining({ tenant_id: 't1', doc_type: 'RENT_RECEIPT', status: { not: 'DELETED' } })
+    );
+    const [arg] = mockPrisma.documentTemplate.update.mock.calls[0];
+    expect(arg.where).toEqual({ id: 'c1', tenant_id: 't1' });
+    expect(arg.data).toEqual(
+      expect.objectContaining({
+        name: 'Quittance de loyer (Par défaut)',
+        file_hash_sha256: shippedReceiptHash,
+        version: { increment: 1 }
+      })
+    );
+    expect(arg.data.storage_path.startsWith(path.join(mockWriteDir, 'tenants', 't1'))).toBe(true);
+    expect(fs.existsSync(arg.data.storage_path)).toBe(true);
+  });
+
+  it('ancien fichier livré antérieur au modèle standard (Reçu_Loyer.docx) : remplacé aussi', async () => {
+    mockPrisma.documentTemplate.findMany.mockResolvedValue([
+      { id: 'c1', name: 'Reçu de Loyer (Par défaut)', file_hash_sha256: LEGACY_SHIPPED }
+    ]);
+    const report = await refreshTenantDefaultDocumentTemplates('t1', { types });
+    expect(report.refreshed).toEqual(['RENT_RECEIPT']);
+  });
+
+  it('modèle personnalisé (fichier modifié) : ni fichier ni nom, même sous l’ancien nom', async () => {
+    mockPrisma.documentTemplate.findMany.mockResolvedValue([
+      { id: 'c1', name: 'Reçu de Loyer (Par défaut)', file_hash_sha256: 'fichier-de-l-agence' }
+    ]);
+
+    const report = await refreshTenantDefaultDocumentTemplates('t1', { types });
+
+    expect(report.unchanged).toEqual(['RENT_RECEIPT']);
+    expect(mockPrisma.documentTemplate.update).not.toHaveBeenCalled();
+  });
+
+  it('fichier déjà à jour sous l’ancien nom : nom seul ; déjà tout à jour : rien (idempotent)', async () => {
+    mockPrisma.documentTemplate.findMany.mockResolvedValue([
+      { id: 'c1', name: 'Reçu de Loyer (Par défaut)', file_hash_sha256: shippedReceiptHash }
+    ]);
+    const first = await refreshTenantDefaultDocumentTemplates('t1', { types });
+    expect(first.renamed).toEqual(['RENT_RECEIPT']);
+    expect(mockPrisma.documentTemplate.update.mock.calls[0][0].data).toEqual({
+      name: 'Quittance de loyer (Par défaut)'
+    });
+
+    mockPrisma.documentTemplate.update.mockClear();
+    mockPrisma.documentTemplate.findMany.mockResolvedValue([
+      { id: 'c1', name: 'Quittance de loyer (Par défaut)', file_hash_sha256: shippedReceiptHash }
+    ]);
+    const second = await refreshTenantDefaultDocumentTemplates('t1', { types });
+    expect(second.unchanged).toEqual(['RENT_RECEIPT']);
+    expect(mockPrisma.documentTemplate.update).not.toHaveBeenCalled();
+  });
+
+  it('dryRun : annonce sans écrire ; un type non demandé n’est jamais lu', async () => {
+    mockPrisma.documentTemplate.findMany.mockResolvedValue([
+      { id: 'c1', name: 'Reçu de Loyer (Par défaut)', file_hash_sha256: OLD_SHIPPED }
+    ]);
+
+    const report = await refreshTenantDefaultDocumentTemplates('t1', { types, dryRun: true });
+
+    expect(report.refreshed).toEqual(['RENT_RECEIPT']);
+    expect(mockPrisma.documentTemplate.update).not.toHaveBeenCalled();
+    expect(mockPrisma.documentTemplate.findMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('une erreur de lecture sur un type est signalée sans lever', async () => {
+    mockPrisma.documentTemplate.findMany.mockRejectedValue(new Error('base indisponible'));
+    const report = await refreshTenantDefaultDocumentTemplates('t1', { types });
+    expect(report.errors).toEqual(['RENT_RECEIPT']);
   });
 });

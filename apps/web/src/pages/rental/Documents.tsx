@@ -60,8 +60,8 @@ interface DocumentsProps {
 const TYPE_LABELS: Record<string, string> = localizedRecord(() => ({
   LEASE_CONTRACT: t('Contrat de bail'),
   LEASE_ADDENDUM: t('Avenant'),
-  RENT_RECEIPT: t('Reçu de loyer'),
-  RENT_QUITTANCE: t('Quittance de loyer'),
+  RENT_RECEIPT: t('Quittance de loyer'),
+  RENT_QUITTANCE: t('Quittance'),
   DEPOSIT_RECEIPT: t('Reçu de dépôt'),
   STATEMENT: t('Relevé'),
   OTHER: t('Autre')

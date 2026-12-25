@@ -39,7 +39,7 @@ interface DocumentTemplate {
 const DOC_TYPES = [
   { value: 'LEASE_HABITATION', label: translate('Bail Habitation') },
   { value: 'LEASE_COMMERCIAL', label: translate('Bail Commercial') },
-  { value: 'RENT_RECEIPT', label: translate('Reçu de Loyer') },
+  { value: 'RENT_RECEIPT', label: translate('Quittance de loyer') },
   { value: 'RENT_STATEMENT', label: translate('Relevé de Compte') }
 ];
 
@@ -86,7 +86,7 @@ export function DocumentTemplates() {
   const { message } = App.useApp();
 
   const { tenantId } = useParams<{ tenantId: string }>();
-  // Les quatre types de modèles (baux, reçus, relevés) relèvent de la gestion locative.
+  // Les quatre types de modèles (baux, quittances, relevés) relèvent de la gestion locative.
   const rentalIncluded = useAgencyFeatures(tenantId).has('RENTAL');
   const [templates, setTemplates] = useState<DocumentTemplate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -424,7 +424,7 @@ export function DocumentTemplates() {
             showIcon
             message={translate('Ces modèles servent à la gestion locative')}
             description={translate(
-              "Les modèles de baux, de reçus de loyer et de relevés ne sont utilisés que par la gestion locative, qui n'est pas comprise dans votre abonnement."
+              "Les modèles de baux, de quittances de loyer et de relevés ne sont utilisés que par la gestion locative, qui n'est pas comprise dans votre abonnement."
             )}
           />
         ) : null}
@@ -442,7 +442,7 @@ export function DocumentTemplates() {
                 </Title>
                 <Paragraph style={{ marginBottom: 8 }}>
                   {translate(
-                    'Créez vos propres modèles de contrats de bail, reçus et relevés en utilisant des variables dans un document Word (.docx).'
+                    'Créez vos propres modèles de contrats de bail, quittances de loyer et relevés en utilisant des variables dans un document Word (.docx).'
                   )}
                 </Paragraph>
                 <Space direction="vertical" size="small">

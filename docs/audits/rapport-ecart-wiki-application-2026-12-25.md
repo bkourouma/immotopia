@@ -5,6 +5,14 @@
 **Production** : non parcourue avec un compte. Elle est sur une version plus ancienne (`adaf37d7`, constat du 22/12).
 **Détail ligne par ligne** : [ecart-wiki-application-2026-12-25.tsv](ecart-wiki-application-2026-12-25.tsv).
 
+## Suite donnée (même jour, branche `orch/2026-12-25-ecarts-wiki`)
+
+Cette section remplace les totaux ci-dessous là où ils diffèrent. Le premier audit avait lu une version du wiki du 9 novembre (1 163 lignes) au lieu de celle de `main` (1 441). Un second passage, sur le code seul, a comparé les 280 lignes manquantes et les portails, le super-admin et les pages publiques.
+
+- **Construit** : les écrans et actions manquants des listes ci-dessous, plus le lien d'invitation (super-admin), le vote groupé par mandataire, les accès aux écrans des portails, le catalogue des offres et les dérogations de modules.
+- **Non construit** (le wiki le dit désormais) : annonces publiques, vitrine des agences, profil public et retrait d'agence, régions et communes, pièces jointes d'un ticket côté locataire, abonnements « v1 », réglages SMS.
+- **Non essayé dans un navigateur** : aucun des nouveaux écrans.
+
 ## Méthode
 
 1. Parcours Playwright en lecture seule : 73 entrées de menu, 124 pages, leurs onglets et une fiche par liste. Aucun bouton d'action cliqué. L'utilisateur s'est connecté lui-même.

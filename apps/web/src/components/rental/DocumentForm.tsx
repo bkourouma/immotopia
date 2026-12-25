@@ -69,7 +69,7 @@ export const DocumentForm: React.FC<DocumentFormProps> = ({
     return map[type] || 'RENT_RECEIPT';
   };
 
-  // Reçu : échéances du bail déjà (partiellement) payées, pour choisir celle que couvre le reçu.
+  // Quittance : échéances du bail déjà (partiellement) payées, pour choisir celle que couvre la quittance.
   // Sans choix, l'API prend le dernier paiement encaissé du bail.
   const [paidInstallments, setPaidInstallments] = useState<RentalInstallment[]>([]);
   const chooseReceiptInstallment = documentType === RentalDocumentType.RENT_RECEIPT && !!leaseId && !installmentId;
@@ -209,7 +209,7 @@ export const DocumentForm: React.FC<DocumentFormProps> = ({
           >
             <Select showSearch optionFilterProp="children">
               <Select.Option value={RentalDocumentType.LEASE_CONTRACT}>{translate('Contrat de bail')}</Select.Option>
-              <Select.Option value={RentalDocumentType.RENT_RECEIPT}>{translate('Reçu de loyer')}</Select.Option>
+              <Select.Option value={RentalDocumentType.RENT_RECEIPT}>{translate('Quittance de loyer')}</Select.Option>
               <Select.Option value={RentalDocumentType.STATEMENT}>{translate('Relevé')}</Select.Option>
             </Select>
           </Form.Item>
@@ -220,7 +220,7 @@ export const DocumentForm: React.FC<DocumentFormProps> = ({
             <Form.Item
               label={translate('Échéance couverte (optionnel)')}
               name="receiptInstallmentId"
-              extra={translate('Sans choix, le reçu porte sur le dernier paiement encaissé du bail.')}
+              extra={translate('Sans choix, la quittance porte sur le dernier paiement encaissé du bail.')}
             >
               <Select
                 allowClear

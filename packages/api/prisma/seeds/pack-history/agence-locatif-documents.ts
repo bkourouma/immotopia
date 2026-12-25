@@ -74,14 +74,14 @@ export function receiptLines(
   reference: string | null
 ): string[] {
   return [
-    `Reçu n° ${number}`,
+    `Quittance n° ${number}`,
     `Date de règlement : ${dateFr(paidAt)}`,
     '',
     `Reçu de ${lease.renterName} la somme de ${fcfa(amount)} au titre de ${period}.`,
     `Bail ${lease.number} — ${lease.propertyTitle}.`,
     `Mode de règlement : ${method}${reference ? ` (réf. ${reference})` : ''}.`,
     '',
-    'Ce reçu ne vaut quittance que pour les sommes effectivement encaissées.'
+    'Cette quittance ne vaut que pour les sommes effectivement encaissées.'
   ];
 }
 
@@ -301,12 +301,12 @@ export async function seedRentalDocuments(base: LocatifBase): Promise<void> {
       p.psp_reference
     );
     if (pairs < 3 && receiptCandidates.indexOf(p) % 70 === 20) {
-      // Reçu corrigé : l'ancienne révision est remplacée.
+      // Quittance corrigée : l'ancienne révision est remplacée.
       const replacementId = await put({
         ...common,
         number: `${number}-R2`,
-        title: `Reçu de loyer — ${period} (révision 2)`,
-        lines: [...lines, 'Reçu corrigé : remplace la révision 1 (référence du règlement rectifiée).'],
+        title: `Quittance de loyer — ${period} (révision 2)`,
+        lines: [...lines, 'Quittance corrigée : remplace la révision 1 (référence du règlement rectifiée).'],
         revision: 2,
         metadata: { period, amount: Number(p.amount) }
       });
@@ -314,7 +314,7 @@ export async function seedRentalDocuments(base: LocatifBase): Promise<void> {
         ...common,
         status: RentalDocumentStatus.SUPERSEDED,
         number,
-        title: `Reçu de loyer — ${period}`,
+        title: `Quittance de loyer — ${period}`,
         lines,
         supersededById: replacementId,
         metadata: { period, amount: Number(p.amount) }
@@ -327,9 +327,9 @@ export async function seedRentalDocuments(base: LocatifBase): Promise<void> {
         ...common,
         status: RentalDocumentStatus.VOID,
         number,
-        title: `Reçu de loyer — ${period} (annulé)`,
-        description: 'Reçu annulé : émis en double sur le même règlement.',
-        lines: [...lines, 'ANNULÉ : émis en double.'],
+        title: `Quittance de loyer — ${period} (annulée)`,
+        description: 'Quittance annulée : émise en double sur le même règlement.',
+        lines: [...lines, 'ANNULÉE : émise en double.'],
         metadata: { period, amount: Number(p.amount) }
       });
       voids += 1;
@@ -338,7 +338,7 @@ export async function seedRentalDocuments(base: LocatifBase): Promise<void> {
     await put({
       ...common,
       number,
-      title: `Reçu de loyer — ${period}`,
+      title: `Quittance de loyer — ${period}`,
       lines,
       metadata: { period, amount: Number(p.amount) }
     });

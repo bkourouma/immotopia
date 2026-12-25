@@ -1,12 +1,13 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { createHash } from 'crypto';
-import { DocumentTemplateStatus, DocumentType } from '@prisma/client';
+import { DocumentTemplateStatus, DocumentType, type Prisma } from '@prisma/client';
 import { prisma } from '../utils/database';
 import { logger } from '../utils/logger';
 import { getShippedAssetsRoot, getShippedTemplatesDir, getTemplatesWriteDir } from '../utils/assets-paths';
 import { standardTemplateForDocType } from '../lib/documents/docx-standard-templates';
 import {
+  decideTemplateCopyUpdate,
   decideTemplateRefresh,
   PREVIOUS_SHIPPED_HASHES,
   type ExistingDefaultTemplate
@@ -15,7 +16,7 @@ import { extractPlaceholders, uploadTemplate } from './document-template-service
 
 /**
  * Semis des modèles de documents globaux par défaut (bail habitation, bail
- * commercial, reçu de loyer, relevé locatif).
+ * commercial, quittance de loyer, relevé locatif).
  *
  * Utilisable en production dans le conteneur de l'API (pas de ts-node) :
  *   docker exec immotopia-prod-api node dist/scripts/seed-default-document-templates.js
@@ -55,6 +56,8 @@ export interface DefaultTemplateConfig {
   filename: string;
   legacyFilename: string;
   name: string;
+  /** Anciens noms livrés : une copie qui porte encore l'un d'eux (et seulement lui) est renommée. */
+  previousNames?: readonly string[];
 }
 
 export const DEFAULT_TEMPLATES: readonly DefaultTemplateConfig[] = [
@@ -74,7 +77,8 @@ export const DEFAULT_TEMPLATES: readonly DefaultTemplateConfig[] = [
     type: DocumentType.RENT_RECEIPT,
     filename: 'RENT_RECEIPT.docx',
     legacyFilename: 'Reçu_Loyer.docx',
-    name: 'Reçu de Loyer (Par défaut)'
+    name: 'Quittance de loyer (Par défaut)',
+    previousNames: ['Reçu de Loyer (Par défaut)']
   },
   {
     type: DocumentType.RENT_STATEMENT,
@@ -104,6 +108,14 @@ export class MissingSuperAdminError extends Error {
     );
     this.name = 'MissingSuperAdminError';
   }
+}
+
+/** Empreintes des versions livrées auparavant pour ce modèle (fichier standard et ancien fichier). */
+export function previousShippedHashesFor(config: DefaultTemplateConfig): string[] {
+  return [
+    ...(PREVIOUS_SHIPPED_HASHES[config.legacyFilename] ?? []),
+    ...(PREVIOUS_SHIPPED_HASHES[config.filename] ?? [])
+  ];
 }
 
 /** Fichier livré pour un type : modèle standard, puis ancien fichier de `assets/modeles_documents/`. */
@@ -140,6 +152,7 @@ interface PlannedItem {
   buffer: Buffer;
   hash: string;
   existingId?: string;
+  existingName?: string;
 }
 
 export async function seedDefaultDocumentTemplates(
@@ -163,14 +176,11 @@ export async function seedDefaultDocumentTemplates(
           is_default: true,
           status: DocumentTemplateStatus.ACTIVE
         },
-        select: { id: true, tenant_id: true, is_default: true, file_hash_sha256: true }
+        select: { id: true, name: true, tenant_id: true, is_default: true, file_hash_sha256: true }
       });
-      const previous = [
-        ...(PREVIOUS_SHIPPED_HASHES[config.legacyFilename] ?? []),
-        ...(PREVIOUS_SHIPPED_HASHES[config.filename] ?? [])
-      ];
+      const previous = previousShippedHashesFor(config);
       const action = decideSeedAction(existing, hash, previous, options);
-      plan.push({ config, action, buffer, hash, existingId: existing?.id });
+      plan.push({ config, action, buffer, hash, existingId: existing?.id, existingName: existing?.name });
     } catch (error) {
       report.errors.push(config.type);
       log(`Erreur pour ${config.type} : ${errMsg(error)}`);
@@ -216,7 +226,9 @@ export async function seedDefaultDocumentTemplates(
             file_size: item.buffer.length,
             file_hash_sha256: item.hash,
             placeholders,
-            version: { increment: 1 }
+            version: { increment: 1 },
+            // Un modèle global resté sous l'ancien nom livré prend le nom actuel ; un autre nom est conservé.
+            ...(item.existingName && config.previousNames?.includes(item.existingName) ? { name: config.name } : {})
           }
         });
         log(`Rafraîchi ${config.type} : fichier livré remplacé.`);
@@ -305,6 +317,103 @@ export async function ensureTenantDefaultDocumentTemplates(
     } catch (error) {
       report.errors.push(config.type);
       logger.warn("Modèles par défaut de l'agence : échec pour un type", {
+        tenantId,
+        docType: config.type,
+        error: errMsg(error)
+      });
+    }
+  }
+  return report;
+}
+
+export interface RefreshTenantTemplatesOptions {
+  /** Types à mettre à jour (ex. RENT_RECEIPT) ; tout autre type est laissé intact. */
+  types: readonly DocumentType[];
+  /** N'écrit rien : liste seulement ce qui serait mis à jour. */
+  dryRun?: boolean;
+}
+
+export interface RefreshTenantTemplatesReport {
+  /** Fichier remplacé (et nom mis à jour s'il portait l'ancien nom livré). */
+  refreshed: DocumentType[];
+  /** Nom seul mis à jour (le fichier était déjà le fichier livré). */
+  renamed: DocumentType[];
+  /** Copies laissées intactes : à jour, personnalisées ou sans copie. */
+  unchanged: DocumentType[];
+  errors: DocumentType[];
+}
+
+/**
+ * Met à jour les COPIES de modèles livrés d'une agence quand le fichier ou le nom
+ * livré a changé. Une copie n'est modifiée que si son fichier est IDENTIQUE à une
+ * version livrée (fichier actuel ou empreinte de `PREVIOUS_SHIPPED_HASHES`) : un
+ * modèle personnalisé (empreinte inconnue) n'est touché ni dans son fichier ni dans
+ * son nom. Les documents déjà émis ne sont pas réécrits (ils gardent leur contenu).
+ * Idempotent. Une erreur sur un type est journalisée et les autres continuent.
+ * Toute lecture/écriture est filtrée par `tenantId`.
+ */
+export async function refreshTenantDefaultDocumentTemplates(
+  tenantId: string,
+  options: RefreshTenantTemplatesOptions
+): Promise<RefreshTenantTemplatesReport> {
+  const report: RefreshTenantTemplatesReport = { refreshed: [], renamed: [], unchanged: [], errors: [] };
+
+  for (const config of DEFAULT_TEMPLATES.filter(item => options.types.includes(item.type))) {
+    try {
+      const filePath = await findShippedFile(config);
+      if (!filePath) throw new Error(`fichier livré introuvable (${config.legacyFilename})`);
+      const buffer = await fs.readFile(filePath);
+      const shippedHash = createHash('sha256').update(buffer).digest('hex');
+      const previousHashes = previousShippedHashesFor(config);
+      const rows = await prisma.documentTemplate.findMany({
+        where: { tenant_id: tenantId, doc_type: config.type, status: { not: DocumentTemplateStatus.DELETED } },
+        select: { id: true, name: true, file_hash_sha256: true },
+        orderBy: { created_at: 'asc' }
+      });
+      let touched = false;
+      for (const row of rows) {
+        const decision = decideTemplateCopyUpdate(
+          row,
+          shippedHash,
+          previousHashes,
+          config.name,
+          config.previousNames ?? []
+        );
+        if (!decision.replaceFile && !decision.newName) continue;
+        touched = true;
+        if (decision.replaceFile) report.refreshed.push(config.type);
+        else report.renamed.push(config.type);
+        if (options.dryRun) continue;
+
+        const data: Prisma.DocumentTemplateUncheckedUpdateInput = {};
+        if (decision.newName) data.name = decision.newName;
+        if (decision.replaceFile) {
+          const storedFilename = `${config.type}_${Date.now()}.docx`;
+          const storageDir = path.join(getTemplatesWriteDir(), 'tenants', tenantId);
+          await fs.mkdir(storageDir, { recursive: true });
+          const storagePath = path.join(storageDir, storedFilename);
+          await fs.writeFile(storagePath, buffer);
+          let placeholders: string[] = [];
+          try {
+            placeholders = await extractPlaceholders(storagePath);
+          } catch {
+            // un modèle sans champ reste utilisable
+          }
+          Object.assign(data, {
+            stored_filename: storedFilename,
+            storage_path: storagePath,
+            file_size: buffer.length,
+            file_hash_sha256: shippedHash,
+            placeholders,
+            version: { increment: 1 }
+          });
+        }
+        await prisma.documentTemplate.update({ where: { id: row.id, tenant_id: tenantId }, data });
+      }
+      if (!touched) report.unchanged.push(config.type);
+    } catch (error) {
+      report.errors.push(config.type);
+      logger.warn("Mise à jour des modèles par défaut de l'agence : échec pour un type", {
         tenantId,
         docType: config.type,
         error: errMsg(error)

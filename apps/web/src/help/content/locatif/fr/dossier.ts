@@ -297,7 +297,7 @@ const entries: HelpEntry[] = [
     kind: 'section',
     title: 'Documents du bail',
     summary:
-      'Cet onglet réunit les documents produits pour le bail : contrat, reçus de loyer, relevés. Vous pouvez en générer de nouveaux, les télécharger et les régénérer.',
+      'Cet onglet réunit les documents produits pour le bail : contrat, quittances de loyer, relevés. Vous pouvez en générer de nouveaux, les télécharger et les régénérer.',
     purpose:
       'Chaque document est préparé à partir des données du bail et d’un modèle de document, puis conservé ici pour être téléchargé au format Word. Le locataire et le propriétaire concernés retrouvent aussi les documents non annulés dans leur espace.',
     steps: [
@@ -319,7 +319,7 @@ const entries: HelpEntry[] = [
     faq: [
       {
         q: 'Où trouver une « Quittance de loyer » ?',
-        a: 'Ce type existe dans la liste et dans le filtre « Type », mais ce formulaire ne sait pas le générer. Le document que vous pouvez produire ici pour un paiement est le « Reçu de loyer ».'
+        a: 'Ce type existe dans la liste et dans le filtre « Type », mais ce formulaire ne sait pas le générer. Le document que vous pouvez produire ici pour un paiement est la « Quittance de loyer ».'
       },
       {
         q: 'Que fait « Régénérer » ?',
@@ -339,7 +339,18 @@ const entries: HelpEntry[] = [
       { label: 'Générer un document', helpId: 'locatif.documents.generer' },
       { label: 'Fiche d’un bail', helpId: 'locatif.baux.fiche' }
     ],
-    keywords: ['documents', 'contrat', 'reçu', 'quittance', 'relevé', 'télécharger', 'word', 'générer', 'régénérer']
+    keywords: [
+      'documents',
+      'contrat',
+      'reçu',
+      'quittance',
+      'quittance de loyer',
+      'relevé',
+      'télécharger',
+      'word',
+      'générer',
+      'régénérer'
+    ]
   },
   {
     id: 'locatif.documents.tableau',
@@ -378,7 +389,7 @@ const entries: HelpEntry[] = [
         }
       ],
       notes: [
-        'Types possibles : « Contrat de bail », « Avenant », « Reçu de loyer », « Quittance de loyer », « Reçu de dépôt », « Relevé » et « Autre ». Seuls « Contrat de bail », « Reçu de loyer » et « Relevé » se génèrent depuis cet onglet.',
+        'Types possibles : « Contrat de bail », « Avenant », « Quittance de loyer », « Quittance », « Reçu de dépôt », « Relevé » et « Autre ». Seuls « Contrat de bail », « Quittance de loyer » et « Relevé » se génèrent depuis cet onglet.',
         'Le bouton d’export enregistre tous les documents qui correspondent à vos filtres, pas seulement la page affichée.'
       ]
     },
@@ -401,13 +412,13 @@ const entries: HelpEntry[] = [
     kind: 'section',
     title: 'Générer un document',
     summary:
-      'Le formulaire « Générer un document » prépare un contrat de bail, un reçu de loyer ou un relevé à partir des données du bail et d’un modèle.',
+      'Le formulaire « Générer un document » prépare un contrat de bail, une quittance de loyer ou un relevé à partir des données du bail et d’un modèle.',
     purpose:
       'Vous choisissez le type, éventuellement un modèle, puis le document est créé tout de suite et ajouté à la liste.',
     howToRead: {
       notes: [
         '« Contrat de bail » : le modèle habitation ou commercial est choisi d’après le type du bien (bureau, boutique et entrepôt donnent un contrat commercial).',
-        '« Reçu de loyer » : il porte sur le dernier paiement encaissé du bail. S’il n’y a aucun paiement encaissé, la génération est refusée.',
+        '« Quittance de loyer » : elle porte sur le dernier paiement encaissé du bail. S’il n’y a aucun paiement encaissé, la génération est refusée.',
         '« Relevé » : il faut indiquer « Début de la période » et « Fin de la période » ; la fin ne peut pas précéder le début.',
         '« Template (optionnel) » liste les modèles actifs du type choisi, le modèle par défaut est présélectionné. S’il n’y en a aucun, le modèle par défaut de l’agence est utilisé.'
       ]
@@ -416,7 +427,7 @@ const entries: HelpEntry[] = [
       { title: 'Ouvrir le formulaire', detail: 'Cliquez sur « Générer un document ».' },
       {
         title: 'Choisir le type',
-        detail: 'Dans « Type de document » : « Contrat de bail », « Reçu de loyer » ou « Relevé ».'
+        detail: 'Dans « Type de document » : « Contrat de bail », « Quittance de loyer » ou « Relevé ».'
       },
       { title: 'Relevé : donner la période', detail: 'Renseignez « Début de la période » et « Fin de la période ».' },
       {
@@ -449,7 +460,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Pourquoi le choix « Quittance de loyer » n’est-il pas proposé ?',
-        a: 'Seuls trois types ont un modèle de génération : « Contrat de bail », « Reçu de loyer » et « Relevé ».'
+        a: 'Seuls trois types ont un modèle de génération : « Contrat de bail », « Quittance de loyer » et « Relevé ».'
       }
     ],
     permissions: { feature: 'RENTAL', note: 'Demande le droit « Générer des documents location ».' },
@@ -457,7 +468,16 @@ const entries: HelpEntry[] = [
       { label: 'Documents du bail', helpId: 'locatif.documents.liste' },
       { label: 'Signatures électroniques', helpId: 'locatif.signatures.liste' }
     ],
-    keywords: ['générer', 'contrat de bail', 'reçu de loyer', 'relevé', 'modèle', 'template', 'quittance']
+    keywords: [
+      'générer',
+      'contrat de bail',
+      'reçu de loyer',
+      'quittance de loyer',
+      'relevé',
+      'modèle',
+      'template',
+      'quittance'
+    ]
   },
 
   // ---------------------------------------------------------------------------

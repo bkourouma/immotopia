@@ -40,7 +40,7 @@ export const STANDARD_TEMPLATES: readonly StandardTemplateInfo[] = [
     label: 'Contrat de bail à usage commercial',
     docType: 'LEASE_COMMERCIAL'
   },
-  { key: 'recu_loyer', fileName: 'recu_loyer.docx', label: 'Reçu de loyer', docType: 'RENT_RECEIPT' },
+  { key: 'recu_loyer', fileName: 'recu_loyer.docx', label: 'Quittance de loyer', docType: 'RENT_RECEIPT' },
   {
     key: 'releve_locatif',
     fileName: 'releve_locatif.docx',

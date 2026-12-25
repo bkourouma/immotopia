@@ -1,6 +1,6 @@
 /**
  * Outil d'exploitation : semis des modèles de documents globaux par défaut
- * (bail habitation / commercial, reçu de loyer, relevé locatif). Production :
+ * (bail habitation / commercial, quittance de loyer, relevé locatif). Production :
  *   docker exec immotopia-prod-api node dist/scripts/seed-default-document-templates.js
  *
  * Insert-only par défaut. `--refresh` remplace le fichier d'un ancien modèle
