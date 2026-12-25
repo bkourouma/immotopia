@@ -410,6 +410,14 @@ export async function listAllChargeCalls(
   return all;
 }
 
+/** Détail d'un appel de charges : lot et copropriétaire, règlements affectés, payé et reste dû. */
+export async function getChargeCall(tenantId: string, syndicId: string, chargeId: string): Promise<ChargeCall> {
+  const response = await apiClient.get<{ success: boolean; data: ChargeCall }>(
+    `/tenants/${tenantId}/syndics/${syndicId}/charges/${chargeId}`
+  );
+  return response.data.data;
+}
+
 export async function createChargeCall(
   tenantId: string,
   syndicId: string,
@@ -777,6 +785,65 @@ export async function createContract(
 ): Promise<MaintenanceContract> {
   const response = await apiClient.post<{ success: boolean; data: MaintenanceContract }>(
     `/tenants/${tenantId}/syndics/${syndicId}/contrats`,
+    data
+  );
+  return response.data.data;
+}
+
+export async function getContract(
+  tenantId: string,
+  syndicId: string,
+  contractId: string
+): Promise<MaintenanceContract> {
+  const response = await apiClient.get<{ success: boolean; data: MaintenanceContract }>(
+    `/tenants/${tenantId}/syndics/${syndicId}/contrats/${contractId}`
+  );
+  return response.data.data;
+}
+
+export async function updateContract(
+  tenantId: string,
+  syndicId: string,
+  contractId: string,
+  data: Partial<Omit<CreateMaintenanceContractRequest, 'endDate' | 'annualAmount'>> & {
+    endDate?: string | null;
+    annualAmount?: number | null;
+    status?: MaintenanceContract['status'];
+  }
+): Promise<MaintenanceContract> {
+  const response = await apiClient.patch<{ success: boolean; data: MaintenanceContract }>(
+    `/tenants/${tenantId}/syndics/${syndicId}/contrats/${contractId}`,
+    data
+  );
+  return response.data.data;
+}
+
+export async function deleteContract(tenantId: string, syndicId: string, contractId: string): Promise<void> {
+  await apiClient.delete(`/tenants/${tenantId}/syndics/${syndicId}/contrats/${contractId}`);
+}
+
+/** Rattachement d'un contrat à la copropriété (périmètre et ligne de budget facultatifs). */
+export interface SyndicContractLink {
+  id: string;
+  maintenanceContractId: string;
+  scope?: string | null;
+  budgetLineItemId?: string | null;
+}
+
+export async function listContractLinks(tenantId: string, syndicId: string): Promise<SyndicContractLink[]> {
+  const response = await apiClient.get<{ success: boolean; data: SyndicContractLink[] }>(
+    `/tenants/${tenantId}/syndics/${syndicId}/contrats`
+  );
+  return response.data.data ?? [];
+}
+
+export async function linkContract(
+  tenantId: string,
+  syndicId: string,
+  data: { maintenanceContractId: string; scope?: string; budgetLineItemId?: string }
+): Promise<SyndicContractLink> {
+  const response = await apiClient.post<{ success: boolean; data: SyndicContractLink }>(
+    `/tenants/${tenantId}/syndics/${syndicId}/contracts/link`,
     data
   );
   return response.data.data;
@@ -1475,7 +1542,8 @@ export async function updateLotOwnerProfile(
   tenantId: string,
   syndicId: string,
   ownerProfileId: string,
-  data: Partial<CreateLotOwnerProfileRequest>
+  // `ownedUntil: null` efface la date de fin (contrat du PATCH).
+  data: Partial<Omit<CreateLotOwnerProfileRequest, 'ownedUntil'>> & { ownedUntil?: string | null }
 ): Promise<LotOwnerProfile> {
   const response = await apiClient.patch<{ success: boolean; data: LotOwnerProfile }>(
     `/tenants/${tenantId}/syndics/${syndicId}/profils/proprietaires/${ownerProfileId}`,
@@ -1557,13 +1625,29 @@ export async function updateLotTenantProfile(
   tenantId: string,
   syndicId: string,
   tenantProfileId: string,
-  data: Partial<CreateLotTenantProfileRequest>
+  // `tenantUntil: null` efface la date de sortie (contrat du PATCH).
+  data: Partial<Omit<CreateLotTenantProfileRequest, 'tenantUntil'>> & { tenantUntil?: string | null }
 ): Promise<LotTenantProfile> {
   const response = await apiClient.patch<{ success: boolean; data: LotTenantProfile }>(
     `/tenants/${tenantId}/syndics/${syndicId}/profils/locataires/${tenantProfileId}`,
     data
   );
   return response.data.data;
+}
+
+/** Rattache une demande de maintenance à la copropriété (une demande ne se rattache qu'une fois). */
+export async function linkSyndicMaintenanceRequest(
+  tenantId: string,
+  syndicId: string,
+  data: {
+    maintenanceRequestId: string;
+    lotId?: string;
+    isCommonArea?: boolean;
+    costImputation?: 'SYNDICATE' | 'LOT_OWNER' | 'LOT_TENANT' | 'MIXED';
+    imputationDetail?: string;
+  }
+): Promise<void> {
+  await apiClient.post(`/tenants/${tenantId}/syndics/${syndicId}/incidents/link`, data);
 }
 
 export async function listSyndicIncidents(

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
-import { App, Card, Button, Modal, Form, Input, Space, Typography } from 'antd';
+import { App, Card, Button, Modal, Form, Input, Space, Typography, Empty } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import { HtmlCodeEditor } from '../../components/HtmlCodeEditor';
 import { newsletterService, type NewsletterTemplate } from '../../services/newsletter.service';
@@ -161,7 +161,19 @@ export function NewsletterTemplatesPage() {
             locale={
               local.isFiltered
                 ? undefined
-                : { emptyText: t('Aucun template. Créez-en un pour réutiliser une structure HTML dans vos campagnes.') }
+                : {
+                    emptyText: (
+                      <Empty
+                        description={t(
+                          'Aucun template. Créez-en un pour réutiliser une structure HTML dans vos campagnes.'
+                        )}
+                      >
+                        <Button type="primary" icon={<PlusOutlined />} onClick={handleOpenCreate}>
+                          {t('Nouveau template')}
+                        </Button>
+                      </Empty>
+                    )
+                  }
             }
           />
         </Card>

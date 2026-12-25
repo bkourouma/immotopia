@@ -266,10 +266,8 @@ export async function cancelPurchaseOrder(tenantId: string, orderId: string, rea
  * Rapproche (ou dérapproche, avec `purchaseOrderId: null`) une facture
  * fournisseur d'un bon de commande.
  *
- * Exposée ici parce que la route appartient au contrat réseau du lot 3, mais
- * **non câblée dans aucun écran de cet agent** : le geste de rapprochement
- * relève de l'écran de facture fournisseur (`pages/finance/FactureFournisseur.tsx`),
- * qui appartient au lot 2 et est hors du territoire assigné ici.
+ * Appelée depuis l'écran des factures fournisseurs
+ * (`components/finance/SupplierInvoicePurchaseOrderModal.tsx`).
  */
 export async function setPurchaseOrderForSupplierInvoice(
   tenantId: string,

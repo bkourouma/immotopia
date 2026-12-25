@@ -173,6 +173,8 @@ import {
 } from '../utils/idempotency';
 import { asyncHandler } from '../middleware/error-middleware';
 import { presentSyndicateLots } from '../lib/syndics/lot-owner';
+import { applyFieldModes } from '../lib/form-settings/apply';
+import { getEffectiveFieldModes } from '../lib/form-settings/service';
 import { buildMeetingMinutesDocx } from '../lib/syndics/minutes-generator';
 import {
   addAgendaItemGuarded,
@@ -1444,7 +1446,11 @@ export const updateContractHandler = asyncHandler(async (req: Request, res: Resp
   }
 
   const parsed = updateContractSchema.parse(req.body);
-  const contract = await updateMaintenanceContractByTenant(tenantId, syndicateId, contractId, parsed);
+  // Champs obligatoires de l'agence : appliques par le service seulement si dates, statut ou perimetre changent.
+  const contract = await updateMaintenanceContractByTenant(tenantId, syndicateId, contractId, parsed, async () => {
+    const modes = await getEffectiveFieldModes(tenantId, 'syndic.contrat-maintenance');
+    applyFieldModes({ ...parsed }, modes, { partial: true });
+  });
 
   res.json({
     success: true,

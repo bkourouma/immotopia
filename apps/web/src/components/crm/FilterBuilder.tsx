@@ -4,6 +4,7 @@ import type { ContactSearchFilters } from '../../services/contact-search.service
 import { t as translate } from '../../i18n/t';
 import { getContactRoleLabel, getContactStatusLabel, getMaturityLabel } from '../../utils/crm-utils';
 import type { FilterReferences } from './contact-search-filter-labels';
+import { SuggestionInput } from './SuggestionInput';
 
 interface FilterBuilderProps {
   initialFilters: Partial<ContactSearchFilters>;
@@ -11,6 +12,8 @@ interface FilterBuilderProps {
   onCancel: () => void;
   /** Communes, tags et collaborateurs, chargés une fois par l'écran de recherche. */
   references: FilterReferences;
+  /** Sans agence, les champs ville et quartier restent de simples saisies. */
+  tenantId?: string;
 }
 
 // Fonctions (et non des constantes de module) : les libellés suivent la langue active.
@@ -44,7 +47,7 @@ const borrowingOptions = () => [
   { value: 'UNKNOWN', label: translate('Inconnu') }
 ];
 
-export function FilterBuilder({ initialFilters, onApply, onCancel, references }: FilterBuilderProps) {
+export function FilterBuilder({ initialFilters, onApply, onCancel, references, tenantId }: FilterBuilderProps) {
   const { tags, users, communes } = references;
   const [filters, setFilters] = useState<Partial<ContactSearchFilters>>(initialFilters || {});
 
@@ -96,15 +99,19 @@ export function FilterBuilder({ initialFilters, onApply, onCancel, references }:
               filterOption={(input, opt) => (opt?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())}
               showSearch
             />
-            <Input
+            <SuggestionInput
+              tenantId={tenantId}
+              field="city"
               placeholder={translate('Ville')}
-              value={filters.city ?? ''}
-              onChange={e => update('city', e.target.value || undefined)}
+              value={filters.city}
+              onChange={v => update('city', v)}
             />
-            <Input
+            <SuggestionInput
+              tenantId={tenantId}
+              field="district"
               placeholder={translate('Quartier')}
-              value={filters.district ?? ''}
-              onChange={e => update('district', e.target.value || undefined)}
+              value={filters.district}
+              onChange={v => update('district', v)}
             />
           </Space>
         </Collapse.Panel>

@@ -22,6 +22,7 @@ import { Penalties } from './Penalties';
 import { Deposits } from './Deposits';
 import { Documents } from './Documents';
 import { LeaseManagementTermsCard } from '../../components/rental/LeaseManagementTermsCard';
+import { LeaseCoRentersCard } from '../../components/rental/LeaseCoRentersCard';
 import { LeaseLifecyclePanel } from '../../components/rental/LeaseLifecyclePanel';
 import { LeaseInspectionsPanel } from '../../components/rental/inspections/LeaseInspectionsPanel';
 import { SignaturesPanel } from '../../components/signature/SignaturesPanel';
@@ -528,6 +529,17 @@ export const LeaseDetailPage: React.FC = () => {
                   )}
                 </Descriptions>
               </Card>
+            </Col>
+          )}
+
+          {!isSaleOnly && tenantId && (
+            <Col xs={24} md={12}>
+              <LeaseCoRentersCard
+                tenantId={tenantId}
+                lease={lease}
+                canEdit={ready && peutModifier}
+                onChanged={refreshLease}
+              />
             </Col>
           )}
 

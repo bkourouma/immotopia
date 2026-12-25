@@ -96,10 +96,12 @@ export const whatsappNotificationConfigService = {
       success: boolean;
       data?: SendWhatsappGroupInviteBulkResult;
       message?: string;
-    }>(`/tenants/${tenantId}/whatsapp-notifications/group-invite/send-all`, {
-      limit: options?.limit,
-      force: options?.force
-    });
+    }>(
+      `/tenants/${tenantId}/whatsapp-notifications/group-invite/send-all`,
+      { limit: options?.limit, force: options?.force },
+      // Envois un à un côté serveur : bien plus long que le délai JSON par défaut.
+      { timeout: 600_000 }
+    );
     if (!data.success || !data.data) throw new Error(data.message || t('Invalid response'));
     return data.data;
   },

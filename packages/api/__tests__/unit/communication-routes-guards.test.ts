@@ -17,7 +17,10 @@ function build(): Express {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const { requireCommunicationByMethod } = require('../../src/middleware/communication-rbac-middleware');
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const { whatsappTestSendRateLimiter } = require('../../src/middleware/rate-limit-middleware');
+  const {
+    whatsappTestSendRateLimiter,
+    whatsappGroupInviteAllRateLimiter
+  } = require('../../src/middleware/rate-limit-middleware');
   const app = express();
   app.use((req: Request, _res: Response, next: NextFunction) => {
     (req as any).user = { userId: req.header('x-user') ?? 'u1' };
@@ -35,6 +38,7 @@ function build(): Express {
   app.get('/whatsapp', ok);
   app.patch('/whatsapp/key', ok);
   app.post('/test-send', ...whatsappTestSendRateLimiter, ok);
+  app.post('/send-all', whatsappGroupInviteAllRateLimiter, ok);
   return app;
 }
 
@@ -98,5 +102,18 @@ describe('limiteur /test-send', () => {
     }
     expect((await request(app).post('/test-send').set('x-user', 'nouveau')).status).toBe(429);
     expect((await request(app).post('/test-send').set('x-user', 'nouveau').set('x-tenant', 't2')).status).toBe(200);
+  });
+});
+
+describe('limiteur /group-invite/send-all', () => {
+  it('429 au-delà de 3 par heure pour une même agence, sans bloquer une autre', async () => {
+    hasAnyPermission.mockResolvedValue(true);
+    const app = build();
+    for (let i = 0; i < 3; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      expect((await request(app).post('/send-all').set('x-user', `u${i}`)).status).toBe(200);
+    }
+    expect((await request(app).post('/send-all').set('x-user', 'autre')).status).toBe(429);
+    expect((await request(app).post('/send-all').set('x-tenant', 't2')).status).toBe(200);
   });
 });

@@ -44,9 +44,17 @@ interface ContractListProps {
    */
   tenantId?: string;
   syndicId?: string;
+  /** Actions par contrat (ex. Consulter/Modifier/Supprimer), propres à l'écran appelant. */
+  renderActions?: (contract: MaintenanceContract) => React.ReactNode;
 }
 
-export const ContractList: React.FC<ContractListProps> = ({ contracts, loading = false, tenantId, syndicId }) => {
+export const ContractList: React.FC<ContractListProps> = ({
+  contracts,
+  loading = false,
+  tenantId,
+  syndicId,
+  renderActions
+}) => {
   const renewalWindowDays = 45;
   const { isDesktop } = useBreakpoint();
 
@@ -117,6 +125,16 @@ export const ContractList: React.FC<ContractListProps> = ({ contracts, loading =
     }
   ];
 
+  if (renderActions) {
+    columns.push({
+      title: t('Actions'),
+      key: 'actions',
+      align: 'end',
+      exportable: false,
+      render: (_: unknown, item: MaintenanceContract) => renderActions(item)
+    });
+  }
+
   const showLinkedInvoices = Boolean(tenantId && syndicId);
 
   // Sous 992 px : cartes (le tableau et sa ligne dépliable ne tiennent pas sur téléphone).
@@ -169,7 +187,8 @@ export const ContractList: React.FC<ContractListProps> = ({ contracts, loading =
                       )
                     }
                   ]
-                : [])
+                : []),
+              ...(renderActions ? [{ label: t('Actions'), value: renderActions(contract) }] : [])
             ]}
           />
         )}

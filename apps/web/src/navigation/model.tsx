@@ -809,7 +809,11 @@ function buildNavigation(): Record<PersonaId, PersonaNav> {
           icon: <ApartmentOutlined />,
           zone: 'primary',
           section: 'portefeuille',
-          href: '/owner/properties'
+          href: '/owner/properties',
+          children: [
+            { key: 'owner-biens', label: t('Mes biens'), href: '/owner/properties' },
+            { key: 'owner-leases', label: t('Mes baux'), href: '/owner/leases' }
+          ]
         },
         {
           key: 'revenus',
@@ -817,7 +821,13 @@ function buildNavigation(): Record<PersonaId, PersonaNav> {
           icon: <DollarOutlined />,
           zone: 'primary',
           section: 'portefeuille',
-          href: '/owner/revenues'
+          href: '/owner/revenues',
+          children: [
+            { key: 'owner-revenues', label: t('Revenus'), href: '/owner/revenues' },
+            { key: 'owner-installments', label: t('Échéances'), href: '/owner/installments' },
+            { key: 'owner-payments', label: t('Paiements'), href: '/owner/payments' },
+            { key: 'owner-deposits', label: t('Dépôts de garantie'), href: '/owner/deposits' }
+          ]
         },
         {
           // Le compte courant tenu par l'agence : ce qu'elle doit au
@@ -891,7 +901,18 @@ function buildNavigation(): Record<PersonaId, PersonaNav> {
           zone: 'primary',
           href: '/tenant/maintenance'
         },
-        { key: 'bail', label: t('Mon bail'), icon: <FileTextOutlined />, zone: 'primary', href: '/tenant/lease' },
+        {
+          key: 'bail',
+          label: t('Mon bail'),
+          icon: <FileTextOutlined />,
+          zone: 'primary',
+          href: '/tenant/lease',
+          children: [
+            { key: 'tenant-lease', label: t('Mon bail'), href: '/tenant/lease' },
+            { key: 'tenant-deposit', label: t('Dépôt de garantie'), href: '/tenant/deposit' },
+            { key: 'tenant-documents', label: t('Documents'), href: '/tenant/documents' }
+          ]
+        },
         {
           key: 'plus',
           label: t('Plus'),

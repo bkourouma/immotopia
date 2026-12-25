@@ -1,7 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { Card, Tag, Space, Row, Col, Typography, Descriptions, Empty, Tabs, List, Statistic } from 'antd';
-import { HomeOutlined, DollarOutlined, FileTextOutlined, ToolOutlined, CalendarOutlined } from '@ant-design/icons';
+import { Card, Tag, Space, Row, Col, Typography, Descriptions, Empty, Tabs, List, Statistic, Image } from 'antd';
+import {
+  HomeOutlined,
+  DollarOutlined,
+  FileTextOutlined,
+  ToolOutlined,
+  CalendarOutlined,
+  PictureOutlined
+} from '@ant-design/icons';
 import { ownerPortalService } from '../../services/ownerPortalService';
 import { ListSearch, PageHeader, SkeletonDetail, StateBlock } from '../../components/primitives';
 import { useLocalListSearch } from '../../utils/list-search';
@@ -11,6 +18,8 @@ import { HelpSectionTitle } from '../../help';
 import { localizedRecord } from '../../i18n/localized';
 
 import { activeLocale, formatFcfa } from '../../i18n/format';
+import { fileUrl } from '../../config/api';
+import { documentTypeLabel } from './owner-patrimoine-labels';
 const { Title, Text } = Typography;
 const { TabPane } = Tabs;
 
@@ -35,6 +44,7 @@ interface PropertyDetailsData {
       id: string;
       fileName: string;
       documentType: string;
+      expirationDate?: string | null;
     }>;
   };
   currentLease?: {
@@ -148,7 +158,7 @@ const leaseStatusLabel = (status: string): string => {
   return labels[status] || status;
 };
 
-const ONGLETS_BIEN = ['info', 'lease', 'history', 'revenue', 'maintenance'];
+const ONGLETS_BIEN = ['info', 'lease', 'history', 'revenue', 'maintenance', 'media'];
 
 type LeaseHistoryItem = PropertyDetailsData['leaseHistory'][number];
 type MaintenanceItem = PropertyDetailsData['maintenanceHistory'][number];
@@ -160,6 +170,96 @@ const TEXTE_TICKETS = [
   (ticket: MaintenanceItem) => ticket.category,
   (ticket: MaintenanceItem) => ticket.status
 ];
+
+type PropertyFiles = Pick<PropertyDetailsData['property'], 'media' | 'documents'>;
+
+/**
+ * Seuls les médias d'annonce (publics) et les liens externes sont ouverts. Tout
+ * autre chemin `/uploads` est privé : il n'est ni affiché ni mis en lien.
+ */
+const PUBLIC_MEDIA = /^\/?uploads\/properties\/(?!agency-logos\/)[^/]+\/[^/]+$/i;
+
+function publicMediaUrl(path: string | null | undefined): string | null {
+  if (!path) return null;
+  if (/^https?:\/\//i.test(path)) return path;
+  return PUBLIC_MEDIA.test(path) && !path.includes('..') ? fileUrl(path) : null;
+}
+
+/**
+ * Photos et vidéos du bien, puis la liste des documents. Les documents d'un bien
+ * sont privés et aucune route du portail ne les sert : description seulement.
+ */
+function PropertyFilesTab({ media = [], documents = [] }: Partial<PropertyFiles>) {
+  const visibles = media.flatMap(item => {
+    const url = publicMediaUrl(item.fileUrl);
+    return url ? [{ ...item, url }] : [];
+  });
+  const photos = visibles.filter(item => item.mediaType === 'PHOTO');
+  const autres = visibles.filter(item => item.mediaType !== 'PHOTO');
+  return (
+    <Space direction="vertical" size="large" style={{ width: '100%' }}>
+      <Card title={t('Photos et vidéos')}>
+        {visibles.length === 0 && <Empty description={t('Aucune photo ni vidéo')} />}
+        {photos.length > 0 && (
+          <Image.PreviewGroup>
+            <Space wrap>
+              {photos.map(photo => (
+                <Image
+                  key={photo.id}
+                  src={photo.url}
+                  alt={photo.fileName}
+                  width={160}
+                  height={120}
+                  style={{ objectFit: 'cover' }}
+                />
+              ))}
+            </Space>
+          </Image.PreviewGroup>
+        )}
+        {autres.length > 0 && (
+          <List
+            dataSource={autres}
+            renderItem={item => (
+              <List.Item>
+                <a href={item.url} target="_blank" rel="noopener noreferrer">
+                  {item.fileName}
+                </a>
+              </List.Item>
+            )}
+          />
+        )}
+      </Card>
+      <Card title={t('Documents du bien')}>
+        {documents.length > 0 ? (
+          <>
+            <Text type="secondary">
+              {t("Ces documents ne sont pas téléchargeables depuis le portail. Demandez-les à l'agence.")}
+            </Text>
+            <List
+              pagination={{ pageSize: 20, hideOnSinglePage: true }}
+              dataSource={documents}
+              renderItem={doc => (
+                <List.Item>
+                  <List.Item.Meta
+                    title={doc.fileName}
+                    description={
+                      <>
+                        {documentTypeLabel(doc.documentType)}
+                        {doc.expirationDate ? ` · ${t('Expire le')} ${formatDate(doc.expirationDate)}` : ''}
+                      </>
+                    }
+                  />
+                </List.Item>
+              )}
+            />
+          </>
+        ) : (
+          <Empty description={t('Aucun document')} />
+        )}
+      </Card>
+    </Space>
+  );
+}
 
 /** Historique des baux : borné par rien côté API, donc barre locale (préfixe `bx`). */
 function LeaseHistoryList({ leases }: { leases: LeaseHistoryItem[] }) {
@@ -539,6 +639,17 @@ export default function PropertyDetails() {
           ) : (
             <Empty description={t('Aucun ticket de maintenance')} />
           )}
+        </TabPane>
+
+        <TabPane
+          tab={
+            <>
+              <PictureOutlined /> {t('Photos et documents')}
+            </>
+          }
+          key="media"
+        >
+          <PropertyFilesTab media={data.property.media} documents={data.property.documents} />
         </TabPane>
       </Tabs>
     </Space>

@@ -28,6 +28,8 @@ export interface SignatureEventDto {
 export interface SignatureDetailDto extends SignatureAdminRequestDto {
   events: SignatureEventDto[];
   chainIntact?: boolean;
+  /** Dossier de preuve du prestataire externe présent. Seul `true` propose le téléchargement. */
+  hasEvidenceFile?: boolean;
 }
 
 export type SignatureSortField = 'createdAt' | 'expiresAt' | 'status' | 'title';

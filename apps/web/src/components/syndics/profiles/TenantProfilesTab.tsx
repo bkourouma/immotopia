@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Button, Tag } from 'antd';
+import { Button, Tag, Space } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { DataCard, DataView } from '../../primitives';
@@ -45,6 +45,8 @@ interface TenantProfilesTabProps {
   propertiesByInternalReference: Record<string, Property>;
   endingTenantProfileId: string | null;
   onEnd: (profile: LotTenantProfile) => void;
+  /** Absent sans le droit SYNDIC_EDIT. */
+  onEdit?: (profile: LotTenantProfile) => void;
   /** Proposition affichée quand la copropriété n'a encore aucun profil locataire. */
   onCreate?: () => void;
 }
@@ -61,6 +63,7 @@ export const TenantProfilesTab: React.FC<TenantProfilesTabProps> = ({
   propertiesByInternalReference,
   endingTenantProfileId,
   onEnd,
+  onEdit,
   onCreate
 }) => {
   const rows = useMemo<TenantRow[]>(
@@ -145,12 +148,20 @@ export const TenantProfilesTab: React.FC<TenantProfilesTabProps> = ({
       title: t('Actions'),
       key: 'tenant-actions',
       exportable: false,
-      render: (_, row) =>
-        row.situation === 'current' ? (
-          <Button size="small" loading={endingTenantProfileId === row.id} onClick={() => onEnd(row)}>
-            {t('Terminer')}
-          </Button>
-        ) : null
+      render: (_, row) => (
+        <Space wrap>
+          {onEdit ? (
+            <Button size="small" onClick={() => onEdit(row)}>
+              {t('Modifier')}
+            </Button>
+          ) : null}
+          {row.situation === 'current' ? (
+            <Button size="small" loading={endingTenantProfileId === row.id} onClick={() => onEnd(row)}>
+              {t('Terminer')}
+            </Button>
+          ) : null}
+        </Space>
+      )
     }
   ];
 
@@ -180,6 +191,7 @@ export const TenantProfilesTab: React.FC<TenantProfilesTabProps> = ({
               ? { label: t('Terminer'), onClick: () => onEnd(row), loading: endingTenantProfileId === row.id }
               : undefined
           }
+          secondaryActions={onEdit ? [{ key: 'edit', label: t('Modifier'), onClick: () => onEdit(row) }] : undefined}
         />
       )}
     />

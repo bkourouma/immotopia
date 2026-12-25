@@ -3153,12 +3153,14 @@ export async function listMaintenanceContractsBySyndicate(
  */
 async function assertNoOverlappingContract(
   syndicateId: string,
-  contract: { providerId: string; nature: string; startDate: Date; endDate: Date | null }
+  contract: { providerId: string; nature: string; startDate: Date; endDate: Date | null },
+  excludeContractId?: string
 ) {
   const nature = contract.nature.trim();
   const duplicate = await prisma.maintenanceContract.findFirst({
     where: {
       syndicateId,
+      ...(excludeContractId ? { id: { not: excludeContractId } } : {}),
       providerId: contract.providerId,
       status: 'ACTIVE',
       nature: { equals: nature, mode: 'insensitive' },
@@ -3244,6 +3246,21 @@ export async function getMaintenanceContractByTenant(tenantId: string, syndicate
   });
 }
 
+type ContractTerms = {
+  providerId: string;
+  nature: string;
+  startDate: Date;
+  endDate: Date | null;
+  status: string;
+};
+
+/** Vrai si la modification change les dates, le statut ou le perimetre (prestataire, nature). */
+function contractTermsChanged(before: ContractTerms, after: ContractTerms) {
+  const key = (c: ContractTerms) =>
+    JSON.stringify([c.providerId, c.nature?.trim().toLowerCase(), c.startDate, c.endDate, c.status]);
+  return key(before) !== key(after);
+}
+
 export async function updateMaintenanceContractByTenant(
   tenantId: string,
   syndicateId: string,
@@ -3257,7 +3274,8 @@ export async function updateMaintenanceContractByTenant(
     currency?: string;
     renewalAlertDays?: number;
     status?: 'ACTIVE' | 'EXPIRED' | 'TERMINATED';
-  }
+  },
+  assertRequiredFields?: () => Promise<void>
 ) {
   const existing = await prisma.maintenanceContract.findFirst({
     where: {
@@ -3267,7 +3285,7 @@ export async function updateMaintenanceContractByTenant(
         tenantId
       }
     },
-    select: { id: true, startDate: true, endDate: true }
+    select: { id: true, providerId: true, nature: true, startDate: true, endDate: true, status: true }
   });
 
   if (!existing) {
@@ -3290,6 +3308,19 @@ export async function updateMaintenanceContractByTenant(
   const finalEnd = data.endDate === undefined ? existing.endDate : data.endDate;
   if (finalStart && finalEnd && finalEnd < finalStart) {
     throw unprocessableEntity('La date de fin du contrat doit etre posterieure a sa date de debut');
+  }
+
+  // Memes regles qu'a la creation, seulement si les dates, le statut ou le perimetre changent.
+  const next: ContractTerms = {
+    providerId: data.providerId ?? existing.providerId,
+    nature: data.nature ?? existing.nature,
+    startDate: finalStart,
+    endDate: finalEnd,
+    status: data.status ?? existing.status
+  };
+  if (contractTermsChanged(existing, next)) {
+    await assertRequiredFields?.();
+    if (next.status === 'ACTIVE') await assertNoOverlappingContract(syndicateId, next, contractId);
   }
 
   return prisma.maintenanceContract.update({

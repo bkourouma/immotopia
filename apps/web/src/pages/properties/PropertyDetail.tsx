@@ -18,7 +18,8 @@ import {
   FolderOpenOutlined,
   SolutionOutlined,
   SafetyCertificateOutlined,
-  BookOutlined
+  BookOutlined,
+  HistoryOutlined
 } from '@ant-design/icons';
 import { Property, PropertyMedia, PropertyMediaType, PropertyTypeTemplate } from '../../types/property-types';
 import { getProperty, getTemplate } from '../../services/property-service';
@@ -37,6 +38,8 @@ import { PropertyOwnershipCard } from '../../components/properties/PropertyOwner
 import { PropertySaleCard } from '../../components/properties/PropertySaleCard';
 import { PropertyDocumentsTab } from '../../components/properties/PropertyDocumentsTab';
 import { PropertyMandatesTab } from '../../components/properties/PropertyMandatesTab';
+import { PropertyQualityScore } from '../../components/properties/PropertyQualityScore';
+import { PropertyStatusHistory } from '../../components/properties/PropertyStatusHistory';
 import { API_URL } from '../../config/api';
 import { switchPropertyTab, withTabLifecycle } from './property-detail-tabs';
 
@@ -662,6 +665,23 @@ export const PropertyDetail: React.FC = () => {
         </Space>
       ),
       children: <PropertyMaintenanceTab propertyId={id!} tenantId={effectiveTenantId} />
+    },
+    {
+      key: 'suivi',
+      label: (
+        <Space size="small">
+          <HistoryOutlined aria-hidden="true" />
+          {t('Qualité et historique')}
+        </Space>
+      ),
+      children: (
+        <Space direction="vertical" size="large" style={{ width: '100%' }}>
+          <PropertyQualityScore propertyId={id!} tenantId={effectiveTenantId} />
+          <Card title={t('Historique des statuts')}>
+            <PropertyStatusHistory propertyId={id!} tenantId={effectiveTenantId} />
+          </Card>
+        </Space>
+      )
     },
     // Documents du bien (titre foncier, diagnostics…) : socle, tous les packs.
     {
