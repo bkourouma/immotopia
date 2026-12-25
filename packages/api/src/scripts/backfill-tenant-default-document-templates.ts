@@ -1,38 +1,67 @@
 /**
  * Outil d'exploitation : rattrapage des modèles de documents par défaut des
- * agences existantes (bail habitation / commercial, reçu de loyer, relevé).
+ * agences existantes (bail habitation / commercial, quittance de loyer, relevé).
  * Production :
- *   docker exec immotopia-prod-api node dist/scripts/backfill-tenant-default-document-templates.js [--apply] [--tenant <id>]
+ *   docker exec immotopia-prod-api node dist/scripts/backfill-tenant-default-document-templates.js [--apply] [--tenant <id>] [--refresh --type <TYPE>]
  *
  * `--dry-run` (défaut) affiche ce qui serait créé sans rien écrire ; `--apply`
  * écrit. Idempotent : un type pour lequel l'agence a déjà un modèle (même
  * supprimé) n'est jamais touché. Code de sortie non nul en cas d'erreur.
+ *
+ * `--refresh --type <TYPE>` (répétable, ex. RENT_RECEIPT) met aussi à jour les copies
+ * existantes de ces types : le fichier est remplacé seulement s'il est identique à une
+ * version livrée auparavant (jamais modifié par l'agence), et le nom seulement s'il est
+ * encore un ancien nom livré. Un modèle personnalisé n'est jamais touché ; les documents
+ * déjà émis non plus. Sans `--refresh`, rien d'existant n'est modifié.
  */
+import { DocumentType } from '@prisma/client';
 import { prisma, disconnectDatabase } from '../utils/database';
 import { flushAuditEvents } from '../services/audit-service';
-import { errMsg, ensureTenantDefaultDocumentTemplates } from '../services/default-document-templates-seeding';
+import {
+  DEFAULT_TEMPLATES,
+  errMsg,
+  ensureTenantDefaultDocumentTemplates,
+  refreshTenantDefaultDocumentTemplates
+} from '../services/default-document-templates-seeding';
 
 export interface BackfillArgs {
   apply: boolean;
   tenantId?: string;
+  refresh: boolean;
+  types: DocumentType[];
 }
 
 export function parseBackfillArgs(argv: string[]): BackfillArgs {
   let apply = false;
   let tenantId: string | undefined;
+  let refresh = false;
+  const types: DocumentType[] = [];
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--apply') apply = true;
     else if (arg === '--dry-run') apply = false;
-    else if (arg === '--tenant') {
+    else if (arg === '--refresh') refresh = true;
+    else if (arg === '--type') {
+      const value = argv[i + 1];
+      const known = DEFAULT_TEMPLATES.find(config => config.type === value);
+      if (!known) {
+        throw new Error(`--type exige un type livré (${DEFAULT_TEMPLATES.map(config => config.type).join(', ')}).`);
+      }
+      if (!types.includes(known.type)) types.push(known.type);
+      i += 1;
+    } else if (arg === '--tenant') {
       tenantId = argv[i + 1];
       if (!tenantId || tenantId.startsWith('--')) throw new Error('--tenant exige un identifiant.');
       i += 1;
     } else {
-      throw new Error(`Option inconnue : ${arg} (options : --dry-run, --apply, --tenant <id>)`);
+      throw new Error(
+        `Option inconnue : ${arg} (options : --dry-run, --apply, --tenant <id>, --refresh --type <TYPE>)`
+      );
     }
   }
-  return { apply, tenantId };
+  if (refresh && types.length === 0) throw new Error('--refresh exige au moins un --type <TYPE>.');
+  if (!refresh && types.length > 0) throw new Error('--type exige --refresh.');
+  return { apply, tenantId, refresh, types };
 }
 
 async function main(): Promise<void> {
@@ -54,6 +83,19 @@ async function main(): Promise<void> {
           `${report.skipped.length} déjà présent(s), ${report.errors.length} en erreur.`
       );
       if (report.errors.length > 0) exitCode = 1;
+      if (args.refresh) {
+        const update = await refreshTenantDefaultDocumentTemplates(tenant.id, {
+          types: args.types,
+          dryRun: !args.apply
+        });
+        const done = args.apply ? 'mis à jour' : 'à mettre à jour';
+        console.log(
+          `${tenant.name} (${tenant.id}) : ${update.refreshed.length} fichier(s) ${done} [${update.refreshed.join(', ')}], ` +
+            `${update.renamed.length} nom(s) seul(s) [${update.renamed.join(', ')}], ` +
+            `${update.unchanged.length} laissé(s) intact(s), ${update.errors.length} en erreur.`
+        );
+        if (update.errors.length > 0) exitCode = 1;
+      }
     }
   } catch (error) {
     console.error(`Échec : ${errMsg(error)}`);

@@ -39,7 +39,12 @@ export const PREVIOUS_SHIPPED_HASHES: Record<string, string[]> = {
     'a9efc972b9a635c4b9028746a26907b29f932f7d1ec5c72f459db05175280220'
   ],
   // Versions sans en-tete ni logo, remplacees par les modeles de `assets/modeles_standard/`.
-  'Reçu_Loyer.docx': ['c109f874963385c7a4f703247149e99ca8957d8cf765481d2cf6c72c278ca592'],
+  // Reçu_Loyer.docx : l'ancien fichier sans en-tete, puis recu_loyer.docx intitule « REÇU DE LOYER »
+  // (remplace par « QUITTANCE DE LOYER », decision du 25/12/2026).
+  'Reçu_Loyer.docx': [
+    'c109f874963385c7a4f703247149e99ca8957d8cf765481d2cf6c72c278ca592',
+    '1d401fe59f160f9897ccaffe3d1860b4621848c762b4fa00e14ecb1d3eff64eb'
+  ],
   'Releve_Compte.docx': ['30bcf661336aeeda86172d4268959f0ac656dba20f329d037df8b27153d4c080']
 };
 
@@ -62,4 +67,40 @@ export function decideTemplateRefresh(
   if (previousShippedHashes.includes(existing.file_hash_sha256) || force) return 'REFRESH';
   // Empreinte inconnue : modele global personnalise par la plateforme.
   return 'KEEP_CUSTOM';
+}
+
+/** Etat d'une copie de modele (globale ou d'agence) lu en base pour decider de sa mise a jour. */
+export interface TemplateCopyState {
+  name: string;
+  file_hash_sha256: string;
+}
+
+export interface TemplateCopyUpdate {
+  /** Vrai : le fichier est une ancienne version livree (jamais modifiee par l'agence) a remplacer. */
+  replaceFile: boolean;
+  /** Nouveau nom, ou null : le nom reste tel quel. */
+  newName: string | null;
+}
+
+/**
+ * Mise a jour d'une COPIE de modele livre (globale ou d'agence).
+ *
+ * - Une copie dont le fichier n'est ni le fichier livre ni une version livree auparavant
+ *   a ete personnalisee : rien n'est touche, ni le fichier ni le nom.
+ * - Sinon le fichier est remplace s'il n'est pas deja le fichier livre.
+ * - Le nom ne change que s'il est exactement un ancien nom livre (jamais un nom choisi par l'agence).
+ */
+export function decideTemplateCopyUpdate(
+  existing: TemplateCopyState,
+  shippedHash: string,
+  previousShippedHashes: readonly string[],
+  shippedName: string,
+  previousShippedNames: readonly string[]
+): TemplateCopyUpdate {
+  const isShipped = existing.file_hash_sha256 === shippedHash;
+  if (!isShipped && !previousShippedHashes.includes(existing.file_hash_sha256)) {
+    return { replaceFile: false, newName: null };
+  }
+  const renamed = existing.name !== shippedName && previousShippedNames.includes(existing.name);
+  return { replaceFile: !isShipped, newName: renamed ? shippedName : null };
 }

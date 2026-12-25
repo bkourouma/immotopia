@@ -2,7 +2,7 @@
  * Numérotation des documents de bail : un bail peut avoir plusieurs contrats.
  * Le premier porte le numéro du bail (« BAIL-2026-0012 »), les suivants « -A2 »,
  * « -A3 »… « Régénérer » garde le numéro. La quittance reçoit son numéro RCU-…
- * avant le rendu (« N° Reçu » du modèle).
+ * avant le rendu (« N° de quittance » du modèle).
  *
  * Prisma est simulé (une petite table en mémoire) ; la concurrence réelle est
  * prouvée sur PostgreSQL dans `integration/document-lease-contract-concurrency`.
@@ -178,7 +178,7 @@ describe('generateDocument — plusieurs contrats par bail', () => {
 });
 
 describe('generateDocument — quittance', () => {
-  it('« N° Reçu » du modèle reçoit le numéro RCU-… du document enregistré, avant le rendu', async () => {
+  it('« N° de quittance » du modèle reçoit le numéro RCU-… du document enregistré, avant le rendu', async () => {
     documentCounterUpsert.mockResolvedValue({ last_number: 42 });
 
     const doc = await generateDocument(

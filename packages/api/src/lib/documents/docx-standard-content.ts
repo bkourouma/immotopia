@@ -296,13 +296,17 @@ function commercialClosingArticles(): Block[] {
   ];
 }
 
-// ---------------------------------------------------------- reçu et relevé
+// ---------------------------------------------------------- quittance de loyer et relevé
 
 function receiptBlocks(): Block[] {
   return [
-    { t: 'title', text: 'REÇU DE LOYER', subtitle: 'N° Reçu : {{RECU_NUMERO}}  ·  Date : {{DATE_EMISSION}}' },
+    {
+      t: 'title',
+      text: 'QUITTANCE DE LOYER',
+      subtitle: 'N° de quittance : {{RECU_NUMERO}}  ·  Date : {{DATE_EMISSION}}'
+    },
     refs(
-      ['N° Reçu', '{{RECU_NUMERO}}'],
+      ['N° de quittance', '{{RECU_NUMERO}}'],
       ['Date', '{{DATE_EMISSION}}'],
       ['Période', '{{PERIODE_LOYER}}'],
       ['Bail', '{{BAIL_REFERENCE}}']

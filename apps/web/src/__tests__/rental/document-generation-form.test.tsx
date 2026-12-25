@@ -60,7 +60,7 @@ describe('generateDocument (service)', () => {
     );
   });
 
-  it('ne ramène plus un type sans générateur à un reçu de loyer', async () => {
+  it('ne ramène plus un type sans générateur à une quittance de loyer', async () => {
     for (const type of ['LEASE_ADDENDUM', 'RENT_QUITTANCE', 'DEPOSIT_RECEIPT', 'OTHER']) {
       post.mockClear();
       await generateDocument('a1', { type: type as never, leaseId: 'bail-1' });
@@ -84,8 +84,8 @@ describe('DocumentForm', () => {
     await userEvent.click(screen.getByRole('combobox', { name: /type de document/i }));
     await screen.findByTitle('Relevé');
     const labels = Array.from(document.querySelectorAll('.ant-select-item-option')).map(o => o.getAttribute('title'));
-    expect(labels).toEqual(expect.arrayContaining(['Contrat de bail', 'Reçu de loyer', 'Relevé']));
-    for (const absent of ['Avenant', 'Quittance de loyer', 'Reçu de dépôt', 'Autre']) {
+    expect(labels).toEqual(expect.arrayContaining(['Contrat de bail', 'Quittance de loyer', 'Relevé']));
+    for (const absent of ['Avenant', 'Quittance', 'Reçu de dépôt', 'Autre']) {
       expect(labels).not.toContain(absent);
     }
   });

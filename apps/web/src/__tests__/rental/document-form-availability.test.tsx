@@ -63,7 +63,7 @@ describe('DocumentForm : disponibilité du modèle', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Générer le document' })).toBeEnabled());
   });
 
-  it('reçu de loyer : propose les échéances payées et envoie celle choisie', async () => {
+  it('quittance de loyer : propose les échéances payées et envoie celle choisie', async () => {
     get.mockImplementation(async (url: string) => {
       if (String(url).includes('/templates/availability')) {
         return { data: { success: true, data: { available: true, source: 'GLOBAL', templateName: 'Reçu' } } };
@@ -93,7 +93,7 @@ describe('DocumentForm : disponibilité du modèle', () => {
     );
 
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Type de document' }));
-    fireEvent.click(await screen.findByTitle('Reçu de loyer'));
+    fireEvent.click(await screen.findByTitle('Quittance de loyer'));
 
     const installment = await screen.findByRole('combobox', { name: 'Échéance couverte (optionnel)' });
     fireEvent.mouseDown(installment);

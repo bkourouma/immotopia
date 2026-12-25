@@ -578,7 +578,7 @@ export const TenantSettings: React.FC = () => {
         <Alert
           message={t('Information importante')}
           description={t(
-            'Les informations renseignées ici seront utilisées automatiquement dans tous les documents générés (contrats de bail, reçus, etc.). Assurez-vous que les informations sont complètes et à jour.'
+            'Les informations renseignées ici seront utilisées automatiquement dans tous les documents générés (contrats de bail, quittances, etc.). Assurez-vous que les informations sont complètes et à jour.'
           )}
           type="info"
           showIcon

@@ -1390,7 +1390,7 @@
   "Ce ticket est déjà annulé": "This ticket is already cancelled",
   "Ce type de document n’est pas disponible au format demandé.": "This document type is not available in the requested format.",
   "Ce type de document ne peut pas encore être signé.": "This type of document cannot be signed yet.",
-  "Ce type de document ne peut pas être généré : aucun modèle n'existe pour lui. Types disponibles : contrat de bail, reçu de loyer, relevé.": "This document type cannot be generated: no template exists for it. Available types: lease agreement, rent receipt, statement.",
+  "Ce type de document ne peut pas être généré : aucun modèle n'existe pour lui. Types disponibles : contrat de bail, quittance de loyer, relevé.": "This document type cannot be generated: no template exists for it. Available types: lease agreement, rent receipt, statement.",
   "Ce versement est déjà annulé.": "This remittance is already cancelled.",
   "Ce virement est déjà annulé.": "This transfer is already cancelled.",
   "Cédé": "Disposed of",

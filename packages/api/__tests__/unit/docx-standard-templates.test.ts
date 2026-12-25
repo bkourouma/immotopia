@@ -227,3 +227,19 @@ describe('compte rendu standard : balises du generateur', () => {
     expect([...sections].sort()).toEqual(['AGENDA_ITEMS', 'ATTENDANCE', 'PROXIES', 'RESOLUTIONS']);
   });
 });
+describe('modèle standard de la quittance de loyer (RENT_RECEIPT)', () => {
+  it('se nomme « quittance » partout où il nomme le document, et garde ses variables', () => {
+    const text = templateText(buildStandardTemplate('recu_loyer'));
+    expect(text).toContain('QUITTANCE DE LOYER');
+    expect(text).toContain('N° de quittance : {{RECU_NUMERO}}');
+    expect(text).not.toMatch(/REÇU DE LOYER|N° Reçu/);
+    // Le verbe et le récapitulatif ne sont pas des noms de document : ils restent.
+    expect(text).toContain('Je reconnais avoir reçu la somme');
+    // Les agences ont des modèles personnalisés qui s'appuient sur ces variables.
+    expect(text).toContain('{{RECU_NUMERO}}');
+  });
+
+  it('est libellé « Quittance de loyer » dans le catalogue des modèles standard', () => {
+    expect(standardTemplateForDocType('RENT_RECEIPT')?.label).toBe('Quittance de loyer');
+  });
+});

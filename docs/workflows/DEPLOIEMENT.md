@@ -720,7 +720,7 @@ que les saisies et la création du compte.
 ### Modèles de documents par défaut
 
 Sans modèle global (`document_templates` avec `tenant_id` NULL), la génération
-d'un bail, d'un reçu de loyer ou d'un relevé échoue pour toute agence (« aucun
+d'un bail, d'une quittance de loyer ou d'un relevé échoue pour toute agence (« aucun
 modèle »). Les semer depuis le conteneur de l'API, qui porte `assets/`, le volume
 `/data/uploads` et le JS compilé :
 
@@ -737,11 +737,24 @@ Ajouter `--refresh` pour remplacer le fichier d'un ancien modèle livré non
 personnalisé (`--refresh --force` remplace aussi un global d'empreinte inconnue ;
 `--force` seul est refusé). Un modèle d'agence n'est jamais touché.
 
+**Après le passage de « Reçu de loyer » à « Quittance de loyer »** (modèle
+`recu_loyer.docx` et nom du modèle), lancer une fois, après le déploiement :
+
+```bash
+docker exec immotopia-prod-api node dist/scripts/seed-default-document-templates.js --refresh
+```
+
+Le modèle global par défaut, s'il est encore un ancien fichier livré, reçoit le
+nouveau fichier et le nom « Quittance de loyer (Par défaut) » ; un nom choisi par
+la plateforme est conservé, un global personnalisé n'est pas touché (sans `--force`).
+Sans cette commande, rien ne change : le semis n'est jamais lancé par le démarrage
+de l'API ni par le déploiement.
+
 ### Modèles de documents par défaut des agences
 
 Une agence créée reçoit automatiquement, dans SA liste de modèles, un modèle
 par défaut actif pour chacun des 4 documents locatifs (bail habitation, bail
-commercial, reçu de loyer, relevé) ; un filet de sécurité de la génération
+commercial, quittance de loyer, relevé) ; un filet de sécurité de la génération
 fait de même au premier usage. Pour **rattraper les agences existantes**, depuis
 le conteneur de l'API :
 
@@ -755,6 +768,25 @@ docker exec immotopia-prod-api node dist/scripts/backfill-tenant-default-documen
 Rejouable : un type pour lequel l'agence a déjà un modèle (même supprimé) n'est
 jamais touché. Le créateur est le plus ancien SUPER_ADMIN (échec par type, journalisé,
 sinon). Code de sortie non nul si un type est en erreur.
+
+Cette commande ne modifie donc jamais une copie existante. Pour que les agences
+existantes passent de « Reçu de Loyer (Par défaut) » à « Quittance de loyer (Par
+défaut) », lancer après le déploiement (et après la commande `--refresh` ci-dessus) :
+
+```bash
+# simulation : liste, agence par agence, ce qui serait mis à jour
+docker exec immotopia-prod-api node dist/scripts/backfill-tenant-default-document-templates.js --refresh --type RENT_RECEIPT
+# écriture
+docker exec immotopia-prod-api node dist/scripts/backfill-tenant-default-document-templates.js --refresh --type RENT_RECEIPT --apply [--tenant <id>]
+```
+
+Une copie n'est remplacée que si son fichier est identique à une version livrée
+auparavant (jamais modifié par l'agence) ; son nom ne change que s'il est encore
+« Reçu de Loyer (Par défaut) ». Un modèle personnalisé n'est jamais touché, ni son
+fichier ni son nom. Les documents déjà émis gardent leur titre et leur contenu ;
+les nouvelles quittances utilisent le nouveau modèle. L'agence qui n'a jamais eu
+de copie, et toute agence créée après le déploiement, reçoit directement le
+modèle « Quittance de loyer » (création automatique ou filet de la génération).
 
 ### Étape 6 — Première connexion et première agence
 

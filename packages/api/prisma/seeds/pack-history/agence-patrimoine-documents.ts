@@ -207,7 +207,7 @@ export async function seedOwnLeaseDocuments(o: OwnState): Promise<void> {
     }
   }
 
-  // Reçus de loyer (12 derniers mois) : un reçu corrigé (révision remplacée) et un reçu annulé sur l'ensemble.
+  // Quittances de loyer (12 derniers mois) : une quittance corrigée (révision remplacée) et une annulée sur l'ensemble.
   const payments = await prisma.rentalPayment.findMany({
     where: { tenant_id: tenantId, status: 'SUCCESS', lease_id: { in: leaseIds } },
     orderBy: { initiated_at: 'asc' },
@@ -259,8 +259,8 @@ export async function seedOwnLeaseDocuments(o: OwnState): Promise<void> {
       const replacement = await put({
         ...common,
         number: `${number}-R2`,
-        title: `Reçu de loyer — ${period} (révision 2)`,
-        lines: [...lines, 'Reçu corrigé : remplace la révision 1 (référence du règlement rectifiée).'],
+        title: `Quittance de loyer — ${period} (révision 2)`,
+        lines: [...lines, 'Quittance corrigée : remplace la révision 1 (référence du règlement rectifiée).'],
         revision: 2,
         metadata: meta
       });
@@ -268,7 +268,7 @@ export async function seedOwnLeaseDocuments(o: OwnState): Promise<void> {
         ...common,
         status: RentalDocumentStatus.SUPERSEDED,
         number,
-        title: `Reçu de loyer — ${period}`,
+        title: `Quittance de loyer — ${period}`,
         lines,
         supersededById: replacement,
         metadata: meta
@@ -281,15 +281,15 @@ export async function seedOwnLeaseDocuments(o: OwnState): Promise<void> {
         ...common,
         status: RentalDocumentStatus.VOID,
         number,
-        title: `Reçu de loyer — ${period} (annulé)`,
-        description: 'Reçu annulé : émis en double sur le même règlement.',
-        lines: [...lines, 'ANNULÉ : émis en double.'],
+        title: `Quittance de loyer — ${period} (annulée)`,
+        description: 'Quittance annulée : émise en double sur le même règlement.',
+        lines: [...lines, 'ANNULÉE : émise en double.'],
         metadata: meta
       });
       voids += 1;
       continue;
     }
-    await put({ ...common, number, title: `Reçu de loyer — ${period}`, lines, metadata: meta });
+    await put({ ...common, number, title: `Quittance de loyer — ${period}`, lines, metadata: meta });
   }
 
   // Quittances des quatre derniers mois.
