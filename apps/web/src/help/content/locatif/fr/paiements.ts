@@ -103,6 +103,7 @@ const entries: HelpEntry[] = [
       'locataire a payé',
       'quittance',
       'reçu de loyer',
+      'quittance de loyer',
       'quittances groupées'
     ],
     tour: {

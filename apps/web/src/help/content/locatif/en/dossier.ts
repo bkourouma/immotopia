@@ -379,8 +379,8 @@ const entries: HelpEntry[] = [
     ],
     faq: [
       {
-        q: 'Where can I find the second "Rent receipt" type in the list (the one meant for the monthly rent payment acknowledgement)?',
-        a: 'The English interface shows two types called "Rent receipt": the first is the rent receipt, the second is the monthly rent payment acknowledgement. This form can only generate the first one; the second exists in the list and in the "Type" filter but cannot be generated here.'
+        q: 'Where can I find the "Settlement receipt" type in the list (the one meant for the monthly rent payment acknowledgement)?',
+        a: 'The English interface shows two distinct types: "Rent receipt" is the rent receipt, "Settlement receipt" is the monthly rent payment acknowledgement. This form can only generate "Rent receipt"; the other one exists in the list and in the "Type" filter but cannot be generated here.'
       },
       {
         q: 'What does "Regenerate" do?',
@@ -473,7 +473,7 @@ const entries: HelpEntry[] = [
         }
       ],
       notes: [
-        'Possible types: "Lease agreement", "Amendment", "Rent receipt" (first entry), "Rent receipt" (second entry), "Deposit receipt", "Statement" and "Other". Only "Lease agreement", "Rent receipt" (first entry) and "Statement" can be generated from this tab.',
+        'Possible types: "Lease agreement", "Amendment", "Rent receipt", "Settlement receipt", "Deposit receipt", "Statement" and "Other". Only "Lease agreement", "Rent receipt" and "Statement" can be generated from this tab.',
         'The export button saves all the documents that match your filters, not just the displayed page.'
       ]
     },
@@ -556,7 +556,7 @@ const entries: HelpEntry[] = [
         a: 'A new document is created with a number suffixed "-A2", "-A3"... To update the existing contract without creating a new number, use "Regenerate" in the "⋮" menu.'
       },
       {
-        q: 'Why is the second "Rent receipt" type (the monthly acknowledgement) not offered?',
+        q: 'Why is the "Settlement receipt" type (the monthly acknowledgement) not offered?',
         a: 'Only three types have a generation template: "Lease agreement", "Rent receipt" and "Statement".'
       }
     ],

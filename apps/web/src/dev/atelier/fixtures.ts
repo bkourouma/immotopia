@@ -398,7 +398,7 @@ export const MODELES_DOCUMENTS = [
   {
     id: 'tpl-3',
     doc_type: 'RENT_RECEIPT',
-    name: 'Reçu de loyer',
+    name: 'Quittance de loyer',
     status: 'INACTIVE',
     is_default: false,
     original_filename: 'recu-loyer.docx',

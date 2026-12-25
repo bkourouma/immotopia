@@ -10,7 +10,7 @@ const entries: HelpEntry[] = [
     summary:
       "Renseignez ici l'identité de votre agence : logo, couleur, signature, cachet, nom, coordonnées et adresse. Ces informations sont reprises dans les documents générés par l'application.",
     purpose:
-      "Les contrats de bail, reçus et autres documents générés affichent le nom, l'e-mail, le téléphone et l'adresse de votre agence tels qu'ils sont saisis ici. La carte « Portail propriétaire » règle en plus ce que vos propriétaires voient dans leur espace.",
+      "Les contrats de bail, quittances et autres documents générés affichent le nom, l'e-mail, le téléphone et l'adresse de votre agence tels qu'ils sont saisis ici. La carte « Portail propriétaire » règle en plus ce que vos propriétaires voient dans leur espace.",
     steps: [
       {
         title: 'Téléverser le logo',
@@ -41,7 +41,7 @@ const entries: HelpEntry[] = [
       }
     ],
     consequences: [
-      "Le nom, l'e-mail, le téléphone et l'adresse enregistrés sont repris automatiquement dans les documents générés (contrats de bail, reçus, etc.). Vérifiez qu'ils sont complets et à jour.",
+      "Le nom, l'e-mail, le téléphone et l'adresse enregistrés sont repris automatiquement dans les documents générés (contrats de bail, quittances, etc.). Vérifiez qu'ils sont complets et à jour.",
       "« Retirer » le logo, ou retirer la signature ou le cachet, est immédiat : il n'y a pas de confirmation.",
       'Les réglages du portail propriétaire changent aussitôt ce que vos propriétaires voient.'
     ],
