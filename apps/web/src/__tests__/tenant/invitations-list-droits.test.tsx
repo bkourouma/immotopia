@@ -18,7 +18,13 @@ const access = vi.hoisted(() => ({
 }));
 
 vi.mock('../../utils/api-client', () => ({ default: { get: (...args: unknown[]) => apiGet(...args) } }));
-vi.mock('../../services/invitation-service', () => ({ resendInvitation: vi.fn(), revokeInvitation: vi.fn() }));
+const resendApi = vi.hoisted(() => vi.fn());
+const auth = vi.hoisted(() => ({ globalRole: 'USER' }));
+vi.mock('../../services/invitation-service', () => ({
+  resendInvitation: (...args: unknown[]) => resendApi(...args),
+  revokeInvitation: vi.fn()
+}));
+vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: auth }) }));
 vi.mock('../../hooks/useMenuAccess', () => ({ useMyMenuAccess: () => access.value }));
 
 const future = new Date(Date.now() + 5 * 86400000).toISOString();
@@ -41,6 +47,8 @@ const resend = () => screen.queryByRole('button', { name: /Renvoyer l.invitation
 const revoke = () => screen.queryByRole('button', { name: /Révoquer l.invitation/ });
 
 beforeEach(() => {
+  auth.globalRole = 'USER';
+  resendApi.mockReset();
   access.value = { ready: true, permissions: null, failed: false, retry: () => {} };
   apiGet.mockReset();
   apiGet.mockResolvedValue({
@@ -101,6 +109,28 @@ describe('InvitationsList : actions selon les droits', () => {
     expect(await screen.findByText('Accès non autorisé', undefined, T)).toBeInTheDocument();
     expect(invite()).not.toBeInTheDocument();
     expect(apiGet).not.toHaveBeenCalled();
+  });
+});
+
+describe('InvitationsList : lien d\u2019invitation', () => {
+  const copy = () => screen.queryByRole('button', { name: /Copier le lien d.invitation/ });
+
+  it('administrateur d\u2019agence : le lien n\u2019est pas proposé', async () => {
+    renderPage();
+    await screen.findByText('nouveau@exemple.test', undefined, T);
+    expect(copy()).not.toBeInTheDocument();
+  });
+
+  it('super-admin : confirme, renvoie et affiche le lien rendu par l\u2019API', async () => {
+    auth.globalRole = 'SUPER_ADMIN';
+    resendApi.mockResolvedValue({ success: true, data: { acceptUrl: 'https://exemple.test/accept?x=1' } });
+    renderPage();
+    await screen.findByText('nouveau@exemple.test', undefined, T);
+    fireEvent.click(copy()!);
+    expect(resendApi).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Générer le lien' }, T));
+    expect(await screen.findByDisplayValue('https://exemple.test/accept?x=1', undefined, T)).toBeInTheDocument();
+    expect(resendApi).toHaveBeenCalledWith('t1', 'i1');
   });
 });
 

@@ -4,6 +4,8 @@ import { App, Card, Switch, Button, Form, Input, Spin, Tag, Space, Typography, T
 import { EditOutlined, MessageOutlined } from '@ant-design/icons';
 import { ConfirmAction, StateBlock, Table } from '../../components/primitives';
 import { VariableChip } from '../../components/communication/VariableChip';
+import { WhatsAppTestSendCard } from '../../components/communication/WhatsAppTestSendCard';
+import { WhatsAppGroupInviteCard } from '../../components/communication/WhatsAppGroupInviteCard';
 import {
   whatsappNotificationConfigService,
   type WhatsappNotificationConfigItem,
@@ -87,6 +89,8 @@ export function WhatsAppNotificationsPage() {
 
   const selectedItem = items.find(i => i.key === selectedKey) ?? null;
   const variablesForEvent = selectedKey ? (WHATSAPP_VARIABLES_BY_KEY[selectedKey] ?? []) : [];
+  // Absente de la liste quand l'abonnement ne couvre pas le CRM : la carte d'invitation est alors masquée.
+  const groupInvite = items.find(i => i.key === 'CRM_CONTACT_GROUP_INVITE');
 
   useEffect(() => {
     if (!selectedItem) return;
@@ -363,6 +367,9 @@ export function WhatsAppNotificationsPage() {
           )}
         </div>
       </Card>
+
+      {tenantId && <WhatsAppTestSendCard tenantId={tenantId} />}
+      {tenantId && groupInvite && <WhatsAppGroupInviteCard tenantId={tenantId} enabled={groupInvite.enabled} />}
 
       <Card title={t('Liste des notifications WhatsApp')}>
         {loadFailed && !loading && items.length === 0 ? (

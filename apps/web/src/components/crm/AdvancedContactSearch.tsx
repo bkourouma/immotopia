@@ -339,6 +339,7 @@ export function AdvancedContactSearch({
           onApply={handleApplyFilters}
           onCancel={() => setFilterModalOpen(false)}
           references={references}
+          tenantId={tenantId}
         />
       </Modal>
 

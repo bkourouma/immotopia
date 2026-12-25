@@ -1,0 +1,934 @@
+﻿ligne	domaine	fonctionnalite	sous_fonctionnalite	statut_wiki	verdict	preuve
+0	Parc immobilier	Fiche bien	Créer un bien	Disponible	VU	/properties : 'Ajouter un bien'
+1	Parc immobilier	Fiche bien	Consulter la liste des biens	Disponible	VU	/properties : titre 'Biens', cartes, pagination
+2	Parc immobilier	Fiche bien	Consulter le détail d'un bien	Disponible	VU	/properties/:id : 'Appartement Démo A01', onglets
+3	Parc immobilier	Fiche bien	Modifier un bien	Disponible	VU	/properties et /properties/:id : 'Modifier'
+4	Parc immobilier	Fiche bien	Supprimer un bien	Disponible (évolution livrée, PR n°52 fusionnée — voir Notes)	INTERNE	/properties : 'Autres actions' > Supprimer (pages/properties/Properties.tsx:174-184). Absent de la fiche, contrairement au menu annoncé
+5	Parc immobilier	Fiche bien	Consulter les modèles de champs par type de bien	Disponible	INTERNE	formulaire de bien : getTemplate (components/properties/PropertyFormWizard.tsx:354)
+6	Parc immobilier	Fiche bien	Créer un sous-bien (appartement d'un IMMEUBLE)	Disponible	INTERNE	onglet Lots, immeuble seulement (PropertyApartments.tsx:193) ; bien visité = appartement
+7	Parc immobilier	Fiche bien	Consulter les sous-biens d'un immeuble	Disponible	INTERNE	onglet Lots (PropertyApartments.tsx:96)
+8	Parc immobilier	Fiche bien	Publier un bien sur le portail public	Disponible	ECRAN_NON_VISITE	/properties/:id/edit : PropertyPublicationControls (PropertyEdit.tsx:149) ; pas sur la fiche
+9	Parc immobilier	Fiche bien	Dépublier un bien	Disponible	ECRAN_NON_VISITE	/properties/:id/edit : PropertyPublicationControls ; pas sur la fiche
+10	Parc immobilier	Fiche bien	Consulter/recalculer le score de qualité de la fiche	Disponible	ECART	PropertyQualityScore.tsx n'est importé nulle part
+11	Parc immobilier	Fiche bien	Changer le statut d'un bien	Disponible	ECRAN_NON_VISITE	/properties/:id/edit : champ Statut (PropertyForm.tsx:580, envoyé par PUT). PropertyStatusWorkflow (POST .../status avec notes) non importé
+12	Parc immobilier	Fiche bien	Consulter l'historique des statuts	Disponible	ECART	PropertyStatusHistory.tsx n'est importé nulle part
+13	Parc immobilier	Fiche bien	Rechercher des biens (recherche avancée)	Disponible	VU	/properties : 'Effacer ; Plus de critères' (liste via GET ; POST /properties/search jamais appelé)
+14	Parc immobilier	Médias du bien	Ajouter un média (photo/vidéo)	Disponible	INTERNE	onglet Médias (PropertyMediaUpload.tsx:136)
+15	Parc immobilier	Médias du bien	Consulter les médias	Disponible	INTERNE	onglet Médias (PropertyDetail.tsx:322, PropertyMediaGallery)
+16	Parc immobilier	Médias du bien	Réordonner les médias	Disponible	INTERNE	onglet Médias (PropertyMediaGallery.tsx:103)
+17	Parc immobilier	Médias du bien	Définir la photo principale	Disponible	INTERNE	onglet Médias (PropertyMediaGallery.tsx:74)
+18	Parc immobilier	Médias du bien	Supprimer un média	Disponible	INTERNE	onglet Médias (PropertyMediaGallery.tsx:85)
+19	Parc immobilier	Documents du bien	Ajouter un document	Disponible	INTERNE	onglet Documents (PropertyDocumentUpload.tsx:92)
+20	Parc immobilier	Documents du bien	Consulter la liste des documents	Disponible	INTERNE	onglet Documents (PropertyDocumentsTab.tsx)
+21	Parc immobilier	Documents du bien	Télécharger le fichier d'un document	Disponible	INTERNE	onglet Documents : 'Télécharger' (DocumentVault.tsx:199)
+22	Parc immobilier	Documents du bien	Supprimer un document	Disponible	INTERNE	onglet Documents : Supprimer (DocumentVault onDelete)
+23	Parc immobilier	Mandats de gestion (biens CLIENT)	Créer un mandat	Disponible (bloqué pour un compte Patrimoine seul, voir Notes)	INTERNE	onglet Mandat de gestion (PropertyMandatesTab.tsx:189)
+24	Parc immobilier	Mandats de gestion (biens CLIENT)	Consulter les mandats d'un bien	Disponible	VU	/properties/:id : carte 'Mandat de gestion'
+25	Parc immobilier	Mandats de gestion (biens CLIENT)	Révoquer un mandat	Disponible	VU	/properties/:id : 'Révoquer le mandat'
+26	Parc immobilier	Mandats de gestion (biens CLIENT)	Consulter tous les mandats de l'agence	Disponible	ECART	getTenantMandates (property-service.ts:206) n'est appelé par aucun écran
+27	Parc immobilier	Indivision / quotes-parts du bien	Consulter la répartition des quotes-parts	Disponible	VU	/properties/:id : 'Indivision et quotes-parts'
+28	Parc immobilier	Indivision / quotes-parts du bien	Définir/modifier la répartition des quotes-parts	Disponible (bloqué pour un compte Patrimoine seul, voir Notes)	VU	/properties/:id : 'Définir l'indivision'
+29	Parc immobilier	Visites	Planifier une visite	Disponible	INTERNE	onglet Visites (PropertyVisitScheduler)
+30	Parc immobilier	Visites	Consulter les visites d'un bien	Disponible	INTERNE	onglet Visites (PropertyVisitsList)
+31	Parc immobilier	Visites	Modifier le statut d'une visite	Disponible	INTERNE	onglet Visites (PropertyVisitsList.tsx:164)
+32	Parc immobilier	Visites	Clôturer une visite (compte-rendu)	Disponible	INTERNE	onglet Visites : clôture (PropertyVisitsList.tsx:271, completePropertyVisit)
+33	Parc immobilier	Visites	Consulter le calendrier des visites de l'agence	Disponible	VU	/properties/visits/calendar : 'Visites planifiées'
+41	Parc immobilier	Vue consolidée du patrimoine	Consulter la vue consolidée	Disponible	VU	/patrimoine : 'Patrimoine : vue consolidée'
+42	Parc immobilier	Performance du patrimoine	Consulter la performance (portefeuille ou par bien)	Disponible	VU	/patrimoine/performance : 'Performance Patrimoine' (par bien seulement ; aucun mode portefeuille à l'écran)
+43	Parc immobilier	Performance du patrimoine	Consulter le rendement d'un bien	Disponible	INTERNE	onglet Patrimoine > Synthèse : YieldCalculator (PropertyPatrimoineTab.tsx:758)
+44	Parc immobilier	Valorisations d'un bien	Consulter les valorisations	Disponible	INTERNE	onglet Patrimoine > Valorisations (ValuationsSection)
+45	Parc immobilier	Valorisations d'un bien	Ajouter une valorisation	Disponible	INTERNE	onglet Patrimoine > Valorisations : ajout (ValuationsSection)
+46	Parc immobilier	Valorisations d'un bien	Consulter le détail d'une valorisation	Disponible	INTERNE	pas d'appel GET par id ; détail = ligne + 'Modifier' (ValuationsSection.tsx:115)
+47	Parc immobilier	Valorisations d'un bien	Modifier une valorisation	Disponible	INTERNE	ValuationsSection.tsx:115 'Modifier'
+48	Parc immobilier	Valorisations d'un bien	Supprimer une valorisation	Disponible	INTERNE	ValuationsSection.tsx:119 'Supprimer'
+49	Parc immobilier	Dépenses / charges d'un bien	Consulter les dépenses	Disponible	INTERNE	onglet Patrimoine > Dépenses (ExpensesSection)
+50	Parc immobilier	Dépenses / charges d'un bien	Ajouter une dépense	Disponible	INTERNE	ExpensesSection : ajout
+51	Parc immobilier	Dépenses / charges d'un bien	Consulter le détail d'une dépense	Disponible	INTERNE	pas d'appel GET par id ; détail = ligne + 'Modifier' (ExpensesSection.tsx:148)
+52	Parc immobilier	Dépenses / charges d'un bien	Modifier une dépense	Disponible	INTERNE	ExpensesSection.tsx:148 'Modifier'
+53	Parc immobilier	Dépenses / charges d'un bien	Supprimer une dépense	Disponible	INTERNE	ExpensesSection.tsx:158 'Supprimer'
+54	Parc immobilier	Emprunts liés à un bien	Consulter les emprunts	Disponible	INTERNE	onglet Patrimoine > Crédits (LoansSection)
+55	Parc immobilier	Emprunts liés à un bien	Ajouter un emprunt	Disponible	INTERNE	LoansSection : ajout
+56	Parc immobilier	Emprunts liés à un bien	Consulter le détail d'un emprunt	Disponible	INTERNE	pas d'appel GET par id ; détail = ligne + 'Modifier' (LoansSection.tsx:107)
+57	Parc immobilier	Emprunts liés à un bien	Modifier un emprunt	Disponible	INTERNE	LoansSection.tsx:107
+58	Parc immobilier	Emprunts liés à un bien	Supprimer un emprunt	Disponible	INTERNE	LoansSection.tsx:117
+59	Parc immobilier	Programmes de travaux	Consulter les travaux d'un bien	Disponible	INTERNE	onglet Patrimoine > Travaux (WorksSection)
+60	Parc immobilier	Programmes de travaux	Consulter tous les travaux de l'agence	Disponible	VU	/patrimoine/work-programs : 'Programmes de travaux' ; /patrimoine : 'Programmes de travaux à venir'
+61	Parc immobilier	Programmes de travaux	Ajouter un programme de travaux	Disponible	INTERNE	WorksSection : ajout
+62	Parc immobilier	Programmes de travaux	Consulter le détail d'un programme de travaux	Disponible	INTERNE	pas d'appel GET par id ; détail = ligne + 'Modifier' (WorksSection.tsx:140)
+63	Parc immobilier	Programmes de travaux	Modifier un programme de travaux	Disponible	INTERNE	WorksSection.tsx:140
+64	Parc immobilier	Programmes de travaux	Supprimer un programme de travaux	Disponible	INTERNE	WorksSection.tsx:150
+65	Parc immobilier	Programmes de travaux	Rattacher/détacher un programme de travaux à un chantier financier	Disponible	ECART	aucun appel à .../construction-site ; WorkProgramsPage sans action ; chantier en lecture seule (WorksSection.tsx:106)
+66	Parc immobilier	Documents patrimoniaux	Consulter les documents patrimoniaux	Disponible	INTERNE	onglet Patrimoine > Documents (PropertyPatrimoineTab.tsx:867)
+67	Parc immobilier	Documents patrimoniaux	Ajouter un document patrimonial	Disponible	INTERNE	PropertyPatrimoineTab.tsx:876 ajout document
+68	Parc immobilier	Documents patrimoniaux	Supprimer un document patrimonial	Disponible	INTERNE	DocumentVault onDelete
+69	Gestion locative	Baux	Créer un bail	Disponible	VU	/rental/leases : 'Nouveau bail'
+70	Gestion locative	Baux	Consulter les baux (liste et détail)	Disponible	VU	/rental/leases et /rental/leases/:id
+71	Gestion locative	Baux	Modifier un bail	Disponible	VU	/rental/leases/:id : 'Modifier'
+72	Gestion locative	Baux	Changer le statut d'un bail	Disponible	INTERNE	fiche bail : changement de statut (LeaseDetailPage.tsx:163)
+73	Gestion locative	Baux	Supprimer un bail	Disponible	INTERNE	/rental/leases : 'Autres actions pour le bail' > supprimer (Leases.tsx:132)
+74	Gestion locative	Baux	Ajouter un co-locataire	Disponible	ECART	addCoRenter (rental-service.ts:267) jamais appelé ; aucun champ co-locataire dans le formulaire ni la fiche
+75	Gestion locative	Baux	Retirer un co-locataire / lister les co-locataires	Disponible	ECART	removeCoRenter / listCoRenters jamais appelés ; la fiche bail n'affiche que le locataire principal
+76	Gestion locative	Baux	Configurer les honoraires du bail (dérogation + gestionnaire)	Disponible	VU	/rental/leases/:id : 'Honoraires et gestionnaire' ; 'Enregistrer'
+77	Gestion locative	Baux — Vie du bail	Consulter l'historique du bail	Disponible	INTERNE	onglet Vie du bail (LeaseLifecyclePanel, lease-lifecycle-service.ts:119)
+78	Gestion locative	Baux — Vie du bail	Réviser le loyer	Disponible	INTERNE	onglet Vie du bail : events/revision
+79	Gestion locative	Baux — Vie du bail	Renouveler le bail	Disponible	INTERNE	onglet Vie du bail : events/renewal
+80	Gestion locative	Baux — Vie du bail	Enregistrer un avenant	Disponible	INTERNE	onglet Vie du bail : events/amendment
+81	Gestion locative	Baux — Vie du bail	Résilier le bail	Disponible	INTERNE	onglet Vie du bail : events/termination
+82	Gestion locative	Baux — Vie du bail	Consulter le solde de tout compte	Disponible	INTERNE	onglet Vie du bail : final-settlement
+83	Gestion locative	Baux — États des lieux	Réaliser un état des lieux (entrée ou sortie)	Disponible	INTERNE	onglet États des lieux (LeaseInspectionsPanel)
+84	Gestion locative	Baux — États des lieux	Consulter / lister les états des lieux	Disponible	INTERNE	onglet États des lieux (lease-inspections-service.ts:190)
+85	Gestion locative	Baux — États des lieux	Modifier un état des lieux (brouillon)	Disponible	INTERNE	onglet États des lieux : modification brouillon
+86	Gestion locative	Baux — États des lieux	Finaliser un état des lieux	Disponible	INTERNE	onglet États des lieux : finalisation
+87	Gestion locative	Baux — États des lieux	Supprimer un état des lieux	Disponible	INTERNE	onglet États des lieux : suppression
+88	Gestion locative	Baux — États des lieux	Comparer les états des lieux (entrée / sortie)	Disponible	INTERNE	onglet États des lieux : inspections/compare
+89	Gestion locative	Baux — États des lieux	Proposer les retenues depuis les dégradations et manquants	Disponible	INTERNE	onglet États des lieux : retenues proposées (LeaseInspectionsPanel)
+90	Gestion locative	Baux — États des lieux	Ajouter / consulter / supprimer une photo d'état des lieux	Disponible	INTERNE	onglet États des lieux : photos (lease-inspections-service.ts:252-289)
+91	Gestion locative	Baux — Dépôt de garantie	Consulter / créer le dépôt de garantie	Disponible	INTERNE	onglet Dépôt de garantie (Deposits.tsx:101). Création auto par l'API au GET ; createDeposit importé mais non appelé
+92	Gestion locative	Baux — Dépôt de garantie	Enregistrer un mouvement de dépôt (collecte, retenue, libération, remboursement, confiscation, ajustement)	Disponible	INTERNE	Deposits.tsx:248 'Nouveau mouvement'
+93	Gestion locative	Baux — Dépôt de garantie	Lister les mouvements de dépôt	Disponible	INTERNE	Deposits.tsx:125
+94	Gestion locative	Baux — Documents	Générer un document locatif	Disponible	INTERNE	onglet Documents du bail : 'Générer un document' (Documents.tsx:273)
+95	Gestion locative	Baux — Documents	Consulter / lister les documents	Disponible	INTERNE	onglet Documents du bail (Documents.tsx:107)
+96	Gestion locative	Baux — Documents	Changer le statut d'un document	Disponible	ECART	updateDocumentStatus (rental-service.ts:1078) jamais appelé ; handleStatusChange retiré (Documents.tsx:49)
+97	Gestion locative	Encaisser — Échéances	Générer les échéances d'un bail	Disponible	VU	/rental/leases/:id : 'Générer les échéances'
+98	Gestion locative	Encaisser — Échéances	Consulter / lister les échéances	Disponible	VU	/rental/installments : tableau, 'Voir'
+99	Gestion locative	Encaisser — Échéances	Recalculer les statuts des échéances	Disponible	INTERNE	/rental/installments filtré sur un bail : 'Recalculer les statuts et pénalités' (Installments.tsx:477)
+100	Gestion locative	Encaisser — Échéances	Supprimer toutes les échéances d'un bail	Disponible	INTERNE	/rental/installments filtré sur un bail : 'Supprimer toutes les échéances' (Installments.tsx:479)
+101	Gestion locative	Encaisser — Paiements	Enregistrer un paiement	Disponible	VU	/rental/payments : 'Nouveau paiement'
+102	Gestion locative	Encaisser — Paiements	Consulter / lister les paiements	Disponible	VU	/rental/payments et /rental/payments/:id
+103	Gestion locative	Encaisser — Paiements	Allouer un paiement à des échéances	Disponible	INTERNE	'Allouer aux échéances' (PaymentDetailPage.tsx:174, Payments.tsx:216)
+104	Gestion locative	Encaisser — Paiements	Changer le statut d'un paiement	Disponible	VU	/rental/payments/:id : 'Aide : Changer le statut d'un paiement' (PaymentDetailPage.tsx:88)
+105	Gestion locative	Encaisser — Paiements	Relancer le rapprochement d'un paiement en ligne	Disponible	VU	/rental/payments : 'Vérifier le statut'
+106	Gestion locative	Encaisser — Paiements	Consulter / lister les déclarations de paiement	Disponible	VU	/rental/payments : onglet 'Déclarations en attente 3'
+107	Gestion locative	Encaisser — Paiements	Approuver une déclaration de paiement	Disponible	INTERNE	onglet Déclarations : ApproveModal (PaymentDeclarationsList.tsx:26)
+108	Gestion locative	Encaisser — Paiements	Rejeter une déclaration de paiement	Disponible	INTERNE	onglet Déclarations : RejectModal (PaymentDeclarationsList.tsx:27)
+109	Gestion locative	Encaisser — Pénalités	Calculer une pénalité de retard (une échéance ou toutes les échéances en retard)	Disponible	INTERNE	Installments.tsx:234 et Penalties.tsx:180 calculatePenalties
+110	Gestion locative	Encaisser — Pénalités	Consulter / lister les pénalités	Disponible	INTERNE	fiche bail, onglet Pénalités (Penalties.tsx)
+111	Gestion locative	Encaisser — Pénalités	Modifier une pénalité (remise manuelle)	Disponible	INTERNE	Penalties.tsx:333 'Ajuster'
+112	Gestion locative	Encaisser — Pénalités	Supprimer une pénalité	Disponible	INTERNE	Penalties.tsx:280 'Supprimer'
+113	Gestion locative	Encaisser — Pénalités	Joindre / télécharger un justificatif de pénalité	Disponible	INTERNE	Penalties.tsx:238/255 justificatif
+114	Gestion locative	Finance › Reversements et commissions	Lister / consulter les comptes courants propriétaires	Disponible	VU	/finance/owner-accounts : 'Voir le compte'
+115	Gestion locative	Finance › Reversements et commissions	Reverser un propriétaire	Disponible	ECRAN_NON_VISITE	/finance/owner-accounts/:ownerClientId (owner-accounts-service.ts:141)
+116	Gestion locative	Finance › Reversements et commissions	Annuler un reversement	Disponible	ECRAN_NON_VISITE	/finance/owner-accounts/:ownerClientId : annulation (owner-accounts-service.ts:160)
+118	Gestion locative	Finance › Reversements et commissions	Consulter l'état des commissions des collaborateurs	Disponible	VU	/finance/commissions : 'Commissions des agents'
+119	Gestion locative	Paramétrage › Paramètres financiers	Consulter / configurer les honoraires de gestion par propriétaire	Disponible	VU	/settings/finance : 'Conditions par propriétaire'
+120	Gestion locative	Paramétrage › Paramètres financiers	Réinitialiser les honoraires d'un propriétaire	Disponible	VU	/settings/finance : 'Revenir aux conditions de l'agence'
+121	Gestion locative	Paramétrage › Paramètres financiers	Consulter / configurer la commission des collaborateurs	Disponible	VU	/settings/finance : 'Commission des collaborateurs'
+122	Gestion locative	Patrimoine › Relevés	Consulter / lister les relevés propriétaires	Disponible	VU	/patrimoine/statements : 'Historique des relevés' ; 'Détails'
+123	Gestion locative	Patrimoine › Relevés	Générer un relevé propriétaire	Disponible	VU	/patrimoine/statements : 'Générer le relevé'
+124	Gestion locative	Patrimoine › Relevés	Modifier un relevé propriétaire	Disponible	ECART	aucun PATCH owner-statements dans le front ; liste et détail n'offrent que Recalculer/Envoyer/liens
+125	Gestion locative	Patrimoine › Relevés	Recalculer un relevé propriétaire	Disponible	INTERNE	'Recalculer' selon statut (OwnerStatementsPage.tsx:351, OwnerStatementDetailPage.tsx:122)
+126	Gestion locative	Patrimoine › Relevés	Envoyer un relevé au propriétaire	Disponible	VU	/patrimoine/statements : 'Envoyer'
+693	Parc immobilier	Paramétrage › Paramètres de l'agence	Masquer la vue patrimoine du portail propriétaire	Disponible	VU	/settings : 'Portail propriétaire ; Afficher la vue patrimoine'
+697	Parc immobilier	Entités détentrices (SCI/holding)	Lister les entités détentrices	Disponible (évolution livrée, PR n°69 fusionnée — voir Notes)	VU	/patrimoine/entities : 'Entités détentrices'
+698	Parc immobilier	Entités détentrices (SCI/holding)	Créer une entité détentrice	Disponible (évolution livrée, PR n°69 fusionnée — voir Notes)	VU	/patrimoine/entities : 'Nouvelle entité'
+699	Parc immobilier	Entités détentrices (SCI/holding)	Consulter le détail d'une entité détentrice	Disponible (évolution livrée, PR n°69 fusionnée — voir Notes)	ECRAN_NON_VISITE	/patrimoine/entities/:entityId (HoldingEntityDetailPage.tsx) ; liste vide sur le staging
+700	Parc immobilier	Entités détentrices (SCI/holding)	Modifier une entité détentrice	Disponible (évolution livrée, PR n°69 fusionnée — voir Notes)	ECRAN_NON_VISITE	HoldingEntityDetailPage.tsx:107 'Modifier'
+701	Parc immobilier	Entités détentrices (SCI/holding)	Supprimer une entité détentrice	Disponible (évolution livrée, PR n°69 fusionnée — voir Notes)	INTERNE	bouton 'Supprimer' sur la liste des entités (HoldingEntitiesPage.tsx:213), pas sur la fiche ; liste vide
+702	Parc immobilier	Rattachement bien ↔ entité détentrice	Rattacher un bien à une entité (depuis l'entité)	Disponible (évolution livrée, PR n°69 fusionnée — voir Notes)	ECRAN_NON_VISITE	fiche entité : 'Rattacher un bien' (EntityHoldingsTable.tsx:190)
+703	Parc immobilier	Rattachement bien ↔ entité détentrice	Modifier un rattachement bien-entité	Disponible (évolution livrée, PR n°69 fusionnée — voir Notes)	ECRAN_NON_VISITE	fiche entité : 'Modifier la quote-part' (EntityHoldingsTable.tsx:210)
+704	Parc immobilier	Rattachement bien ↔ entité détentrice	Détacher un bien d'une entité	Disponible (évolution livrée, PR n°69 fusionnée — voir Notes)	ECRAN_NON_VISITE	fiche entité : détacher (patrimoine-entities-service.ts:115)
+705	Parc immobilier	Consolidation patrimoniale par entité	Consulter la consolidation patrimoniale d'une entité	Disponible (évolution livrée, PR n°69 fusionnée — voir Notes)	ECRAN_NON_VISITE	fiche entité : carte 'Consolidation' (HoldingEntityDetailPage.tsx:195)
+706	Parc immobilier	Fiscalité Côte d'Ivoire / Mali	Consulter l'estimation fiscale d'une entité	Disponible (estimation indicative, à valider par un conseil fiscal) ; évolution livrée, PR n°69 fusi	ECRAN_NON_VISITE	fiche entité : estimation fiscale (getEntityTaxEstimate)
+707	Parc immobilier	Rattachement bien ↔ entité détentrice	Consulter les détenteurs d'un bien	Disponible	INTERNE	onglet Patrimoine : PropertyHoldingTaxSection (PropertyDetail.tsx:710)
+708	Parc immobilier	Rattachement bien ↔ entité détentrice	Définir les détenteurs d'un bien (quotes-parts)	Disponible	INTERNE	PropertyHoldingTaxSection : setPropertyHoldings
+709	Parc immobilier	Fiscalité Côte d'Ivoire / Mali	Consulter le profil fiscal d'un bien	Disponible	INTERNE	PropertyHoldingTaxSection : getPropertyTaxProfile
+710	Parc immobilier	Fiscalité Côte d'Ivoire / Mali	Définir le profil fiscal d'un bien	Disponible	INTERNE	PropertyHoldingTaxSection : setPropertyTaxProfile
+711	Parc immobilier	Fiscalité Côte d'Ivoire / Mali	Consulter l'estimation fiscale d'un bien	Disponible (estimation indicative, à valider par un conseil fiscal)	INTERNE	PropertyHoldingTaxSection : getPropertyTaxEstimate
+712	Parc immobilier	Fiscalité Côte d'Ivoire / Mali	Consulter le référentiel des paramètres fiscaux	Disponible	VU	/patrimoine/tax-parameters : tableau
+713	Parc immobilier	Export du patrimoine	Exporter le patrimoine de toute l'agence (PDF ou Excel)	Disponible (borne a 500 biens — `MAX_EXPORT_PROPERTIES` — au-dela, exporter par bien)	VU	/patrimoine : 'Exporter'
+714	Parc immobilier	Export du patrimoine	Exporter le patrimoine d'un bien (PDF ou Excel)	Disponible	INTERNE	onglet Patrimoine : PatrimoineExportButton (PropertyPatrimoineTab.tsx:889)
+738	Parc immobilier	Performance du patrimoine	Retrouver les hypothèses de projection d'un bien (synchronisées)	Disponible (hypothèses synchronisées avec le serveur)	INTERNE	onglet Patrimoine : hypothèses (patrimoine-service.ts:77)
+740	Gestion locative	Patrimoine › Relevés	Envoyer le rapport du mois au propriétaire (WhatsApp ou e-mail)	Disponible	INTERNE	détail du relevé : sendOwnerMonthlyReport (OwnerStatementSecureLinks.tsx:167)
+741	Gestion locative	Patrimoine › Relevés	Créer / copier un lien sécurisé de rapport mensuel	Disponible	INTERNE	détail du relevé : créer/copier le lien (OwnerStatementSecureLinks.tsx:170)
+742	Gestion locative	Patrimoine › Relevés	Lister les liens sécurisés actifs d'un relevé	Disponible	INTERNE	détail du relevé : liste des liens (OwnerStatementSecureLinks.tsx:92)
+743	Gestion locative	Patrimoine › Relevés	Révoquer un lien sécurisé	Disponible	INTERNE	détail du relevé : révocation (revokeOwnerStatementSecureLink)
+747	Parc immobilier	Performance du patrimoine	Enregistrer les hypothèses de projection d'un bien	Disponible	INTERNE	YieldCalculator après choix d'un bien (PatrimoinePerformancePage.tsx:54)
+748	Parc immobilier	Performance du patrimoine	Consulter les ratios bancaires d'un bien (DSCR, LTV, cash-on-cash, TRI)	Disponible	INTERNE	YieldCalculator.tsx:186 BankRatiosCard, après choix d'un bien
+749	Parc immobilier	Trésorerie prévisionnelle	Consulter le plan de trésorerie sur 12 ou 24 mois	Disponible	VU	/patrimoine/plan-tresorerie : onglets '12 mois ; 24 mois'
+750	Parc immobilier	Trésorerie prévisionnelle	Saisir le solde de départ du plan	Disponible	VU	plan-tresorerie : champ 'Solde de départ'
+751	Parc immobilier	Trésorerie prévisionnelle	Filtrer le plan de trésorerie par bien	Disponible	VU	plan-tresorerie : champ 'Bien'
+752	Parc immobilier	Trésorerie prévisionnelle	Être alerté d'un creux de trésorerie	Disponible	INTERNE	bandeau d'alerte conditionnel (CashPlanPage.tsx:26-35)
+753	Parc immobilier	Trésorerie prévisionnelle	Consulter la source de chaque ligne et les sources non incluses	Disponible	VU	plan-tresorerie : 'Sources du plan' ; 'Développer la ligne'
+754	Parc immobilier	Trésorerie prévisionnelle	Renseigner la date d'exigibilité de la taxe foncière	Disponible	VU	plan-tresorerie : 'Enregistrer la date d'exigibilité'
+755	Parc immobilier	Dépenses / charges d'un bien	Définir la périodicité d'une dépense	Disponible	INTERNE	formulaire de dépense : périodicité (ExpensesSection.tsx:131)
+756	Parc immobilier	Polices d'assurance d'un bien	Consulter les polices d'assurance	Disponible	INTERNE	onglet Assurances et sinistres (PropertyInsuranceTab, PolicyList)
+757	Parc immobilier	Polices d'assurance d'un bien	Ajouter une police d'assurance	Disponible	INTERNE	PolicyFormModal : création
+758	Parc immobilier	Polices d'assurance d'un bien	Consulter le détail d'une police	Disponible	INTERNE	pas d'appel GET par id ; détail via liste + formulaire (PolicyFormModal)
+759	Parc immobilier	Polices d'assurance d'un bien	Modifier une police d'assurance	Disponible	INTERNE	PolicyFormModal.tsx:91
+760	Parc immobilier	Polices d'assurance d'un bien	Supprimer une police d'assurance	Disponible	INTERNE	PropertyInsuranceTab.tsx:43
+761	Parc immobilier	Sinistres d'un bien	Consulter la liste des sinistres	Disponible	VU	/patrimoine/claims : 'Sinistres'
+762	Parc immobilier	Sinistres d'un bien	Déclarer un sinistre	Disponible	INTERNE	onglet Assurances : ClaimFormModal
+763	Parc immobilier	Sinistres d'un bien	Consulter le détail d'un sinistre	Disponible	INTERNE	ClaimList 'ouvrir' > ClaimDetailDrawer
+764	Parc immobilier	Sinistres d'un bien	Modifier un sinistre	Disponible	ECART	updateInsuranceClaim (insurance-service.ts:136) jamais appelé ; ClaimFormModal ne fait que créer
+765	Parc immobilier	Sinistres d'un bien	Supprimer un sinistre	Disponible	ECART	deleteInsuranceClaim (insurance-service.ts:144) jamais appelé ; aucun bouton
+766	Parc immobilier	Sinistres d'un bien	Changer le statut d'un sinistre	Disponible	INTERNE	ClaimTransitionActions.tsx dans le tiroir
+767	Parc immobilier	Sinistres d'un bien	Rattacher une pièce à un sinistre	Disponible	INTERNE	ClaimDocuments.tsx:43
+768	Parc immobilier	Sinistres d'un bien	Retirer une pièce d'un sinistre	Disponible	INTERNE	ClaimDocuments.tsx:78
+769	Parc immobilier	Carnet d'entretien d'un bien	Consulter le carnet d'entretien	Disponible	INTERNE	onglet Carnet d'entretien (PropertyMaintenanceLogTab)
+770	Parc immobilier	Carnet d'entretien d'un bien	Exporter le carnet d'entretien (CSV)	Disponible	INTERNE	PropertyMaintenanceLogTab : export CSV
+771	Parc immobilier	Carnet d'entretien d'un bien	Ajouter une intervention au carnet	Disponible	INTERNE	MaintenanceLogFormModal : création
+772	Parc immobilier	Carnet d'entretien d'un bien	Modifier une intervention du carnet	Disponible	INTERNE	MaintenanceLogFormModal.tsx:91
+773	Parc immobilier	Carnet d'entretien d'un bien	Supprimer une intervention du carnet	Disponible	INTERNE	PropertyMaintenanceLogTab.tsx:56
+776	Parc immobilier	Régularisation foncière	Consulter les filières de régularisation	Disponible	INTERNE	'Nouveau dossier' > LandCreateModal
+777	Parc immobilier	Régularisation foncière	Lister les dossiers de régularisation	Disponible	VU	/patrimoine/land : tableau des dossiers
+778	Parc immobilier	Régularisation foncière	Ouvrir un dossier de régularisation	Disponible	VU	/patrimoine/land : 'Nouveau dossier'
+779	Parc immobilier	Régularisation foncière	Consulter le détail d'un dossier	Disponible	VU	/patrimoine/land/:id : 'Étapes ; Notes du dossier'
+780	Parc immobilier	Régularisation foncière	Modifier les notes ou la date de début d'un dossier	Disponible	VU	/patrimoine/land/:id : 'Enregistrer les notes' (la date de début ne se saisit qu'à la création : LandCreateModal.tsx:212)
+781	Parc immobilier	Régularisation foncière	Terminer, abandonner ou rouvrir un dossier	Disponible	VU	/patrimoine/land/:id : 'Terminer le dossier ; Abandonner le dossier'
+782	Parc immobilier	Régularisation foncière	Ajouter une étape personnalisée	Disponible	INTERNE	'Ajouter une étape', filière personnalisée seulement (LandRegularizationDetailPage.tsx:226-237)
+783	Parc immobilier	Régularisation foncière	Modifier une étape (échéance, coût, notes, pièce)	Disponible	INTERNE	'Détails et actions' > LandStepDrawer.tsx:136
+784	Parc immobilier	Régularisation foncière	Changer le statut d'une étape	Disponible	INTERNE	LandStepDrawer : changeLandStepStatus
+785	Parc immobilier	Régularisation foncière	Supprimer une étape personnalisée	Disponible	INTERNE	LandStepDrawer.tsx:387 (étape personnalisée)
+786	Parc immobilier	Régularisation foncière	Rattacher ou téléverser la pièce d'une étape	Disponible	INTERNE	LandStepDrawer.tsx:147-156
+788	Parc immobilier	Régularisation foncière	Accéder à la régularisation foncière depuis la fiche d'un terrain	Disponible	INTERNE	lien sur la fiche d'un TERRAIN (PropertyDetail.tsx:456-459)
+789	Parc immobilier	Importer mon patrimoine	Choisir la nature d'import (Biens ou Valorisations)	Disponible	VU	/patrimoine/importation : 'Étape 1 : la nature'
+790	Parc immobilier	Importer mon patrimoine	Télécharger le gabarit Excel d'une nature	Disponible	INTERNE	assistant d'import (EtapeNatureFichier.tsx)
+791	Parc immobilier	Importer mon patrimoine	Déposer un fichier .xlsx ou .csv	Disponible	INTERNE	assistant d'import (EtapeNatureFichier.tsx)
+792	Parc immobilier	Importer mon patrimoine	Rapprocher les colonnes du fichier aux champs	Disponible	INTERNE	EtapeColonnes.tsx
+793	Parc immobilier	Importer mon patrimoine	Contrôler l'aperçu ligne par ligne avant toute écriture	Disponible	INTERNE	EtapeApercu.tsx
+794	Parc immobilier	Importer mon patrimoine	Choisir la politique des doublons	Disponible	INTERNE	assistant d'import (useImportPatrimoine)
+795	Parc immobilier	Importer mon patrimoine	Voir l'estimation de quota avant de valider l'import des biens	Disponible	INTERNE	pages/patrimoine/import/quota.ts
+796	Parc immobilier	Importer mon patrimoine	Importer des biens détenus par l'agence	Disponible	INTERNE	useImportPatrimoine.ts
+797	Parc immobilier	Importer mon patrimoine	Importer la valeur d'acquisition d'un bien	Disponible	INTERNE	useImportPatrimoine.ts
+798	Parc immobilier	Importer mon patrimoine	Importer des valorisations de biens existants	Disponible	INTERNE	useImportPatrimoine.ts
+799	Parc immobilier	Importer mon patrimoine	Suivre la progression, arrêter l'import et relancer les lignes refusées	Disponible	INTERNE	EtapeImportRapport.tsx
+800	Parc immobilier	Importer mon patrimoine	Télécharger le rapport d'import (CSV)	Disponible	INTERNE	EtapeImportRapport.tsx
+801	Gestion locative	Patrimoine — Accès partagés	Lister les accès partagés	Disponible	VU	/patrimoine/external-access : tableau des accès
+802	Gestion locative	Patrimoine — Accès partagés	Préparer la création d'un accès partagé (propriétaires, biens, entités, rubriques par défaut)	Disponible	INTERNE	'Nouvel accès' > ExternalAccessWizard
+803	Gestion locative	Patrimoine — Accès partagés	Lister les documents partageables d'un bien	Disponible	INTERNE	ExternalAccessWizard (external-access-service)
+804	Gestion locative	Patrimoine — Accès partagés	Créer un accès partagé en lecture seule	Disponible	VU	external-access : 'Nouvel accès'
+805	Gestion locative	Patrimoine — Accès partagés	Consulter le détail d'un accès partagé	Disponible	INTERNE	'Modifier' / ExternalAccessPage
+806	Gestion locative	Patrimoine — Accès partagés	Modifier un accès partagé (rubriques, échéance, périmètre)	Disponible	VU	external-access : 'Modifier'
+807	Gestion locative	Patrimoine — Accès partagés	Révoquer un accès partagé	Disponible	VU	external-access : 'Révoquer'
+808	Gestion locative	Patrimoine — Accès partagés	Renvoyer un lien d'accès partagé	Disponible	VU	external-access : 'Renvoyer un lien'
+809	Gestion locative	Patrimoine — Accès partagés	Consulter le journal des consultations d'un accès partagé	Disponible	VU	external-access : 'Journal'
+810	Gestion locative	Patrimoine — Notifications tiers de confiance	E-mail du lien d'accès au bénéficiaire	Disponible	HORS_UI	envoi déclenché par la création ou le renvoi (clé EXTERNAL_ACCESS_LINK_SENT)
+813	Gestion locative	Encaisser — Liens de paiement	Envoyer le lien de paiement d'une échéance au locataire (WhatsApp ou e-mail)	Disponible (mode SIMULATOR ; paiement réel PaySecureHub et envoi réel non validés)	VU	/rental/installments/:id : 'Envoyer un lien de paiement'
+814	Gestion locative	Encaisser — Liens de paiement	Copier le lien de paiement d'une échéance	Disponible (mode SIMULATOR ; paiement réel PaySecureHub non validé)	INTERNE	InstallmentPaymentLinkButton : copier (installment-payment-link-service.ts:33)
+815	Gestion locative	Encaisser — Liens de paiement	Lister les liens de paiement d'une échéance et l'état du paiement	Disponible	VU	/rental/installments/:id : 'Lien de paiement Mobile Money', tableau des liens
+816	Gestion locative	Encaisser — Liens de paiement	Révoquer un lien de paiement	Disponible	INTERNE	InstallmentPaymentLinksPanel : révoquer (installment-payment-link-service.ts:55)
+824	Parc immobilier	Menu Patrimoine et accès refusé	Masquer les entrées Patrimoine sans PROPERTIES_VIEW et afficher « Accès non autorisé » sur 403	Disponible	HORS_UI	comportement de droits (menu masqué, PatrimoineForbidden) ; non observable avec ce compte
+825	Parc immobilier	Patrimoine multi-actifs — Actifs	Lister les actifs	Disponible	VU	/patrimoine/actifs : tableau
+826	Parc immobilier	Patrimoine multi-actifs — Actifs	Créer un actif	Disponible	VU	/patrimoine/actifs : 'Ajouter un actif'
+827	Parc immobilier	Patrimoine multi-actifs — Actifs	Consulter la fiche d'un actif	Disponible	VU	/patrimoine/actifs/:id : onglet 'Informations'
+828	Parc immobilier	Patrimoine multi-actifs — Actifs	Modifier un actif	Disponible	INTERNE	onglet Informations : 'Modifier' (AssetInfoTab.tsx:119)
+829	Parc immobilier	Patrimoine multi-actifs — Actifs	Marquer un actif comme cédé	Disponible	INTERNE	AssetInfoTab.tsx:120 'Marquer comme cédé'
+830	Parc immobilier	Patrimoine multi-actifs — Actifs	Archiver un actif	Disponible	INTERNE	AssetInfoTab.tsx:122 'Archiver'
+831	Parc immobilier	Patrimoine multi-actifs — Valorisations d'un actif	Lister les valorisations d'un actif	Disponible	VU	/patrimoine/actifs/:id : 'Historique des valeurs'
+832	Parc immobilier	Patrimoine multi-actifs — Valorisations d'un actif	Ajouter une valorisation	Disponible	VU	/patrimoine/actifs/:id : 'Ajouter une valeur'
+833	Parc immobilier	Patrimoine multi-actifs — Valorisations d'un actif	Modifier une valorisation	Disponible	INTERNE	AssetValuationsTab.tsx:618 'Modifier'
+834	Parc immobilier	Patrimoine multi-actifs — Valorisations d'un actif	Supprimer une valorisation	Disponible	INTERNE	AssetValuationsTab : suppression (colonne Actions)
+835	Parc immobilier	Patrimoine multi-actifs — Parts détenues d'un actif	Lister les parts détenues d'un actif non immobilier	Disponible	INTERNE	onglet Détenteurs, actif non immobilier (AssetDetailPage.tsx:96) ; actif visité = appartement
+836	Parc immobilier	Patrimoine multi-actifs — Parts détenues d'un actif	Poser ou mettre à jour la part d'une entité détentrice sur un actif	Disponible	INTERNE	AssetHoldingsTab.tsx:85
+837	Parc immobilier	Patrimoine multi-actifs — Parts détenues d'un actif	Retirer la part d'une entité détentrice	Disponible	INTERNE	AssetHoldingsTab : retrait
+838	Parc immobilier	Patrimoine multi-actifs — Dettes	Lister les dettes (adossées ou personnelles)	Disponible	VU	/patrimoine/valeur-nette : 'Dettes personnelles', tableau
+839	Parc immobilier	Patrimoine multi-actifs — Dettes	Enregistrer une dette	Disponible	VU	valeur-nette : 'Ajouter une dette'
+840	Parc immobilier	Patrimoine multi-actifs — Dettes	Modifier une dette	Disponible	INTERNE	DebtsPanel.tsx:159 'Modifier'
+841	Parc immobilier	Patrimoine multi-actifs — Dettes	Supprimer une dette	Disponible	INTERNE	DebtsPanel : suppression (colonne Actions)
+842	Parc immobilier	Patrimoine multi-actifs — Valeur nette	Consulter la valeur nette consolidée à une date	Disponible	VU	/patrimoine/valeur-nette : 'Total des actifs ; Total des dettes ; Valeur nette'
+843	Parc immobilier	Patrimoine multi-actifs — Valeur nette	Consulter l'évolution mensuelle de la valeur nette	Disponible	VU	valeur-nette : 'Évolution de la valeur nette'
+844	Parc immobilier	Patrimoine multi-actifs — Valorisation et fiabilité	Suggérer la valeur d'un actif par les caractéristiques de sa classe	Disponible	VU	/patrimoine/actifs/:id : 'Calculer une valeur'
+845	Parc immobilier	Patrimoine multi-actifs — Valorisation et fiabilité	Enregistrer la valeur suggérée après confirmation	Disponible	INTERNE	AssetValuationsTab.tsx:270 'Enregistrer cette valeur'
+846	Parc immobilier	Patrimoine multi-actifs — Valorisation et fiabilité	Consulter la fiabilité d'une valorisation	Disponible	VU	/patrimoine/actifs/:id : colonne 'Fiabilité' ; valeur-nette : 'Fiabilité des valeurs'
+847	Parc immobilier	Patrimoine multi-actifs — Valorisation et fiabilité	Repérer une valeur périmée selon un seuil par classe	Disponible	INTERNE	pastille conditionnelle 'Valeur périmée' (ReliabilityBadge.tsx:53)
+848	Parc immobilier	Patrimoine multi-actifs — Valorisation et fiabilité	Renseigner le statut juridique d'un actif immobilier	Disponible	INTERNE	AssetFormDrawer.tsx
+849	Parc immobilier	Patrimoine multi-actifs — Valorisation et fiabilité	Renseigner les caractéristiques de valorisation propres à une classe	Disponible	INTERNE	AssetFormDrawer.tsx
+850	Parc immobilier	Patrimoine multi-actifs — Valorisation et fiabilité	Consulter la part de la valeur nette reposant sur des valeurs peu fiables	Disponible	INTERNE	alerte conditionnelle (NetWorthPage.tsx:192)
+851	Parc immobilier	Patrimoine multi-actifs — Cycle de vie	Créer automatiquement l'actif immobilier d'un bien	Disponible	HORS_UI	effet de bord serveur
+852	Parc immobilier	Patrimoine multi-actifs — Cycle de vie	Supprimer un bien avec son actif immobilier	Disponible	INTERNE	suppression depuis la liste des biens (Properties.tsx:174)
+853	Parc immobilier	Patrimoine multi-actifs — Cycle de vie	Refuser la suppression d'une entité détentrice qui porte encore des biens ou des actifs	Disponible	HORS_UI	refus serveur ; se manifeste au 'Supprimer' de la liste des entités
+854	Parc immobilier	Patrimoine multi-actifs — Projections et simulations	Projeter la valeur nette sur 1 à 30 ans	Disponible	VU	/patrimoine/projections : 'Valeur nette par année ; Tableau annuel ; Hypothèses'
+855	Parc immobilier	Patrimoine multi-actifs — Projections et simulations	Comparer les trois scénarios sur le même horizon	Disponible	VU	projections : 'Comparer les trois scénarios'
+856	Parc immobilier	Patrimoine multi-actifs — Projections et simulations	Simuler des opérations sur une copie du patrimoine	Disponible	VU	projections : 'Simuler ; Ajouter l'opération ; Lancer la simulation'
+857	Parc immobilier	Patrimoine multi-actifs — Projections et simulations	Consulter l'écart de valeur nette entre la trajectoire simulée et la base	Disponible	INTERNE	carte 'Écart avec la base' après simulation (ProjectionResults.tsx:160)
+858	Parc immobilier	Patrimoine multi-actifs — Projections et simulations	Enregistrer un scénario	Disponible	VU	projections : 'Enregistrer ce scénario'
+859	Parc immobilier	Patrimoine multi-actifs — Projections et simulations	Lister les scénarios enregistrés	Disponible	VU	projections : 'Scénarios enregistrés'
+860	Parc immobilier	Patrimoine multi-actifs — Projections et simulations	Consulter un scénario enregistré	Disponible (route API sans écran dédié)	ECART	getScenario jamais appelé (le wiki le signale déjà : route sans écran)
+861	Parc immobilier	Patrimoine multi-actifs — Projections et simulations	Modifier ou renommer un scénario	À vérifier — bug probable (bouton « Mettre à jour », voir Notes)	INTERNE	ScenariosPanel.tsx:195-210 'Renommer ; Mettre à jour'
+862	Parc immobilier	Patrimoine multi-actifs — Projections et simulations	Supprimer un scénario	Disponible	INTERNE	ScenariosPanel.tsx:215 'Supprimer'
+863	Parc immobilier	Patrimoine multi-actifs — Projections et simulations	Rejouer un scénario enregistré sur le patrimoine actuel	Disponible	INTERNE	ScenariosPanel.tsx:186 'Ouvrir'
+864	Parc immobilier	Patrimoine multi-actifs — Projections et simulations	Consulter les avertissements d'une projection	Disponible	VU	projections : 'À savoir sur ces résultats'
+866	Parc immobilier	Espace particulier — Création et palier	Consulter l'usage du palier (actifs suivis)	Disponible	INTERNE	AssetUsageBanner (AssetsPage.tsx:116, NetWorthPage.tsx:147), affiché selon le palier
+867	Parc immobilier	Espace particulier — Création et palier	Être refusé au-delà de la limite du palier gratuit	Disponible	INTERNE	alerte du tiroir de création au-delà du palier (AssetFormDrawer.tsx)
+870	Parc immobilier	Patrimoine multi-actifs — Valeur nette	Exporter la situation patrimoniale en PDF ou en Excel	Disponible	VU	/patrimoine/valeur-nette : 'Exporter' ; 'Exporter la situation patrimoniale'
+927	Gestion locative	Prélèvement bancaire — Créanciers	Lister les créanciers de prélèvement	Disponible	VU	/settings/finance : 'Créanciers de prélèvement'
+928	Gestion locative	Prélèvement bancaire — Créanciers	Créer un créancier	Disponible	VU	/settings/finance : 'Nouveau créancier'
+929	Gestion locative	Prélèvement bancaire — Créanciers	Modifier ou désactiver un créancier	Disponible	VU	/settings/finance : interrupteur 'Actif : Créancier Démo ImmoTopia' ; 'Modifier ; Désactiver'
+930	Gestion locative	Prélèvement bancaire — Mandats	Contrôler un IBAN ou un RIB	Disponible	INTERNE	onglet Prélèvements (MandateFormModal, iban-check)
+931	Gestion locative	Prélèvement bancaire — Mandats	Lister les mandats de prélèvement	Disponible	VU	/rental/direct-debit : tableau des mandats
+932	Gestion locative	Prélèvement bancaire — Mandats	Créer un mandat de prélèvement	Disponible	INTERNE	onglet Prélèvements du bail (MandateFormModal)
+933	Gestion locative	Prélèvement bancaire — Mandats	Modifier un mandat	Disponible	INTERNE	onglet Prélèvements (direct-debit-service.ts:203)
+934	Gestion locative	Prélèvement bancaire — Mandats	Télécharger l'autorisation de prélèvement (PDF)	Disponible	INTERNE	onglet Prélèvements : authorization-pdf (direct-debit-service.ts:242)
+935	Gestion locative	Prélèvement bancaire — Mandats	Déposer ou consulter le scan signé	Disponible	INTERNE	onglet Prélèvements : signed-scan (direct-debit-service.ts:254)
+936	Gestion locative	Prélèvement bancaire — Mandats	Activer un mandat	Disponible	INTERNE	MandateActions.tsx : activer
+937	Gestion locative	Prélèvement bancaire — Mandats	Suspendre ou réactiver un mandat	Disponible	INTERNE	MandateActions.tsx : suspendre/réactiver
+938	Gestion locative	Prélèvement bancaire — Mandats	Révoquer un mandat	Disponible	INTERNE	MandateActions.tsx : révoquer
+939	Gestion locative	Signature électronique du bail	Envoyer un bail pour signature	Disponible	VU	/rental/leases/:id : 'Envoyer pour signature'
+940	Gestion locative	Signature électronique du bail	Consulter les demandes de signature d'un bail et leur historique	Disponible	VU	/rental/leases/:id : 'Signatures du bail'
+941	Gestion locative	Signature électronique du bail	Relancer les signataires en attente	Disponible (envoi réel WhatsApp / e-mail non vérifié)	INTERNE	SignaturesPanel (signature-service : remind)
+942	Gestion locative	Signature électronique du bail	Annuler une demande de signature	Disponible	INTERNE	SignaturesPanel : annuler
+943	Gestion locative	Signature électronique du bail	Télécharger le PDF source ou scellé	Disponible	INTERNE	SignaturesPanel : télécharger
+944	Gestion locative	Signature électronique du bail	Réémettre le jeton de signature sur place	Disponible	INTERNE	SignaturesPanel : in-person-token
+945	Gestion locative	Signature électronique du bail	Signer sur place (agent et signataire côte à côte)	Disponible	INTERNE	SignaturesPanel : signature sur place
+950	Gestion locative	Signature électronique du bail	Capacité d'abonnement SIGNATURES_MENSUELLES (quota mensuel de demandes)	Disponible	VU	/settings/abonnement : 'Consommation' (libellé de capacité non relevé ; TenantSubscriptionSettings.tsx:55)
+953	Parc immobilier	Signature électronique du mandat de gestion	Envoyer un mandat de gestion pour signature	Disponible (réserve : refusé sans quota de signatures inclus dans le pack)	INTERNE	onglet 'Mandat de gestion' (le wiki dit 'Mandats') : 'Signatures' (PropertyMandatesTab.tsx:241)
+954	Parc immobilier	Signature électronique du mandat de gestion	Consulter les signatures d'un mandat de gestion et télécharger les PDF	Disponible	INTERNE	MandateSignatures (PropertyMandatesTab.tsx:278)
+955	Parc immobilier	Signature électronique du mandat de gestion	Afficher la date de signature d'un mandat de gestion	Disponible	INTERNE	colonne 'Signature' (PropertyMandatesTab.tsx:230)
+956	Parc immobilier	Signature électronique du mandat de gestion	Annuler automatiquement les demandes à la résiliation du mandat de gestion	Disponible	HORS_UI	effet serveur de la résiliation
+961	Gestion locative	Signature électronique de l'état des lieux	Envoyer un état des lieux finalisé pour signature	Disponible	INTERNE	InspectionViewer.tsx:188 > InspectionSignaturesModal (état finalisé)
+962	Gestion locative	Signature électronique de l'état des lieux	Signer sur place un état des lieux (signature dessinée)	Disponible	INTERNE	InspectionSignaturesModal (SignaturesPanel)
+963	Gestion locative	Signature électronique de l'état des lieux	Consulter les signatures d'un état des lieux et télécharger les PDF	Disponible	INTERNE	InspectionSignaturesModal
+964	Gestion locative	Signature électronique de l'état des lieux	Annuler automatiquement les demandes à la suppression de l'état des lieux	Disponible	HORS_UI	effet serveur de la suppression
+969	Gestion locative	Signature électronique (transverse)	Obtenir le contexte d'une cible à signer	Disponible	HORS_UI	appel technique à l'ouverture
+970	Gestion locative	Signature électronique (transverse)	Contrôle d'accès par type de document	Disponible	HORS_UI	garde serveur
+971	Gestion locative	Signature électronique (écran Signatures)	Lister toutes les demandes de signature de l'agence (filtres, pagination, tri)	Disponible	VU	/signatures : 'Aide : Tableau des demandes de signature'
+972	Gestion locative	Signature électronique (écran Signatures)	Afficher les compteurs de demandes par statut	Disponible	VU	/signatures : 'Toutes (0) ; Envoyée (0) ; ... Brouillon (0)'
+973	Gestion locative	Signature électronique (écran Signatures)	Relancer les signataires en attente depuis la liste	Disponible (envoi réel WhatsApp / e-mail / SMS non vérifié)	INTERNE	actions de ligne (signature-admin-service) ; aucune demande sur le staging
+974	Gestion locative	Signature électronique (écran Signatures)	Annuler une demande de signature depuis la liste	Disponible	INTERNE	actions de ligne ; liste vide
+975	Gestion locative	Signature électronique (écran Signatures)	Télécharger le PDF d'une demande depuis la liste	Disponible	INTERNE	actions de ligne ; liste vide
+976	Gestion locative	Signature électronique (écran Signatures)	Consulter le détail d'une demande dans le tiroir (signataires, historique, intégrité de la piste)	Disponible	INTERNE	tiroir de détail au clic ; liste vide
+977	Gestion locative	Signature électronique (écran Signatures)	Entrée de menu « Signatures »	Disponible	INTERNE	entrée 'Signatures', zone 'more', section Paramétrage (navigation/model.tsx:711-716) ; non relevée au parcours des menus
+981	Gestion locative	Signature électronique (prestataire externe)	Envoyer une demande de signature avec le prestataire externe	Disponible (réserve : adaptateur Yousign provisoire, non testé contre le vrai prestataire)	INTERNE	SendForSignatureModal
+982	Gestion locative	Signature électronique (prestataire externe)	Télécharger le dossier de preuve du prestataire	Disponible (réserve : adaptateur Yousign provisoire, non testé contre le vrai prestataire)	ECART	aucun appel variant=evidence dans le front (le wiki le signale déjà)
+984	Gestion locative	Signature électronique (prestataire externe)	Annuler une demande de signature chez le prestataire	Disponible (réserve : adaptateur Yousign provisoire, non testé contre le vrai prestataire)	INTERNE	annulation depuis /signatures ou SignaturesPanel
+985	Gestion locative	Signature électronique (canal SMS)	Envoyer le lien de signature par SMS	Disponible (réserve : envoi réel Orange CI non vérifié)	INTERNE	SendForSignatureModal.tsx:171 canal SMS
+987	Gestion locative	Signature électronique (canal SMS)	Savoir si le canal SMS est disponible (smsAvailable)	Disponible	INTERNE	SendForSignatureModal.tsx:59-69
+1012	Gestion locative	Prélèvement bancaire — Remises	Lister et consulter les remises de prélèvement	Disponible	VU	/rental/direct-debit/remittances : 'Tableau des remises'
+1013	Gestion locative	Prélèvement bancaire — Remises	Préparer une remise de prélèvement	Disponible	VU	remittances : 'Préparer une remise'
+1014	Gestion locative	Prélèvement bancaire — Remises	Actualiser une remise en brouillon	Disponible	ECRAN_NON_VISITE	/rental/direct-debit/remittances/:remittanceId (DirectDebitRemittanceDetail.tsx)
+1015	Gestion locative	Prélèvement bancaire — Remises	Retirer une ligne d'une remise	Disponible	ECRAN_NON_VISITE	détail de remise (DirectDebitRemittanceDetail.tsx)
+1016	Gestion locative	Prélèvement bancaire — Remises	Valider une remise et prénotifier les débiteurs	Disponible	ECRAN_NON_VISITE	détail de remise : valider
+1017	Gestion locative	Prélèvement bancaire — Remises	Renvoyer les prénotifications d'une remise	Disponible	ECRAN_NON_VISITE	détail de remise : prénotifications
+1018	Gestion locative	Prélèvement bancaire — Remises	Produire le fichier de remise (CSV générique)	Disponible	ECRAN_NON_VISITE	détail de remise : export CSV
+1019	Gestion locative	Prélèvement bancaire — Remises	Marquer une remise comme déposée à la banque	Disponible	ECRAN_NON_VISITE	détail de remise : déposée
+1020	Gestion locative	Prélèvement bancaire — Remises	Annuler une remise	Disponible	ECRAN_NON_VISITE	détail de remise : annuler
+1021	Gestion locative	Communication	Configurer la notification « Prénotification de prélèvement » (DIRECT_DEBIT_PRENOTIFICATION)	Disponible	INTERNE	/communication/email-notifications : ligne tronquée au relevé (constants/email-notification-events.ts:208)
+1022	Gestion locative	Prélèvement bancaire — Retour banque	Constater le règlement d'un prélèvement	Disponible	ECRAN_NON_VISITE	détail de remise : settle
+1023	Gestion locative	Prélèvement bancaire — Retour banque	Constater le rejet d'un prélèvement (y compris tardif)	Disponible	ECRAN_NON_VISITE	détail de remise : reject
+1024	Gestion locative	Prélèvement bancaire — Retour banque	Constater réglée toute une remise	Disponible	ECRAN_NON_VISITE	détail de remise : settle-all
+1025	Gestion locative	Prélèvement bancaire — Retour banque	Importer un retour de la banque (aperçu puis application)	Disponible	VU	remittances : 'Importer un retour de la banque'
+1026	Gestion locative	Prélèvement bancaire — Retour banque	Consulter l'historique des imports de retour	Disponible	VU	remittances : 'Historique des retours de la banque'
+1027	Gestion locative	Prélèvement bancaire — Remises	Voir à quelle adresse partent les avis de prélèvement	Disponible	ECRAN_NON_VISITE	détail de remise
+1028	Gestion locative	Prélèvement bancaire — Remises	Voir les mandats non retenus d'une remise en brouillon	Disponible	ECRAN_NON_VISITE	détail de remise
+1029	Gestion locative	Communication	Configurer la notification « Rejet de prélèvement » (DIRECT_DEBIT_REJECTED)	Disponible	INTERNE	/communication/email-notifications : ligne tronquée au relevé (email-notification-events.ts:219)
+1030	Gestion locative	Prélèvement bancaire — Mandats	Envoyer l'autorisation de prélèvement en signature électronique (facultatif)	Disponible	INTERNE	onglet Prélèvements : signature facultative (LeaseDirectDebitPanel)
+1031	Gestion locative	Prélèvement bancaire — Mandats	Suivre, relancer ou annuler la signature électronique d'un mandat	Disponible	INTERNE	onglet Prélèvements : suivi/relance/annulation
+1150	Parc immobilier	Programmes de travaux	Rechercher les programmes de travaux de l’agence	Disponible	VU	/patrimoine/work-programs : 'Effacer ; Plus de critères'
+1151	Gestion locative	Patrimoine › Relevés	Rechercher les relevés propriétaires	Disponible	VU	/patrimoine/statements : 'Effacer ; Plus de critères'
+1156	Gestion locative	Patrimoine › Relevés	Lister les biens éligibles au relevé du propriétaire choisi	Disponible	VU	/patrimoine/statements : champ 'Biens concernés'
+127	Finance	Caisse et trésorerie	Consulter ma caisse ouverte du jour	Disponible	VU	/finance/caisse : 'Aide : Ma caisse ouverte', Caisse CAI-2026-0014
+128	Finance	Caisse et trésorerie	Lister les sessions de caisse	Disponible	VU	/finance/caisse : onglet 'Historique'
+129	Finance	Caisse et trésorerie	Ouvrir une session de caisse	Disponible	INTERNE	Visible sans session ouverte : 'Ouvrir la caisse' Caisse.tsx:490/607
+130	Finance	Caisse et trésorerie	Consulter le détail d'une session	Disponible	INTERNE	Clic sur une ligne de l'historique : getCashSession Caisse.tsx:462
+131	Finance	Caisse et trésorerie	Clôturer une caisse (comptage)	Disponible	VU	/finance/caisse : 'Clôturer la caisse'
+132	Finance	Caisse et trésorerie	Valider une clôture de caisse	Disponible	INTERNE	Session CLOSED, autre que le caissier : 'Valider' Caisse.tsx:1055-1074
+133	Finance	Caisse et trésorerie	Lister les comptes de trésorerie	Disponible	VU	/finance/tresorerie : 'Comptes de trésorerie'
+134	Finance	Caisse et trésorerie	Créer un compte de trésorerie	Disponible	VU	/finance/tresorerie : 'Nouveau compte'
+135	Finance	Caisse et trésorerie	Modifier / désactiver un compte de trésorerie	Disponible	VU	/finance/tresorerie : 'Modifier' (désactivation dans la modale, Tresorerie.tsx updateTreasuryAccount)
+136	Finance	Caisse et trésorerie	Lister les virements internes	Disponible	VU	/finance/tresorerie : onglet 'Virements internes'
+137	Finance	Caisse et trésorerie	Effectuer un virement interne	Disponible	INTERNE	Onglet Virements internes non ouvert : createTreasuryTransfer Tresorerie.tsx
+138	Finance	Caisse et trésorerie	Annuler un virement	Disponible	INTERNE	Action de ligne : voidTreasuryTransfer Tresorerie.tsx
+139	Finance	Caisse et trésorerie	Consulter la retenue à la source cumulée	Disponible	VU	/finance/tresorerie : onglet 'Retenues à la source'
+140	Finance	Caisse et trésorerie	Lister les versements DGI	Disponible	VU	/finance/tresorerie : 'Versements à la DGI'
+141	Finance	Caisse et trésorerie	Déclarer un versement DGI	Disponible	VU	/finance/tresorerie : 'Nouveau versement'
+142	Finance	Caisse et trésorerie	Annuler un versement DGI	Disponible	INTERNE	Action de ligne : voidTaxRemittance Tresorerie.tsx
+143	Finance	Saisie et validation	Consulter la file de validation	Disponible	VU	/finance/validation : 'File de validation'
+144	Finance	Saisie et validation	Importer un classeur Excel (saisie en lot)	Disponible (à vérifier : pas de route API propre)	VU	/finance/importation : 'Aide : Importation', 'Continuer'
+145	Finance	Comptabilité	Consulter le journal comptable	Disponible	VU	/finance/comptabilite/journal : onglet Journal
+146	Finance	Comptabilité	Consulter le grand livre	Disponible	VU	/finance/comptabilite/grand-livre
+147	Finance	Comptabilité	Consulter la balance générale	Disponible	VU	/finance/comptabilite/balance : 'Balance générale'
+148	Finance	Comptabilité	Consulter le grand livre auxiliaire des mandants	Disponible	VU	/finance/comptabilite/mandants : 'Grand livre auxiliaire des mandants'
+149	Finance	Comptabilité	Consulter la balance auxiliaire des mandants	Disponible	VU	/finance/comptabilite/mandants : 'Balance auxiliaire des mandants'
+150	Finance	Facturation et balances	Lister les campagnes de facturation	Disponible	VU	/finance/facturation : 'Historique des campagnes'
+151	Finance	Facturation et balances	Consulter le détail d'une campagne	Disponible	VU	/finance/facturation : 'Voir le compte rendu'
+152	Finance	Facturation et balances	Lancer une campagne de facturation mensuelle	Disponible	VU	/finance/facturation : 'Lancer la campagne'
+153	Finance	Facturation et balances	Consulter la balance clients	Disponible	VU	/finance/balance-clients : 'Balance clients'
+154	Finance	Facturation et balances	Consulter la balance clients âgée	Disponible	VU	/finance/balance-agee : 'Balance âgée'
+155	Finance	Facturation et balances	Consulter le relevé d'un compte de tiers	Disponible	ECRAN_NON_VISITE	Route finance/comptes/:accountId (Releve.tsx), via 'Voir le relevé'
+156	Finance	Facturation et balances	Imprimer le relevé de compte en PDF	Disponible	ECRAN_NON_VISITE	Releve.tsx : getAccountStatementPdfUrl
+157	Finance	Reversements et commissions	Lister les associations	Disponible	VU	/finance/associations : 'Tableau des associations'
+158	Finance	Reversements et commissions	Créer une association	Disponible	VU	/finance/associations : 'Nouvelle association'
+159	Finance	Reversements et commissions	Consulter le détail d'une association	Disponible	ECRAN_NON_VISITE	Route finance/associations/:partnershipId (Association.tsx : parts, rattachement bien, relevé)
+160	Finance	Reversements et commissions	Ajouter un associé (quote-part)	Disponible	ECRAN_NON_VISITE	Route finance/associations/:partnershipId (Association.tsx : parts, rattachement bien, relevé)
+161	Finance	Reversements et commissions	Retirer un associé	Disponible	ECRAN_NON_VISITE	Route finance/associations/:partnershipId (Association.tsx : parts, rattachement bien, relevé)
+162	Finance	Reversements et commissions	Rattacher un bien à une association	Disponible	ECRAN_NON_VISITE	Route finance/associations/:partnershipId (Association.tsx : parts, rattachement bien, relevé)
+163	Finance	Reversements et commissions	Consulter l'état de quote-part d'un associé	Disponible	ECRAN_NON_VISITE	Route finance/associations/:partnershipId (Association.tsx : parts, rattachement bien, relevé)
+164	Finance	Fournisseurs et commandes	Lister les fournisseurs	Disponible	VU	/finance/fournisseurs : 'Liste des fournisseurs'
+165	Finance	Fournisseurs et commandes	Créer un fournisseur	Disponible	VU	/finance/fournisseurs : 'Nouveau fournisseur'
+166	Finance	Fournisseurs et commandes	Consulter la balance fournisseurs	Disponible	VU	/finance/fournisseurs/balance : 'Balance fournisseurs'
+167	Finance	Fournisseurs et commandes	Consulter le détail d'un fournisseur	Disponible	ECRAN_NON_VISITE	Route finance/factures-fournisseurs (FactureFournisseur.tsx), via 'Voir ses factures'
+168	Finance	Fournisseurs et commandes	Lister les factures d'un fournisseur	Disponible	ECRAN_NON_VISITE	Route finance/factures-fournisseurs (FactureFournisseur.tsx), via 'Voir ses factures'
+169	Finance	Fournisseurs et commandes	Saisir une facture fournisseur	Disponible	ECRAN_NON_VISITE	Route finance/factures-fournisseurs (FactureFournisseur.tsx), via 'Voir ses factures'
+170	Finance	Fournisseurs et commandes	Consulter le détail d'une facture fournisseur	Disponible	ECRAN_NON_VISITE	Route finance/factures-fournisseurs (FactureFournisseur.tsx), via 'Voir ses factures'
+171	Finance	Fournisseurs et commandes	Valider une facture fournisseur	Disponible	ECRAN_NON_VISITE	Route finance/factures-fournisseurs (FactureFournisseur.tsx), via 'Voir ses factures'
+172	Finance	Fournisseurs et commandes	Annuler une facture fournisseur validée	Disponible	ECRAN_NON_VISITE	Route finance/factures-fournisseurs (FactureFournisseur.tsx), via 'Voir ses factures'
+173	Finance	Fournisseurs et commandes	Saisir un règlement fournisseur	Disponible	ECRAN_NON_VISITE	Route finance/factures-fournisseurs (FactureFournisseur.tsx), via 'Voir ses factures'
+174	Finance	Fournisseurs et commandes	Valider un règlement fournisseur	Disponible	ECRAN_NON_VISITE	FactureFournisseur.tsx validateSupplierPayment (aussi file /finance/validation, 'Valider')
+175	Finance	Fournisseurs et commandes	Annuler un règlement fournisseur	Disponible	ECRAN_NON_VISITE	Route finance/factures-fournisseurs (FactureFournisseur.tsx), via 'Voir ses factures'
+176	Finance	Fournisseurs et commandes	Lister les bons de commande	Disponible	VU	/finance/bons-de-commande : 'Liste des bons de commande'
+177	Finance	Fournisseurs et commandes	Créer un bon de commande (brouillon)	Disponible	VU	/finance/bons-de-commande : 'Nouveau bon'
+178	Finance	Fournisseurs et commandes	Consulter le détail d'un bon de commande	Disponible	ECRAN_NON_VISITE	Route finance/bons-de-commande/:orderId (BonDeCommande.tsx)
+179	Finance	Fournisseurs et commandes	Émettre un bon de commande	Disponible	ECRAN_NON_VISITE	Route finance/bons-de-commande/:orderId (BonDeCommande.tsx)
+180	Finance	Fournisseurs et commandes	Annuler un bon de commande	Disponible	ECRAN_NON_VISITE	Route finance/bons-de-commande/:orderId (BonDeCommande.tsx)
+181	Finance	Fournisseurs et commandes	Rapprocher une facture fournisseur à un bon de commande	Disponible	ECART	setPurchaseOrderForSupplierInvoice (services/finance-lot3-service.ts:274) n'est appelé par aucun écran
+182	Finance	Fournisseurs et commandes	Consulter l'engagé d'un chantier	Disponible	ECRAN_NON_VISITE	Fiche chantier > Budget : getSiteEngagement BudgetChantier.tsx
+183	Finance	Retenues de garantie	Poser une retenue de garantie	Disponible	VU	/finance/retenues : 'Poser une retenue'
+184	Finance	Retenues de garantie	Libérer une retenue de garantie	Disponible	INTERNE	Action de ligne : releaseRetention RetenuesDeGarantie.tsx
+185	Finance	Retenues de garantie	Lister les retenues de garantie	Disponible	VU	/finance/retenues : 'Tableau des retenues de garantie'
+186	Finance	Retenues de garantie	Consulter le résumé des retenues détenues	Disponible	VU	/finance/retenues : 'Indicateurs des retenues'
+187	Finance	Retenues de garantie	Consulter le détail d'une retenue	Disponible	ECART	Aucune vue détail : getRetention (finance-retentions-service.ts:107) jamais appelé ; la liste seule
+188	Finance	Suivi des chantiers	Lister les chantiers	Disponible	VU	/finance/chantiers : 'Tableau des chantiers'
+189	Finance	Suivi des chantiers	Créer un chantier	Disponible	VU	/finance/chantiers : 'Nouveau chantier'
+190	Finance	Suivi des chantiers	Consulter la fiche d'un chantier	Disponible	ECRAN_NON_VISITE	Route finance/chantiers/:siteId (ChantierDetail.tsx)
+191	Finance	Suivi des chantiers	Consulter le détail des imputations d'un chantier	Disponible	ECRAN_NON_VISITE	Route finance/chantiers/:siteId (ChantierDetail.tsx)
+192	Finance	Suivi des chantiers	Lister les postes de dépense	Disponible	INTERNE	Liste utilisée seulement comme choix dans des formulaires : listCostCategories (BudgetChantier, BonDeCommande) ; pas d'écran de paramétrage
+193	Finance	Suivi des chantiers	Créer un poste de dépense	Disponible	ECART	Aucun service ni écran de création de poste de dépense (finance-lot2-service.ts n'a que le GET /cost-categories)
+194	Finance	Suivi des chantiers	Rattacher un poste de dépense à un compte comptable	Disponible	ECART	Aucun appel PUT /cost-categories/:id/account dans le front
+195	Finance	Suivi des chantiers	Émettre une pièce de caisse de chantier	Disponible	ECRAN_NON_VISITE	Route finance/pieces-de-caisse (PieceDeCaisse.tsx), depuis la fiche chantier
+196	Finance	Suivi des chantiers	Valider une pièce de caisse	Disponible	ECRAN_NON_VISITE	Route finance/pieces-de-caisse (PieceDeCaisse.tsx), depuis la fiche chantier
+197	Finance	Suivi des chantiers	Supprimer une pièce de caisse en brouillon	Disponible	ECRAN_NON_VISITE	Route finance/pieces-de-caisse (PieceDeCaisse.tsx), depuis la fiche chantier
+198	Finance	Suivi des chantiers	Imprimer une pièce de caisse en PDF	Disponible	ECRAN_NON_VISITE	Route finance/pieces-de-caisse (PieceDeCaisse.tsx), depuis la fiche chantier
+199	Finance	Suivi des chantiers	Annuler une pièce de caisse validée	Disponible	ECRAN_NON_VISITE	Route finance/pieces-de-caisse (PieceDeCaisse.tsx), depuis la fiche chantier
+200	Finance	Suivi des chantiers	Créer un budget de chantier	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/budget (BudgetChantier.tsx)
+201	Finance	Suivi des chantiers	Lister les budgets d'un chantier	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/budget (BudgetChantier.tsx)
+202	Finance	Suivi des chantiers	Consulter le budget validé d'un chantier	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/budget (BudgetChantier.tsx)
+203	Finance	Suivi des chantiers	Valider un budget de chantier	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/budget (BudgetChantier.tsx)
+204	Finance	Suivi des chantiers	Lister les avenants d'un budget	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/budget (BudgetChantier.tsx)
+205	Finance	Suivi des chantiers	Créer un avenant de budget	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/budget (BudgetChantier.tsx)
+206	Finance	Suivi des chantiers	Valider un avenant de budget	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/budget (BudgetChantier.tsx)
+207	Finance	Suivi des chantiers	Saisir un point d'avancement physique	Disponible	ECART	Menu annoncé faux : la saisie/l'historique sont sous 'Avancement des chantiers' (AvancementChantiers.tsx:158) et la fiche, pas sous 'Tableau de bord'
+208	Finance	Suivi des chantiers	Consulter l'historique d'avancement	Disponible	ECART	Menu annoncé faux : la saisie/l'historique sont sous 'Avancement des chantiers' (AvancementChantiers.tsx:158) et la fiche, pas sous 'Tableau de bord'
+209	Finance	Suivi des chantiers	Lister les alertes de dépassement budgétaire	Disponible	INTERNE	/finance/tableau-de-bord-chantiers : colonne 'Alerte' (TableauDeBordChantiers.tsx:209) ; GET /budget-alerts non appelé
+210	Finance	Suivi des chantiers	Acquitter une alerte de dépassement	Disponible	INTERNE	Action 'Acquitter l'alerte' TableauDeBordChantiers.tsx:243
+211	Finance	Suivi des chantiers	Consulter le tableau de bord des chantiers	Disponible	VU	/finance/tableau-de-bord-chantiers
+212	Finance	Suivi des chantiers	Enregistrer un bail de terrain	Disponible	VU	/finance/baux-terrain : 'Nouveau bail'
+213	Finance	Suivi des chantiers	Lister les baux de terrain	Disponible	VU	/finance/baux-terrain : 'Tableau des baux de terrain'
+214	Finance	Suivi des chantiers	Consulter le détail d'un bail de terrain	Disponible	ECRAN_NON_VISITE	Route finance/baux-terrain/:landLeaseId (BailDeTerrain.tsx)
+215	Finance	Suivi des chantiers	Rattacher un chantier à un bail de terrain	Disponible	ECRAN_NON_VISITE	Route finance/baux-terrain/:landLeaseId (BailDeTerrain.tsx)
+216	Finance	Suivi des chantiers	Lister les paiements d'un bail	Disponible	ECRAN_NON_VISITE	Route finance/baux-terrain/:landLeaseId (BailDeTerrain.tsx)
+217	Finance	Suivi des chantiers	Saisir un paiement de bail de terrain	Disponible	ECRAN_NON_VISITE	Route finance/baux-terrain/:landLeaseId (BailDeTerrain.tsx)
+218	Finance	Suivi des chantiers	Valider un paiement de bail de terrain	Disponible	ECRAN_NON_VISITE	Route finance/baux-terrain/:landLeaseId (BailDeTerrain.tsx)
+219	Finance	Suivi des chantiers	Lister les constatations mensuelles d'un bail	Disponible	ECRAN_NON_VISITE	Route finance/baux-terrain/:landLeaseId (BailDeTerrain.tsx)
+220	Finance	Suivi des chantiers	Constater manuellement un mois de bail	Disponible	ECRAN_NON_VISITE	Route finance/baux-terrain/:landLeaseId (BailDeTerrain.tsx)
+221	Finance	Suivi des chantiers	Ajouter un lot à un chantier	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/cloture (ClotureChantier.tsx)
+222	Finance	Suivi des chantiers	Lister les lots d'un chantier	Disponible	ECRAN_NON_VISITE	ClotureChantier.tsx : lots issus de cost-breakdown (listSiteLots non appelé)
+223	Finance	Suivi des chantiers	Corriger un lot	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/cloture (ClotureChantier.tsx)
+224	Finance	Suivi des chantiers	Supprimer un lot	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/cloture (ClotureChantier.tsx)
+225	Finance	Suivi des chantiers	Fixer la clé de répartition du coût	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/cloture (ClotureChantier.tsx)
+226	Finance	Suivi des chantiers	Consulter le coût de revient par lot	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/cloture (ClotureChantier.tsx)
+227	Finance	Suivi des chantiers	Consulter les bloqueurs de clôture	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/cloture (ClotureChantier.tsx)
+228	Finance	Suivi des chantiers	Clôturer un chantier	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/cloture (ClotureChantier.tsx)
+229	Finance	Suivi des chantiers	Rouvrir un chantier clôturé	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/cloture (ClotureChantier.tsx)
+230	Finance	Suivi des chantiers	Basculer un lot au patrimoine	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/cloture (ClotureChantier.tsx)
+231	Finance	Gestion du stock	Lister les articles de stock	Disponible	VU	/finance/stock/parametrage : 'Tableau des articles'
+232	Finance	Gestion du stock	Créer un article de stock	Disponible	VU	/finance/stock/parametrage : 'Nouvel article'
+233	Finance	Gestion du stock	Consulter le détail d'un article	Disponible	ECART	Pas de détail d'article : getStockItem (finance-stock-referentiel-service.ts:194) jamais appelé
+234	Finance	Gestion du stock	Corriger un article	Disponible	INTERNE	Action de ligne : updateStockItem StockReferentiel.tsx
+235	Finance	Gestion du stock	Lister les lieux de stockage	Disponible	VU	/finance/stock/parametrage : 'Tableau des lieux de stockage'
+236	Finance	Gestion du stock	Créer un lieu de stockage	Disponible	VU	/finance/stock/parametrage : 'Nouveau lieu de stockage'
+237	Finance	Gestion du stock	Corriger un lieu de stockage	Disponible	INTERNE	Action de ligne : updateStockLocation StockReferentiel.tsx
+238	Finance	Gestion du stock	Consulter la méthode de valorisation du stock	Disponible	VU	/finance/stock/parametrage : 'Méthode de valorisation'
+239	Finance	Gestion du stock	Décider de la méthode de valorisation	Disponible	VU	/finance/stock/parametrage : 'Enregistrer la décision'
+240	Finance	Gestion du stock	Enregistrer une réception de stock	Disponible	VU	/finance/stock : 'Enregistrer une réception'
+241	Finance	Gestion du stock	Sortir du stock vers un chantier	Disponible	VU	/finance/stock : 'Enregistrer une sortie'
+242	Finance	Gestion du stock	Consulter les soldes de stock	Disponible	VU	/finance/stock : 'Tableau de l'état du stock'
+243	Finance	Gestion du stock	Consulter le journal des mouvements de stock	Disponible	VU	/finance/stock : onglet 'Journal des mouvements'
+244	Finance	Gestion du stock	Transférer du stock entre deux lieux	Disponible	VU	/finance/stock/inventaire : 'Enregistrer le transfert'
+245	Finance	Gestion du stock	Ouvrir un inventaire physique	Disponible	INTERNE	Onglet 'Inventaire physique' non ouvert : createStockCount StockInventaire.tsx
+246	Finance	Gestion du stock	Saisir/corriger une ligne de comptage	Disponible	INTERNE	Détail d'un inventaire, selon statut : StockInventaire.tsx
+247	Finance	Gestion du stock	Retirer une ligne de comptage	Disponible	INTERNE	Détail d'un inventaire, selon statut : StockInventaire.tsx
+248	Finance	Gestion du stock	Valider un inventaire	Disponible	INTERNE	Détail d'un inventaire, selon statut : StockInventaire.tsx
+249	Finance	Gestion du stock	Lister les inventaires	Disponible	INTERNE	Onglet 'Inventaire physique' non ouvert : listStockCounts StockInventaire.tsx
+250	Finance	Gestion du stock	Consulter le détail d'un inventaire	Disponible	INTERNE	Détail d'un inventaire, selon statut : StockInventaire.tsx
+251	Finance	Gestion du stock (ou fiche chantier, cf. Notes)	Basculer un chantier au stock	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/stock (StockChantier.tsx) : enableSiteStock ; depuis la fiche chantier seulement
+252	Finance	Gestion du stock (ou fiche chantier, cf. Notes)	Consulter le statut stock d'un chantier	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/stock (StockChantier.tsx)
+253	Finance	Gestion du stock (ou fiche chantier, cf. Notes)	Consulter le rapprochement acheté/consommé/restant	Disponible	ECRAN_NON_VISITE	Route chantiers/:siteId/stock (StockChantier.tsx)
+254	Finance	Gestion du stock	Ouvrir l'écran Magasin (contexte terrain)	Disponible	VU	/finance/stock/magasin : 'Sur quel lieu travaillez-vous ?'
+255	Finance	Gestion du stock	Rechercher une facture réceptionnable	Disponible	INTERNE	Geste Recevoir / réception : GesteRecevoir.tsx, Stock.tsx
+256	Finance	Gestion du stock	Consulter les réceptions déjà faites d'une facture	Disponible	INTERNE	Geste Recevoir / réception : GesteRecevoir.tsx, Stock.tsx
+257	Finance	Gestion du stock	Lister le carnet des preneurs	Disponible	VU	/finance/stock/preneurs : 'Carnet des preneurs'
+258	Finance	Gestion du stock	Ajouter un preneur au carnet	Disponible	VU	/finance/stock/preneurs : 'Ajouter un preneur'
+259	Finance	Gestion du stock	Corriger, désactiver ou réactiver un preneur	Disponible	INTERNE	Action de ligne : updateStockTaker StockPreneurs.tsx
+260	Finance	Gestion du stock	Clore le comptage d'un inventaire	Disponible	INTERNE	Détail d'un inventaire, selon statut : StockInventaire.tsx
+261	Finance	Gestion du stock	Justifier l'écart d'une ligne d'inventaire	Disponible	INTERNE	Détail d'un inventaire, selon statut : StockInventaire.tsx
+262	Finance	Gestion du stock	Écarter une ligne d'inventaire	Disponible	INTERNE	Détail d'un inventaire, selon statut : StockInventaire.tsx
+263	Finance	Gestion du stock	Écarter tous les articles non comptés	Disponible	INTERNE	Détail d'un inventaire, selon statut : StockInventaire.tsx
+264	Finance	Gestion du stock	Abandonner un inventaire	Disponible	INTERNE	Détail d'un inventaire, selon statut : StockInventaire.tsx
+265	Finance	Gestion du stock	Télécharger le procès-verbal d'inventaire (PDF)	Disponible	INTERNE	Détail d'inventaire : downloadStockCountReport (StockSlipPdfButton.tsx)
+266	Finance	Gestion du stock	Consulter un bon de stock	Disponible	INTERNE	Bon d'un mouvement : getStockSlip / StockSlipPdfButton (Stock.tsx, MagasinBon.tsx)
+267	Finance	Gestion du stock	Télécharger un bon de stock (PDF)	Disponible	INTERNE	Bon d'un mouvement : getStockSlip / StockSlipPdfButton (Stock.tsx, MagasinBon.tsx)
+268	Finance	Gestion du stock	Joindre une photo ou un document au stock	Disponible	INTERNE	components/finance/stock/StockPhotoCapture.tsx et StockAttachmentList.tsx (détail mouvement/inventaire)
+269	Finance	Gestion du stock	Lister les pièces jointes d'un objet du stock	Disponible	INTERNE	components/finance/stock/StockPhotoCapture.tsx et StockAttachmentList.tsx (détail mouvement/inventaire)
+270	Finance	Gestion du stock	Ouvrir une pièce jointe du stock	Disponible	INTERNE	components/finance/stock/StockPhotoCapture.tsx et StockAttachmentList.tsx (détail mouvement/inventaire)
+271	Finance	Gestion du stock	Retirer une pièce jointe du stock	Disponible	INTERNE	components/finance/stock/StockPhotoCapture.tsx et StockAttachmentList.tsx (détail mouvement/inventaire)
+272	Finance	Gestion du stock	Enregistrer un rebut	Disponible	INTERNE	Menu 'Autres mouvements' : recordStockScrap / recordSupplierReturn Stock.tsx
+273	Finance	Gestion du stock	Enregistrer un retour au fournisseur	Disponible	INTERNE	Menu 'Autres mouvements' : recordStockScrap / recordSupplierReturn Stock.tsx
+274	Finance	Gestion du stock	Exporter le journal des mouvements (CSV)	Disponible	INTERNE	Onglet 'Journal des mouvements' non ouvert : export CSV et auteurs, Stock.tsx
+275	Finance	Gestion du stock	Lister les auteurs du journal	Disponible	INTERNE	Onglet 'Journal des mouvements' non ouvert : export CSV et auteurs, Stock.tsx
+276	Finance	Gestion du stock	Consulter les alertes de stock	Disponible	VU	/finance/stock/controle : 'Tableau des alertes'
+277	Finance	Gestion du stock	Traiter une alerte de stock	Disponible	INTERNE	Action de ligne : acknowledgeStockAlert StockControle.tsx
+278	Finance	Gestion du stock	Consulter les indicateurs du stock	Disponible	INTERNE	Onglets 'Indicateurs' / 'Réglages de contrôle' non ouverts : StockControle.tsx
+279	Finance	Gestion du stock	Consulter les réglages de contrôle du stock	Disponible	INTERNE	Onglets 'Indicateurs' / 'Réglages de contrôle' non ouverts : StockControle.tsx
+280	Finance	Gestion du stock	Modifier les réglages de contrôle du stock	Disponible	INTERNE	Onglets 'Indicateurs' / 'Réglages de contrôle' non ouverts : StockControle.tsx
+281	Finance	Gestion du stock	Recevoir l'e-mail des alertes de stock	Disponible (désactivé par défaut : STOCK_ALERT_MAIL_JOB_ENABLED)	HORS_UI	E-mail du job stock-maintenance (événement STOCK_ALERT_AGENCY, constants/email-notification-events.ts:143)
+282	Finance	Gestion du stock	Attribuer le rôle Magasinier	Disponible	ECRAN_NON_VISITE	Fiche collaborateur /collaborators/:userId : rôles, pages/tenant/CollaboratorDetail.tsx (liste /collaborators vue)
+283	Finance	Salaires	Lister les employés	Disponible	VU	/finance/salaires : 'Liste des salariés'
+284	Finance	Salaires	Enregistrer un employé	Disponible	VU	/finance/salaires : 'Nouveau salarié'
+285	Finance	Salaires	Consulter le détail d'un employé	Disponible	ECRAN_NON_VISITE	Route finance/salaires/:employeeId (Salarie.tsx)
+286	Finance	Salaires	Lister les notes de salaire	Disponible	ECRAN_NON_VISITE	Route finance/salaires/:employeeId (Salarie.tsx)
+287	Finance	Salaires	Saisir une note de salaire	Disponible	ECRAN_NON_VISITE	Route finance/salaires/:employeeId (Salarie.tsx)
+288	Finance	Salaires	Valider une note de salaire	Disponible	ECRAN_NON_VISITE	Route finance/salaires/:employeeId (Salarie.tsx)
+289	Finance	Salaires	Lister les règlements d'un employé	Disponible	ECRAN_NON_VISITE	Route finance/salaires/:employeeId (Salarie.tsx)
+290	Finance	Salaires	Saisir un règlement de salaire	Disponible	ECRAN_NON_VISITE	Route finance/salaires/:employeeId (Salarie.tsx)
+291	Finance	Salaires	Valider un règlement de salaire	Disponible	ECRAN_NON_VISITE	Route finance/salaires/:employeeId (Salarie.tsx)
+292	Finance	Tâcherons	Lister les tâcherons	Disponible	VU	/finance/tacherons : 'Liste des tâcherons'
+293	Finance	Tâcherons	Enregistrer un tâcheron	Disponible	VU	/finance/tacherons : 'Nouveau tâcheron'
+294	Finance	Tâcherons	Lister les marchés de tâcherons	Disponible	ECRAN_NON_VISITE	Route finance/tacherons/:contractorId (Tacheron.tsx)
+295	Finance	Tâcherons	Créer un marché avec un tâcheron	Disponible	ECRAN_NON_VISITE	Route finance/tacherons/:contractorId (Tacheron.tsx)
+296	Finance	Tâcherons	Consulter le détail d'un marché	Disponible	ECRAN_NON_VISITE	Tacheron.tsx : marchés affichés depuis la liste (getContractorContract non appelé)
+297	Finance	Tâcherons	Lister les situations d'un marché	Disponible	ECRAN_NON_VISITE	Route finance/tacherons/:contractorId (Tacheron.tsx)
+298	Finance	Tâcherons	Saisir une situation d'avancement de marché	Disponible	ECRAN_NON_VISITE	Route finance/tacherons/:contractorId (Tacheron.tsx)
+299	Finance	Tâcherons	Valider une situation d'avancement	Disponible	ECRAN_NON_VISITE	Route finance/tacherons/:contractorId (Tacheron.tsx)
+300	Finance	Tâcherons	Lister les règlements d'un tâcheron	Disponible	ECRAN_NON_VISITE	Route finance/tacherons/:contractorId (Tacheron.tsx)
+301	Finance	Tâcherons	Saisir un règlement de tâcheron	Disponible	ECRAN_NON_VISITE	Route finance/tacherons/:contractorId (Tacheron.tsx)
+302	Finance	Tâcherons	Valider un règlement de tâcheron	Disponible	ECRAN_NON_VISITE	Route finance/tacherons/:contractorId (Tacheron.tsx)
+303	CRM et Ventes	CRM > Contacts (CORE)	Créer un contact	Disponible	VU	/crm/contacts : 'Nouveau contact'
+304	CRM et Ventes	CRM > Contacts (CORE)	Consulter le détail d'un contact	Disponible	VU	/crm/contacts/:id : fiche Alex Démo Locataire
+305	CRM et Ventes	CRM > Contacts (CORE)	Lister et filtrer les contacts	Disponible	VU	/crm/contacts : liste, 'Plus de critères'
+306	CRM et Ventes	CRM > Contacts (CORE)	Modifier un contact	Disponible	VU	/crm/contacts : 'Modifier <nom>'
+307	CRM et Ventes	CRM > Contacts (CORE)	Supprimer un contact	Disponible	VU	/crm/contacts : 'Supprimer <nom>'
+308	CRM et Ventes	CRM > Contacts (CORE)	Assigner un tag à un contact	Disponible	INTERNE	Fiche contact 'Gérer' : TagManager.tsx (assignTag, removeTag, createTag)
+309	CRM et Ventes	CRM > Contacts (CORE)	Retirer un tag d'un contact	Disponible	INTERNE	Fiche contact 'Gérer' : TagManager.tsx (assignTag, removeTag, createTag)
+310	CRM et Ventes	CRM > Contacts (CORE)	Consulter les tags d'un contact	Disponible	VU	/crm/contacts/:id : bloc 'Tags'
+311	CRM et Ventes	CRM > Contacts (CORE)	Lister les tags de l'agence (référentiel)	Disponible	INTERNE	listTags : TagManager.tsx, Contacts.tsx (filtres)
+312	CRM et Ventes	CRM > Contacts (CORE)	Créer un tag (référentiel)	Disponible	INTERNE	Fiche contact 'Gérer' : TagManager.tsx (assignTag, removeTag, createTag)
+313	CRM et Ventes	CRM > Contacts (CORE)	Convertir un lead en client	Disponible	INTERNE	Selon statut lead : action 'Convertir' ContactDetail.tsx:220
+314	CRM et Ventes	CRM > Contacts (CORE)	Mettre à jour les rôles d'un contact	Disponible	VU	/crm/contacts/:id : Rôles 'Ajouter'
+315	CRM et Ventes	CRM > Contacts (CORE)	Supprimer un rôle de contact	Disponible	VU	/crm/contacts/:id : 'Retirer le rôle Locataire'
+316	CRM et Ventes	CRM > Contacts > Recherche avancée (CORE)	Recherche avancée multi-critères de contacts	Disponible	ECART	Chemin faux : AdvancedContactSearch n'est monté que dans Communication > Newsletter > Listes (NewsletterListsPage.tsx:475), pas dans CRM > Contacts
+317	CRM et Ventes	CRM > Contacts > Recherche avancée (CORE)	Suggestions de valeurs pour un champ de recherche	Disponible	ECART	getSuggestions (contact-search.service.ts:115) jamais appelé
+318	CRM et Ventes	CRM > Contacts > Recherche avancée (CORE)	Sauvegarder une recherche	Disponible	ECART	Chemin faux : AdvancedContactSearch n'est monté que dans Communication > Newsletter > Listes (NewsletterListsPage.tsx:475), pas dans CRM > Contacts
+319	CRM et Ventes	CRM > Contacts > Recherche avancée (CORE)	Lister ses recherches sauvegardées	Disponible	ECART	Chemin faux : AdvancedContactSearch n'est monté que dans Communication > Newsletter > Listes (NewsletterListsPage.tsx:475), pas dans CRM > Contacts
+320	CRM et Ventes	CRM > Contacts > Recherche avancée (CORE)	Réutiliser une recherche sauvegardée	Disponible	ECART	Chemin faux : AdvancedContactSearch n'est monté que dans Communication > Newsletter > Listes (NewsletterListsPage.tsx:475), pas dans CRM > Contacts
+321	CRM et Ventes	CRM > Contacts > Recherche avancée (CORE)	Supprimer une recherche sauvegardée	Disponible	ECART	Chemin faux : AdvancedContactSearch n'est monté que dans Communication > Newsletter > Listes (NewsletterListsPage.tsx:475), pas dans CRM > Contacts
+322	CRM et Ventes	CRM > Contacts > Recherche avancée (CORE)	Exporter les résultats de recherche en CSV	Disponible	ECART	Chemin faux : AdvancedContactSearch n'est monté que dans Communication > Newsletter > Listes (NewsletterListsPage.tsx:475), pas dans CRM > Contacts
+323	CRM et Ventes	CRM > Tableau de bord CRM	Consulter le tableau de bord CRM	Disponible	VU	/crm/dashboard
+324	CRM et Ventes	CRM > Calendrier	Consulter le calendrier CRM	Disponible	VU	/crm/calendar
+325	CRM et Ventes	CRM > Calendrier	Reprogrammer une relance	Disponible	INTERNE	Événement du calendrier : rescheduleFollowUp / markFollowUpDone (Calendar.tsx)
+326	CRM et Ventes	CRM > Calendrier	Marquer une relance comme terminée	Disponible	INTERNE	Événement du calendrier : rescheduleFollowUp / markFollowUpDone (Calendar.tsx)
+327	CRM et Ventes	CRM > Affaires	Créer une affaire (deal)	Disponible	VU	/crm/deals : 'Nouvelle affaire'
+328	CRM et Ventes	CRM > Affaires	Consulter le détail d'une affaire	Disponible	ECRAN_NON_VISITE	Route crm/deals/:dealId (components/crm/DealDetail.tsx)
+329	CRM et Ventes	CRM > Affaires	Lister et filtrer les affaires	Disponible	VU	/crm/deals : 'Liste' / 'Pipeline', 'Plus de critères'
+330	CRM et Ventes	CRM > Affaires	Modifier une affaire / changer son étape de pipeline	Disponible	VU	/crm/deals : 'Déplacer vers…'
+331	CRM et Ventes	CRM > Activités	Créer une activité	Disponible	VU	/crm/activities : 'Nouvelle activité'
+332	CRM et Ventes	CRM > Activités	Lister et filtrer les activités	Disponible	VU	/crm/activities : 'Chronologie des activités'
+333	CRM et Ventes	CRM > Affaires > Matching de biens	Lancer un matching de biens pour une affaire (route principale)	Disponible	ECRAN_NON_VISITE	DealDetail.tsx:491 -> components/properties/PropertyMatching.tsx
+334	CRM et Ventes	CRM > Affaires > Matching de biens	Lancer un matching de biens pour une affaire (route historique)	Disponible (legacy, conservée pour compatibilité)	HORS_UI	Route historique ; seul appelant : components/crm/PropertyMatching.tsx, importé nulle part
+335	CRM et Ventes	CRM > Affaires > Matching de biens	Consulter les correspondances d'une affaire	Disponible	ECART	getMatches n'est appelé que par components/crm/PropertyMatching.tsx, importé nulle part
+336	CRM et Ventes	CRM > Affaires > Matching de biens	Ajouter un bien à la sélection (shortlist) d'une affaire (route principale)	Disponible	ECRAN_NON_VISITE	DealDetail.tsx:491 -> components/properties/PropertyMatching.tsx
+337	CRM et Ventes	CRM > Affaires > Matching de biens	Ajouter un bien à la sélection (route historique)	Disponible (legacy)	HORS_UI	Route historique (legacy) sans appel front
+338	CRM et Ventes	CRM > Affaires > Matching de biens	Changer le statut d'un bien dans la sélection (route principale)	Disponible	ECART	updatePropertyStatus n'est appelé que par components/crm/PropertyMatching.tsx, importé nulle part
+339	CRM et Ventes	CRM > Affaires > Matching de biens	Changer le statut d'un bien dans la sélection (route historique)	Disponible (legacy)	HORS_UI	Route historique (legacy) sans appel front
+340	CRM et Ventes	Ventes > Tableau des ventes	Consulter le tableau des ventes	Disponible	VU	/sales : tableau des ventes
+341	CRM et Ventes	Ventes > Mandats de vente	Lister et filtrer les mandats de vente	Disponible	VU	/sales/mandates : liste, 'Plus de critères'
+342	CRM et Ventes	Ventes > Mandats de vente	Créer un mandat de vente	Disponible	VU	/sales/mandates : 'Nouveau mandat'
+343	CRM et Ventes	Ventes > Mandats de vente	Consulter le détail d'un mandat	Disponible	VU	/sales/mandates/:id : MV-2026-0009
+344	CRM et Ventes	Ventes > Mandats de vente	Modifier un mandat	Disponible	ECART	updateSaleMandate (sales-service.ts:383) jamais appelé ; la fiche n'offre que 'Révoquer le mandat' (SaleMandateDetail.tsx:511)
+345	CRM et Ventes	Ventes > Mandats de vente	Révoquer un mandat	Disponible	INTERNE	'Autres actions' > 'Révoquer le mandat' SaleMandateDetail.tsx:511
+346	CRM et Ventes	Ventes > Mandats de vente > Offres	Enregistrer une offre d'achat	Disponible	VU	/sales/mandates/:id : 'Nouvelle offre'
+348	CRM et Ventes	Ventes > Mandats de vente > Compromis	Générer un compromis à partir d'une offre acceptée	Disponible	INTERNE	Offre acceptée : createSaleAgreementFromOffer SaleMandateDetail.tsx
+349	CRM et Ventes	Ventes > Mandats de vente > Compromis	Lister et filtrer les compromis	Disponible	ECART	Onglet 'Compromis' : cartes du seul mandat, sans filtre ; listSaleAgreements (sales-service.ts:443) jamais appelé
+350	CRM et Ventes	Ventes > Mandats de vente > Compromis	Consulter le détail d'un compromis	Disponible	VU	/sales/agreements/:id : CV-2026-0005
+351	CRM et Ventes	Ventes > Mandats de vente > Compromis	Modifier un compromis	Disponible	VU	/sales/agreements/:id : 'Enregistrer' (Prix, dépôt et notaire)
+352	CRM et Ventes	Ventes > Mandats de vente > Compromis	Signer un compromis	Disponible	VU	/sales/agreements/:id : 'Signer le compromis'
+353	CRM et Ventes	Ventes > Mandats de vente > Compromis	Générer l'acte (conclure la vente)	Disponible	INTERNE	Selon statut / 'Autres actions' : SaleAgreementDetail.tsx
+354	CRM et Ventes	Ventes > Mandats de vente > Compromis	Annuler un compromis	Disponible	INTERNE	Selon statut / 'Autres actions' : SaleAgreementDetail.tsx
+355	CRM et Ventes	Ventes > Mandats de vente > Compromis > Conditions suspensives	Ajouter une condition suspensive	Disponible	VU	/sales/agreements/:id : 'Conditions suspensives' 'Ajouter'
+356	CRM et Ventes	Ventes > Mandats de vente > Compromis > Conditions suspensives	Modifier une condition suspensive	Disponible	INTERNE	Action de ligne : updateSaleCondition SaleAgreementDetail.tsx
+357	CRM et Ventes	Ventes > Mandats de vente > Compromis > Conditions suspensives	Supprimer une condition suspensive	Disponible	VU	/sales/agreements/:id : 'Supprimer' (condition)
+358	CRM et Ventes	Ventes > Mandats de vente > Compromis > Échéancier	Remplacer l'échéancier de paiement de l'acquéreur	Disponible	VU	/sales/agreements/:id : 'Enregistrer l'échéancier'
+359	CRM et Ventes	Ventes > Commissions de vente	Lister et filtrer les commissions de vente	Disponible	VU	/sales/commissions : liste, 'Plus de critères'
+360	CRM et Ventes	Ventes > Commissions de vente	Consulter le détail d'une commission	Disponible	VU	/sales/commissions : 'Développer la ligne'
+361	CRM et Ventes	Ventes > Commissions de vente	Encaisser un règlement de commission	Disponible	VU	/sales/commissions : 'Encaisser'
+362	CRM et Ventes	Ventes > Commissions de vente	Annuler un règlement de commission	Disponible	INTERNE	Ligne développée : voidSaleCommissionPayment SaleCommissions.tsx
+734	Finance	Comptabilité	Écrire automatiquement la comptabilité de la gestion locative directe	Disponible	HORS_UI	Écritures automatiques côté serveur
+890	Finance	Inventaire par WhatsApp	Inscrire un chef de chantier	Disponible	VU	/finance/stock/whatsapp : 'Inscrire un chef de chantier'
+891	Finance	Inventaire par WhatsApp	Lister les chefs de chantier inscrits	Disponible	VU	/finance/stock/whatsapp : 'Chefs de chantier inscrits'
+892	Finance	Inventaire par WhatsApp	Modifier les chantiers d'un chef inscrit	Disponible	INTERNE	Action de ligne : components/finance/stock/whatsapp/RegistrationDialogs.tsx
+893	Finance	Inventaire par WhatsApp	Régénérer le code d'activation	Disponible	INTERNE	Action de ligne : WhatsappRegistrationsTab.tsx (regenerate-code)
+894	Finance	Inventaire par WhatsApp	Révoquer un chef de chantier	Disponible	INTERNE	Action de ligne : components/finance/stock/whatsapp/RegistrationDialogs.tsx
+898	Finance	Inventaire par WhatsApp	Consulter les comptages terrain	Disponible	VU	/finance/stock/comptages-terrain : 'Tableau des comptages terrain'
+899	Finance	Inventaire par WhatsApp	Consulter la preuve photo d'un comptage	Disponible	INTERNE	Tiroir de preuve : FieldCaptureDrawer.tsx / FieldCapturePhotoLink.tsx
+900	Finance	Inventaire par WhatsApp	Retirer la photo d'un comptage	Disponible	INTERNE	Tiroir de preuve : FieldCaptureDrawer.tsx / FieldCapturePhotoLink.tsx
+901	Finance	Inventaire par WhatsApp	Consulter la conversation WhatsApp d'un chef	Disponible	INTERNE	Tiroir de preuve : FieldCaptureDrawer.tsx / FieldCapturePhotoLink.tsx
+902	Finance	Inventaire par WhatsApp	Suivre le quota mensuel de photos	Disponible	VU	/finance/stock/whatsapp : 'Photos analysées ce mois-ci'
+903	Finance	Inventaire par WhatsApp	Simuler une conversation WhatsApp (recette)	Disponible (staging et développement seulement)	INTERNE	Onglet 'Simulateur' conditionné à overview.simulatorAvailable (StockWhatsapp.tsx:91-132), non affiché sur le staging relevé (variable WHATSAPP_INVENTORY_SIMULATOR)
+904	Finance	Inventaire par WhatsApp	Consulter les mesures de l'inventaire WhatsApp	Disponible	VU	/finance/stock/whatsapp : onglet 'Mesures'
+905	Finance	Inventaire par WhatsApp	Attribuer le rôle Chef de chantier	Disponible	ECRAN_NON_VISITE	Fiche collaborateur /collaborators/:userId : rôles, pages/tenant/CollaboratorDetail.tsx (liste /collaborators vue)
+957	CRM et Ventes	Signature électronique du mandat de vente	Envoyer un mandat de vente pour signature	Disponible	VU	/sales/mandates/:id : onglet 'Signatures' (bouton d'envoi non exploré : MandateSignatures.tsx)
+958	CRM et Ventes	Signature électronique du mandat de vente	Consulter les signatures d'un mandat de vente et télécharger les PDF	Disponible	INTERNE	Onglet 'Signatures' non ouvert : SignaturesPanel.tsx
+959	CRM et Ventes	Signature électronique du mandat de vente	Afficher la date de signature d'un mandat de vente	Disponible	VU	/sales/mandates/:id : champ 'Signature' (SaleMandateDetail.tsx:550)
+960	CRM et Ventes	Signature électronique du mandat de vente	Annuler automatiquement les demandes à la révocation ou à la modification du mandat de vente	Disponible	HORS_UI	Effet automatique serveur
+965	CRM et Ventes	Signature électronique du compromis de vente	Envoyer un compromis de vente pour signature	Disponible (réserve : refusé avec le fournisseur interne, et avec Yousign tant que YOUSIGN_SIGNATURE	VU	/sales/agreements/:id : 'Envoyer pour signature'
+966	CRM et Ventes	Signature électronique du compromis de vente	Consulter les signatures d'un compromis et télécharger les PDF	Disponible	VU	/sales/agreements/:id : 'Signatures du compromis'
+967	CRM et Ventes	Signature électronique du compromis de vente	Passer le compromis à « Signé » au scellement	Disponible (réserve : nécessite un prestataire qualifié, Yousign en niveau avancé ou qualifié)	HORS_UI	Effet automatique serveur
+968	CRM et Ventes	Signature électronique du compromis de vente	Annuler automatiquement les demandes à la modification du compromis	Disponible	HORS_UI	Effet automatique serveur
+989	CRM et Ventes	CRM > Contacts (CORE)	Rattraper les propriétaires (TenantClient OWNER des contacts au rôle Propriétaire)	Disponible	ECART	Chemin faux : seul appel syncOwnerClients à l'ouverture de la modale d'indivision (PropertyOwnershipCard.tsx:102), pas dans le formulaire de bien ni le mandat
+1109	Finance	Fournisseurs et commandes	Lister les règlements d'un fournisseur	Disponible	ECRAN_NON_VISITE	Route finance/factures-fournisseurs (FactureFournisseur.tsx), via 'Voir ses factures'
+1110	CRM et Ventes	Contacts	Voir l'adresse du compte portail qui reçoit les avis	Disponible (pas dans la fenêtre « Modifier » de la liste des contacts)	INTERNE	Fiche contact, avis conditionnel : PortalEmailNotice ContactDetail.tsx:267
+1149	Finance	Comptabilité	Rechercher un compte comptable	Disponible	VU	/finance/comptabilite/grand-livre : champ 'Compte' (SelecteurCompte.tsx)
+1155	Finance	Facturation et balances	Lister les biens disponibles dans les filtres des balances clients	Disponible	INTERNE	Critère 'Bien' de la recherche : BalanceClients.tsx:83 (non relevé à l'écran)
+363	Maintenance	Maintenance	Déclarer un ticket de maintenance (demandeur)	Disponible	VU	/maintenance : bouton « Nouveau ticket »
+364	Maintenance	Maintenance	Lister mes tickets (demandeur)	Disponible	VU	/maintenance : « Mes tickets de maintenance » (cartes)
+365	Maintenance	Maintenance	Consulter le détail d'un ticket (demandeur)	Disponible	ECRAN_NON_VISITE	/tenant/:t/maintenance/:ticketId (pages/tenant/maintenance/TicketDetail.tsx : cancelTicket, addComment, uploadAttachment)
+366	Maintenance	Maintenance	Annuler mon ticket	Disponible	ECRAN_NON_VISITE	/tenant/:t/maintenance/:ticketId (pages/tenant/maintenance/TicketDetail.tsx : cancelTicket, addComment, uploadAttachment)
+367	Maintenance	Maintenance	Modifier mon ticket (titre/description/catégorie/priorité/localisation)	Disponible	VU	/maintenance : « Modifier »
+368	Maintenance	Maintenance	Supprimer définitivement mon ticket	Disponible	VU	/maintenance : « Supprimer »
+369	Maintenance	Maintenance	Commenter mon ticket (demandeur)	Disponible	ECRAN_NON_VISITE	/tenant/:t/maintenance/:ticketId (pages/tenant/maintenance/TicketDetail.tsx : cancelTicket, addComment, uploadAttachment)
+370	Maintenance	Maintenance	Ajouter une pièce jointe à mon ticket	Disponible	ECRAN_NON_VISITE	/tenant/:t/maintenance/:ticketId (pages/tenant/maintenance/TicketDetail.tsx : cancelTicket, addComment, uploadAttachment)
+371	Maintenance	Maintenance	Consulter/traiter les tickets (côté agence) — lister	Disponible	VU	/admin/maintenance/tickets : « Gestion des tickets » (tableau)
+372	Maintenance	Maintenance	Consulter/traiter les tickets — détail (côté agence)	Disponible	VU	/admin/maintenance/tickets/:id : fiche du ticket
+373	Maintenance	Maintenance	Changer le statut d'un ticket	Disponible	VU	/admin/maintenance/tickets/:id : « Passer à Résolu », champ Statut
+374	Maintenance	Maintenance	Assigner un prestataire ou un responsable à un ticket	Disponible	VU	/admin/maintenance/tickets/:id : champ « Prestataire assigné » (VendorSelect -> vendors/active)
+375	Maintenance	Maintenance	Ajouter des notes de résolution / priorité (côté agence)	Disponible	VU	/admin/maintenance/tickets/:id : « Priorité », « Notes de résolution »
+376	Maintenance	Maintenance	Commenter un ticket (côté agence/gestionnaire)	Disponible	VU	/admin/maintenance/tickets/:id : Commentaires / « Envoyer »
+377	Maintenance	Maintenance	Consulter l'historique de maintenance d'un bien	Disponible	VU	/properties/:id : onglet « Maintenance » (PropertyMaintenanceTab.getHistory)
+378	Maintenance	Maintenance	Enregistrer un prestataire	Disponible	VU	/admin/maintenance/vendors : « Nouveau prestataire »
+379	Maintenance	Maintenance	Lister les prestataires	Disponible	VU	/admin/maintenance/vendors : tableau des prestataires
+380	Maintenance	Maintenance	Consulter un prestataire	Disponible	INTERNE	/admin/maintenance/vendors : pas de fiche dédiée, les champs se voient via « Modifier » (getVendor appelé dans Tickets.tsx)
+381	Maintenance	Maintenance	Modifier un prestataire	Disponible	VU	/admin/maintenance/vendors : « Modifier »
+382	Maintenance	Maintenance	Désactiver un prestataire	Disponible	INTERNE	Vendors.tsx : statut isActive dans le formulaire « Modifier » (PATCH ; la route DELETE deactivateVendor n'est jamais appelée)
+383	Maintenance	Maintenance	Supprimer définitivement un prestataire	Disponible	VU	/admin/maintenance/vendors : « Supprimer définitivement »
+384	Maintenance	Maintenance	Lister les prestataires actifs (pour assignation)	À vérifier (contrôle d'accès plus large que les autres routes admin — cf. Notes)	VU	/admin/maintenance/tickets/:id : champ « Prestataire assigné » (VendorSelect -> vendors/active)
+385	Maintenance	Maintenance	Télécharger une pièce jointe (agence)	Disponible	VU	/admin/maintenance/tickets/:id : Pièces jointes « Télécharger »
+395	Communication et Documents	Communication	Configurer les notifications e-mail	Disponible	VU	/communication/email-notifications : liste, « Activer », « Modifier »
+396	Communication et Documents	Communication	Configurer les notifications WhatsApp	Disponible	VU	/communication/whatsapp-notifications : liste des événements
+397	Communication et Documents	Communication	Tester l'envoi WhatsApp	Disponible	ECART	Aucun bouton de test : sendTest (whatsapp-notification-config-service.ts:81) sans appelant
+398	Communication et Documents	Communication	Envoyer une invitation groupe WhatsApp en masse	Disponible	ECART	Aucun bouton d'invitation en masse : sendGroupInviteToAll (service :91) sans appelant ; la page n'appelle que sendGroupBroadcast
+399	Communication et Documents	Communication	Envoyer un message groupé WhatsApp (diffusion manuelle)	Disponible	VU	/communication/whatsapp-group-message : « Envoyer au groupe »
+401	Communication et Documents	Communication	Gérer les listes de diffusion newsletter	Disponible	VU	/newsletter/lists : « Nouvelle liste », « Modifier », « Supprimer »
+406	Communication et Documents	Communication	Gérer les modèles de newsletter	Disponible	VU	/newsletter/templates : « Nouveau template », « Modifier »
+407	Communication et Documents	Communication	Créer / modifier une campagne newsletter	Disponible	VU	/newsletter/campaigns : « Nouvelle campagne », « Modifier »
+408	Communication et Documents	Communication	Prévisualiser une campagne	Disponible	VU	/newsletter/campaigns : « Aperçu »
+409	Communication et Documents	Communication	Envoyer une campagne newsletter	Disponible	VU	/newsletter/campaigns : « Envoyer »
+410	Communication et Documents	Communication	Planifier une campagne newsletter	Disponible	VU	/newsletter/campaigns : « Planifier »
+411	Communication et Documents	Communication	Annuler une campagne planifiée	Disponible	INTERNE	/newsletter/campaigns : selon statut (newsletterService.cancelCampaign, pages/newsletter)
+412	Communication et Documents	Communication	Consulter les destinataires d'une campagne	Disponible	VU	/newsletter/campaigns : « Journal d'envoi » (getCampaignRecipients)
+414	Communication et Documents	Documents	Gérer les modèles de documents (upload)	Disponible	VU	/documents/templates : « Ajouter un template »
+415	Communication et Documents	Documents	Lister les modèles de documents	Disponible	VU	/documents/templates : tableau des modèles
+416	Communication et Documents	Documents	Activer / désactiver un modèle de document	Disponible	VU	/documents/templates : « Désactiver »
+417	Communication et Documents	Documents	Définir un modèle de document par défaut	Disponible	INTERNE	DocumentTemplates.tsx:307 « Définir par défaut » (affiché si le modèle n'est pas déjà par défaut)
+418	Communication et Documents	Documents	Supprimer un modèle de document	Disponible	VU	/documents/templates : « Supprimer »
+419	Communication et Documents	Documents	Générer un document à partir d'un modèle	Disponible (évolution livrée, PR n°63 fusionnée — voir Notes)	INTERNE	/rental/leases/:id onglet « Documents » (LeaseDetailPage -> rental/Documents.tsx : generate, regenerate, download)
+420	Communication et Documents	Documents	Régénérer un document (nouvelle révision)	Disponible (évolution livrée, PR n°63 fusionnée — voir Notes)	INTERNE	/rental/leases/:id onglet « Documents » (LeaseDetailPage -> rental/Documents.tsx : generate, regenerate, download)
+421	Communication et Documents	Documents	Télécharger un document généré	Disponible	INTERNE	/rental/leases/:id onglet « Documents » (LeaseDetailPage -> rental/Documents.tsx : generate, regenerate, download)
+422	Syndic copropriete	Copropriétés	Lister les copropriétés	Disponible	VU	/syndics : « Copropriétés »
+423	Syndic copropriete	Copropriétés	Créer une copropriété	Disponible	VU	/syndics : « Nouvelle copropriété »
+424	Syndic copropriete	Copropriétés	Consulter le détail d'une copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s (SyndicDetail.tsx) ; aucune copropriété dans le compte
+425	Syndic copropriete	Copropriétés	Changer de copropriété depuis le bandeau	Disponible	ECRAN_NON_VISITE	SyndicWorkspaceLayout.tsx (listSyndicates, bandeau)
+426	Syndic copropriete	Copropriétés	Modifier une copropriété	Disponible	ECRAN_NON_VISITE	SyndicDetail.tsx updateSyndicate
+427	Syndic copropriete	Copropriétés	Supprimer une copropriété	Disponible	INTERNE	/syndics : action de ligne, liste vide (SyndicsList.tsx deleteSyndicate)
+428	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Lister les lots d'une copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s/lots (SyndicLots.tsx / LotTable.tsx) ; listSyndicateLots
+429	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Créer un lot	Disponible (évolution livrée, PR n°71 fusionnée — voir Notes)	ECRAN_NON_VISITE	/syndics/:s/lots (SyndicLots.tsx / LotTable.tsx) ; createSyndicateLot
+430	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Importer des lots depuis des biens existants	Disponible	ECRAN_NON_VISITE	/syndics/:s/lots (SyndicLots.tsx / LotTable.tsx) ; « Importer des biens »
+431	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Modifier un lot	Disponible (évolution livrée, PR n°71 fusionnée — voir Notes)	ECRAN_NON_VISITE	/syndics/:s/lots (SyndicLots.tsx / LotTable.tsx) ; updateSyndicateLot
+432	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Affecter un locataire à un lot	Disponible	ECRAN_NON_VISITE	/syndics/:s/lots (SyndicLots.tsx / LotTable.tsx) ; addLotTenantAssignment
+433	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Désactiver une affectation locataire	Disponible	ECRAN_NON_VISITE	/syndics/:s/lots (SyndicLots.tsx / LotTable.tsx) ; « Mettre fin »
+434	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Lister les profils propriétaires de lot	Disponible	ECRAN_NON_VISITE	/syndics/:s/profils-incidents (SyndicProfilesIncidents.tsx) ; listLotOwnerProfilesWithSummary
+435	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Créer un profil propriétaire de lot	Disponible	ECRAN_NON_VISITE	/syndics/:s/profils-incidents (SyndicProfilesIncidents.tsx) ; createLotOwnerProfile
+436	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Modifier un profil propriétaire de lot	Disponible	ECART	Aucune modification d'un profil propriétaire : updateLotOwnerProfile (syndic-service.ts:1474) sans appelant ; OwnerProfilesTab n'offre qu'inviter/révoquer
+437	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Inviter un copropriétaire au portail	Disponible	ECRAN_NON_VISITE	/syndics/:s/profils-incidents (SyndicProfilesIncidents.tsx) ; inviteCoOwnerToPortal
+438	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Révoquer l'accès portail d'un copropriétaire	Disponible	ECRAN_NON_VISITE	/syndics/:s/profils-incidents (SyndicProfilesIncidents.tsx) ; revokeCoOwnerPortalAccess
+439	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Lister les profils locataires de lot	Disponible	ECRAN_NON_VISITE	/syndics/:s/profils-incidents (SyndicProfilesIncidents.tsx) ; listLotTenantProfiles
+440	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Créer un profil locataire de lot	Disponible	ECRAN_NON_VISITE	/syndics/:s/profils-incidents (SyndicProfilesIncidents.tsx) ; createLotTenantProfile
+441	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Modifier un profil locataire de lot	Disponible	ECART	Pas de formulaire de modification du profil locataire : updateLotTenantProfile ne sert qu'à « Terminer » (SyndicProfilesIncidents.tsx:690)
+442	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Lister les incidents copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s/profils-incidents (SyndicProfilesIncidents.tsx) ; listSyndicIncidents
+443	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Lier une demande de maintenance comme incident	Disponible	ECART	Aucun écran ne lie une demande de maintenance à un incident : aucun appel incidents/link dans le front
+444	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Créer un incident copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s/profils-incidents (SyndicProfilesIncidents.tsx) ; createSyndicIncident
+445	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Modifier un incident copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s/profils-incidents (SyndicProfilesIncidents.tsx) ; « Modifier l'incident »
+446	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Imputer un coût à un incident	Disponible	ECRAN_NON_VISITE	/syndics/:s/profils-incidents (SyndicProfilesIncidents.tsx) ; createIncidentImputation
+447	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Lister les prestataires (+ contrats + actifs communs)	Disponible	ECRAN_NON_VISITE	/syndics/:s/prestataires (SyndicProviders.tsx) ; listProvidersContracts
+448	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Créer un prestataire	Disponible	ECRAN_NON_VISITE	/syndics/:s/prestataires (SyndicProviders.tsx) ; createProvider
+449	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Modifier un prestataire	Disponible	ECRAN_NON_VISITE	/syndics/:s/prestataires (SyndicProviders.tsx) ; updateProvider
+450	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Supprimer un prestataire	Disponible	ECRAN_NON_VISITE	/syndics/:s/prestataires (SyndicProviders.tsx) ; deleteProvider
+451	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Lister les contrats liés à la copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s/prestataires (SyndicProviders.tsx) ; ContractList « Contrats de maintenance » (via GET prestataires ; GET contrats seul non affiché)
+452	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Lier un contrat de maintenance existant	Disponible	ECART	Aucun appel contracts/link ni action « lier un contrat »
+453	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Créer un contrat de maintenance	Disponible	ECRAN_NON_VISITE	/syndics/:s/prestataires (SyndicProviders.tsx) ; « Nouveau contrat »
+454	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Consulter un contrat de maintenance	Disponible	ECART	Pas de détail de contrat : aucun appel GET contrats/:id, ContractList est un simple tableau
+455	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Modifier un contrat de maintenance	Disponible	ECART	Pas de modification de contrat : aucune fonction ni bouton (PATCH contrats/:id absent du front)
+456	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Supprimer un contrat de maintenance	Disponible	ECART	Pas de suppression de contrat : aucune fonction ni bouton (DELETE contrats/:id absent du front)
+457	Syndic copropriete	Finances	Lister les appels de charges	Disponible	ECRAN_NON_VISITE	/syndics/:s/charges (SyndicCharges.tsx) ; listChargeCallsPage
+458	Syndic copropriete	Finances	Créer un appel de charges	Disponible	ECRAN_NON_VISITE	/syndics/:s/charges (SyndicCharges.tsx) ; createChargeCall
+459	Syndic copropriete	Finances	Consulter un appel de charges	Disponible	ECART	Pas de détail d'un appel de charges : GET charges/:chargeId jamais appelé, pas de fiche ni tiroir (ChargeCallTable)
+460	Syndic copropriete	Finances	Enregistrer un paiement (recouvrement)	Disponible	ECRAN_NON_VISITE	/syndics/:s/charges (SyndicCharges.tsx) ; LotPaymentModal (POST lots/:lotId/paiements) ; la route wiki charges/:id/pay (recordChargePayment) n'est plus appelée
+461	Syndic copropriete	Finances	Lister les batches d'appels de charges	Disponible	ECRAN_NON_VISITE	/syndics/:s/budgets (SyndicBudgets.tsx listChargeCallBatches)
+462	Syndic copropriete	Finances	Créer un batch d'appels de charges (manuel)	Disponible	ECRAN_NON_VISITE	SyndicBudgets.tsx createChargeCallBatch
+463	Syndic copropriete	Finances	Lister les budgets	Disponible	ECRAN_NON_VISITE	/syndics/:s/budgets (SyndicBudgets.tsx) ; listBudgets
+464	Syndic copropriete	Finances	Créer un budget	Disponible	ECRAN_NON_VISITE	/syndics/:s/budgets (SyndicBudgets.tsx) ; createBudget
+465	Syndic copropriete	Finances	Approuver, réviser ou clôturer un budget (changement de statut)	Disponible	ECRAN_NON_VISITE	/syndics/:s/budgets (SyndicBudgets.tsx) ; « Approuver / Réviser / Clôturer »
+466	Syndic copropriete	Finances	Recalculer la répartition budgétaire par lot	Disponible	ECRAN_NON_VISITE	/syndics/:s/budgets (SyndicBudgets.tsx) ; recomputeBudgetAllocations
+467	Syndic copropriete	Finances	Générer les appels de charges depuis un budget	Disponible	ECRAN_NON_VISITE	/syndics/:s/budgets (SyndicBudgets.tsx) ; generateBudgetChargeCalls
+468	Syndic copropriete	Finances	Dashboard des retards	Disponible	ECRAN_NON_VISITE	SyndicFinances.tsx / SyndicRecovery.tsx getOverdueDashboard
+469	Syndic copropriete	Finances	Lister les relances de paiement	Disponible	ECRAN_NON_VISITE	/syndics/:s/recouvrement (SyndicRecovery.tsx, RecoveryTabs) ; listPaymentRemindersPage
+470	Syndic copropriete	Finances	Créer une relance manuelle	Disponible (évolution livrée, PR n°72 fusionnée — voir Notes)	ECRAN_NON_VISITE	/syndics/:s/recouvrement (SyndicRecovery.tsx, RecoveryTabs) ; createManualReminder
+471	Syndic copropriete	Finances	Lancer un batch de relances automatique	Disponible (évolution livrée, PR n°72 fusionnée — voir Notes)	ECRAN_NON_VISITE	/syndics/:s/recouvrement (SyndicRecovery.tsx, RecoveryTabs) ; runReminderBatch
+472	Syndic copropriete	Finances	Lister les pénalités de retard	Disponible	ECRAN_NON_VISITE	/syndics/:s/recouvrement (SyndicRecovery.tsx, RecoveryTabs) ; listLatePaymentPenaltiesPage
+473	Syndic copropriete	Finances	Créer une pénalité de retard	Disponible	ECRAN_NON_VISITE	/syndics/:s/recouvrement (SyndicRecovery.tsx, RecoveryTabs) ; createLatePaymentPenalty
+474	Syndic copropriete	Finances	Remettre (annuler) une pénalité	Disponible	ECRAN_NON_VISITE	/syndics/:s/recouvrement (SyndicRecovery.tsx, RecoveryTabs) ; waiveLatePaymentPenalty
+475	Syndic copropriete	Finances	Créer un échéancier de paiement	Disponible	ECRAN_NON_VISITE	/syndics/:s/recouvrement (SyndicRecovery.tsx, RecoveryTabs) ; createPaymentSchedule
+476	Syndic copropriete	Finances	Lister les échéanciers de paiement	Disponible	ECRAN_NON_VISITE	/syndics/:s/recouvrement (SyndicRecovery.tsx, RecoveryTabs) ; listPaymentSchedulesPage
+477	Syndic copropriete	Finances	Consulter le compte d'un lot copropriétaire	Disponible	ECRAN_NON_VISITE	/syndics/:s/lots/:lotId/compte (SyndicOwnerAccount.tsx) ; getLotOwnerAccount
+478	Syndic copropriete	Finances	Lister les transactions du compte d'un lot	Disponible	ECRAN_NON_VISITE	/syndics/:s/lots/:lotId/compte (SyndicOwnerAccount.tsx) ; transactions
+479	Syndic copropriete	Finances	Créer un ajustement de compte lot	Disponible	ECRAN_NON_VISITE	/syndics/:s/lots/:lotId/compte (SyndicOwnerAccount.tsx) ; createLotOwnerAccountAdjustment
+480	Syndic copropriete	Finances	Télécharger le relevé de compte lot (PDF)	Disponible	ECRAN_NON_VISITE	/syndics/:s/lots/:lotId/compte (SyndicOwnerAccount.tsx) ; downloadLotOwnerAccountStatement
+481	Syndic copropriete	Finances	Synthèse financière de la copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s/finances (SyndicFinances.tsx) ; getSyndicFinanceSummary
+482	Syndic copropriete	Finances	Lister le plan comptable de la copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s/comptabilite (SyndicAccounting.tsx) ; listChartOfAccounts
+483	Syndic copropriete	Finances	Créer un compte du plan comptable	Disponible	ECRAN_NON_VISITE	/syndics/:s/comptabilite (SyndicAccounting.tsx) ; createChartOfAccount
+484	Syndic copropriete	Finances	Lister les journaux comptables	Disponible	ECRAN_NON_VISITE	/syndics/:s/comptabilite (SyndicAccounting.tsx) ; listAccountingJournals
+485	Syndic copropriete	Finances	Créer un journal comptable	Disponible	ECRAN_NON_VISITE	/syndics/:s/comptabilite (SyndicAccounting.tsx) ; createAccountingJournal
+486	Syndic copropriete	Finances	Lister les écritures comptables	Disponible	ECRAN_NON_VISITE	/syndics/:s/comptabilite (SyndicAccounting.tsx) ; listAccountingEntries
+487	Syndic copropriete	Finances	Créer une écriture comptable	Disponible	ECRAN_NON_VISITE	/syndics/:s/comptabilite (SyndicAccounting.tsx) ; createAccountingEntry
+488	Syndic copropriete	Finances	Verrouiller une écriture comptable	Disponible	ECRAN_NON_VISITE	/syndics/:s/comptabilite (SyndicAccounting.tsx) ; lockAccountingEntry
+489	Syndic copropriete	Finances	Consulter la balance comptable	Disponible	ECRAN_NON_VISITE	/syndics/:s/comptabilite (SyndicAccounting.tsx) ; balance
+490	Syndic copropriete	Finances	Consulter le grand livre général	Disponible	ECRAN_NON_VISITE	/syndics/:s/comptabilite (SyndicAccounting.tsx) ; grand livre
+491	Syndic copropriete	Finances	Lister les fonds financiers de la copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s/finances (SyndicFinances.tsx) ; listSyndicateFunds
+492	Syndic copropriete	Finances	Créer un fonds	Disponible	ECRAN_NON_VISITE	/syndics/:s/finances (SyndicFinances.tsx) ; createSyndicateFund
+493	Syndic copropriete	Finances	Renommer un fonds	Disponible	ECRAN_NON_VISITE	/syndics/:s/finances (SyndicFinances.tsx) ; renameSyndicateFund
+494	Syndic copropriete	Finances	Ajuster le solde d'un fonds ou saisir une dépense	Disponible	ECRAN_NON_VISITE	/syndics/:s/finances (SyndicFinances.tsx) ; adjustSyndicateFundBalance
+495	Syndic copropriete	Assemblées et documents	Lister les assemblées générales	Disponible	ECRAN_NON_VISITE	/syndics/:s/assemblees (SyndicMeetings.tsx) ; listMeetingsPage
+496	Syndic copropriete	Assemblées et documents	Convoquer une assemblée générale	Disponible	ECRAN_NON_VISITE	/syndics/:s/assemblees (SyndicMeetings.tsx) ; createMeetingWithConvocation
+497	Syndic copropriete	Assemblées et documents	Modifier une assemblée (dates, statut)	Disponible	ECRAN_NON_VISITE	/assemblees/:m (SyndicMeetingDetail.tsx) ; updateMeeting
+498	Syndic copropriete	Assemblées et documents	Consulter le détail d'une assemblée	Disponible	ECRAN_NON_VISITE	/assemblees/:m (SyndicMeetingDetail.tsx) ; getMeeting
+499	Syndic copropriete	Assemblées et documents	Ajouter une résolution à une assemblée	Disponible	ECRAN_NON_VISITE	/assemblees/:m (SyndicMeetingDetail.tsx) ; addMeetingResolution
+500	Syndic copropriete	Assemblées et documents	Ajouter un point à l'ordre du jour	Disponible	ECRAN_NON_VISITE	/assemblees/:m (SyndicMeetingDetail.tsx) ; addMeetingAgendaItem
+501	Syndic copropriete	Assemblées et documents	Modifier un point de l'ordre du jour	Disponible	ECRAN_NON_VISITE	/assemblees/:m (SyndicMeetingDetail.tsx) ; updateMeetingAgendaItem
+502	Syndic copropriete	Assemblées et documents	Supprimer un point de l'ordre du jour	Disponible	ECRAN_NON_VISITE	/assemblees/:m (SyndicMeetingDetail.tsx) ; deleteMeetingAgendaItem
+503	Syndic copropriete	Assemblées et documents	Enregistrer le vote d'un lot sur une résolution	Disponible	ECRAN_NON_VISITE	/assemblees/:m (SyndicMeetingDetail.tsx) ; castResolutionVote
+504	Syndic copropriete	Assemblées et documents	Lister les pouvoirs (procurations) d'une assemblée	Disponible	ECRAN_NON_VISITE	MeetingProxies.tsx (pouvoirs reçus avec le détail ; GET pouvoirs non appelé)
+505	Syndic copropriete	Assemblées et documents	Créer un pouvoir (procuration)	Disponible	ECRAN_NON_VISITE	MeetingProxies.tsx createMeetingProxy
+506	Syndic copropriete	Assemblées et documents	Supprimer un pouvoir (procuration)	Disponible	ECRAN_NON_VISITE	MeetingProxies.tsx deleteMeetingProxy
+507	Syndic copropriete	Assemblées et documents	Générer le procès-verbal (compte rendu d'AG)	Disponible	ECRAN_NON_VISITE	/assemblees/:m (SyndicMeetingDetail.tsx) ; generateMeetingMinutesDocx
+508	Syndic copropriete	Assemblées et documents	Lister les documents de copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s/documents (SyndicDocuments.tsx)
+509	Syndic copropriete	Assemblées et documents	Déposer un document de copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s/documents (SyndicDocuments.tsx)
+510	Syndic copropriete	Assemblées et documents	Télécharger le fichier d'un document de copropriété	Disponible	ECRAN_NON_VISITE	DocumentVault.tsx (téléchargement, Rendre visible/Retirer du portail)
+529	Administration plateforme	Gestion des agences	Modifier son agence (auto-édition)	Disponible	VU	/settings : « Enregistrer »
+530	Administration plateforme	Gestion des agences	Déposer le logo d'une agence	Disponible	VU	/settings : « Téléverser un logo »
+531	Administration plateforme	Gestion des agences	Consulter sa fiche d'agence (membre)	Disponible	VU	/settings : « Paramètres de l'Agence »
+552	Administration plateforme	Rôles et permissions / Collaborateurs	Inviter un collaborateur	Disponible	VU	/collaborators : « Inviter un collaborateur »
+553	Administration plateforme	Collaborateurs	Renvoyer une invitation	Disponible	INTERNE	/invitations : actions de ligne selon statut (InvitationsList.tsx « Renvoyer », « Révoquer »)
+554	Administration plateforme	Collaborateurs	Révoquer une invitation	Disponible	INTERNE	/invitations : actions de ligne selon statut (InvitationsList.tsx « Renvoyer », « Révoquer »)
+555	Administration plateforme	Collaborateurs	Lister les invitations	Disponible	VU	/invitations : tableau
+556	Administration plateforme	Collaborateurs	Lister les collaborateurs	Disponible	VU	/collaborators : tableau
+557	Administration plateforme	Collaborateurs	Consulter un collaborateur	Disponible	INTERNE	/collaborators : « Voir les détails de … » -> CollaboratorDetail.tsx
+558	Administration plateforme	Collaborateurs	Modifier les rôles d'un collaborateur	Disponible	INTERNE	CollaboratorDetail.tsx (updateMember roleIds)
+559	Administration plateforme	Collaborateurs	Désactiver un collaborateur	Disponible	VU	/collaborators : « Désactiver … »
+560	Administration plateforme	Collaborateurs	Réactiver un collaborateur	Disponible	VU	/collaborators : « Activer … »
+561	Administration plateforme	Collaborateurs	Réinitialiser le mot de passe d'un collaborateur	Disponible	INTERNE	CollaboratorDetail.tsx « Réinitialiser le mot de passe », « Révoquer les sessions »
+562	Administration plateforme	Collaborateurs	Révoquer les sessions d'un collaborateur	Disponible	INTERNE	CollaboratorDetail.tsx « Réinitialiser le mot de passe », « Révoquer les sessions »
+584	Administration plateforme	Demandes d'extension	Demander une extension (agence)	Disponible	VU	/settings/abonnement : « Demander une extension », « Offre souhaitée », « Envoyer la demande »
+585	Administration plateforme	Demandes d'extension	Consulter ses demandes d'extension (agence)	Disponible	VU	/settings/abonnement : « Mes demandes » (tableau)
+598	Administration plateforme	Factures d'abonnement	Consulter ses factures (agence)	Disponible	VU	/settings/facturation : tableau des factures
+599	Administration plateforme	Factures d'abonnement	Consulter le détail d'une facture (agence)	Disponible	ECART	Aucun détail de facture côté agence : TenantInvoicesSection.tsx sans fiche ni appel GET invoices/:id (liste, PDF, payer seulement)
+600	Administration plateforme	Factures d'abonnement	Télécharger le PDF d'une facture (agence)	Disponible	VU	/settings/facturation : « PDF »
+601	Administration plateforme	Paiement en ligne (compte plateforme)	Consulter la disponibilité du paiement en ligne	Disponible	VU	/settings/facturation : « Payer en ligne »
+602	Administration plateforme	Paiement en ligne (compte plateforme)	Démarrer un paiement en ligne d'une facture	Disponible (mode réel PaySecureHub signalé non validé, cf. Notes)	VU	/settings/facturation : « Payer en ligne »
+603	Administration plateforme	Paiement en ligne (compte plateforme)	Suivre un paiement en ligne	Disponible	INTERNE	TenantInvoicesSection.tsx:116 suivi au retour (?paiement=)
+604	Administration plateforme	Paiement en ligne (compte plateforme)	Consulter le règlement d'une facture (agence)	Disponible	ECART	Règlement d'une facture non consultable par l'agence : seul getAdminInvoicePayment (super-admin) existe
+608	Administration plateforme	Paramètres financiers	Consulter les paramètres financiers d'agence	Disponible	VU	/settings/finance : « Paramètres financiers »
+609	Administration plateforme	Paramètres financiers	Modifier les paramètres financiers d'agence	Disponible	VU	/settings/finance : « Enregistrer »
+610	Administration plateforme	Passerelle de paiement	Consulter les paramètres de la passerelle de paiement	Disponible	ECART	Chemin de menu du wiki faux : pas sur /settings mais sur Agence > Paramètres financiers (/settings/finance), section « Paiement en ligne » (AgencyFinanceSettings.tsx:476 PaymentGatewaySettingsCard)
+611	Administration plateforme	Passerelle de paiement	Modifier les paramètres de la passerelle de paiement	Disponible (activation LIVE bloquée sans clé API + marchand ; mode réel PaySecureHub signalé non val	ECART	Chemin de menu du wiki faux : pas sur /settings mais sur Agence > Paramètres financiers (/settings/finance), champs Mode, Identifiant marchand, Clé API (AgencyFinanceSettings.tsx:476 PaymentGatewaySettingsCard)
+612	Administration plateforme	Passerelle de paiement	Tester la connexion à la passerelle de paiement	Disponible	ECART	Chemin de menu du wiki faux : pas sur /settings mais sur Agence > Paramètres financiers (/settings/finance), « Tester la connexion » (AgencyFinanceSettings.tsx:476 PaymentGatewaySettingsCard)
+649	Syndic copropriete	Identité des documents (agences mandantes)	Lister les agences mandantes	Disponible	VU	/syndics/mandants : « Agences mandantes »
+650	Syndic copropriete	Identité des documents (agences mandantes)	Créer une agence mandante	Disponible	VU	/syndics/mandants : « Nouvelle agence mandante »
+651	Syndic copropriete	Identité des documents (agences mandantes)	Consulter une agence mandante	Disponible	INTERNE	/syndics/mandants : actions de ligne/formulaire, liste vide (SyndicMandatingAgencies.tsx)
+652	Syndic copropriete	Identité des documents (agences mandantes)	Modifier une agence mandante	Disponible	INTERNE	/syndics/mandants : actions de ligne/formulaire, liste vide (SyndicMandatingAgencies.tsx)
+653	Syndic copropriete	Identité des documents (agences mandantes)	Supprimer une agence mandante	Disponible	INTERNE	/syndics/mandants : actions de ligne/formulaire, liste vide (SyndicMandatingAgencies.tsx)
+654	Syndic copropriete	Identité des documents (agences mandantes)	Gérer le logo d'un mandant	Disponible	INTERNE	/syndics/mandants : actions de ligne/formulaire, liste vide (SyndicMandatingAgencies.tsx)
+655	Syndic copropriete	Identité des documents (agences mandantes)	Gérer la signature et le cachet d'un mandant	Disponible	INTERNE	/syndics/mandants : actions de ligne/formulaire, liste vide (SyndicMandatingAgencies.tsx)
+656	Syndic copropriete	Identité des documents (copropriété)	Gérer le logo d'une copropriété	Disponible	ECRAN_NON_VISITE	SyndicDetail.tsx (logo de la copropriété)
+657	Syndic copropriete	Identité des documents (agence)	Consulter la signature et le cachet de l'agence pour ses documents	Disponible	VU	/settings : « Signature et cachet pour les documents », « Remplacer »
+658	Syndic copropriete	Identité des documents (agence)	Gérer la signature et le cachet de l'agence pour ses documents	Disponible	VU	/settings : « Signature et cachet pour les documents », « Remplacer »
+659	Syndic copropriete	Finances	Enregistrer un paiement de lot avec affectation	Disponible	ECRAN_NON_VISITE	components/syndics/LotPaymentModal.tsx (recordLotPayment, preview, listOpenLotCharges)
+660	Syndic copropriete	Finances	Prévisualiser l'affectation d'un paiement de lot	Disponible	ECRAN_NON_VISITE	components/syndics/LotPaymentModal.tsx (recordLotPayment, preview, listOpenLotCharges)
+661	Syndic copropriete	Finances	Consulter l'avance d'un lot	Disponible	ECRAN_NON_VISITE	LotPaymentModal.tsx / SyndicOwnerAccount.tsx getLotAdvance
+662	Syndic copropriete	Finances	Lister les appels ouverts d'un lot	Disponible	ECRAN_NON_VISITE	components/syndics/LotPaymentModal.tsx (recordLotPayment, preview, listOpenLotCharges)
+663	Syndic copropriete	Finances	Consulter le suivi mensuel d'une copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s/suivi-mensuel (SyndicMonthlyTracking.tsx)
+664	Syndic copropriete	Finances	Lister les quittances et reçus d'une copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s/quittances (SyndicReceipts.tsx) ; listSyndicateReceipts
+665	Syndic copropriete	Finances	Lister les quittances et reçus d'un lot	Disponible	ECRAN_NON_VISITE	/syndics/:s/lots/:lotId/compte (SyndicOwnerAccount.tsx) ; listLotReceipts
+666	Syndic copropriete	Finances	Télécharger un reçu ou une quittance	Disponible	ECRAN_NON_VISITE	/syndics/:s/quittances (SyndicReceipts.tsx) ; downloadReceiptFile
+667	Syndic copropriete	Finances	Renvoyer une quittance ou un reçu par e-mail	Disponible	ECRAN_NON_VISITE	/syndics/:s/quittances (SyndicReceipts.tsx) ; resendReceiptEmail
+668	Syndic copropriete	Finances	Imprimer les quittances en grille	Disponible	ECRAN_NON_VISITE	/syndics/:s/quittances (SyndicReceipts.tsx) ; PrintReceiptsModal
+669	Syndic copropriete	Finances	Générer les quittances manquantes	Disponible	ECRAN_NON_VISITE	/syndics/:s/quittances (SyndicReceipts.tsx) ; backfillMissingReceipts
+676	Syndic copropriete	Finances	Lister les programmations d'appels de charges	Disponible	ECRAN_NON_VISITE	/syndics/:s/programmation (SyndicChargeSchedules.tsx, charge-schedules/) ; listChargeSchedules
+677	Syndic copropriete	Finances	Consulter une programmation d'appels de charges	Disponible	ECRAN_NON_VISITE	/syndics/:s/programmation (SyndicChargeSchedules.tsx, charge-schedules/) ; consultation via ScheduleTable/tiroir (getChargeSchedule, GET :id, jamais appelé)
+678	Syndic copropriete	Finances	Créer une programmation d'appels de charges	Disponible	ECRAN_NON_VISITE	/syndics/:s/programmation (SyndicChargeSchedules.tsx, charge-schedules/) ; createChargeSchedule
+679	Syndic copropriete	Finances	Modifier une programmation d'appels de charges	Disponible (évolution livrée, PR n°72 fusionnée — voir Notes)	ECRAN_NON_VISITE	/syndics/:s/programmation (SyndicChargeSchedules.tsx, charge-schedules/) ; updateChargeSchedule
+680	Syndic copropriete	Finances	Mettre en pause une programmation d'appels de charges	Disponible	ECRAN_NON_VISITE	/syndics/:s/programmation (SyndicChargeSchedules.tsx, charge-schedules/) ; pause
+681	Syndic copropriete	Finances	Reprendre une programmation d'appels de charges	Disponible	ECRAN_NON_VISITE	/syndics/:s/programmation (SyndicChargeSchedules.tsx, charge-schedules/) ; reprise
+682	Syndic copropriete	Finances	Supprimer une programmation d'appels de charges	Disponible	ECRAN_NON_VISITE	/syndics/:s/programmation (SyndicChargeSchedules.tsx, charge-schedules/) ; deleteChargeSchedule
+683	Syndic copropriete	Finances	Exécuter maintenant une programmation d'appels de charges	Disponible	ECRAN_NON_VISITE	/syndics/:s/programmation (SyndicChargeSchedules.tsx, charge-schedules/) ; executer
+684	Syndic copropriete	Finances	Renvoyer les avis non envoyés d'une exécution de programmation	Disponible	ECRAN_NON_VISITE	/syndics/:s/programmation (SyndicChargeSchedules.tsx, charge-schedules/) ; ChargeScheduleRunNotices
+685	Syndic copropriete	Finances	Émettre automatiquement les appels de charges programmés	Disponible	HORS_UI	Tâche node-cron
+686	Syndic copropriete	Finances	Consulter l'historique d'exécution d'une programmation	Disponible	ECRAN_NON_VISITE	/syndics/:s/programmation (SyndicChargeSchedules.tsx, charge-schedules/) ; ScheduleRunsPanel
+687	Syndic copropriete	Finances	Prévisualiser les prochaines périodes d'une programmation	Disponible	ECRAN_NON_VISITE	/syndics/:s/programmation (SyndicChargeSchedules.tsx, charge-schedules/) ; SchedulePreviewPanel
+688	Syndic copropriete	Finances	Télécharger l'avis d'appel de charges (PDF)	Disponible	ECRAN_NON_VISITE	/syndics/:s/charges (SyndicCharges.tsx) ; downloadChargeCallNotice
+690	Syndic copropriete	Finances	Affecter un appel de charges à un fonds	Disponible	ECRAN_NON_VISITE	/syndics/:s/charges (SyndicCharges.tsx) ; « Affecter à un fonds »
+691	Syndic copropriete	Finances	Affecter un poste de budget à un fonds	Disponible	ECRAN_NON_VISITE	/syndics/:s/budgets (SyndicBudgets.tsx) ; « Postes et fonds » (assignBudgetLineFund)
+718	Communication et Documents	Assistant IA ImmoCopilot	Connaître l'état de l'assistant et les outils permis	Disponible	VU	/assistant : « ImmoCopilot »
+719	Communication et Documents	Assistant IA ImmoCopilot	Discuter avec l'assistant (flux en direct)	Disponible (désactivé par défaut, AI_PROVIDER)	VU	/assistant : saisie et « Envoyer »
+720	Communication et Documents	Assistant IA ImmoCopilot	Rechercher des biens en langage naturel	Disponible (désactivé par défaut, AI_PROVIDER)	VU	/assistant : suggestion « Montre-moi les biens disponibles » (PropertyResultCard)
+721	Communication et Documents	Assistant IA ImmoCopilot	Retrouver un bail	Disponible (désactivé par défaut, AI_PROVIDER)	VU	/assistant : suggestion « Cherche un bail par numéro » (LeaseResultCard)
+722	Communication et Documents	Assistant IA ImmoCopilot	Lister les documents d'un bail	Disponible (désactivé par défaut, AI_PROVIDER)	INTERNE	/assistant : résultat de conversation (DocumentListCard.tsx)
+723	Communication et Documents	Assistant IA ImmoCopilot	Lister les documents d'un bien	Disponible (désactivé par défaut, AI_PROVIDER)	INTERNE	/assistant : résultat de conversation (DocumentListCard.tsx)
+724	Communication et Documents	Assistant IA ImmoCopilot	Préparer une quittance ou un relevé de compte (proposition)	Disponible (désactivé par défaut, AI_PROVIDER)	VU	/assistant : suggestion « Génère une quittance de loyer »
+725	Communication et Documents	Assistant IA ImmoCopilot	Confirmer et générer le document proposé	Disponible (désactivé par défaut, AI_PROVIDER)	INTERNE	ActionProposalCard.tsx (executeAction)
+726	Communication et Documents	Assistant IA ImmoCopilot	Télécharger le document généré	Disponible	INTERNE	DocumentDownloadCard.tsx
+730	Administration plateforme	Droits d'accès selon le pack (côté agence)	Remplacer un écran de module non souscrit par « Fonction non comprise dans votre abonnement »	Disponible	INTERNE	garde d'écran navigation/route-features.ts (non déclenchable par les menus)
+731	Administration plateforme	Droits d'accès selon le pack (côté agence)	N'afficher dans les écrans du socle que les blocs des modules souscrits	Disponible	INTERNE	hooks/useAgencyFeatures.ts : comportement selon le pack, non observable sur un seul compte
+735	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Supprimer ou désactiver un lot	Disponible	ECRAN_NON_VISITE	/syndics/:s/lots (SyndicLots.tsx / LotTable.tsx) ; deleteSyndicateLot / Désactiver le lot
+736	Syndic copropriete	Assemblées et documents	Envoyer ou renvoyer la convocation d'une assemblée générale	Disponible	ECRAN_NON_VISITE	/assemblees/:m (SyndicMeetingDetail.tsx) ; « Envoyer les convocations » / « Renvoyer »
+737	Administration plateforme	Collaborateurs	Lister les membres assignables	Disponible	INTERNE	listAssignableMembers : crm/Activities.tsx, crm/Calendar.tsx
+819	Communication et Documents	Communication	Configurer la notification « Lien de paiement du loyer » (RENTER_PAYMENT_LINK_SENT)	Disponible (envoi réel WhatsApp / e-mail non vérifié)	VU	/communication/whatsapp-notifications : « Lien de paiement du loyer » / « … d'un appel de charges »
+820	Administration plateforme	Statistiques et audit	Consulter le journal d'activité de l'agence	À vérifier (PR n°94 fusionnée, à vérifier — voir Notes)	VU	/activity : « Journal d'activité »
+876	Administration plateforme	Réglages SMS (lecture seule)	Consulter les réglages SMS de son agence	À vérifier (en développement, branche feat/sms-lot-1 sans PR ouverte — voir Notes)	ECART	Aucune carte « SMS » sur /settings ; aucun appel settings/sms dans le front (statut wiki : en développement)
+877	Communication et Documents	Assistant IA ImmoCopilot	Discuter avec l'assistant en pleine page	Disponible	INTERNE	CopilotDrawer.tsx:147 « Ouvrir en pleine page » ; /assistant atteint par le menu
+878	Communication et Documents	Assistant IA ImmoCopilot	Dicter un message à l'assistant	Disponible (selon le navigateur ; Chrome et Edge, Safari partiel, Firefox sans prise en charge)	VU	/assistant : « Dicter un message »
+879	Communication et Documents	Assistant IA ImmoCopilot	Consulter un résultat dans le panneau d'artefacts	Disponible	INTERNE	components/copilot/artifact (panneau après un résultat)
+880	Communication et Documents	Assistant IA ImmoCopilot	Télécharger un artefact de l'assistant	Disponible (PNG : le rendu dépend du navigateur)	INTERNE	components/copilot/artifact (panneau après un résultat)
+881	Communication et Documents	Assistant IA ImmoCopilot	Publier un tableau, un texte ou un graphique dans le panneau	Disponible (désactivé par défaut, AI_PROVIDER)	HORS_UI	Outil IA show_artifact ; rendu = panneau (ligne 879)
+882	Communication et Documents	Assistant IA ImmoCopilot	Chercher une consultation disponible dans l'application	Disponible (désactivé par défaut, AI_PROVIDER)	HORS_UI	Outil IA côté serveur, aucun écran propre
+883	Communication et Documents	Assistant IA ImmoCopilot	Consulter une donnée de l'application (passerelle en lecture)	Disponible (désactivé par défaut, AI_PROVIDER)	HORS_UI	Outil IA côté serveur, aucun écran propre
+884	Communication et Documents	Assistant IA ImmoCopilot	Valider un plan d'écriture proposé (carte d'accord)	Disponible (désactivé par défaut, AI_PROVIDER)	INTERNE	WritePlanCard.tsx (approbation)
+885	Communication et Documents	Assistant IA ImmoCopilot	Confirmer un plan sensible par la saisie du mot CONFIRMER	Disponible (désactivé par défaut, AI_PROVIDER)	INTERNE	WritePlanCard.tsx:317 saisie du mot (utils/copilot-write-plan.ts)
+886	Communication et Documents	Assistant IA ImmoCopilot	Refuser un plan d'écriture	Disponible (désactivé par défaut, AI_PROVIDER)	INTERNE	WritePlanCard.tsx « Refuser » (ai/actions/reject)
+887	Communication et Documents	Assistant IA ImmoCopilot	Proposer une écriture à valider (plan d'écriture)	Disponible (désactivé par défaut, AI_PROVIDER)	HORS_UI	Outil IA côté serveur, aucun écran propre
+888	Communication et Documents	Assistant IA ImmoCopilot	Exécuter une écriture après accord explicite	Disponible (désactivé par défaut, AI_PROVIDER)	INTERNE	WritePlanCard.tsx (approbation)
+889	Communication et Documents	Assistant IA ImmoCopilot	Refuser une écriture proposée (révocation du jeton)	Disponible (désactivé par défaut, AI_PROVIDER)	INTERNE	WritePlanCard.tsx « Refuser » (ai/actions/reject)
+906	Communication et Documents	Documents émis	Documents PDF et Word à en-tête standard (logo, identité, copropriété)	Disponible (voir Notes)	HORS_UI	En-tête des documents générés côté serveur
+907	Syndic copropriete	Finances	Télécharger l'avis d'appel de charges (Word)	Disponible	ECRAN_NON_VISITE	/syndics/:s/charges (SyndicCharges.tsx) ; « Avis d'appel (Word) »
+908	Syndic copropriete	Finances	Télécharger la quittance ou le reçu de charges (Word)	Disponible	ECRAN_NON_VISITE	/syndics/:s/quittances (SyndicReceipts.tsx) ; downloadReceiptWordFile
+909	Syndic copropriete	Assemblées et documents	Télécharger la convocation à l'AG d'un lot (Word)	Disponible	ECRAN_NON_VISITE	MeetingConvocationWord.tsx downloadMeetingConvocationWord
+910	Syndic copropriete	Assemblées et documents	Suivre une assemblée en direct (console)	Disponible	ECRAN_NON_VISITE	MeetingLiveConsole.tsx (console « En direct »)
+911	Syndic copropriete	Assemblées et documents	Émarger un lot (présent, représenté, absent)	Disponible	ECRAN_NON_VISITE	MeetingLiveConsole.tsx (console « En direct »)
+912	Syndic copropriete	Assemblées et documents	Émarger plusieurs lots en une fois	Disponible	ECRAN_NON_VISITE	MeetingLiveConsole.tsx (console « En direct »)
+913	Syndic copropriete	Assemblées et documents	Ouvrir le vote d'une résolution	Disponible	ECRAN_NON_VISITE	MeetingLiveConsole.tsx (console « En direct »)
+914	Syndic copropriete	Assemblées et documents	Clore le vote d'une résolution	Disponible	ECRAN_NON_VISITE	MeetingLiveConsole.tsx (console « En direct »)
+915	Syndic copropriete	Assemblées et documents	Lister les participants d'une AG	Disponible	ECRAN_NON_VISITE	MeetingLiveConsole.tsx (console « En direct »)
+916	Syndic copropriete	Assemblées et documents	Créer et copier le lien personnel d'un participant	Disponible	ECRAN_NON_VISITE	MeetingLiveConsole.tsx (console « En direct »)
+917	Syndic copropriete	Assemblées et documents	Révoquer les liens personnels d'un participant	Disponible	ECRAN_NON_VISITE	MeetingLiveConsole.tsx (console « En direct »)
+918	Syndic copropriete	Assemblées et documents	Projeter l'AG en salle	Disponible	ECRAN_NON_VISITE	MeetingLiveConsole « Projeter » -> /assemblees/:m/projection
+923	Communication et Documents	Export des tableaux	Exporter un tableau en Excel	Disponible	VU	bouton « Exporter » sur les tableaux (ex. /rental/leases)
+924	Communication et Documents	Export des tableaux	Exporter un tableau en CSV	Disponible	INTERNE	menu du bouton « Exporter » (utils/table-export/csv.ts, pdf.ts, print.ts)
+925	Communication et Documents	Export des tableaux	Exporter un tableau en PDF	Disponible (repli impression en arabe)	INTERNE	menu du bouton « Exporter » (utils/table-export/csv.ts, pdf.ts, print.ts)
+990	Administration plateforme	Rôles et permissions	Masquer les menus sans permission	Disponible	INTERNE	filtrage des menus (hooks/useMenuAccess) ; non comparable avec un seul compte
+991	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Voir l'accès au portail copropriétaire de chaque lot	Disponible	ECRAN_NON_VISITE	LotTable.tsx colonne « Portail » ; SyndicDetail.tsx « Résumé des lots »
+992	Syndic copropriete	Assemblées et documents	Suivre la visio de l'AG (console)	Disponible	ECRAN_NON_VISITE	visio/MeetingVisioCard.tsx + use-meeting-visio.ts
+993	Syndic copropriete	Assemblées et documents	Ouvrir la visio intégrée de l'AG (gestionnaire)	Disponible	ECRAN_NON_VISITE	visio/MeetingVisioCard.tsx + use-meeting-visio.ts
+994	Syndic copropriete	Assemblées et documents	Donner ou retirer la parole en visio	Disponible	ECRAN_NON_VISITE	visio/MeetingVisioCard.tsx + use-meeting-visio.ts
+995	Syndic copropriete	Assemblées et documents	Exclure un participant de la visio	Disponible	ECRAN_NON_VISITE	visio/MeetingVisioCard.tsx + use-meeting-visio.ts
+996	Syndic copropriete	Assemblées et documents	Enregistrer la séance en visio	Disponible	ECRAN_NON_VISITE	visio/MeetingVisioCard.tsx + use-meeting-visio.ts
+997	Syndic copropriete	Assemblées et documents	Arrêter l'enregistrement	Disponible	ECRAN_NON_VISITE	visio/MeetingVisioCard.tsx + use-meeting-visio.ts
+998	Syndic copropriete	Assemblées et documents	Consulter les enregistrements de l'AG	Disponible	ECRAN_NON_VISITE	visio/MeetingRecordingsCard.tsx + use-meeting-visio.ts
+999	Syndic copropriete	Assemblées et documents	Lire ou télécharger un enregistrement	Disponible	ECRAN_NON_VISITE	visio/MeetingRecordingsCard.tsx + use-meeting-visio.ts
+1000	Syndic copropriete	Assemblées et documents	Supprimer un enregistrement	Disponible	ECRAN_NON_VISITE	visio/MeetingRecordingsCard.tsx + use-meeting-visio.ts
+1004	Syndic copropriete	Assemblées et documents	Réessayer le rapatriement d'un enregistrement	Disponible	ECRAN_NON_VISITE	visio/MeetingRecordingsCard.tsx + use-meeting-visio.ts
+1005	Syndic copropriete	Assemblées et documents	Lire la discussion écrite de la visio (console)	Disponible	ECRAN_NON_VISITE	visio/MeetingDiscussionCard.tsx / VisioDiscussionPanel.tsx
+1006	Syndic copropriete	Assemblées et documents	Écrire dans la discussion de la visio (gestionnaire)	Disponible	ECRAN_NON_VISITE	visio/MeetingDiscussionCard.tsx / VisioDiscussionPanel.tsx
+1007	Syndic copropriete	Assemblées et documents	Masquer ou rétablir un message de la discussion	Disponible	ECRAN_NON_VISITE	visio/MeetingDiscussionCard.tsx / VisioDiscussionPanel.tsx
+1008	Syndic copropriete	Assemblées et documents	Ouvrir ou fermer la discussion aux copropriétaires	Disponible	ECRAN_NON_VISITE	visio/MeetingDiscussionCard.tsx / VisioDiscussionPanel.tsx
+1009	Syndic copropriete	Assemblées et documents	Couper ou rétablir l'écriture d'un participant	Disponible	ECRAN_NON_VISITE	visio/MeetingVisioCard.tsx + use-meeting-visio.ts
+1032	Syndic copropriete	Finances — Paiement en ligne (compte marchand)	Consulter la configuration du paiement en ligne de la copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; GatewayConfigCard
+1033	Syndic copropriete	Finances — Paiement en ligne (compte marchand)	Modifier la configuration du paiement en ligne de la copropriété	Disponible (mode SIMULATOR ; mode réel PaySecureHub non validé — voir Notes)	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; GatewayConfigCard
+1034	Syndic copropriete	Finances — Paiement en ligne (compte marchand)	Tester la connexion du compte marchand de la copropriété	Disponible (mode SIMULATOR ; mode réel PaySecureHub non validé — voir Notes)	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; GatewayConfigCard
+1035	Syndic copropriete	Finances — Paiement en ligne (compte marchand)	Consulter le solde de la copropriété chez le fournisseur	Disponible (mode SIMULATOR ; mode réel PaySecureHub non validé — voir Notes)	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; GatewayConfigCard
+1036	Syndic copropriete	Finances — Paiement en ligne (suivi)	Lister les paiements en ligne des copropriétaires	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; CheckoutsTable
+1037	Syndic copropriete	Finances — Paiement en ligne (suivi)	Vérifier un paiement en ligne chez le fournisseur	Disponible (mode SIMULATOR ; paiement réel PaySecureHub non validé — voir Notes)	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; CheckoutsTable
+1038	Syndic copropriete	Finances — Paiement en ligne (suivi)	Trancher un paiement en ligne à vérifier (accepter ou refuser)	Disponible (mode SIMULATOR ; paiement réel PaySecureHub non validé — voir Notes)	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; ReviewDecisionModal
+1039	Syndic copropriete	Finances — Lien de paiement d'un appel	Créer et copier le lien « Payer cet appel » d'un appel de charges	Disponible (mode SIMULATOR ; paiement réel PaySecureHub non validé — voir Notes)	ECRAN_NON_VISITE	ChargeCallPaymentLinkModal.tsx (colonne Actions des appels)
+1040	Syndic copropriete	Finances — Lien de paiement d'un appel	Envoyer le lien « Payer cet appel » au copropriétaire (WhatsApp ou e-mail)	Disponible (mode SIMULATOR ; paiement réel PaySecureHub et envoi réel WhatsApp / e-mail non validés 	ECRAN_NON_VISITE	ChargeCallPaymentLinkModal.tsx (colonne Actions des appels)
+1041	Syndic copropriete	Finances — Lien de paiement d'un appel	Lister les liens de paiement d'un appel de charges et l'état du paiement	Disponible	ECRAN_NON_VISITE	ChargeCallPaymentLinkModal.tsx (colonne Actions des appels)
+1042	Syndic copropriete	Finances — Lien de paiement d'un appel	Révoquer un lien de paiement d'un appel de charges	Disponible	ECRAN_NON_VISITE	ChargeCallPaymentLinkModal.tsx (colonne Actions des appels)
+1043	Syndic copropriete	Finances	Joindre automatiquement le lien « Payer en ligne » aux avis d'appel de charges et aux relances	Disponible (mode SIMULATOR ; paiement réel PaySecureHub et envoi réel non validés — voir Notes)	HORS_UI	Lien ajouté à l'envoi par le serveur
+1044	Syndic copropriete	Finances — Paiement en ligne (suivi)	Rapprocher automatiquement les paiements en ligne des charges en attente (tâche planifiée)	Disponible (mode SIMULATOR ; paiement réel PaySecureHub non validé — voir Notes)	HORS_UI	Tâche node-cron
+1045	Communication et Documents	Communication	Configurer la notification « Lien de paiement d'un appel de charges » (CHARGE_CALL_PAYMENT_LINK_SENT)	Disponible (WhatsApp actif par défaut, décision produit à confirmer ; envoi réel non vérifié — voir 	VU	/communication/whatsapp-notifications : « Lien de paiement du loyer » / « … d'un appel de charges »
+1063	Syndic copropriete	Prélèvement des charges — Compte du syndicat	Consulter le compte de prélèvement du syndicat	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; SyndicCreditorCard
+1064	Syndic copropriete	Prélèvement des charges — Compte du syndicat	Créer ou modifier le compte de prélèvement du syndicat	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; SyndicCreditorCard
+1065	Syndic copropriete	Prélèvement des charges — Mandats	Contrôler un IBAN ou un RIB (copropriété)	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; SyndicMandateFormModal
+1066	Syndic copropriete	Prélèvement des charges — Mandats	Lister les copropriétaires d'un lot pouvant être débiteurs	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; SyndicMandateFormModal
+1067	Syndic copropriete	Prélèvement des charges — Mandats	Lister les mandats de prélèvement des lots	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; SyndicMandatesCard
+1068	Syndic copropriete	Prélèvement des charges — Mandats	Créer un mandat de prélèvement pour un lot	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; SyndicMandateFormModal
+1069	Syndic copropriete	Prélèvement des charges — Mandats	Modifier un mandat de prélèvement de lot	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; SyndicMandateActions
+1070	Syndic copropriete	Prélèvement des charges — Mandats	Télécharger l'autorisation de prélèvement d'un lot (PDF)	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; SyndicMandateActions
+1071	Syndic copropriete	Prélèvement des charges — Mandats	Déposer ou consulter le scan signé (mandat de lot)	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; SyndicMandateActions
+1072	Syndic copropriete	Prélèvement des charges — Mandats	Activer un mandat de lot	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; SyndicMandateActions
+1073	Syndic copropriete	Prélèvement des charges — Mandats	Suspendre ou réactiver un mandat de lot	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; SyndicMandateActions
+1074	Syndic copropriete	Prélèvement des charges — Mandats	Révoquer un mandat de lot	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; SyndicMandateActions
+1075	Syndic copropriete	Prélèvement des charges — Remises	Lister et consulter les remises de prélèvement de charges	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; SyndicRemittancesCard
+1076	Syndic copropriete	Prélèvement des charges — Remises	Préparer une remise de prélèvement de charges	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; SyndicPrepareRemittanceModal
+1077	Syndic copropriete	Prélèvement des charges — Remises	Actualiser une remise de charges en brouillon	Disponible	ECRAN_NON_VISITE	/prelevements/remises/:r (SyndicDirectDebitRemittanceDetail.tsx)
+1078	Syndic copropriete	Prélèvement des charges — Remises	Retirer une ligne d'une remise de charges	Disponible	ECRAN_NON_VISITE	/prelevements/remises/:r (SyndicDirectDebitRemittanceDetail.tsx)
+1079	Syndic copropriete	Prélèvement des charges — Remises	Valider une remise de charges et prénotifier les copropriétaires	Disponible	ECRAN_NON_VISITE	/prelevements/remises/:r (SyndicDirectDebitRemittanceDetail.tsx)
+1080	Syndic copropriete	Prélèvement des charges — Remises	Renvoyer les avis de prélèvement d'une remise de charges	Disponible	ECRAN_NON_VISITE	/prelevements/remises/:r (SyndicDirectDebitRemittanceDetail.tsx)
+1081	Syndic copropriete	Prélèvement des charges — Remises	Produire le fichier de la remise de charges (CSV générique)	Disponible	ECRAN_NON_VISITE	/prelevements/remises/:r (SyndicDirectDebitRemittanceDetail.tsx)
+1082	Syndic copropriete	Prélèvement des charges — Remises	Marquer une remise de charges comme déposée à la banque	Disponible	ECRAN_NON_VISITE	/prelevements/remises/:r (SyndicDirectDebitRemittanceDetail.tsx)
+1083	Syndic copropriete	Prélèvement des charges — Remises	Annuler une remise de charges	Disponible	ECRAN_NON_VISITE	/prelevements/remises/:r (SyndicDirectDebitRemittanceDetail.tsx)
+1084	Syndic copropriete	Prélèvement des charges — Retour banque	Constater le règlement d'un prélèvement de charges	Disponible	ECRAN_NON_VISITE	/prelevements/remises/:r (SyndicDirectDebitRemittanceDetail.tsx)
+1085	Syndic copropriete	Prélèvement des charges — Retour banque	Constater le rejet d'un prélèvement de charges	Disponible	ECRAN_NON_VISITE	/prelevements/remises/:r (SyndicDirectDebitRemittanceDetail.tsx)
+1086	Syndic copropriete	Prélèvement des charges — Retour banque	Constater réglée toute une remise de charges	Disponible	ECRAN_NON_VISITE	/prelevements/remises/:r (SyndicDirectDebitRemittanceDetail.tsx)
+1087	Syndic copropriete	Prélèvement des charges — Retour banque	Importer un retour de la banque (copropriété)	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; SyndicRemittancesCard (retours banque)
+1088	Syndic copropriete	Prélèvement des charges — Retour banque	Consulter l'historique des imports de retour (copropriété)	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; SyndicRemittancesCard (retours banque)
+1089	Syndic copropriete	Prélèvement des charges — Mandats	Envoyer l'autorisation de prélèvement d'un lot en signature électronique (facultatif)	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; « Signature électronique » (SyndicMandateActions, MandateSignatureSection)
+1090	Syndic copropriete	Prélèvement des charges — Mandats	Suivre, relancer ou annuler la signature électronique d'un mandat de lot	Disponible	ECRAN_NON_VISITE	/syndics/:s/prelevements (SyndicDirectDebit.tsx, direct-debit/) ; « Signature électronique » (SyndicMandateActions, MandateSignatureSection)
+1091	Syndic copropriete	Finances — Paiement mobile money déclaré (configuration)	Lister les numéros de réception mobile money de la copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; ReceivingNumbersCard
+1092	Syndic copropriete	Finances — Paiement mobile money déclaré (configuration)	Ajouter un numéro de réception mobile money	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; ReceivingNumbersCard
+1093	Syndic copropriete	Finances — Paiement mobile money déclaré (configuration)	Modifier ou désactiver un numéro de réception	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; ReceivingNumbersCard
+1094	Syndic copropriete	Finances — Paiement mobile money déclaré (configuration)	Supprimer un numéro de réception sans déclaration	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; ReceivingNumbersCard
+1095	Syndic copropriete	Finances — Paiement mobile money déclaré (configuration)	Consulter les réglages du paiement mobile money déclaré	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; DeclaredSettingsCard
+1096	Syndic copropriete	Finances — Paiement mobile money déclaré (configuration)	Modifier les réglages du paiement mobile money déclaré	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; DeclaredSettingsCard
+1097	Syndic copropriete	Finances — Paiement mobile money déclaré (validation)	Lister les paiements déclarés à vérifier	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; DeclarationsTable
+1098	Syndic copropriete	Finances — Paiement mobile money déclaré (validation)	Consulter le détail d'une déclaration de paiement et ses alertes	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; DeclarationDrawer
+1099	Syndic copropriete	Finances — Paiement mobile money déclaré (validation)	Consulter la capture d'une déclaration de paiement	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; DeclarationDrawer
+1100	Syndic copropriete	Finances — Paiement mobile money déclaré (validation)	Valider une déclaration de paiement (telle que déclarée ou corrigée)	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; ApproveModal
+1101	Syndic copropriete	Finances — Paiement mobile money déclaré (validation)	Rejeter une déclaration de paiement avec un motif	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; RejectModal
+1102	Syndic copropriete	Finances — Paiement mobile money déclaré (validation)	Déclarer un paiement pour le compte d'un copropriétaire	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; DeclareForThirdPartyModal
+1103	Syndic copropriete	Finances — Paiement mobile money déclaré (validation)	Ouvrir l'onglet Paiements de la copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; onglet Paiements
+1104	Syndic copropriete	Finances — Paiement mobile money déclaré (validation)	Prévenir le copropriétaire de la réception, de la validation ou du rejet de sa déclaration	Disponible	HORS_UI	Notification / tâche serveur
+1105	Syndic copropriete	Finances — Paiement mobile money déclaré (validation)	Alerter les gestionnaires des déclarations à vérifier (récapitulatif horaire et alerte quotidienne)	Disponible	HORS_UI	Notification / tâche serveur
+1106	Syndic copropriete	Finances — Paiement mobile money déclaré (validation)	Suspendre les relances automatiques des appels visés par une déclaration en attente	Disponible	HORS_UI	Suspension des relances côté serveur
+1107	Syndic copropriete	Finances — Paiement en ligne (reversements)	Enregistrer un reversement vers la banque (5525 ou numéro de réception vers 521)	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; PayoutModal
+1108	Syndic copropriete	Finances — Paiement mobile money déclaré (validation)	Voir le nombre de paiements déclarés à vérifier (onglet Paiements, tableau de bord, lot)	Disponible	ECRAN_NON_VISITE	SyndicWorkspaceLayout (pastille), SyndicLots.tsx, Dashboard.tsx:478
+1112	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Mettre fin à un profil locataire de lot	Disponible	ECRAN_NON_VISITE	TenantProfilesTab.tsx « Terminer »
+1113	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Réactiver un lot désactivé	Disponible	ECRAN_NON_VISITE	/syndics/:s/lots (SyndicLots.tsx / LotTable.tsx) ; « Réactiver »
+1114	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Masquer les lots inactifs dans la liste des lots	Disponible	ECRAN_NON_VISITE	/syndics/:s/lots (SyndicLots.tsx / LotTable.tsx) ; critère « Statut du lot » Actif/Inactif (filtre, pas de masquage par défaut)
+1115	Syndic copropriete	Copropriété (lots, prestataires, incidents)	Créer un contact depuis l'écran des profils et incidents	Disponible	ECRAN_NON_VISITE	/syndics/:s/profils-incidents (SyndicProfilesIncidents.tsx) ; « Créer un contact »
+1116	Syndic copropriete	Finances	Charger le plan SYSCOHADA de copropriété	Disponible	ECRAN_NON_VISITE	/syndics/:s/comptabilite (SyndicAccounting.tsx) ; loadSyndicChartTemplate
+1117	Syndic copropriete	Finances	Prévisualiser les relances groupées	Disponible	ECRAN_NON_VISITE	/syndics/:s/recouvrement (SyndicRecovery.tsx, RecoveryTabs) ; getReminderBatchPreview
+1118	Syndic copropriete	Assemblées et documents	Supprimer une résolution d'une assemblée	Disponible	ECRAN_NON_VISITE	/assemblees/:m (SyndicMeetingDetail.tsx) ; deleteMeetingResolution
+1119	Syndic copropriete	Assemblées et documents	Rendre un document visible ou le retirer du portail des copropriétaires	Disponible	ECRAN_NON_VISITE	DocumentVault.tsx (téléchargement, Rendre visible/Retirer du portail)
+1122	Syndic copropriete	Tableau de bord de l'agence	Consulter le bloc « Appels de charges » du tableau de bord (recouvrement et retards)	Disponible	INTERNE	/dashboard : carte « Appels de charges » (Dashboard.tsx:454) absente car aucune donnée syndic
+1123	Administration plateforme	Demandes d'extension	Consulter les extensions disponibles pour ses packs (agence)	Disponible	VU	/settings/abonnement : « Demander une extension », « Offre souhaitée », « Envoyer la demande »
+1124	Administration plateforme	Navigation latérale	Afficher le sous-menu sélectionné en blanc et en gras	Disponible	INTERNE	style du menu latéral, non vérifiable par un relevé texte
+1125	Syndic copropriete	Finances	Choisir le mode de répartition d'un appel de charges	Disponible	ECRAN_NON_VISITE	/syndics/:s/charges (SyndicCharges.tsx) ; ChargeAllocationControls
+1126	Syndic copropriete	Finances	Choisir le mode de répartition d'une programmation d'appels de charges	Disponible	ECRAN_NON_VISITE	/syndics/:s/programmation (SyndicChargeSchedules.tsx, charge-schedules/) ; ScheduleFormFields
+1127	Syndic copropriete	Copropriétés	Consulter le barème par type de lot	Disponible	ECRAN_NON_VISITE	SyndicDetail.tsx -> LotTypeRatesCard.tsx
+1128	Syndic copropriete	Copropriétés	Paramétrer le barème par type de lot	Disponible	ECRAN_NON_VISITE	SyndicDetail.tsx -> LotTypeRatesCard.tsx
+1129	Communication et Documents	Notifications persistantes	Enregistrer chaque notification avant envoi (statut par canal)	Disponible	HORS_UI	Service serveur notify()
+1130	Communication et Documents	Notifications persistantes	Consulter ses notifications (cloche et page Notifications)	Disponible	VU	en-tête : « Notifications (779 non lues) » (page /notifications non visitée)
+1131	Communication et Documents	Notifications persistantes	Marquer une notification lue, ou toutes lues	Disponible	ECRAN_NON_VISITE	/notifications (NotificationsPage.tsx « Tout marquer comme lu ») et NotificationBell
+1133	Communication et Documents	Journal des notifications (administration)	Consulter le journal des notifications de l'agence	Disponible	VU	/notifications-journal : tableau
+1134	Communication et Documents	Journal des notifications (administration)	Renvoyer une notification en échec	Disponible	VU	/notifications-journal : « Renvoyer »
+1136	Communication et Documents	Messagerie interne	Consulter ses conversations et leur fil	Disponible	ECRAN_NON_VISITE	/messages (MessagesPage.tsx) ; icône « Messagerie » en en-tête
+1137	Communication et Documents	Messagerie interne	Démarrer une conversation (1-à-1 ou de groupe)	Disponible	ECRAN_NON_VISITE	/messages -> NewConversationModal.tsx
+1138	Communication et Documents	Messagerie interne	Rechercher un interlocuteur dans l'annuaire	Disponible	ECRAN_NON_VISITE	/messages -> NewConversationModal.tsx
+1139	Communication et Documents	Messagerie interne	Envoyer un message	Disponible	ECRAN_NON_VISITE	/messages (MessagesPage.tsx) ; icône « Messagerie » en en-tête
+1140	Communication et Documents	Messagerie interne	Marquer une conversation lue et afficher les non-lus	Disponible	ECRAN_NON_VISITE	/messages (MessagesPage.tsx) ; icône « Messagerie » en en-tête
+1141	Communication et Documents	Messagerie interne	Ajouter des participants à un groupe	Disponible	ECRAN_NON_VISITE	/messages -> NewConversationModal.tsx
+1142	Communication et Documents	Messagerie interne	Quitter une conversation	Disponible	ECRAN_NON_VISITE	/messages -> ParticipantsPanel.tsx (leaveConversation)
+1145	Communication et Documents	Notifications persistantes	Afficher le compteur de notifications non lues	Disponible	VU	en-tête : « Notifications (779 non lues) »
+1146	Communication et Documents	Journal des notifications (administration)	Rechercher le destinataire d'une notification	Disponible	INTERNE	/notifications-journal « Plus de critères » : filtre Destinataire (NotificationJournal.tsx:91)
+1152	Syndic copropriete	Prestataires et contrats	Rechercher les factures de prestataires	Disponible	ECRAN_NON_VISITE	/syndics/:s/prestataires (SyndicProviders.tsx) ; onglet Factures (ProviderInvoicesTab.tsx)
+1157	Syndic copropriete	Finances — Paiement en ligne (reversements)	Lister les reversements du compte de collecte vers la banque	Disponible	ECRAN_NON_VISITE	/syndics/:s/paiements-en-ligne (SyndicOnlinePayments.tsx) ; PayoutsPanel
+1158	Syndic copropriete	Finances — Paiement en ligne (reversements)	Consulter les paiements reçus et affectés aux appels de charges	Disponible	ECRAN_NON_VISITE	/syndics/:s/finances (SyndicFinances.tsx) ; PaymentsTab (GET paiements)
+1160	Administration plateforme	Factures d'abonnement	Télécharger une copie en traduction arabe du PDF	Disponible	VU	/settings/facturation : « Traduction arabe »
+1161	Syndic copropriete	Finances	Télécharger une copie en traduction arabe du PDF	Disponible	ECRAN_NON_VISITE	/syndics/:s/quittances (SyndicReceipts.tsx) ; « Traduction arabe »

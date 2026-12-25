@@ -420,3 +420,35 @@ export async function clearModuleOverride(tenantId: string, moduleKey: ModuleKey
   );
   return response.data.data;
 }
+
+// ------------------------------------------------------------------ catalogue et lots (super-admin)
+
+/** `catalogPatchSchema` (subscription-v2-controller.ts) : seuls les champs présents sont modifiés. */
+export interface CatalogItemPatch {
+  name?: string;
+  description?: string | null;
+  monthlyPrice?: number;
+  setupPrice?: number;
+  isSellable?: boolean;
+}
+
+export async function updateCatalogItem(code: string, patch: CatalogItemPatch): Promise<CatalogEntry> {
+  const response = await apiClient.patch<Envelope<CatalogEntry>>(`/admin/catalog/${code}`, patch);
+  return response.data.data;
+}
+
+export interface LotReconcileResult {
+  qualifying: number;
+  added: number;
+  removed: number;
+  reclassified: number;
+}
+
+/** `dryRun: true` calcule les écarts sans rien écrire. */
+export async function reconcileLots(tenantId: string, dryRun: boolean): Promise<LotReconcileResult> {
+  const response = await apiClient.post<Envelope<LotReconcileResult>>(
+    `/admin/tenants/${tenantId}/subscription/lots/reconcile`,
+    { dryRun }
+  );
+  return response.data.data;
+}

@@ -9,7 +9,9 @@ import {
   generateDocument,
   regenerateDocument,
   downloadDocument,
+  updateDocumentStatus,
   RentalDocument,
+  RentalDocumentStatus,
   GenerateDocumentRequest
 } from '../../services/rental-service';
 import { collectAllPages } from '../../utils/table-export/collect';
@@ -22,6 +24,7 @@ import { queryKey, STALE_TIME } from '../../lib/query-keys';
 import { PageHeader, StateBlock, StatusTag, DataView, DataCard, useConfirmAction } from '../../components/primitives';
 import { t } from '../../i18n/t';
 import { HelpSectionTitle } from '../../help';
+import { useMyMenuAccess } from '../../hooks/useMenuAccess';
 import { localizedList, localizedRecord } from '../../i18n/localized';
 
 import { activeLocale } from '../../i18n/format';
@@ -46,8 +49,7 @@ import { activeLocale } from '../../i18n/format';
  * cinq. Le formulaire de génération, ouvert en pleine page, devient une boîte
  * de dialogue.
  *
- * `handleStatusChange`, défini et jamais appelé, est retiré — comme sur l'écran
- * des paiements, dont celui-ci est visiblement une copie.
+ * Le changement de statut passe par le menu « ⋮ », avec confirmation.
  */
 
 interface DocumentsProps {
@@ -71,6 +73,16 @@ const STATUS_OPTIONS = localizedList(() => [
   { value: 'VOID', label: t('Annulé') }
 ]);
 
+const LIBELLES_ACTION_STATUT: Record<string, string> = localizedRecord(() => ({
+  DRAFT: t('Repasser en brouillon'),
+  FINAL: t('Marquer comme final'),
+  VOID: t('Annuler le document')
+}));
+
+function estQuittance(doc: RentalDocument): boolean {
+  return doc.type === 'RENT_RECEIPT' || doc.type === 'RENT_QUITTANCE';
+}
+
 function dateCourte(iso: string): string {
   return new Date(iso).toLocaleDateString(activeLocale());
 }
@@ -82,6 +94,8 @@ export const Documents: React.FC<DocumentsProps> = ({ leaseId: propLeaseId }) =>
   const queryClient = useQueryClient();
   const confirmAction = useConfirmAction();
   const { isDesktop } = useBreakpoint();
+  const { permissions, ready } = useMyMenuAccess(tenantId);
+  const peutChangerStatut = ready && (permissions === null || permissions.has('RENTAL_DOCUMENTS_EDIT'));
 
   // Recherche multicritères (serveur). Préfixe `doc` quand l'écran est un onglet du bail.
   const search = useListSearch({
@@ -176,6 +190,36 @@ export const Documents: React.FC<DocumentsProps> = ({ leaseId: propLeaseId }) =>
     });
   };
 
+  const demanderStatut = (doc: RentalDocument, statut: RentalDocumentStatus) => {
+    if (!tenantId) return;
+    const numero = doc.document_number;
+    const consequences: string[] = [];
+    if (statut === 'VOID' && estQuittance(doc)) {
+      consequences.push(t('Une quittance annulée ne peut pas redevenir valide.'));
+    }
+    if (statut !== 'FINAL' && doc.type === 'LEASE_CONTRACT') {
+      consequences.push(t('Toute demande de signature en cours sur ce bail sera annulée.'));
+    }
+    confirmAction({
+      title: t('Passer le document {{numero}} au statut « {{statut}} » ?', {
+        numero,
+        statut: STATUS_OPTIONS.find(o => o.value === statut)?.label ?? statut
+      }),
+      description: consequences.join(' ') || undefined,
+      okText: t('Confirmer'),
+      danger: statut === 'VOID',
+      onConfirm: async () => {
+        try {
+          await updateDocumentStatus(tenantId, doc.id, statut);
+          await rafraichir();
+          message.success(t('Statut du document mis à jour.'));
+        } catch (err: any) {
+          message.error(err?.response?.data?.message || t('Le changement de statut a échoué.'));
+        }
+      }
+    });
+  };
+
   const handleDownload = async (doc: RentalDocument) => {
     if (!tenantId) return;
     setTelechargementEnCours(doc.id);
@@ -202,8 +246,20 @@ export const Documents: React.FC<DocumentsProps> = ({ leaseId: propLeaseId }) =>
     return <StateBlock variant="empty" title={t('Aucune agence sélectionnée')} />;
   }
 
+  const actionsStatut = (doc: RentalDocument) => {
+    // Une quittance annulée ne redevient jamais valide (règle de l'API).
+    if (!peutChangerStatut || (doc.status === 'VOID' && estQuittance(doc))) return [];
+    return STATUS_OPTIONS.filter(o => o.value !== doc.status).map(o => ({
+      key: `statut-${o.value}`,
+      label: LIBELLES_ACTION_STATUT[o.value],
+      danger: o.value === 'VOID',
+      onClick: () => demanderStatut(doc, o.value as RentalDocumentStatus)
+    }));
+  };
+
   const actionsSecondaires = (doc: RentalDocument) => [
-    { key: 'regen', label: t('Régénérer à partir des données actuelles'), onClick: () => handleRegenerate(doc) }
+    { key: 'regen', label: t('Régénérer à partir des données actuelles'), onClick: () => handleRegenerate(doc) },
+    ...actionsStatut(doc)
   ];
 
   const colonnes: ColumnsType<RentalDocument> = [

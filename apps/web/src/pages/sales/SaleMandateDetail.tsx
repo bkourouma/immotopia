@@ -50,6 +50,7 @@ import {
 import { onAntFormValidationFailed } from '../../lib/antFormFailure';
 import { t } from '../../i18n/t';
 import { SaleStatusTag } from './SaleStatusTag';
+import { SaleMandateEditModal } from './SaleMandateEditModal';
 import { MandateSignatures } from '../../components/signature/MandateSignatures';
 import { HelpButton, HelpSectionTitle, helpAnchor } from '../../help';
 
@@ -163,6 +164,9 @@ export const SaleMandateDetail: React.FC = () => {
       setRevoking(false);
     }
   };
+
+  // --- Modification du mandat ----------------------------------------------
+  const [editOpen, setEditOpen] = useState(false);
 
   // --- Nouvelle offre --------------------------------------------------------
   const [offerForm] = Form.useForm<OfferFormValues>();
@@ -321,6 +325,8 @@ export const SaleMandateDetail: React.FC = () => {
   // Un mandat vendu ou révoqué est clos : ses offres ne se décident plus.
   const mandatActif = mandate.status === 'ACTIVE';
   const peutRevoquer = mandatActif && !mandate.agreements.some(agreement => agreement.status === 'SIGNED');
+  // Même règle que l'API : mandat actif, sans compromis signé ni acté.
+  const peutModifier = peutRevoquer && !mandate.agreements.some(agreement => agreement.status === 'COMPLETED');
 
   const colonnesOffres: ColumnsType<SaleOfferDto> = [
     { title: t('Numéro'), key: 'numero', render: (_, o) => o.number },
@@ -508,7 +514,12 @@ export const SaleMandateDetail: React.FC = () => {
         breadcrumbs={[...filAriane, { label: mandate.number }]}
         secondaryActions={
           peutRevoquer
-            ? [{ key: 'revoke', label: t('Révoquer le mandat'), danger: true, onClick: () => setRevokeOpen(true) }]
+            ? [
+                ...(peutModifier
+                  ? [{ key: 'edit', label: t('Modifier le mandat'), onClick: () => setEditOpen(true) }]
+                  : []),
+                { key: 'revoke', label: t('Révoquer le mandat'), danger: true, onClick: () => setRevokeOpen(true) }
+              ]
             : undefined
         }
       />
@@ -582,6 +593,15 @@ export const SaleMandateDetail: React.FC = () => {
       <div {...helpAnchor('mandat-onglets')}>
         <Tabs activeKey={ongletActif} onChange={changerOnglet} items={onglets} />
       </div>
+
+      {editOpen && (
+        <SaleMandateEditModal
+          tenantId={tenantId}
+          mandate={mandate}
+          onClose={() => setEditOpen(false)}
+          onSaved={() => refetch()}
+        />
+      )}
 
       {/* Révocation du mandat */}
       <Modal

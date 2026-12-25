@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams } from 'react-router-dom';
-import { App, Card, Button, Modal, Tag, Space, Spin, DatePicker, Typography, Table as AntTable } from 'antd';
+import { App, Card, Button, Modal, Tag, Space, Spin, DatePicker, Empty, Typography, Table as AntTable } from 'antd';
 import {
   PlusOutlined,
   SendOutlined,
@@ -434,7 +434,19 @@ export function NewsletterCampaignsPage() {
             dataSource={campaigns}
             rowKey="id"
             pagination={search.tablePagination(pagination.total)}
-            locale={search.isFiltered ? undefined : { emptyText: t('Aucune campagne pour le moment.') }}
+            locale={
+              search.isFiltered
+                ? undefined
+                : {
+                    emptyText: (
+                      <Empty description={t('Aucune campagne pour le moment.')}>
+                        <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateModalOpen(true)}>
+                          {t('Nouvelle campagne')}
+                        </Button>
+                      </Empty>
+                    )
+                  }
+            }
           />
         </Card>
       </div>

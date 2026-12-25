@@ -12,6 +12,7 @@ import { NewsletterTemplatesPage } from '../../pages/newsletter/NewsletterTempla
  * newsletter (locale, 20 par page).
  */
 
+vi.mock('../../hooks/useAuth', () => ({ useAuth: () => ({ user: { globalRole: 'USER' } }) }));
 vi.mock('../../hooks/useBreakpoint', () => ({
   useBreakpoint: () => ({ screens: {}, active: 'lg', isMobile: false, isTablet: false, isDesktop: true })
 }));

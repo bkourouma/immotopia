@@ -63,6 +63,8 @@ export const Deposits: React.FC<DepositsProps> = ({ leaseId: propLeaseId }) => {
   const leaseId = propLeaseId || paramLeaseId;
   const { permissions, ready } = useMyMenuAccess(tenantId);
   const peutModifierDepot = ready && (permissions === null || permissions.has('RENTAL_DEPOSITS_EDIT'));
+  const peutCreerDepot = ready && (permissions === null || permissions.has('RENTAL_DEPOSITS_CREATE'));
+  const [creation, setCreation] = useState(false);
   const [deposit, setDeposit] = useState<DepositWithHold | null>(null);
   const [movements, setMovements] = useState<RentalDepositMovement[]>([]);
   const [loading, setLoading] = useState(true);
@@ -144,6 +146,32 @@ export const Deposits: React.FC<DepositsProps> = ({ leaseId: propLeaseId }) => {
       message.error(msg);
       throw err;
     }
+  };
+
+  const handleCreateDeposit = async () => {
+    if (!tenantId || !leaseId) return;
+    setCreation(true);
+    try {
+      await createDeposit(tenantId, leaseId);
+      await loadDeposit();
+      message.success(t('Dépôt de garantie créé.'));
+    } catch (err: any) {
+      message.error(err?.response?.data?.message || t('Erreur lors de la création du dépôt de garantie.'));
+    } finally {
+      setCreation(false);
+    }
+  };
+
+  const confirmCreateDeposit = () => {
+    modal.confirm({
+      title: t('Créer le dépôt de garantie'),
+      content: t(
+        'Le montant cible est repris du bail. S’il est nul, renseignez le montant du dépôt en modifiant le bail : le montant cible suivra.'
+      ),
+      okText: t('Créer'),
+      cancelText: t('Annuler'),
+      onOk: handleCreateDeposit
+    });
   };
 
   const handleApplyInspectionDeductions = async () => {
@@ -412,7 +440,15 @@ export const Deposits: React.FC<DepositsProps> = ({ leaseId: propLeaseId }) => {
         ) : (
           // En cas d'échec du chargement, le bandeau d'erreur parle seul : dire
           // « aucun dépôt configuré » serait faux.
-          !error && <Empty description={t('Aucun dépôt de garantie configuré pour ce bail')} />
+          !error && (
+            <Empty description={t('Aucun dépôt de garantie configuré pour ce bail')}>
+              {peutCreerDepot && (
+                <Button type="primary" icon={<PlusOutlined />} loading={creation} onClick={confirmCreateDeposit}>
+                  {t('Créer le dépôt de garantie')}
+                </Button>
+              )}
+            </Empty>
+          )
         )}
       </Space>
     </>

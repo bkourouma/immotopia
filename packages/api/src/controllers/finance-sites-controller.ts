@@ -167,7 +167,9 @@ function toCostCategoryResponse(category: CostCategoryRecord) {
     id: category.id,
     label: category.label,
     isActive: category.isActive,
-    position: category.position
+    position: category.position,
+    chartOfAccountId: category.chartOfAccountId,
+    chartOfAccountLabel: category.chartOfAccountLabel
   };
 }
 

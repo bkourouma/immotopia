@@ -435,13 +435,16 @@ describe('GET /tenants/:tenantId/finance/sites/:siteId/detail', () => {
 
 describe('GET /tenants/:tenantId/finance/cost-categories', () => {
   it('liste les postes de dépense (cas nominal)', async () => {
-    listCostCategories.mockResolvedValue([sampleCostCategory()]);
+    listCostCategories.mockResolvedValue([
+      sampleCostCategory({ chartOfAccountId: 'cpt-1', chartOfAccountLabel: '605 — Achats' })
+    ]);
 
     const response = await request(app).get(`/api/tenants/${TENANT_A}/finance/cost-categories`);
 
     expect(response.status).toBe(200);
     expect(response.body.data).toHaveLength(1);
     expect(response.body.data[0].label).toBe('Gros œuvre');
+    expect(response.body.data[0]).toMatchObject({ chartOfAccountId: 'cpt-1', chartOfAccountLabel: '605 — Achats' });
     expect(guardCalls).toContain('accountsRead');
   });
 });

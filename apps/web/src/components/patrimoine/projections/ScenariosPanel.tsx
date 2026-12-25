@@ -15,6 +15,7 @@ import { queryKey, STALE_TIME } from '../../../lib/query-keys';
 import { t } from '../../../i18n/t';
 import { HelpSectionTitle } from '../../../help';
 import { scenarioLabel } from './projection-helpers';
+import { ScenarioDetailModal } from './ScenarioDetailModal';
 
 const NAME_MAX = 120;
 
@@ -48,6 +49,7 @@ export const ScenariosPanel: React.FC<{
   const [name, setName] = useState('');
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [denied, setDenied] = useState(false);
+  const [viewedId, setViewedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const list = useQuery({
@@ -185,6 +187,9 @@ export const ScenariosPanel: React.FC<{
                     <Button size="small" style={{ minHeight: 40 }} onClick={() => onOpen(scenario)}>
                       {t('Ouvrir')}
                     </Button>
+                    <Button size="small" style={{ minHeight: 40 }} onClick={() => setViewedId(scenario.id)}>
+                      {t('Consulter')}
+                    </Button>
                     {!denied && (
                       <>
                         <Button
@@ -235,6 +240,7 @@ export const ScenariosPanel: React.FC<{
           </ul>
         )}
       </div>
+      {viewedId && <ScenarioDetailModal tenantId={tenantId} scenarioId={viewedId} onClose={() => setViewedId(null)} />}
     </Card>
   );
 };

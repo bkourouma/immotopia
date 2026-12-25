@@ -193,7 +193,13 @@ export const getCheckoutHandler = asyncHandler(async (req: Request, res: Respons
 
 /** GET …/subscription/invoices/:invoiceId/payment — reglement de la facture, vu par l'agence. */
 export const tenantGetInvoicePaymentHandler = asyncHandler(async (req: Request, res: Response) => {
-  const data = await getInvoicePayment(req.params.tenantId, req.params.invoiceId);
+  const payment = await getInvoicePayment(req.params.tenantId, req.params.invoiceId);
+  if (!payment) {
+    res.json({ success: true, data: null });
+    return;
+  }
+  // La note de saisie et l'auteur du constat restent cote plateforme.
+  const { note: _note, recordedByUserId: _recordedByUserId, ...data } = payment;
   res.json({ success: true, data });
 });
 

@@ -9,6 +9,7 @@ import { t } from '../../i18n/t';
 import { writeErrorMessage } from '../../utils/error-handler';
 
 import { activeLocale } from '../../i18n/format';
+import { DealShortlist } from './DealShortlist';
 const { Text, Title, Paragraph } = Typography;
 
 interface PropertyMatchResult {
@@ -58,6 +59,7 @@ export const PropertyMatching: React.FC<PropertyMatchingProps> = ({ dealId, tena
   const [matchError, setMatchError] = useState<string | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
   const [shortlistedProperties, setShortlistedProperties] = useState<Set<string>>(new Set());
+  const [shortlistVersion, setShortlistVersion] = useState(0);
 
   const handleMatch = async () => {
     setLoading(true);
@@ -90,6 +92,7 @@ export const PropertyMatching: React.FC<PropertyMatchingProps> = ({ dealId, tena
       await addPropertyToShortlist(tenantId, dealId, propertyId, matchScore, explanation);
       setShortlistedProperties(previous => new Set([...previous, propertyId]));
       message.success(t('Propriété ajoutée à la shortlist'));
+      setShortlistVersion(version => version + 1);
       if (onPropertyAdded) onPropertyAdded();
     } catch (error: any) {
       console.error('Error adding to shortlist:', error);
@@ -124,6 +127,13 @@ export const PropertyMatching: React.FC<PropertyMatchingProps> = ({ dealId, tena
           </Col>
         </Row>
       </Card>
+
+      <DealShortlist
+        tenantId={tenantId}
+        dealId={dealId}
+        refreshKey={shortlistVersion}
+        onLoaded={ids => setShortlistedProperties(new Set(ids))}
+      />
 
       {matches.length > 0 ? (
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>

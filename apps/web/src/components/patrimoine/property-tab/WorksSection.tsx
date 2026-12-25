@@ -9,6 +9,7 @@ import { localizedList } from '../../../i18n/localized';
 import { useLocalListSearch } from '../../../utils/list-search';
 import type { SearchCriterion } from '../../../utils/list-search';
 import { DEVISE_PATRIMOINE } from '../patrimoine-labels';
+import { WorkProgramSiteLink } from './WorkProgramSiteLink';
 
 export function workProgramStatusLabel(status: WorkProgram['status']): string {
   if (status === 'PLANNED') return t('Planifié');
@@ -45,6 +46,9 @@ interface Props {
   onAdd: () => void;
   onEdit: (item: WorkProgram) => void;
   onDelete: (id: string) => void;
+  /** Agence et rechargement après rattachement à un chantier ; absents, l'action n'est pas proposée. */
+  tenantId?: string;
+  onSiteLinked?: () => void;
 }
 
 /** Tableau de gestion des travaux (la frise est posée au-dessus par l'onglet) : recherche locale `trv.*`. */
@@ -55,7 +59,9 @@ export const WorksSection: React.FC<Props> = ({
   busyActionId,
   onAdd,
   onEdit,
-  onDelete
+  onDelete,
+  tenantId,
+  onSiteLinked
 }) => {
   const criteres: SearchCriterion[] = [
     { key: 'q', type: 'text', label: t('Rechercher'), placeholder: t('Titre, description, chantier…') },
@@ -139,6 +145,9 @@ export const WorksSection: React.FC<Props> = ({
                   <Button size="small" onClick={() => onEdit(record)}>
                     {t('Modifier')}
                   </Button>
+                  {tenantId ? (
+                    <WorkProgramSiteLink tenantId={tenantId} program={record} onLinked={onSiteLinked} />
+                  ) : null}
                   <ConfirmAction
                     danger
                     okText={t('Supprimer')}

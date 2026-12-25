@@ -247,6 +247,7 @@ import {
   listExtensionRequests,
   listSubscriptionSummaries
 } from '../../src/services/subscription-admin-extras-service';
+import { tenantGetInvoicePaymentHandler } from '../../src/controllers/platform-billing-controller';
 import { paysecurehubPlatformIpnHandler } from '../../src/controllers/payment-gateway-public-controller';
 import { isPlatformCodePaiement } from '../../src/lib/payment-gateway/codes';
 import { AppError, NotFoundError } from '../../src/middleware/error-middleware';
@@ -555,6 +556,25 @@ describe('Constat manuel du super-admin', () => {
         payload: expect.objectContaining({ source: 'MANUAL' })
       })
     );
+  });
+
+  it("vue agence : ni la note de saisie ni l'auteur du constat", async () => {
+    await recordManualPayment(
+      TENANT_A,
+      'inv-a',
+      { method: 'CASH', paidAt: new Date('2026-09-02'), reference: 'R-1', note: 'interne' },
+      'admin-1'
+    );
+    const body: any = await new Promise((resolve, reject) => {
+      tenantGetInvoicePaymentHandler(
+        { params: { tenantId: TENANT_A, invoiceId: 'inv-a' } } as unknown as Request,
+        { json: resolve } as unknown as Response,
+        reject
+      );
+    });
+    expect(body.data).toMatchObject({ method: 'CASH', reference: 'R-1' });
+    expect(body.data).not.toHaveProperty('note');
+    expect(body.data).not.toHaveProperty('recordedByUserId');
   });
 
   it('409 si la facture est déjà réglée', async () => {

@@ -283,6 +283,19 @@ export async function deleteWorkProgram(tenantId: string, propertyId: string, pr
 }
 
 /** Une page de relevés propriétaire, avec le total filtré et le nombre de relevés de l'ancien calcul non payés. */
+/** Rattache (ou détache avec `null`) un programme de travaux à un chantier financier. */
+export async function linkWorkProgramConstructionSite(
+  tenantId: string,
+  workProgramId: string,
+  constructionSiteId: string | null
+): Promise<WorkProgram> {
+  const response = await apiClient.patch<ApiResponse<WorkProgram>>(
+    `/tenants/${tenantId}/patrimoine/work-programs/${workProgramId}/construction-site`,
+    { constructionSiteId }
+  );
+  return response.data.data;
+}
+
 export interface OwnerStatementsPageResult {
   items: OwnerStatement[];
   total: number;
@@ -340,6 +353,19 @@ export async function listEligibleOwnerStatementProperties(
 export async function getOwnerStatementById(tenantId: string, statementId: string): Promise<OwnerStatement> {
   const response = await apiClient.get<ApiResponse<OwnerStatement>>(
     `/tenants/${tenantId}/owner-statements/${statementId}`
+  );
+  return response.data.data;
+}
+
+/** Change le statut d'un relevé (seul champ modifiable ; « Payé » ne vient que d'un reversement). */
+export async function updateOwnerStatementStatus(
+  tenantId: string,
+  statementId: string,
+  status: 'DRAFT' | 'SENT'
+): Promise<OwnerStatement> {
+  const response = await apiClient.patch<ApiResponse<OwnerStatement>>(
+    `/tenants/${tenantId}/owner-statements/${statementId}`,
+    { status }
   );
   return response.data.data;
 }

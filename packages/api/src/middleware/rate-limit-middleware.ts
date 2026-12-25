@@ -1289,6 +1289,23 @@ export const whatsappTestSendTenantRateLimiter = rateLimit({
 
 export const whatsappTestSendRateLimiter = [whatsappTestSendUserRateLimiter, whatsappTestSendTenantRateLimiter];
 
+/**
+ * Invitation au groupe WhatsApp en masse (`POST .../group-invite/send-all`) :
+ * chaque appel envoie un message facturable à tous les contacts. 3 par heure et
+ * par agence. À placer APRÈS `requireTenantAccess`.
+ */
+export const WHATSAPP_GROUP_INVITE_ALL_TENANT_LIMIT = { windowMs: 60 * 60 * 1000, max: 3 };
+
+export const whatsappGroupInviteAllRateLimiter = rateLimit({
+  ...WHATSAPP_GROUP_INVITE_ALL_TENANT_LIMIT,
+  keyGenerator: req => `wa-invite-all:${req.tenantContext?.tenantId ?? 'inconnue'}`,
+  handler: (_req, res) => {
+    res.status(429).json({ success: false, code: 'RATE_LIMITED', message: t('Trop de requêtes.') });
+  },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
 /** Écritures sur les comptes de réception (alias, QR ; spec 048, lot Q). 20 par minute et par utilisateur. */
 export const receivingAccountWriteRateLimiter = rateLimit({
   windowMs: 60 * 1000,

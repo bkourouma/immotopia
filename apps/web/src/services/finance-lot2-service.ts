@@ -315,6 +315,25 @@ export async function listCostCategories(tenantId: string): Promise<CostCategory
   return response.data.data;
 }
 
+/** Ajoute un poste au référentiel. Libellé unique par agence (409 sinon). */
+export async function createCostCategory(tenantId: string, label: string): Promise<CostCategory> {
+  const response = await apiClient.post<ApiResponse<CostCategory>>(`${base(tenantId)}/cost-categories`, { label });
+  return response.data.data;
+}
+
+/** Rattache un poste à un compte comptable de l'agence ; `null` le détache. */
+export async function setCostCategoryAccount(
+  tenantId: string,
+  costCategoryId: string,
+  chartOfAccountId: string | null
+): Promise<CostCategory> {
+  const response = await apiClient.put<ApiResponse<CostCategory>>(
+    `${base(tenantId)}/cost-categories/${costCategoryId}/account`,
+    { chartOfAccountId }
+  );
+  return response.data.data;
+}
+
 // ---------------------------------------------------------------------------
 // Caisse
 // ---------------------------------------------------------------------------

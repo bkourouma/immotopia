@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Descriptions, Drawer, List, Space, Tag, Timeline, Typography } from 'antd';
+import { App, Button, Descriptions, Drawer, List, Space, Tag, Timeline, Typography } from 'antd';
 import { Link, useParams } from 'react-router-dom';
 import { SkeletonDetail, StateBlock } from '../../components/primitives';
-import { fetchSignatureDetail } from '../../services/signature-admin-service';
+import { fetchSignatureDetail, fetchSignatureFile } from '../../services/signature-admin-service';
 import type { SignatureDetailDto } from '../../services/signature-admin-service';
 import {
   channelLabel,
@@ -11,6 +11,8 @@ import {
   signerStatusLabel
 } from '../../components/signature/signature-labels';
 import { activeLocale } from '../../i18n/format';
+import { describeDownloadError } from '../../utils/download-error';
+import { saveBlob } from '../../utils/save-blob';
 import { t } from '../../i18n/t';
 import { HelpSectionTitle } from '../../help';
 import { eventLabel, kindLabel, targetHref } from './signature-admin-labels';
@@ -31,6 +33,8 @@ interface Props {
 /** Tiroir de détail : signataires, piste de preuve et lien vers le document cible. */
 export const SignatureDetailDrawer: React.FC<Props> = ({ requestId, onClose }) => {
   const { tenantId } = useParams<{ tenantId: string }>();
+  const { message } = App.useApp();
+  const [downloading, setDownloading] = useState(false);
   const [detail, setDetail] = useState<SignatureDetailDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -51,6 +55,17 @@ export const SignatureDetailDrawer: React.FC<Props> = ({ requestId, onClose }) =
       cancelled = true;
     };
   }, [requestId, reloadKey]);
+
+  const downloadEvidence = async (id: string) => {
+    setDownloading(true);
+    try {
+      saveBlob(await fetchSignatureFile(id, 'evidence'), `preuve-${id}.pdf`);
+    } catch (err) {
+      message.error(await describeDownloadError(err));
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   const status = detail ? requestStatusLabel(detail.status) : null;
   const href = detail ? targetHref(tenantId, detail.targetType, detail.targetId) : null;
@@ -90,6 +105,12 @@ export const SignatureDetailDrawer: React.FC<Props> = ({ requestId, onClose }) =
               </Descriptions.Item>
             )}
           </Descriptions>
+
+          {detail.hasEvidenceFile === true && (
+            <Button loading={downloading} onClick={() => void downloadEvidence(detail.id)}>
+              {t('Télécharger le dossier de preuve')}
+            </Button>
+          )}
 
           <div>
             <Text strong>{t('Signataires')}</Text>
