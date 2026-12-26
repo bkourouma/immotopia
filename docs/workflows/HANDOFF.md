@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Deux fichiers de tests web instables — `fix/tests-web-instables` (2026-12-26)
+
+**Fait** — Contrôle du stock : « Cette alerte est introuvable. » s'affichait pendant que le filtre « Toutes » chargeait encore (`keepPreviousData`), corrigé dans `StockControle.tsx` avec un test. Navigation particulier : deux `vi.mock` du même module, doublon retiré. PR ouverte vers `main`, non fusionnée.
+
+**Reste** — sous forte charge, d'autres cas de `stock-controle.test.tsx` dépassent encore leur délai (15 à 40 s) : lenteur du fichier, à traiter à part (découpage).
+
+**Pièges** — `node_modules` du checkout principal périmé (vitest 2, la CI est en vitest 4) : `npm ci` dans le worktree pour reproduire la CI. Deux `vi.mock` d'un même module s'enregistrent dans un ordre non garanti.
+
 ## Vote du copropriétaire non écrasable par le gestionnaire — `fix/vote-coproprietaire-non-ecrasable` (2026-12-26)
 
 **Fait** — `POST …/resolutions/:resolutionId/votes` refuse (409 `ConflictError`, champ `lotId`) de remplacer un vote d'origine `CO_OWNER` ; les votes `MANAGER` et `PROXY_HOLDER` restent corrigeables. Décision D5 de la spec 043 et classeur mis à jour. Tests gouvernance AG et inventaire des routes verts. PR ouverte vers `main`, non fusionnée, rien déployé.
