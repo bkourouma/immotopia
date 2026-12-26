@@ -19,7 +19,7 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 ## Deux fichiers de tests web instables — `fix/tests-web-instables` (2026-12-26)
 
-**Fait** — Contrôle du stock : « Cette alerte est introuvable. » s'affichait pendant que le filtre « Toutes » chargeait encore (`keepPreviousData`), corrigé dans `StockControle.tsx` avec un test. Navigation particulier : deux `vi.mock` du même module, doublon retiré. PR ouverte vers `main`, non fusionnée.
+**Fait** — Contrôle du stock : « Cette alerte est introuvable. » s'affichait pendant que le filtre « Toutes » chargeait encore (`keepPreviousData`), corrigé dans `StockControle.tsx` avec un test. Navigation particulier : deux `vi.mock` du même module, doublon retiré. PR #304 fusionnée (`04da5635`), staging déployé le 2026-12-26 (run `51987071809`, succès, accueil 200), production non. Correctif non revérifié à l'écran.
 
 **Reste** — sous forte charge, d'autres cas de `stock-controle.test.tsx` dépassent encore leur délai (15 à 40 s) : lenteur du fichier, à traiter à part (découpage).
 
