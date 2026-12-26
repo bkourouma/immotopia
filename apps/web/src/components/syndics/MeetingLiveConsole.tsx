@@ -318,6 +318,11 @@ const MeetingLiveConsoleBody: React.FC<MeetingLiveConsoleBodyProps> = ({
     return byGrantor;
   }, [proxies]);
 
+  const votedLotIds = useMemo(
+    () => new Set((live?.resolutions ?? []).flatMap(resolution => resolution.votes.map(vote => vote.lotId))),
+    [live]
+  );
+
   const contacts = useMemo(() => {
     const merged = uniqueContacts(live, participants);
     // Un mandataire extérieur aux votants doit rester sélectionnable (et afficher son nom).
@@ -612,6 +617,7 @@ const MeetingLiveConsoleBody: React.FC<MeetingLiveConsoleBodyProps> = ({
       <Card size="small" title={t('Lots et émargement')}>
         <LiveLotsTable
           lots={live?.lots ?? []}
+          votedLotIds={votedLotIds}
           contacts={contacts}
           proxyHolders={proxyHolders}
           readOnly={frozen}

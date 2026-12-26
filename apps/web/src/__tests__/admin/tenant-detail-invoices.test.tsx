@@ -208,6 +208,21 @@ describe('InvoicesTab — factures d’abonnement', () => {
     expect(screen.getByText('Aucun règlement enregistré.')).toBeInTheDocument();
   });
 
+  it('ne met pas la ligne TVA dans le tableau des montants HT', async () => {
+    getAdminPlatformInvoice.mockResolvedValue({
+      ...ISSUED,
+      lines: [
+        { id: 'l1', kind: 'PACK', label: 'Pack Gestion', quantity: 1, unitPrice: 29_900, amount: 29_900 },
+        { id: 'l2', kind: 'TAX', label: 'Ligne TVA', quantity: 1, unitPrice: 5_382, amount: 5_382 }
+      ]
+    });
+    getAdminInvoicePayment.mockResolvedValue({ payment: null, checkouts: [] });
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'IMT-2026-00001' }));
+    expect(await screen.findByText('Pack Gestion')).toBeInTheDocument();
+    expect(screen.queryByText('Ligne TVA')).not.toBeInTheDocument();
+  });
+
   it('propose la lecture seule manuelle sur une facture de dépassement en retard, et l’envoie avec un motif', async () => {
     listAdminPlatformInvoices.mockResolvedValue({
       invoices: [ISSUED, OVERDUE_OVERAGE],

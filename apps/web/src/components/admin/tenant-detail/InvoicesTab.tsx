@@ -580,7 +580,8 @@ export const InvoicesTab: React.FC<{ tenantId: string }> = ({ tenantId }) => {
                 rowKey="id"
                 size="small"
                 pagination={false}
-                dataSource={detail.invoice.lines}
+                // La TVA (ligne de type TAX) est déjà détaillée au-dessus : le tableau reste HT.
+                dataSource={detail.invoice.lines.filter(line => line.kind !== 'TAX')}
                 aria-label={t('Lignes')}
                 columns={[
                   { title: t('Libellé'), dataIndex: 'label', key: 'label' },

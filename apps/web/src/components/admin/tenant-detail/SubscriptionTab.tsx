@@ -366,15 +366,18 @@ const InvoicePreviewSection: React.FC<{ tenantId: string }> = ({ tenantId }) => 
           end: formatDateTime(invoicePreview.periodEnd)
         })}
       </Text>
-      {invoicePreview.lines.map((line, index) => (
-        <div
-          key={`${line.kind}-${index}`}
-          style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-2)' }}
-        >
-          <Text style={{ flex: 1 }}>{line.label}</Text>
-          <MoneyValue value={line.amount} signed />
-        </div>
-      ))}
+      {/* La ligne TAX est reprise plus bas (« TVA ») : la liste au-dessus du « Total HT » reste HT. */}
+      {invoicePreview.lines
+        .filter(line => line.kind !== 'TAX')
+        .map((line, index) => (
+          <div
+            key={`${line.kind}-${index}`}
+            style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-2)' }}
+          >
+            <Text style={{ flex: 1 }}>{line.label}</Text>
+            <MoneyValue value={line.amount} signed />
+          </div>
+        ))}
       <Divider style={{ margin: 'var(--space-2) 0' }} />
       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
         <Text>{t('Total HT')}</Text>

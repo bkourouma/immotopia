@@ -82,6 +82,25 @@ describe('Postes de dépense', () => {
     );
   }, 30000);
 
+  it('ne propose « Détacher le compte » que pour un poste qui a un compte', async () => {
+    get.mockResolvedValue({
+      data: {
+        data: [
+          poste,
+          { ...poste, id: 'poste-2', label: 'Toiture', chartOfAccountId: 'cpt-1', chartOfAccountLabel: '605 — Achats' }
+        ]
+      }
+    });
+    monter();
+    const boutons = await screen.findAllByRole('button', { name: 'Compte comptable' }, { timeout: 8000 });
+    fireEvent.click(boutons[0]);
+    expect(await screen.findByRole('button', { name: 'Rattacher' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Détacher le compte' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+    fireEvent.click(boutons[1]);
+    expect(await screen.findByRole('button', { name: 'Détacher le compte' })).toBeInTheDocument();
+  }, 20000);
+
   it('sans droit de paramétrage : liste seule', async () => {
     permissions = new Set(['FINANCE_ACCOUNTS_READ']);
     monter();

@@ -4,6 +4,7 @@ import type { WorkProgram } from '../../types/patrimoine-types';
 import { t } from '../../i18n/t';
 
 import { activeLocale } from '../../i18n/format';
+import { formatMoney } from '../primitives/MoneyValue';
 const { Text } = Typography;
 
 interface WorkProgramTimelineItem extends WorkProgram {
@@ -47,7 +48,7 @@ export const WorkProgramTimeline: React.FC<Props> = ({ items }) => {
                   {item.propertyLabel ? <Text type="secondary">{item.propertyLabel}</Text> : null}
                   <Text type="secondary">
                     {new Date(item.plannedDate).toLocaleDateString(activeLocale())} -{' '}
-                    {Number(item.estimatedCost).toLocaleString(activeLocale())} {item.currency}
+                    {formatMoney(item.estimatedCost, { currency: item.currency })}
                   </Text>
                   <Tag color={statusColor(item.status)}>{statusLabel(item.status)}</Tag>
                 </Space>

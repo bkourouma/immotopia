@@ -24,6 +24,8 @@ export interface LotAttendanceChange {
 
 interface LiveLotsTableProps {
   lots: LiveLotRow[];
+  /** Lots ayant voté au moins une fois : sans ligne d'émargement, le quorum les compte présents. */
+  votedLotIds?: ReadonlySet<string>;
   contacts: ContactOption[];
   /** Mandataire de la procuration, par mandant (contactId d'un votant du lot). */
   proxyHolders?: Record<string, ContactOption>;
@@ -38,9 +40,17 @@ interface LiveLotsTableProps {
 
 const REP_PREFIX = 'rep:';
 
+/** Lot affiché ; `votedOnly` : aucun émargement, mais un vote (même règle que le quorum et le PV). */
+type DisplayedLot = LiveLotRow & { votedOnly?: boolean };
+
+function presenceOf(lot: DisplayedLot): 'PRESENT' | 'REPRESENTED' | 'ABSENT' {
+  return lot.attendance?.status ?? (lot.votedOnly ? 'PRESENT' : 'ABSENT');
+}
+
 /** Valeur courante du sélecteur d'émargement d'un lot. */
-function currentValue(lot: LiveLotRow): string {
+function currentValue(lot: DisplayedLot): string {
   const attendance = lot.attendance;
+  if (lot.votedOnly) return 'VOTED';
   if (!attendance || attendance.status === 'ABSENT') return 'ABSENT';
   if (attendance.status === 'REPRESENTED') {
     return attendance.representedByContactId ? `${REP_PREFIX}${attendance.representedByContactId}` : 'REPRESENTED';
@@ -59,6 +69,7 @@ function lotProxyHolder(lot: LiveLotRow, proxyHolders?: Record<string, ContactOp
 }
 
 const NO_BUSY_LOTS: ReadonlySet<string> = new Set();
+const NO_VOTED_LOTS: ReadonlySet<string> = new Set();
 
 // Recherche LOCALE (la console reçoit déjà tous les lots et se rafraîchit toute seule) :
 // accesseurs stables, hors du composant. Le filtre ne change que l'AFFICHAGE.
@@ -68,7 +79,7 @@ const TEXTE_RECHERCHE = [
   (lot: LiveLotRow) => lot.attendance?.representedByName
 ];
 const ACCESSEURS = {
-  presence: (lot: LiveLotRow) => lot.attendance?.status ?? 'ABSENT',
+  presence: presenceOf,
   online: (lot: LiveLotRow) => lot.online
 };
 
@@ -81,6 +92,7 @@ function sortLots(lots: LiveLotRow[], sort: Sort | null): LiveLotRow[] {
 
 const LiveLotsTableInner: React.FC<LiveLotsTableProps> = ({
   lots,
+  votedLotIds = NO_VOTED_LOTS,
   contacts,
   proxyHolders,
   readOnly,
@@ -120,7 +132,11 @@ const LiveLotsTableInner: React.FC<LiveLotsTableProps> = ({
       falseLabel: t('Hors ligne')
     }
   ];
-  const local = useLocalListSearch<LiveLotRow>(lots, {
+  const displayedLots = useMemo<DisplayedLot[]>(
+    () => lots.map(lot => (!lot.attendance && votedLotIds.has(lot.lotId) ? { ...lot, votedOnly: true } : lot)),
+    [lots, votedLotIds]
+  );
+  const local = useLocalListSearch<DisplayedLot>(displayedLots, {
     paramPrefix: 'll',
     ariaLabel: t('Rechercher dans les lots de la séance'),
     defaultPageSize: 25,
@@ -191,7 +207,7 @@ const LiveLotsTableInner: React.FC<LiveLotsTableProps> = ({
   );
 
   // Colonnes stables d'un rendu à l'autre tant que les lots, options et lignes occupées ne changent pas.
-  const columns = useMemo<ColumnsType<LiveLotRow>>(
+  const columns = useMemo<ColumnsType<DisplayedLot>>(
     () => [
       {
         title: t('Lot'),
@@ -217,11 +233,12 @@ const LiveLotsTableInner: React.FC<LiveLotsTableProps> = ({
         title: t('Statut'),
         key: 'status',
         render: (_: unknown, lot) => {
-          const status = lot.attendance?.status ?? 'ABSENT';
+          const status = presenceOf(lot);
           const color = status === 'ABSENT' ? 'default' : status === 'REPRESENTED' ? 'purple' : 'green';
           return (
             <Space size={4} wrap>
               <Tag color={color}>{attendanceLabel(status)}</Tag>
+              {lot.votedOnly ? <Text type="secondary">{t('A voté sans émargement')}</Text> : null}
               {lot.attendance?.status === 'REPRESENTED' && lot.attendance.representedByName ? (
                 <Text type="secondary">{lot.attendance.representedByName}</Text>
               ) : null}
@@ -237,7 +254,11 @@ const LiveLotsTableInner: React.FC<LiveLotsTableProps> = ({
             size="small"
             style={{ minWidth: 190 }}
             value={currentValue(lot)}
-            options={optionsByLot.get(lot.lotId)}
+            options={
+              lot.votedOnly
+                ? [{ value: 'VOTED', label: t('Présent (a voté)'), disabled: true }, ...optionsByLot.get(lot.lotId)!]
+                : optionsByLot.get(lot.lotId)
+            }
             disabled={readOnly || busyLotIds.has(lot.lotId)}
             showSearch
             optionFilterProp="label"
@@ -274,7 +295,7 @@ const LiveLotsTableInner: React.FC<LiveLotsTableProps> = ({
           </Button>
         </Space>
       )}
-      <Table<LiveLotRow>
+      <Table<DisplayedLot>
         helpId="syndic.assemblees.detail.direct-presences"
         {...local.tableProps}
         aria-label={t('Lots de la séance')}
