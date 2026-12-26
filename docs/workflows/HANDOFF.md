@@ -21,7 +21,9 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Fait** — PR #299 fusionnée (`4b7aa12ed`) et staging déployé (run `51839342805`, succès). Production non touchée, aucune migration. Rapport : `docs/audits/rapport-ecart-wiki-application-2026-12-25.md`.
 
-**Reste** — Recette navigateur (aucun nouvel écran essayé) ; relecture de l'arabe ; décisions : lien d'invitation pour les collaborateurs, annonces/vitrine publiques à construire ou retirer, limite de 3 envois groupés WhatsApp par heure. Défauts connus : un gestionnaire peut écraser par l'API le vote d'un copropriétaire ; `group-broadcast/send` sans limiteur ; forcer un module ne vide pas le cache des droits (30 s).
+**Recette staging du 26/12 (lecture seule, compte agence)** — écrans ouverts sans erreur bloquante ; aucun enregistrement essayé. Une anomalie mineure : `TenantInvoiceDetailDrawer` montre la ligne TVA dans le tableau « Montant HT » (la TVA est stockée comme ligne). Non vérifiable faute de données : syndic, signatures, chantiers, stock, retenues, scénarios. Portails, super-administrateur et menu « particulier » non testés.
+
+**Reste** — relecture de l'arabe ; décisions : lien d'invitation pour les collaborateurs, annonces/vitrine publiques à construire ou retirer, limite de 3 envois groupés WhatsApp par heure. Défauts connus : un gestionnaire peut écraser par l'API le vote d'un copropriétaire ; `group-broadcast/send` sans limiteur ; forcer un module ne vide pas le cache des droits (30 s).
 
 **Pièges** — `particulier-navigation.test.tsx` (3 cas) échoue sous charge : vert au second essai en CI. Worktrees `.claude/worktrees/ecarts` et `ecarts-lot-1` à `-3` (inachevés) à supprimer sur accord.
 
