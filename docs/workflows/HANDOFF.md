@@ -25,13 +25,11 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Pièges** — `node_modules` du checkout principal périmé (vitest 2, la CI est en vitest 4) : `npm ci` dans le worktree pour reproduire la CI. Deux `vi.mock` d'un même module s'enregistrent dans un ordre non garanti.
 
-## Vote du copropriétaire non écrasable par le gestionnaire — `fix/vote-coproprietaire-non-ecrasable` (2026-12-26)
+## Vote du copropriétaire non écrasable par le gestionnaire — livré, sur le staging — 2026-12-26
 
-**Fait** — `POST …/resolutions/:resolutionId/votes` refuse (409 `ConflictError`, champ `lotId`) de remplacer un vote d'origine `CO_OWNER` ; les votes `MANAGER` et `PROXY_HOLDER` restent corrigeables. Décision D5 de la spec 043 et classeur mis à jour. Tests gouvernance AG et inventaire des routes verts. PR ouverte vers `main`, non fusionnée, rien déployé.
+**Fait** — PR #302 fusionnée (`f7e3fb100`), staging déployé (run `51957303788`, succès), production non. L'API répond 409 si un gestionnaire remplace le vote émis par un copropriétaire (règle confirmée par Micka, spec 043 à jour).
 
-**Reste** — relire la traduction arabe ; non joué dans le navigateur. Le gestionnaire n'a plus aucun moyen de corriger un vote `CO_OWNER` (le copropriétaire peut le changer tant que le vote est ouvert).
-
-**Pièges** — le `node_modules` du checkout principal est périmé (zod 3) : dans un worktree sur `main`, faire `npm ci` à la racine du worktree au lieu de la jonction.
+**Reste** — Recette navigateur ; relecture de l'arabe. `stock-controle.test.tsx` (« rec040-05 ») a échoué une fois sur `main`, vert à la relance.
 
 ## Syndic et promoteur : recette staging en lecture seule — 2026-12-26
 
@@ -39,7 +37,7 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Reste** — Vote groupé par mandataire (aucune assemblée ouverte avec pouvoirs et résolutions) ; choix d'un bon au rapprochement (pas de facture brouillon avec chantier) ; état « détacher » du chantier ; les enregistrements. Écarts à examiner : XOF/FCFA mélangés (contrat, travaux), spécialités de prestataires en anglais (données de démo ?), assemblée `a9d47945-…` : quorum 23 présents mais lots tous « Absent » (`attendances: []`), alerte budget sur un chantier à 48 %.
 
-**Défauts et limites** — Par l'API, un gestionnaire peut écraser le vote qu'un copropriétaire a émis (seul l'écran s'en protège). La demande de maintenance se rattache à la copropriété, pas à un incident. « Finances » et « Assemblées » ramènent à une liste vide sans copropriété.
+**Défauts et limites** — La demande de maintenance se rattache à la copropriété, pas à un incident. « Finances » et « Assemblées » ramènent à une liste vide sans copropriété.
 
 **Correctifs** — PR #301 (`fix/ecarts-recette-staging`, `ca3357e1d`), fusionnée (`157277a97`) et staging déployé (run `51926068263`, succès), production non : TVA hors du tableau HT, FCFA, « Détacher le compte », lot ayant voté affiché présent. Spécialités en anglais (seed) et alerte à 48 % (seuil) : non corrigées, volontairement.
 
@@ -49,7 +47,7 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Recette staging du 26/12 (lecture seule, compte agence)** — écrans ouverts sans erreur bloquante ; aucun enregistrement essayé. Une anomalie mineure : `TenantInvoiceDetailDrawer` montre la ligne TVA dans le tableau « Montant HT » (la TVA est stockée comme ligne). Non vérifiable faute de données : syndic, signatures, chantiers, stock, retenues, scénarios. Portails, super-administrateur et menu « particulier » non testés.
 
-**Reste** — relecture de l'arabe ; décisions : lien d'invitation pour les collaborateurs, annonces/vitrine publiques à construire ou retirer, limite de 3 envois groupés WhatsApp par heure. Défauts connus : un gestionnaire peut écraser par l'API le vote d'un copropriétaire ; `group-broadcast/send` sans limiteur ; forcer un module ne vide pas le cache des droits (30 s).
+**Reste** — relecture de l'arabe ; décisions : lien d'invitation pour les collaborateurs, annonces/vitrine publiques à construire ou retirer, limite de 3 envois groupés WhatsApp par heure. Défauts connus : `group-broadcast/send` sans limiteur ; forcer un module ne vide pas le cache des droits (30 s).
 
 **Pièges** — `particulier-navigation.test.tsx` (3 cas) échoue sous charge : vert au second essai en CI. Worktrees `.claude/worktrees/ecarts` et `ecarts-lot-1` à `-3` (inachevés) à supprimer sur accord.
 
