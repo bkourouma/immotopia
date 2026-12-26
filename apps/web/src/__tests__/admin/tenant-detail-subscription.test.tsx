@@ -148,7 +148,11 @@ const INVOICE_PREVIEW = {
   periodEnd: '2026-03-01T00:00:00.000Z',
   pendingLineIds: [],
   quotaPolicy: 'BILL_OVERAGE' as const,
-  lines: [{ kind: 'PACK' as const, label: 'Agence', code: 'AGENCE', quantity: 1, unitPrice: 29_900, amount: 29_900 }],
+  // La ligne TAX vient aussi de l'API : la liste HT ne doit pas la reprendre (« TVA 18 % » une seule fois).
+  lines: [
+    { kind: 'PACK' as const, label: 'Agence', code: 'AGENCE', quantity: 1, unitPrice: 29_900, amount: 29_900 },
+    { kind: 'TAX' as const, label: 'TVA 18 %', quantity: 1, unitPrice: 5_382, amount: 5_382 }
+  ],
   amountExclTax: 29_900,
   taxRate: 18,
   taxAmount: 5_382,

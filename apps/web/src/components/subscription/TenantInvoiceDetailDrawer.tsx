@@ -88,6 +88,8 @@ const InvoiceDetail: React.FC<{ tenantId: string; invoiceId: string }> = ({ tena
 
   const money = (value: number) => formatMoney(value, { currency: invoice.currency });
   const status = INVOICE_STATUS_LABEL[invoice.status];
+  // La TVA est une ligne de facture (type TAX) : la colonne « Montant HT » ne la reprend pas, elle figure au-dessus.
+  const linesExclTax = (invoice.lines ?? []).filter(line => line.kind !== 'TAX');
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
@@ -120,13 +122,13 @@ const InvoiceDetail: React.FC<{ tenantId: string; invoiceId: string }> = ({ tena
         )}
       </Descriptions>
 
-      {invoice.lines && invoice.lines.length > 0 && (
+      {linesExclTax.length > 0 && (
         <Table
           exportFilename={t('Lignes')}
           rowKey="id"
           size="small"
           pagination={false}
-          dataSource={invoice.lines}
+          dataSource={linesExclTax}
           aria-label={t('Lignes')}
           scroll={{ x: 'max-content' }}
           columns={[

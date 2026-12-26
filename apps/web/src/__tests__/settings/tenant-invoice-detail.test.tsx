@@ -48,7 +48,8 @@ beforeEach(() => {
     }
     if (url === `${BASE}/invoices/inv-1`) {
       const line = { id: 'l1', label: 'Pack Gestion', quantity: 1, unitPrice: 29900, amount: 29900 };
-      return { data: { data: { ...INVOICE, lines: [line] } } };
+      const tax = { id: 'l2', kind: 'TAX', label: 'Ligne TVA', quantity: 1, unitPrice: 5382, amount: 5382 };
+      return { data: { data: { ...INVOICE, lines: [{ ...line, kind: 'PACK' }, tax] } } };
     }
     if (url === `${BASE}/invoices/inv-1/payment`) {
       if (paymentError) throw new Error('boom');
@@ -88,6 +89,12 @@ describe('<TenantInvoicesSection> — fiche de facture', () => {
     expect(await screen.findByText('Virement', undefined, T)).toBeInTheDocument();
     expect(screen.getByText('VIR-42')).toBeInTheDocument();
     expect(screen.queryByText('note interne')).not.toBeInTheDocument();
+  });
+
+  it('ne met pas la ligne TVA dans le tableau des montants HT', async () => {
+    await open();
+    expect(await screen.findByText('Pack Gestion', undefined, T)).toBeInTheDocument();
+    expect(screen.queryByText('Ligne TVA')).not.toBeInTheDocument();
   });
 
   it('dit qu’aucun règlement n’est enregistré', async () => {

@@ -28,7 +28,7 @@ export const CostCategoriesDrawer: React.FC<{ tenantId: string; onClose: () => v
 
   const [libelle, setLibelle] = useState('');
   const [creationEnCours, setCreationEnCours] = useState(false);
-  const [posteARattacher, setPosteARattacher] = useState<CostCategory | null>(null);
+  const [posteARattacher, setPosteARattacher] = useState<PosteAvecCompte | null>(null);
   const [compteId, setCompteId] = useState<string | undefined>(undefined);
   const [saisie, setSaisie] = useState('');
   const [recherche, setRecherche] = useState('');
@@ -78,7 +78,7 @@ export const CostCategoriesDrawer: React.FC<{ tenantId: string; onClose: () => v
     }
   };
 
-  const ouvrirRattachement = (poste: CostCategory) => {
+  const ouvrirRattachement = (poste: PosteAvecCompte) => {
     setCompteId(undefined);
     setSaisie('');
     setRecherche('');
@@ -176,17 +176,20 @@ export const CostCategoriesDrawer: React.FC<{ tenantId: string; onClose: () => v
         }}
         destroyOnHidden
         footer={[
-          <Popconfirm
-            key="detacher"
-            title={t('Détacher ce poste de son compte comptable ?')}
-            onConfirm={() => enregistrerCompte(null)}
-            okText={t('Détacher')}
-            cancelText={t('Annuler')}
-          >
-            <Button danger disabled={rattachementEnCours}>
-              {t('Détacher le compte')}
-            </Button>
-          </Popconfirm>,
+          // Rien à détacher d'un poste sans compte.
+          posteARattacher?.chartOfAccountId ? (
+            <Popconfirm
+              key="detacher"
+              title={t('Détacher ce poste de son compte comptable ?')}
+              onConfirm={() => enregistrerCompte(null)}
+              okText={t('Détacher')}
+              cancelText={t('Annuler')}
+            >
+              <Button danger disabled={rattachementEnCours}>
+                {t('Détacher le compte')}
+              </Button>
+            </Popconfirm>
+          ) : null,
           <Button key="annuler" disabled={rattachementEnCours} onClick={() => setPosteARattacher(null)}>
             {t('Annuler')}
           </Button>,

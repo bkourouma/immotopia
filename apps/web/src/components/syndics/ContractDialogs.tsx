@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Alert, App, Descriptions, Drawer, Form, Input, Modal, Select, Spin } from 'antd';
 import dayjs from 'dayjs';
-import { MoneyValue } from '../primitives/MoneyValue';
+import { MoneyValue, devisePourAffichage } from '../primitives/MoneyValue';
 import {
   getContract,
   linkContract,
@@ -90,7 +90,7 @@ export const ContractDetailDrawer: React.FC<{
                 t('Non renseigné')
               )}
             </Descriptions.Item>
-            <Descriptions.Item label={t('Devise')}>{contract.currency}</Descriptions.Item>
+            <Descriptions.Item label={t('Devise')}>{devisePourAffichage(contract.currency)}</Descriptions.Item>
             <Descriptions.Item label={t('Alerte renouvellement (jours)')}>
               {contract.renewalAlertDays}
             </Descriptions.Item>

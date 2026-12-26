@@ -132,3 +132,23 @@ describe('LiveLotsTable - mandataires et lignes occupées', () => {
     await waitFor(() => expect(onMenuOpenChange).toHaveBeenLastCalledWith(false));
   });
 });
+
+describe('LiveLotsTable - vote sans émargement', () => {
+  it('un lot qui a voté sans émargement est « Présent », comme dans le quorum ; les autres restent « Absent »', () => {
+    render(
+      <LiveLotsTable
+        lots={lots}
+        votedLotIds={new Set(['l1'])}
+        contacts={contacts}
+        readOnly
+        onSetLot={vi.fn()}
+        onBulk={vi.fn()}
+      />
+    );
+    const row = (lot: string) => screen.getByRole('combobox', { name: `Émargement du lot ${lot}` }).closest('tr')!;
+    expect(row('A1')).toHaveTextContent('A voté sans émargement');
+    expect(row('A1')).toHaveTextContent('Présent (a voté)');
+    expect(row('A1')).not.toHaveTextContent('Absent');
+    expect(row('B2')).toHaveTextContent('Absent');
+  });
+});
