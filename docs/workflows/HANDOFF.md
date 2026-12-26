@@ -25,7 +25,7 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Défauts et limites** — Par l'API, un gestionnaire peut écraser le vote qu'un copropriétaire a émis (seul l'écran s'en protège). La demande de maintenance se rattache à la copropriété, pas à un incident. « Finances » et « Assemblées » ramènent à une liste vide sans copropriété.
 
-**Correctifs** — PR #301 (`fix/ecarts-recette-staging`, `ca3357e1d`), ouverte, ni fusionnée ni déployée : TVA hors du tableau HT, FCFA, « Détacher le compte », lot ayant voté affiché présent. Spécialités en anglais (seed) et alerte à 48 % (seuil) : non corrigées, volontairement.
+**Correctifs** — PR #301 (`fix/ecarts-recette-staging`, `ca3357e1d`), fusionnée (`157277a97`) et staging déployé (run `51926068263`, succès), production non : TVA hors du tableau HT, FCFA, « Détacher le compte », lot ayant voté affiché présent. Spécialités en anglais (seed) et alerte à 48 % (seuil) : non corrigées, volontairement.
 
 ## Écarts wiki / application : livré et sur le staging — 2026-12-25
 
