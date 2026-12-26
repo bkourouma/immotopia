@@ -17,6 +17,16 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Syndic : écrans livrés, jamais essayés à l'écran — 2026-12-26
+
+**État** — Fusionné (PR #299, `4b7aa12ed`), sur le staging, pas en production. Tests automatiques seulement : le compte de recette n'a **aucune copropriété**, aucun écran syndic n'a été ouvert.
+
+**Livré (lignes du wiki)** — modifier un profil propriétaire ou locataire (436, 441 ; `components/syndics/profiles/EditProfileModals.tsx`) ; lier une demande de maintenance ou un contrat (443, 452 ; `LinkMaintenanceRequestModal.tsx`) ; consulter, modifier, supprimer un contrat (`ContractList.tsx`, `ContractDialogs.tsx`, l'API refuse les chevauchements et les champs obligatoires vides) ; détail d'un appel de charges (`ChargeCallDetailDrawer.tsx`) ; vote groupé par mandataire (`ProxyGroupVote.tsx`).
+
+**À faire** — Créer sur le staging (avec accord) une copropriété de test : lots, copropriétaires, un locataire, un contrat prestataire, un appel de charges, une assemblée avec résolutions et procuration ; puis recette des six actions. Relire l'arabe.
+
+**Défauts et limites** — Par l'API, un gestionnaire peut écraser le vote qu'un copropriétaire a émis (seul l'écran s'en protège). La demande de maintenance se rattache à la copropriété, pas à un incident. « Finances » et « Assemblées » ramènent à une liste vide sans copropriété.
+
 ## Écarts wiki / application : livré et sur le staging — 2026-12-25
 
 **Fait** — PR #299 fusionnée (`4b7aa12ed`) et staging déployé (run `51839342805`, succès). Production non touchée, aucune migration. Rapport : `docs/audits/rapport-ecart-wiki-application-2026-12-25.md`.
