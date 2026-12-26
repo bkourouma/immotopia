@@ -17,7 +17,8 @@ Rendre l'assemblée générale interactive et suivie en direct :
 4. les **résolutions** s'affichent ; le gestionnaire ouvre et clôt le vote de
    chacune ; les copropriétaires connectés votent pour leurs lots ;
 5. le gestionnaire **vote pour les autres** (vote en salle, par
-   correspondance, pouvoir papier) ;
+   correspondance, pouvoir papier), sans pouvoir remplacer le vote qu'un
+   copropriétaire a émis lui-même (D5) ;
 6. les résultats s'affichent à la clôture de chaque vote, et le compte rendu
    Word contient la feuille de présence.
 
@@ -44,7 +45,7 @@ Rendre l'assemblée générale interactive et suivie en direct :
 | D2  | La présence est enregistrée quand le copropriétaire clique **« Rejoindre l'assemblée »**, pas à la simple ouverture du lien (les anti-virus de messagerie ouvrent les liens).                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | D3  | Quorum = tantièmes des lots **présents ou représentés** / tantièmes de tous les lots. Un lot qui a voté compte comme présent (compatibilité avec les AG déjà tenues). Le quorum reste **indicatif** : aucun seuil bloquant (pas de règle légale décidée). (validée par le fondateur le 2026-10-15)                                                                                                                                                                                                                                                                                                                                           |
 | D4  | Une résolution a un **état de vote** : `PENDING` (pas encore soumise), `OPEN` (les copropriétaires connectés votent), `CLOSED`. Plusieurs résolutions peuvent être ouvertes en même temps. Le copropriétaire ne vote que si l'AG est `IN_PROGRESS` et la résolution `OPEN`.                                                                                                                                                                                                                                                                                                                                                                  |
-| D5  | Le gestionnaire peut toujours saisir ou corriger un vote tant que l'AG n'est pas clôturée (comportement existant conservé), quel que soit l'état de vote. Chaque vote garde son origine (`MANAGER`, `CO_OWNER`, `PROXY_HOLDER`) et son auteur.                                                                                                                                                                                                                                                                                                                                                                                               |
+| D5  | Le gestionnaire peut toujours saisir ou corriger un vote tant que l'AG n'est pas clôturée (comportement existant conservé), quel que soit l'état de vote, **sauf un vote émis par le copropriétaire lui-même** (`CO_OWNER`), qu'il ne peut pas remplacer (409, confirmé par le fondateur le 2026-12-26) ; ce vote n'est donc plus corrigeable après la clôture du vote. Chaque vote garde son origine (`MANAGER`, `CO_OWNER`, `PROXY_HOLDER`) et son auteur.                                                                                                                                                                                 |
 | D6  | Lots votables par un contact = lots dont il est votant **à la date de l'AG** (`votersAt`, indivision comprise) + lots des mandants qui lui ont donné un pouvoir (`GMProxy`). En indivision, n'importe quel indivisaire vote pour le lot ; le dernier vote l'emporte (revote autorisé tant que la résolution est ouverte). **Écrasement en ligne** : un vote saisi par le syndic (`MANAGER`) n'est jamais remplacé en ligne, et un mandataire ne remplace pas le vote donné par le copropriétaire lui-même (`CO_OWNER`), dans les deux cas 409 sur toute la demande ; le copropriétaire peut en revanche remplacer le vote de son mandataire. |
 | D7  | Pendant un vote ouvert, le copropriétaire voit seulement le **nombre de lots ayant voté**, jamais le sens des votes des autres. Le résultat (tantièmes pour/contre/abstention, décision) s'affiche à la clôture du vote. Côté gestionnaire, la décision provisoire est masquée pendant un vote ouvert (« Vote en cours ») ; les décomptes restent visibles. (validée le 2026-10-15)                                                                                                                                                                                                                                                          |
 | D8  | Les liens sont créés à l'envoi de la convocation (variable `{{meetingLink}}` dans les gabarits e-mail et WhatsApp) et peuvent être (re)générés et copiés par le gestionnaire, participant par participant. Un nouveau lien ne révoque pas les précédents ; une action « Révoquer les liens » existe. Expiration : 7 jours après la date de l'AG, plafonnée par `SECURE_LINK_MAX_TTL_DAYS`.                                                                                                                                                                                                                                                   |
@@ -139,8 +140,10 @@ dans `schema-tenant-coverage.test.ts` et `tenant-data-export/model-registry.ts`.
   votable par ce contact ; sinon 409 (état) ou 404 (lot étranger, même
   réponse qu'un lot inexistant). Un vote crée la présence du lot si elle
   manque (`PRESENT`/`ONLINE`, ou `REPRESENTED` pour un lot de mandant).
-- Vote gestionnaire : comme aujourd'hui ; si le lot n'a pas de présence, elle
-  est créée en `PRESENT`/`IN_PERSON`, `recordedBy = MANAGER`.
+- Vote gestionnaire : refusé (409, champ `lotId`) si le lot porte déjà un vote
+  `CO_OWNER` sur la résolution, contrôle fait sous le verrou de l'AG ; un vote
+  `MANAGER` ou `PROXY_HOLDER` reste corrigeable. Si le lot n'a pas de présence,
+  elle est créée en `PRESENT`/`IN_PERSON`, `recordedBy = MANAGER`.
 - Concurrence : chaque transaction d'écriture (vote, émargement, ouverture et
   clôture de vote) prend `pg_advisory_xact_lock` sur l'id de l'AG avant de
   recalculer, pour que les compteurs stockés ne perdent aucun vote
@@ -173,7 +176,8 @@ Permissions : lecture `SYNDIC_VIEW`, écriture `SYNDIC_EDIT`. Erreurs typées
 `videoConferenceUrl`, `resolutions[].voteStatus|voteOpenedAt|voteClosedAt`,
 `resolutions[].votes[].source|castByContactId|updatedAt`, et `attendance`
 enrichi (champs ci-dessous). Le vote existant
-(`POST /resolutions/:resolutionId/votes`) reste inchangé côté contrat.
+(`POST /resolutions/:resolutionId/votes`) garde son corps et sa réponse ; il
+répond en plus 409 quand le lot porte un vote `CO_OWNER` (D5).
 
 `POST /participants/:contactId/lien` refuse (404) un contact qui n'est ni
 votant d'un lot de la copropriété à la date de l'AG ni mandataire d'un pouvoir
@@ -390,8 +394,8 @@ Variable de gabarit `ATTENDANCE` (liste) et `ATTENDANCE_SUMMARY`.
 4. Un copropriétaire ne peut pas voter : pour un lot qui n'est pas le sien
    (404), sur une résolution non ouverte ou une AG non en cours (409), avec
    un lien révoqué ou expiré (404).
-5. Le gestionnaire vote pour un lot quelconque ; l'origine `MANAGER` est
-   gardée ; le copropriétaire du lot voit ce vote dans « mes votes ».
+5. Le gestionnaire vote pour un lot dont le copropriétaire n'a pas voté
+   lui-même (sinon 409) ; l'origine `MANAGER` est gardée ; le copropriétaire du lot voit ce vote dans « mes votes ».
 6. À la clôture du vote, le résultat (décision et tantièmes) s'affiche chez le
    copropriétaire ; pendant le vote, il ne voit que la participation.
 7. La convocation contient un lien personnel fonctionnel ; le gestionnaire

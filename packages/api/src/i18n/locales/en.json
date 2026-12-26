@@ -4629,6 +4629,7 @@
   "Le contenu est trop volumineux.": "The content is too large.",
   "Le contrat choisi n'est pas celui de ce prestataire": "The selected contract does not belong to this service provider",
   "Le copropriétaire de ce lot a déjà voté lui-même : son vote ne peut pas être remplacé par son mandataire.": "The owner of this lot has already voted in person: their vote cannot be replaced by their proxy holder.",
+  "Le copropriétaire de ce lot a déjà voté lui-même : son vote ne peut pas être remplacé.": "The owner of this lot has already voted in person: their vote cannot be replaced.",
   "Le copropriétaire de ce lot n'a pas d'adresse e-mail.": "The co-owner of this unit has no e-mail address.",
   "Le corps de la campagne doit contenir la variable {{lien_desinscription}}.": "The campaign body must contain the {{lien_desinscription}} variable.",
   "Le coût maximal doit être supérieur ou égal au coût minimal.": "The maximum cost must be greater than or equal to the minimum cost.",

@@ -4629,6 +4629,7 @@
   "Le contenu est trop volumineux.": "المحتوى كبير جدًا.",
   "Le contrat choisi n'est pas celui de ce prestataire": "العقد المختار لا يخص مقدم الخدمة هذا",
   "Le copropriétaire de ce lot a déjà voté lui-même : son vote ne peut pas être remplacé par son mandataire.": "لقد صوّت مالك هذه الحصة بنفسه: لا يمكن لوكيله استبدال تصويته.",
+  "Le copropriétaire de ce lot a déjà voté lui-même : son vote ne peut pas être remplacé.": "لقد صوّت مالك هذه الحصة بنفسه: لا يمكن استبدال تصويته.",
   "Le copropriétaire de ce lot n'a pas d'adresse e-mail.": "لا يملك المالك المشترك لهذه الوحدة عنوان بريد إلكتروني.",
   "Le corps de la campagne doit contenir la variable {{lien_desinscription}}.": "يجب أن يتضمن نص الحملة المتغير {{lien_desinscription}}.",
   "Le coût maximal doit être supérieur ou égal au coût minimal.": "يجب أن تكون التكلفة القصوى أكبر من التكلفة الدنيا أو مساوية لها.",

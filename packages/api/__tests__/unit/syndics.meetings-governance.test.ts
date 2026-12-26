@@ -128,6 +128,10 @@ jest.mock('@prisma/client', () => {
       })
     },
     gMVote: {
+      findFirst: jest.fn(async ({ where }: Row) => {
+        const v = mockWorld.votes.find(item => item.resolutionId === where.resolutionId && item.lotId === where.lotId);
+        return v ? { source: v.source } : null;
+      }),
       upsert: jest.fn(async ({ where, update, create }: Row) => {
         const key = where.resolutionId_lotId;
         const existing = mockWorld.votes.find(v => v.resolutionId === key.resolutionId && v.lotId === key.lotId);
@@ -448,6 +452,40 @@ describe('AG - votes et resolutions', () => {
     await expectStatus(castVoteAndRecomputeResolutionCounters(T2, S1, 'R1', 'A1', 'FOR'), 404);
     expect(await getMeetingByTenant(T2, S1, 'M1')).toBeNull();
     expect(mockWorld.votes).toHaveLength(0);
+  });
+});
+
+describe('AG - le gestionnaire n ecrase pas le vote du coproprietaire', () => {
+  beforeEach(() => resetWorld('IN_PROGRESS'));
+
+  const existingVote = (source: string) => ({
+    id: 'v1',
+    resolutionId: 'R1',
+    lotId: 'A1',
+    vote: 'FOR',
+    source,
+    castByContactId: source === 'MANAGER' ? null : 'c1'
+  });
+
+  it('refuse d ecraser le vote emis par le coproprietaire lui-meme (409), sans rien modifier', async () => {
+    mockWorld.votes.push(existingVote('CO_OWNER'));
+
+    await expectStatus(
+      castVoteAndRecomputeResolutionCounters(T1, S1, 'R1', 'A1', 'AGAINST', { userId: 'u1' }),
+      409,
+      /a déjà voté lui-même/
+    );
+    expect(mockWorld.votes).toEqual([existingVote('CO_OWNER')]);
+    expect(mockWorld.attendances).toEqual([]);
+  });
+
+  it.each(['MANAGER', 'PROXY_HOLDER'])('laisse le gestionnaire corriger un vote d origine %s', async source => {
+    mockWorld.votes.push(existingVote(source));
+
+    await castVoteAndRecomputeResolutionCounters(T1, S1, 'R1', 'A1', 'AGAINST', { userId: 'u1' });
+
+    expect(mockWorld.votes).toHaveLength(1);
+    expect(mockWorld.votes[0]).toMatchObject({ vote: 'AGAINST', source: 'MANAGER', castByContactId: null });
   });
 });
 
