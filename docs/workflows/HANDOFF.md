@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Vote du copropriétaire non écrasable par le gestionnaire — `fix/vote-coproprietaire-non-ecrasable` (2026-12-26)
+
+**Fait** — `POST …/resolutions/:resolutionId/votes` refuse (409 `ConflictError`, champ `lotId`) de remplacer un vote d'origine `CO_OWNER` ; les votes `MANAGER` et `PROXY_HOLDER` restent corrigeables. Décision D5 de la spec 043 et classeur mis à jour. Tests gouvernance AG et inventaire des routes verts. PR ouverte vers `main`, non fusionnée, rien déployé.
+
+**Reste** — relire la traduction arabe ; non joué dans le navigateur. Le gestionnaire n'a plus aucun moyen de corriger un vote `CO_OWNER` (le copropriétaire peut le changer tant que le vote est ouvert).
+
+**Pièges** — le `node_modules` du checkout principal est périmé (zod 3) : dans un worktree sur `main`, faire `npm ci` à la racine du worktree au lieu de la jonction.
+
 ## Syndic et promoteur : recette staging en lecture seule — 2026-12-26
 
 **Fait** — Agence « Test Intégré (3 ans) », copropriété Les Jacarandas. Syndic (profils, lien de maintenance, contrat, appel de charges) et promoteur (postes de dépense, bon de commande, rapprochement, retenue, article de stock, travaux ↔ chantier) : écrans ouverts sans anomalie bloquante. Aucun enregistrement essayé.

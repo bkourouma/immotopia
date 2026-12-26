@@ -2561,7 +2561,9 @@ export async function deleteResolutionFromMeeting(
 
 /**
  * Vote du gestionnaire (SYNDIC_EDIT) pour un lot, quel que soit l'etat de vote
- * de la resolution (D5) tant que l'AG n'est ni cloturee ni annulee. L'origine
+ * de la resolution (D5) tant que l'AG n'est ni cloturee ni annulee. Exception :
+ * un vote emis par le coproprietaire lui-meme (`CO_OWNER`) ne se remplace pas
+ * (409). L'origine
  * `MANAGER` et l'auteur sont gardes. Si le lot n'a pas d'emargement, il est
  * emarge PRESENT / IN_PERSON (spec 043). Transaction sous verrou d'AG.
  */
@@ -2629,6 +2631,17 @@ export async function castVoteAndRecomputeResolutionCounters(
     });
     if (attendance?.status === 'ABSENT') {
       const message = t("Ce lot est émargé absent : modifiez son émargement avant d'enregistrer son vote.");
+      throw new ConflictError(message, [{ field: 'lotId', message }]);
+    }
+
+    // Le vote que le coproprietaire a emis lui-meme ne se remplace pas, meme par
+    // le gestionnaire. Lu sous le verrou d'AG : un vote en ligne simultane est vu.
+    const existingVote = await tx.gMVote.findFirst({
+      where: { resolutionId, lotId },
+      select: { source: true }
+    });
+    if (existingVote?.source === 'CO_OWNER') {
+      const message = t('Le copropriétaire de ce lot a déjà voté lui-même : son vote ne peut pas être remplacé.');
       throw new ConflictError(message, [{ field: 'lotId', message }]);
     }
 
