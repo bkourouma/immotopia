@@ -17,13 +17,11 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
-## Syndic : écrans livrés, jamais essayés à l'écran — 2026-12-26
+## Syndic et promoteur : recette staging en lecture seule — 2026-12-26
 
-**État** — Fusionné (PR #299, `4b7aa12ed`), sur le staging, pas en production. Tests automatiques seulement : le compte de recette n'a **aucune copropriété**, aucun écran syndic n'a été ouvert.
+**Fait** — Agence « Test Intégré (3 ans) », copropriété Les Jacarandas. Syndic (profils, lien de maintenance, contrat, appel de charges) et promoteur (postes de dépense, bon de commande, rapprochement, retenue, article de stock, travaux ↔ chantier) : écrans ouverts sans anomalie bloquante. Aucun enregistrement essayé.
 
-**Livré (lignes du wiki)** — modifier un profil propriétaire ou locataire (436, 441 ; `components/syndics/profiles/EditProfileModals.tsx`) ; lier une demande de maintenance ou un contrat (443, 452 ; `LinkMaintenanceRequestModal.tsx`) ; consulter, modifier, supprimer un contrat (`ContractList.tsx`, `ContractDialogs.tsx`, l'API refuse les chevauchements et les champs obligatoires vides) ; détail d'un appel de charges (`ChargeCallDetailDrawer.tsx`) ; vote groupé par mandataire (`ProxyGroupVote.tsx`).
-
-**À faire** — Créer sur le staging (avec accord) une copropriété de test : lots, copropriétaires, un locataire, un contrat prestataire, un appel de charges, une assemblée avec résolutions et procuration ; puis recette des six actions. Relire l'arabe.
+**Reste** — Vote groupé par mandataire (aucune assemblée ouverte avec pouvoirs et résolutions) ; choix d'un bon au rapprochement (pas de facture brouillon avec chantier) ; état « détacher » du chantier ; les enregistrements. Écarts à examiner : XOF/FCFA mélangés (contrat, travaux), spécialités de prestataires en anglais (données de démo ?), assemblée `a9d47945-…` : quorum 23 présents mais lots tous « Absent » (`attendances: []`), alerte budget sur un chantier à 48 %.
 
 **Défauts et limites** — Par l'API, un gestionnaire peut écraser le vote qu'un copropriétaire a émis (seul l'écran s'en protège). La demande de maintenance se rattache à la copropriété, pas à un incident. « Finances » et « Assemblées » ramènent à une liste vide sans copropriété.
 
