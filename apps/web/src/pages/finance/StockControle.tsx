@@ -646,12 +646,15 @@ const OngletAlertes: React.FC<OngletAlertesProps> = ({ tenantId, champ, alerteId
   // L'alerte du lien n'est nulle part (rec040-05) : ni dans « À traiter », ni
   // dans « Toutes », sans filtre et sans page restante. Une alerte d'une autre
   // agence, ou supprimée, se lit comme le « Ce bon est introuvable. » du journal.
+  // `isPlaceholderData` : tant que « Toutes » n'a pas répondu, la liste montre
+  // encore celle d'« À traiter » ; on ne conclut pas sur elle.
   const alerteIntrouvable =
     Boolean(alerteId) &&
     elargi &&
     statutEffectif === 'ALL' &&
     !autresCriteres &&
     !liste.isLoading &&
+    !liste.isPlaceholderData &&
     !liste.error &&
     !liste.hasNextPage &&
     !alertes.some(alerte => alerte.id === alerteId);

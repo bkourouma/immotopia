@@ -15,13 +15,6 @@ import { resetTenantTypeCache } from '../../hooks/useTenantType';
  * par le serveur, et non par SUBSCRIPTION_ENFORCEMENT (ici `warn`).
  */
 
-// Lecture des menus coupés et des permissions : échec immédiat (menu non
-// restreint). La coquille masque tout tant que cette réponse n'est pas arrivée
-// (BUG-2026-12-12-004).
-vi.mock('../../services/role-menu-service', () => ({
-  getMyMenuAccess: () => Promise.reject(new Error('hors ligne'))
-}));
-
 vi.mock('antd', async importOriginal => {
   const actual = await importOriginal<typeof import('antd')>();
   return {
@@ -35,6 +28,8 @@ vi.mock('../../services/entitlements-service', () => ({
   getMenuEntitlements: (...a: unknown[]) => getMenuEntitlements(...a)
 }));
 
+// Menus coupés et permissions : un seul `vi.mock` par module. Deux déclarations s'enregistrent dans un
+// ordre non garanti, et un rejet ici vaut « refus par défaut » : le menu reste réduit.
 const getMyMenuAccess = vi.fn();
 vi.mock('../../services/role-menu-service', () => ({
   getMyMenuAccess: (...a: unknown[]) => getMyMenuAccess(...a)

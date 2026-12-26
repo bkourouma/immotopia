@@ -343,6 +343,26 @@ describe('Contrôle — onglet Alertes', () => {
     expect(screen.queryByText('Aucune alerte à traiter.')).toBeNull();
   }, 15000);
 
+  it('rec040-05 : tant que « Toutes » n’a pas répondu, rien n’est déclaré introuvable', async () => {
+    poserMonde({ alertes: [] });
+    const repondre = get.getMockImplementation() as (url: string) => Promise<unknown>;
+    let liberer = () => {};
+    const attente = new Promise<void>(resolve => {
+      liberer = resolve;
+    });
+    get.mockImplementation(async (url: string) => {
+      if (/\/stock\/alerts/.test(url) && !url.includes('status=')) await attente;
+      return repondre(url);
+    });
+    monter(`/tenant/${TENANT}/finance/stock/controle?alerte=alerte-autre-agence`);
+    await waitFor(() => expect(appelsGet(/\/stock\/alerts/).some(url => !url.includes('status='))).toBe(true), {
+      timeout: 8000
+    });
+    expect(screen.queryByText('Cette alerte est introuvable.')).toBeNull();
+    liberer();
+    expect(await screen.findByText('Cette alerte est introuvable.', {}, { timeout: 8000 })).toBeInTheDocument();
+  }, 15000);
+
   it('rec040-05 : une alerte trouvée dans « Toutes » ne se dit pas introuvable', async () => {
     poserMonde({ alertes: [alerte({ id: 'alerte-traitee', status: 'ACKNOWLEDGED', title: 'Rebut ancien' })] });
     monter(`/tenant/${TENANT}/finance/stock/controle?alerte=alerte-traitee`);
