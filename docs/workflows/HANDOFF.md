@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Solde d'un compte de tiers faux après deux mouvements simultanés — `fix/verrou-solde-compte-tiers` (2026-12-28)
+
+**Fait** — Anomalie reproduite sur PostgreSQL : `appendThirdPartyMovementTx` lisait puis réécrivait le solde sans verrou, le second mouvement effaçait le premier du solde. Le compte se verrouille maintenant dans la fonction elle-même. Nouveau `lib/finance/ledger-locks.ts` : un seul verrou pour le grand livre, les associés et les reversements (`FOR NO KEY UPDATE`), et l'ordre commun paiement → bail → échéances → compte du locataire → comptes d'associés. Révision, renouvellement, résiliation, encaissement automatique, suppression des échéances et du bail suivent cet ordre ; elles finissaient en interblocage face à un règlement en cours. Test `integration/ledger-concurrence.test.ts` (11 cas, joué par `npm run test:isolation`). Branche empilée sur `fix/ventilation-associes-hors-campagne` (PR #314). Aucune migration.
+
+**Reste** — PR à fusionner par l'utilisateur APRÈS la #314, rien n'est déployé. Soldes déjà faux : non corrigés, requête de constat en lecture seule dans la PR. PR #310 : `contrePasserEcheancesDuBailTx` devra commencer par `lockLeaseAndInstallmentsTx` puis `verrouillerCompteDuBailTx`. Défauts voisins non traités : `appendOwnerAccountTransactionTx` (copropriété) lit aussi le solde sans verrou ; la campagne de facturation impute les avances sans verrouiller les paiements.
+
+**Pièges** — Un test qui simule Prisma et écrit au grand livre doit déclarer `$queryRaw`. Pas de `FOR UPDATE` sur un compte de tiers : il bloquerait les lignes de journal qui le désignent (clé étrangère). `npx` coupe une ligne de commande trop longue sous Windows et Jest ne joue alors rien : appeler `node node_modules/jest/bin/jest.js`. `accounting-exports-controller.test.ts` peut échouer en passe groupée et réussir seule : effet d'ordre antérieur, vérifié sur le code d'origine.
+
 ## Part des associés inscrite à toute émission d'échéance — `fix/ventilation-associes-hors-campagne` (2026-12-28)
 
 **Fait** — Anomalie confirmée : seule la campagne de facturation ventilait ; une échéance en Brouillon émise autrement (passage quotidien en retard, recalcul, mise à jour de statut, règlement, déclaration approuvée, renouvellement) débitait le locataire sans rien inscrire aux associés. `inscrireEcheanceFactureeTx` ventile désormais à la sortie du Brouillon (nouvel argument `statutAvant`), dans la transaction de la créance. Comptes d'associés verrouillés (`FOR UPDATE`, ordre des identifiants) avant toute écriture dans `finance/partnerships.ts`. Branche empilée sur `fix/ventilation-associes-resiliation` (PR #309). Aucune migration.

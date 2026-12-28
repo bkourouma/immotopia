@@ -19,6 +19,8 @@ const leaseDelete = jest.fn(async (..._args: any[]) => undefined);
 const leaseUpdate = jest.fn(async ({ data }: Row) => ({ ...store.leases[0], ...data }));
 
 const mockPrisma: Row = {
+  // Verrous de ligne (`SELECT … FOR UPDATE`) : sans effet sur un magasin à un seul fil.
+  $queryRaw: jest.fn(async () => []),
   rentalLease: {
     findFirst: jest.fn(
       async ({ where }: Row) => store.leases.find(l => l.id === where.id && l.tenant_id === where.tenant_id) ?? null

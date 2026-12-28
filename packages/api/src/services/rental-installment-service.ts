@@ -5,6 +5,7 @@ import { RentalInstallmentStatus, RentalLeaseStatus, ThirdPartyMovementType } fr
 import { buildInstallmentForPeriod } from '../lib/finance/installment-builder';
 import { appendThirdPartyMovementTx, getOrCreateTenantAccountTx } from '../lib/finance/ledger';
 import { roundMoney } from '../lib/finance/money';
+import { lockLeaseAndInstallmentsTx, lockThirdPartyAccountsTx } from '../lib/finance/ledger-locks';
 import { distributeInstallmentToPartnersOrThrowTx, reversePartnerDistributionsTx } from '../lib/finance/partnerships';
 import type { FinanceSourceType } from '../lib/finance/types';
 import { computeInstallmentStatus, startOfDay, type InstallmentForStatus } from '../lib/finance/installment-status';
@@ -142,6 +143,18 @@ export async function compteLocataireDuBailTx(
     tenantClientId: bail.primary_renter_client_id,
     bienEnAssociation: bail.property?.partnershipId ? bail.property_id : null
   };
+}
+
+/**
+ * Même compte, verrouillé : à appeler avant d'écrire sur les comptes des associés
+ * du bien, pour respecter l'ordre commun (`lib/finance/ledger-locks.ts`).
+ */
+export async function verrouillerCompteDuBailTx(tx: PrismaTransactionClient, tenantId: string, leaseId: string) {
+  const compte = await compteLocataireDuBailTx(tx, tenantId, leaseId);
+  if (compte) {
+    await lockThirdPartyAccountsTx(tx, tenantId, [compte.accountId]);
+  }
+  return compte;
 }
 
 /**
@@ -994,6 +1007,10 @@ export async function deleteAllInstallments(tenantId: string, leaseId: string, a
   // avec leurs échéances (cascade en base) : leurs mouvements aussi.
   await prisma.$transaction(
     async tx => {
+      // Bail, échéances, compte du locataire, puis associés (`ledger-locks.ts`).
+      await lockLeaseAndInstallmentsTx(tx, tenantId, leaseId);
+      const compte = await verrouillerCompteDuBailTx(tx, tenantId, leaseId);
+
       const supprimees = await tx.rentalInstallment.findMany({
         where: { tenant_id: tenantId, lease_id: leaseId },
         select: {
@@ -1017,7 +1034,6 @@ export async function deleteAllInstallments(tenantId: string, leaseId: string, a
         }
       });
 
-      const compte = await compteLocataireDuBailTx(tx, tenantId, leaseId);
       if (!compte) {
         return;
       }

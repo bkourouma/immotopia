@@ -43,6 +43,8 @@ const EXISTING = {
 };
 
 const mockPrisma: Row = {
+  // Verrous de ligne (`SELECT … FOR UPDATE`) : sans effet sur un magasin à un seul fil.
+  $queryRaw: jest.fn(async () => []),
   rentalLease: {
     findFirst: jest.fn(async () => ({ ...EXISTING })),
     update: jest.fn(async ({ data }: Row) => ({ ...EXISTING, ...data, id: 'lease-1', documents: [] }))

@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { prisma } from '../../utils/database';
+import { prisma, type PrismaTransactionClient } from '../../utils/database';
 import { t } from '../../i18n';
 import { badRequest, conflict, notFound } from '../errors';
 import { postDocumentEntryTx } from '../finance/accounting';
 import { appendThirdPartyMovementTx } from '../finance/ledger';
+import { lockThirdPartyAccountsTx } from '../finance/ledger-locks';
 import { roundMoney } from '../finance/money';
 import { materializeManagementFees } from '../rental-fees/materialize';
 import { getAgencyFinanceSettings } from '../settings/finance-settings';
@@ -381,15 +382,14 @@ function payoutDate(value: string): Date {
 }
 
 /**
- * Verrouille la ligne du compte de tiers (`SELECT … FOR UPDATE`) jusqu'à la fin
- * de la transaction : deux reversements ou annulations concurrents sur le même
- * compte se sérialisent, le second voit le solde déjà modifié par le premier.
+ * Verrouille le compte du propriétaire AVANT le contrôle du solde dû ou du statut
+ * du reversement : le verrou que prend `appendThirdPartyMovementTx` viendrait trop
+ * tard, deux reversements simultanés auraient déjà lu le même solde.
  */
-async function lockThirdPartyAccountTx(tx: any, tenantId: string, accountId: string) {
-  const locked = await tx.$queryRaw`
-    SELECT id FROM third_party_accounts WHERE id = ${accountId}::uuid AND tenant_id = ${tenantId} FOR UPDATE
-  `;
-  if (!Array.isArray(locked) || locked.length === 0) throw notFound('Compte propriétaire introuvable');
+async function lockOwnerAccountTx(tx: PrismaTransactionClient, tenantId: string, accountId: string) {
+  if ((await lockThirdPartyAccountsTx(tx, tenantId, [accountId])) === 0) {
+    throw notFound('Compte propriétaire introuvable');
+  }
 }
 
 /** Somme des reversements NON annulés rattachés à un relevé. */
@@ -432,7 +432,7 @@ export async function createOwnerPayout(
 
   const payout = await prisma.$transaction(async tx => {
     const account = await getOrCreateOwnerAccountTx(tx, tenantId, ownerClientId);
-    await lockThirdPartyAccountTx(tx, tenantId, account.id);
+    await lockOwnerAccountTx(tx, tenantId, account.id);
     await assertTreasuryAccountUsableTx(tx, tenantId, input.treasuryAccountId, input.method);
     const fresh = await tx.thirdPartyAccount.findUnique({ where: { id: account.id }, select: { balance: true } });
     if (value > due(fresh?.balance)) {
@@ -564,7 +564,7 @@ export async function voidOwnerPayout(
     if (!found) throw notFound('Reversement introuvable');
     // Verrou du compte AVANT de relire le reversement : deux annulations
     // concurrentes se sérialisent et la seconde voit le statut VOIDED.
-    await lockThirdPartyAccountTx(tx, tenantId, found.accountId);
+    await lockOwnerAccountTx(tx, tenantId, found.accountId);
     const existing = await tx.ownerPayout.findFirst({ where: { id: payoutId, tenantId, ownerClientId } });
     if (!existing) throw notFound('Reversement introuvable');
     if (existing.status === 'VOIDED') throw conflict('Ce reversement est déjà annulé');

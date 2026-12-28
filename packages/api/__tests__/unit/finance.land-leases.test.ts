@@ -100,6 +100,8 @@ function withCostCategory(row: Row): Row {
 }
 
 const mockPrisma: Row = {
+  // Verrous de ligne (`SELECT … FOR UPDATE`) : sans effet sur un magasin à un seul fil.
+  $queryRaw: jest.fn(async () => []),
   // Lot 10 : `legacyPrepaidAccountTx` (land-leases.ts) lit ce modele pour
   // savoir si un compte '486' herite porte deja des ecritures. Aucune agence
   // de ces tests n'en a : la reprise ne joue jamais, et le compte 476 du mock

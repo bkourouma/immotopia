@@ -47,6 +47,7 @@ import { prisma } from '../../utils/database';
 import type { PrismaTransactionClient } from '../../utils/database';
 import { badRequest, conflict, notFound } from '../errors';
 import { appendThirdPartyMovementTx } from './ledger';
+import { lockThirdPartyAccountsTx } from './ledger-locks';
 import { roundMoneyXof, roundPercent } from './money';
 import type { PeriodRange } from './types';
 import { toAmountOrZero } from './types';
@@ -478,21 +479,6 @@ function toDistributionRecord(row: any, propertyLabel: string, partnerName: stri
 }
 
 /**
- * Verrouille les comptes d'associés avant d'y écrire, jusqu'à la fin de la
- * transaction. Le solde d'un compte se lit puis se réécrit (`ledger.ts`) : sans
- * verrou, deux règlements simultanés sur deux biens d'une même association
- * feraient perdre une part. Toujours dans l'ordre des identifiants, pour que
- * deux transactions ne s'attendent pas l'une l'autre.
- */
-async function lockPartnerAccountsTx(
-  tx: PrismaTransactionClient,
-  tenantId: string,
-  accountIds: string[]
-): Promise<void> {
-  await tx.$queryRaw`SELECT id FROM third_party_accounts WHERE id = ANY(${accountIds}::uuid[]) AND tenant_id = ${tenantId} ORDER BY id FOR UPDATE`;
-}
-
-/**
  * Ventile l'échéance, et LÈVE si la base refuse une écriture.
  *
  * Pour les émissions unitaires (passage en retard, règlement, déclaration…). Une
@@ -578,7 +564,9 @@ export const distributeInstallmentToPartnersOrThrowTx: DistributeInstallmentToPa
     shares.map((share: any) => ({ id: share.id, sharePercent: toAmountOrZero(share.sharePercent) }))
   );
 
-  await lockPartnerAccountsTx(
+  // Tous d'avance et par identifiant : les parts se parcourent plus bas dans leur
+  // ordre de création, qui n'est pas le même d'une association à l'autre.
+  await lockThirdPartyAccountsTx(
     tx,
     tenantId,
     shares.map((share: any) => share.partnerAccountId)
@@ -800,7 +788,7 @@ export async function reversePartnerDistributionsTx(
   if (distributions.length === 0) {
     return;
   }
-  await lockPartnerAccountsTx(
+  await lockThirdPartyAccountsTx(
     tx,
     tenantId,
     distributions.map(distribution => distribution.accountId)
@@ -848,7 +836,7 @@ export async function adjustPartnerDistributionsTx(
   const before = splitAmountAcrossShares(params.amountBefore, shares);
   const after = splitAmountAcrossShares(params.amountAfter, shares);
 
-  await lockPartnerAccountsTx(
+  await lockThirdPartyAccountsTx(
     tx,
     tenantId,
     distributions.map(distribution => distribution.accountId)
