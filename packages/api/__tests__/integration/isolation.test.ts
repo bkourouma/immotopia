@@ -2580,6 +2580,12 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
           END IF;
         END $$
       `;
+      // Comme scripts/provision-assistant-reader.sql : sans ce retrait, la lecture reste fermée.
+      await prisma.$executeRaw`
+        DO $$ BEGIN
+          EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
+        END $$
+      `;
       await prisma.$executeRaw`GRANT USAGE ON SCHEMA assistant_read TO immotopia_assistant_reader`;
       await prisma.$executeRaw`GRANT SELECT ON assistant_read.rental_receipts, assistant_read.rental_installments TO immotopia_assistant_reader`;
       const url = new URL(env.DATABASE_URL);

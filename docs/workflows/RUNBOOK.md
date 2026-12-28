@@ -495,14 +495,47 @@ et `durationSeconds`. Rejouer le même enregistrement sur les deux moteurs. Vér
 la langue, la durée et la ligne d’usage `transcription` dans l’administration. Consigner le moteur,
 le modèle et le résultat pour chaque essai.
 
-**Activer le secours SQL locatif.** Appliquer les migrations de l’API, puis
-exécuter `packages/api/scripts/provision-assistant-reader.sql` dans la même
-base avec un compte d’administration PostgreSQL. Attribuer un mot de passe au
-rôle `immotopia_assistant_reader` avec `\password immotopia_assistant_reader`
-dans psql ou utiliser l’authentification gérée. Injecter son URL PostgreSQL
-dans le secret `AI_ASSISTANT_SQL_URL` de l’API. Le rôle doit rester dédié,
-sans appartenance à d’autres rôles ni droits sur les tables métier. Les deux
-outils locatifs restent masqués tant que le secret est absent.
+**Activer la lecture SQL de l’assistant.** Dans cet ordre :
+
+1. appliquer les migrations de l’API (`prisma migrate deploy`) : elles créent les vues du
+   schéma `assistant_read`, avec ou sans le rôle lecteur ;
+2. exécuter `packages/api/scripts/provision-assistant-reader.sql` dans la même base, avec un
+   compte d’administration PostgreSQL (`psql -v ON_ERROR_STOP=1 -f …`). Le script crée le rôle
+   `immotopia_assistant_reader`, règle ses limites, lui accorde les vues et ferme les tables
+   temporaires. Il peut être rejoué ;
+3. attribuer un mot de passe au rôle avec `\password immotopia_assistant_reader` dans psql, ou
+   utiliser l’authentification gérée ;
+4. poser son URL PostgreSQL dans le secret `AI_ASSISTANT_SQL_URL` de l’API, puis redémarrer l’API.
+
+Le rôle doit rester dédié, sans appartenance à d’autres rôles ni droits sur les tables métier.
+Une étape oubliée laisse l’assistant fermé, sans panne ailleurs : sans l’URL, les outils SQL
+restent masqués ; sans le script, sans mot de passe ou avec un droit de trop, la lecture répond
+503 « indisponible » et le journal porte « ImmoCopilot : lecture SQL impossible ».
+
+**Rejouer le script après une restauration.** Les sauvegardes sont prises avec
+`--no-privileges` : les vues reviennent, pas les droits du rôle ni le retrait des tables
+temporaires. La lecture SQL reste donc fermée jusqu’au rejeu de l’étape 2 (et de l’étape 3 sur un
+serveur neuf, où le rôle n’existe pas). Même chose pour une base recréée ou copiée.
+
+**Tables temporaires et autres rôles de la base.** PostgreSQL accorde le droit `TEMPORARY` à
+`PUBLIC`. Le script le retire à tous, puis le redonne en leur nom aux rôles qui peuvent se
+connecter à cette base et l’avaient déjà. Deux conséquences : un rôle créé ensuite ne l’a plus
+d’office (`GRANT TEMPORARY ON DATABASE <base> TO <rôle>` s’il en a besoin), et la suppression
+d’un de ces rôles échoue (« some objects depend on it ») tant que ses droits n’ont pas été
+retirés :
+
+```sql
+REVOKE ALL ON DATABASE <base> FROM <rôle>;
+DROP ROLE <rôle>;
+```
+
+**Migration qui supprime ou retype une colonne lue par une vue.** PostgreSQL la refuse
+(« cannot drop column … because other objects depend on it » ou « cannot alter type of a column
+used by a view »). Avant de la livrer, depuis `packages/api` : créer la migration avec
+`npx prisma migrate dev --create-only --name <nom>`, puis
+`npm run assistant:views -- migration <AAAAMMJJhhmmss_nom>`, qui retire les vues avant les
+changements et les recrée après, et `npm run assistant:views -- provision`. Détail :
+`packages/api/src/lib/ai/data-layer/README.md`.
 
 **Activer en démonstration.** Poser `AI_PROVIDER=fake` dans la ligne de commande
 de `api-demo` de `.claude/launch.json` (comme `PORT` ou `FRONTEND_URL`), avec
