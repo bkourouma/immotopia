@@ -183,3 +183,18 @@ it('retards coupés : total exact recompté avec le même filtre', async () => {
   expect(where).toEqual(mockPrisma.maintenanceTicket.findMany.mock.calls[0][0].where);
   expect(where.tenant_id).toBe(TENANT);
 });
+
+it('charges d’une copropriété : totaux par devise complets même quand le tableau est coupé', async () => {
+  mockPrisma.chargeCall.findMany.mockResolvedValue([
+    ...Array.from({ length: 600 }, (_, i) => call(SYNDICATE_ID, `lot-${i}`, 100)),
+    call(SYNDICATE_ID, 'lot-eur', 7, 'EUR')
+  ]);
+  const result = await syndicateChargesTool.execute({ syndicateId: SYNDICATE_ID }, ctx());
+
+  expect(artifactOf(result).truncated).toBe(true);
+  expect(result.modelResult.syndicateTotals).toEqual([
+    { currency: 'EUR', called: 7, paid: 0, outstanding: 7, overdue: 0 },
+    { currency: 'XOF', called: 60_000, paid: 0, outstanding: 60_000, overdue: 0 }
+  ]);
+  expect(bytes(result)).toBeLessThanOrEqual(MAX_MODEL_RESULT_BYTES);
+});
