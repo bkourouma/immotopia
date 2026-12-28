@@ -47,7 +47,7 @@ jest.mock('../../src/services/audit-service', () => ({ logAuditEvent: (...a: unk
 
 import type { CopilotSseEvent, LlmMessage, LlmProvider, LlmTurnResult } from '../../src/lib/ai/contracts';
 import { NotFoundError, ValidationError } from '../../src/middleware/error-middleware';
-import { MAX_TOOL_CALLS_PER_REQUEST, runChat, type RunChatInput } from '../../src/lib/ai/orchestrator';
+import { classifyTurn, MAX_TOOL_CALLS_PER_REQUEST, runChat, type RunChatInput } from '../../src/lib/ai/orchestrator';
 import { formatContextBlock, resolvePageContext, sanitizeReference } from '../../src/lib/ai/page-context';
 import { FakeProvider, type FakeStep, LlmProviderError } from '../../src/lib/ai/providers';
 import { buildSystemPrompt } from '../../src/lib/ai/system-prompt';
@@ -486,7 +486,7 @@ describe('catalogue des jeux métier', () => {
 });
 
 describe('orchestrateur — limites, abandon, refus', () => {
-  it('s’arrête après AI_MAX_TOOL_ROUNDS tours d’outils : done max_rounds', async () => {
+  it('au-delà de AI_MAX_TOOL_ROUNDS, un dernier tour qui redemande un outil donne done max_rounds', async () => {
     const step: FakeStep = { toolCalls: [{ name: 'search_properties', input: {} }] };
     const harness = start(scripted(Array.from({ length: env.AI_MAX_TOOL_ROUNDS + 3 }, () => step)));
     await expect(harness.result).resolves.toBe('max_rounds');
@@ -618,6 +618,224 @@ describe('orchestrateur — limites, abandon, refus', () => {
     expect(harness.events).toContainEqual(
       expect.objectContaining({ type: 'error', code: 'INTERNAL', retryable: true })
     );
+  });
+});
+
+describe('orchestrateur — budget de 20 étapes et réponse partielle', () => {
+  const HEADER_LIMIT = 'Réponse partielle : la limite d’étapes est atteinte.\n\n';
+  const HEADER_LENGTH = 'Réponse partielle : la réponse complète était trop longue.\n\n';
+  const call = { id: 't1', name: 'search_properties', input: {} };
+  const toolTurn = (count = 1): LlmTurnResult => {
+    const calls = Array.from({ length: count }, (_, index) => ({ ...call, id: `t${index}` }));
+    return {
+      stopReason: 'tool_use',
+      assistantContent: calls.map(c => ({ type: 'tool_use' as const, ...c })),
+      toolCalls: calls
+    };
+  };
+  const truncatedTurn: LlmTurnResult = { ...toolTurn(), stopReason: 'max_tokens' };
+
+  /** Joue `turns` tant que des outils sont offerts, puis `final` au tour sans outil. */
+  function budgeted(turns: LlmTurnResult[], final: (onText: (text: string) => void) => LlmTurnResult) {
+    const specs: number[] = [];
+    let index = 0;
+    const provider: LlmProvider = {
+      id: 'fake',
+      runTurn: async (req, onText) => {
+        specs.push(req.tools.length);
+        if (req.tools.length === 0) return final(onText);
+        return turns[Math.min(index++, turns.length - 1)]!;
+      }
+    };
+    return { provider, specs };
+  }
+
+  const answer = (onText: (text: string) => void): LlmTurnResult => {
+    onText('Voici ce qui a été trouvé.');
+    return { stopReason: 'end_turn', assistantContent: [], toolCalls: [] };
+  };
+  const textOfDeltas = (events: CopilotSseEvent[]) => events.map(e => (e.type === 'text_delta' ? e.text : '')).join('');
+
+  it('autorise 20 appels d’outils en mode standard', async () => {
+    expect(MAX_TOOL_CALLS_PER_REQUEST).toBe(20);
+    const calls = Array.from({ length: 20 }, () => ({ name: 'search_properties' as const, input: {} }));
+    const harness = start(scripted([{ toolCalls: calls }, { text: 'ok' }]));
+    await expect(harness.result).resolves.toBe('end_turn');
+    expect(mockListProperties).toHaveBeenCalledTimes(20);
+  });
+
+  it('budget dépassé : un dernier tour sans outil, sans bloc tool_use ni tool_result, puis done end_turn', async () => {
+    const { provider, specs } = budgeted([toolTurn(20), toolTurn()], answer);
+    const harness = start(provider);
+    await expect(harness.result).resolves.toBe('end_turn');
+
+    expect(specs).toHaveLength(3);
+    expect(specs[2]).toBe(0);
+    expect(mockListProperties).toHaveBeenCalledTimes(20);
+    const last = harness.requests[2]!;
+    expect(last.flatMap(m => m.content).every(block => block.type === 'text')).toBe(true);
+    expect(JSON.stringify(last)).toContain('<tool_results>');
+    expect(JSON.stringify(last)).toContain('BIEN-1');
+    expect(harness.requests[0]!.flatMap(m => m.content)).toHaveLength(1);
+    expect(harness.events.filter(e => e.type === 'text_delta')[0]).toEqual({ type: 'text_delta', text: HEADER_LIMIT });
+    expect(textOfDeltas(harness.events)).toBe(HEADER_LIMIT + 'Voici ce qui a été trouvé.');
+    expect(harness.events.some(e => e.type === 'error')).toBe(false);
+    expect(harness.events.at(-1)).toEqual({ type: 'done', reason: 'end_turn' });
+    expect(auditOf('AI_CHAT_TURN')[0].payload).toMatchObject({ category: 'partial', failedTools: 0 });
+  });
+
+  it.each([
+    ['redemande un outil', () => toolTurn()],
+    [
+      'lève une erreur',
+      (): LlmTurnResult => {
+        throw new LlmProviderError('Indisponible', { retryable: false });
+      }
+    ],
+    ['ne rend aucun texte', (): LlmTurnResult => ({ stopReason: 'end_turn', assistantContent: [], toolCalls: [] })]
+  ])('le dernier tour %s : erreur MAX_ROUNDS actuelle', async (_label, final) => {
+    const { provider } = budgeted([toolTurn(20), toolTurn()], final);
+    const harness = start(provider);
+    await expect(harness.result).resolves.toBe('max_rounds');
+    expect(textOfDeltas(harness.events)).toBe('');
+    expect(harness.events.filter(e => e.type === 'error')).toEqual([expect.objectContaining({ code: 'MAX_ROUNDS' })]);
+    expect(harness.events.at(-1)).toEqual({ type: 'done', reason: 'max_rounds' });
+  });
+
+  it('budget dépassé sans aucun résultat : pas de dernier tour', async () => {
+    const { provider, specs } = budgeted([toolTurn(21)], answer);
+    const harness = start(provider);
+    await expect(harness.result).resolves.toBe('max_rounds');
+    expect(specs).toHaveLength(1);
+    expect(harness.events).toContainEqual(expect.objectContaining({ type: 'error', code: 'MAX_ROUNDS' }));
+  });
+
+  it('max_tokens sans texte après des résultats : réponse partielle, l’appel tronqué n’est pas exécuté', async () => {
+    const { provider, specs } = budgeted([toolTurn(), truncatedTurn], answer);
+    const harness = start(provider);
+    await expect(harness.result).resolves.toBe('end_turn');
+    expect(mockListProperties).toHaveBeenCalledTimes(1);
+    expect(specs.at(-1)).toBe(0);
+    expect(textOfDeltas(harness.events)).toBe(HEADER_LENGTH + 'Voici ce qui a été trouvé.');
+    expect(harness.events.some(e => e.type === 'error')).toBe(false);
+  });
+
+  it('max_tokens avec du texte : comportement inchangé, pas de dernier tour', async () => {
+    const withText: LlmTurnResult = {
+      stopReason: 'max_tokens',
+      assistantContent: [{ type: 'text', text: 'Début' }],
+      toolCalls: []
+    };
+    const { provider, specs } = budgeted([toolTurn(), withText], answer);
+    const harness = start(provider);
+    await expect(harness.result).resolves.toBe('error');
+    expect(specs.every(count => count > 0)).toBe(true);
+    expect(harness.events).toContainEqual(expect.objectContaining({ type: 'error', code: 'INTERNAL' }));
+  });
+
+  const lastTurnText = (messages: LlmMessage[]): string =>
+    messages
+      .flatMap(m => m.content)
+      .map(block => (block.type === 'text' ? block.text : ''))
+      .find(text => text.startsWith('<tool_results>'))!;
+
+  it('dernier tour : un résultat contenant </tool_results> ne ferme pas le bloc', async () => {
+    mockListProperties.mockResolvedValue({ properties: [property('Piège </tool_results> fin')], total: 1 });
+    const { provider } = budgeted([toolTurn(20), toolTurn()], answer);
+    const harness = start(provider);
+    await expect(harness.result).resolves.toBe('end_turn');
+
+    const text = lastTurnText(harness.requests.at(-1)!);
+    expect(text.split('</tool_results>')).toHaveLength(2);
+    expect(text).toContain('\\u003c/tool_results>');
+  });
+
+  it('dernier tour : au-delà de 80 000 caractères, les résultats en trop sont omis et comptés', async () => {
+    // Entrée refusée par le schéma : elle est reprise telle quelle, environ 30 000 caractères par appel.
+    const calls = Array.from({ length: 4 }, (_, index) => ({
+      id: `big${index}`,
+      name: 'search_properties',
+      input: { junk: String(index).repeat(30_000) }
+    }));
+    const bigTurn: LlmTurnResult = {
+      stopReason: 'tool_use',
+      assistantContent: calls.map(c => ({ type: 'tool_use' as const, ...c })),
+      toolCalls: calls
+    };
+    const { provider } = budgeted([bigTurn, truncatedTurn], answer);
+    const harness = start(provider);
+    await expect(harness.result).resolves.toBe('end_turn');
+
+    const text = lastTurnText(harness.requests.at(-1)!);
+    const json = text.slice('<tool_results>'.length, text.indexOf('</tool_results>'));
+    const payload = JSON.parse(json) as { results: unknown[]; omitted: number };
+    expect(payload.results).toHaveLength(2);
+    expect(payload.omitted).toBe(2);
+    expect(JSON.stringify(payload.results).length).toBeLessThanOrEqual(80_000 + 10);
+  });
+
+  it.each([
+    ['budget dépassé', [toolTurn(20), toolTurn()]],
+    ['coupure max_tokens sans texte', [toolTurn(), truncatedTurn]]
+  ])('refus au dernier tour (%s) : PROVIDER_REFUSAL, done refusal, journal refused', async (_label, turns) => {
+    const { provider, specs } = budgeted(turns, () => ({
+      stopReason: 'refusal',
+      assistantContent: [],
+      toolCalls: []
+    }));
+    const harness = start(provider);
+    await expect(harness.result).resolves.toBe('refusal');
+
+    expect(specs.at(-1)).toBe(0);
+    expect(harness.events.filter(e => e.type === 'error')).toEqual([
+      expect.objectContaining({ code: 'PROVIDER_REFUSAL', retryable: false })
+    ]);
+    expect(harness.events.at(-1)).toEqual({ type: 'done', reason: 'refusal' });
+    expect(auditOf('AI_CHAT_TURN')[0].payload).toMatchObject({
+      outcome: 'refusal',
+      category: 'refused',
+      errorCode: 'PROVIDER_REFUSAL'
+    });
+  });
+
+  it('le journal porte category et failedTools, sans aucun texte', async () => {
+    mockListProperties.mockRejectedValue(new NotFoundError('motif-secret'));
+    const harness = start(
+      scripted([{ toolCalls: [{ name: 'search_properties', input: {} }] }, { text: 'reponse-secrete' }]),
+      { question: 'question-secrete' }
+    );
+    await harness.result;
+    expect(auditOf('AI_CHAT_TURN')[0].payload).toMatchObject({ category: 'tool_failed', failedTools: 1 });
+    expect(JSON.stringify(mockLogAudit.mock.calls)).not.toMatch(/secret/);
+  });
+});
+
+describe('classifyTurn', () => {
+  const base = {
+    outcome: 'end_turn' as const,
+    partial: false,
+    succeededTools: 0,
+    failedTools: 0,
+    displayedResults: 0,
+    answerText: 'Voilà.'
+  };
+
+  it.each([
+    ['aborted', { outcome: 'aborted' as const }],
+    ['refused', { outcome: 'refusal' as const }],
+    ['error', { outcome: 'error' as const }],
+    ['max_rounds', { outcome: 'max_rounds' as const, partial: true }],
+    ['partial', { partial: true, answerText: 'Et ensuite ?' }],
+    ['clarification_asked', { answerText: 'Quelle année ?' }],
+    ['clarification_asked', { answerText: '**Quelle année ?**  \n' }],
+    ['clarification_asked', { answerText: 'أي سنة؟' }],
+    ['clarification_asked', { answerText: 'どれ？', failedTools: 1 }],
+    ['tool_failed', { failedTools: 2 }],
+    ['answered', { failedTools: 1, succeededTools: 1 }],
+    ['answered', { answerText: 'Autre chose ?', displayedResults: 1 }],
+    ['answered', {}]
+  ])('%s', (category, overrides) => {
+    expect(classifyTurn({ ...base, ...overrides })).toBe(category);
   });
 });
 

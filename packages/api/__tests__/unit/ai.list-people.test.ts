@@ -100,7 +100,7 @@ describe.each(cases)('$tool.name', c => {
     expect(args(c).where.AND).toBeUndefined();
     if (c.tool.name !== 'list_co_owners') expect(args(c).where.OR).toBeUndefined();
     expect(args(c).skip).toBe(0);
-    expect(args(c).take).toBe(10);
+    expect(args(c).take).toBe(100);
     expect(res.modelResult).toMatchObject({ total: 25, count: 10, truncated: true, nextOffset: 10 });
     expect(res.uiEvent).toMatchObject({ type: 'artifact', artifact: { kind: 'table' } });
     const items = (res.modelResult as { items: Array<{ href: string }> }).items;
@@ -219,11 +219,15 @@ describe('list_contacts / owners / renters / co_owners : rôles', () => {
     const call = mockPrisma.crmContact.findMany.mock.calls[0][0];
     expect(call.where.OR).toEqual([
       { roles: { some: { tenantId: TENANT, active: true, role: { in: ['COPROPRIETAIRE', 'COOWNER'] } } } },
-      { lotOwnerProfiles: { some: { isActive: true, lot: { syndicate: { tenantId: TENANT } } } } }
+      {
+        lotOwnerProfiles: {
+          some: { isActive: true, lot: { syndicate: { tenantId: TENANT, status: { not: 'IN_LIQUIDATION' } } } }
+        }
+      }
     ]);
     expect(call.select._count.select.lotOwnerProfiles.where).toEqual({
       isActive: true,
-      lot: { syndicate: { tenantId: TENANT } }
+      lot: { syndicate: { tenantId: TENANT, status: { not: 'IN_LIQUIDATION' } } }
     });
     expect((res.modelResult as { items: Array<Record<string, unknown>> }).items[0].activeLots).toBe(2);
   });

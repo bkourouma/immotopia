@@ -141,6 +141,13 @@ function sanitizeProvenance(raw: unknown): ArtifactProvenance | undefined {
   };
 }
 
+function sanitizePage(raw: unknown): { total: number; offset: number } | undefined {
+  if (!isRecord(raw)) return;
+  const { total, offset } = raw;
+  const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+  return count(total) && count(offset) ? { total, offset } : undefined;
+}
+
 /**
  * Valide et borne un artefact reçu du flux. Renvoie `null` si l'objet est mal
  * formé (ignoré par l'appelant) ; tronque ce qui dépasse les limites de l'API.
@@ -240,6 +247,7 @@ export function sanitizeArtifact(raw: unknown): (CopilotArtifact & { canRefresh?
     if (columns.length === 0) return null;
     const total = Array.isArray(raw.rows) ? raw.rows.length : 0;
     const provenance = sanitizeProvenance(raw.provenance);
+    const page = sanitizePage(raw.page);
     const [totals] = cleanRows(
       [raw.totals],
       columns.map(column => column.key),
@@ -257,6 +265,7 @@ export function sanitizeArtifact(raw: unknown): (CopilotArtifact & { canRefresh?
       ),
       truncated: raw.truncated === true || total > ARTIFACT_MAX_ROWS || undefined,
       ...(totals ? { totals } : {}),
+      ...(page ? { page } : {}),
       ...refresh,
       ...(provenance ? { provenance } : {})
     };
