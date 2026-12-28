@@ -8,6 +8,7 @@ import { roundMoney } from '../finance/money';
 import { buildInstallmentForPeriod } from '../finance/installment-builder';
 import { calculatePeriodEnd, listBillingPeriods } from '../rental/installment-periods';
 import { appendThirdPartyMovementTx } from '../finance/ledger';
+import { adjustPartnerDistributionsTx, reversePartnerDistributionsTx } from '../finance/partnerships';
 import {
   annulerPieceTx,
   compteLocataireDuBailTx,
@@ -35,6 +36,9 @@ import { visibleIssues } from '../zod-compat';
  * résilier annule les échéances non réglées postérieures à la fin, avec leur
  * contre-passation. Une échéance réglée n'est jamais réécrite : la révision la
  * refuse, la résiliation la compte, pour un avoir à faire à la main.
+ *
+ * Quand le bien appartient à une association, la part de chaque associé suit
+ * l'échéance dans la même transaction (`finance/partnerships`).
  *
  * **Prorata au jour (décision H5).** La première et la dernière période d'un bail
  * sont facturées au nombre de jours couverts (`installment-builder`). Le
@@ -243,6 +247,19 @@ function installmentTotal(i: {
   return Number(i.amount_rent) + Number(i.amount_service) + Number(i.amount_other_fees) + Number(i.penalty_amount);
 }
 
+/** Montants ventilés entre associés, avant et après recalcul : loyer, charges et frais, sans pénalité. */
+function distributableAmounts(
+  inst: { amount_rent: Prisma.Decimal; amount_service: Prisma.Decimal; amount_other_fees: Prisma.Decimal },
+  rent: number,
+  charges: number
+) {
+  const fees = Number(inst.amount_other_fees);
+  return {
+    amountBefore: roundMoney(Number(inst.amount_rent) + Number(inst.amount_service) + fees),
+    amountAfter: roundMoney(rent + charges + fees)
+  };
+}
+
 const UNPAID_STATUSES = [RentalInstallmentStatus.DRAFT, RentalInstallmentStatus.DUE, RentalInstallmentStatus.OVERDUE];
 
 /** Filtre « réglée, même en partie ». */
@@ -352,11 +369,18 @@ async function reprice(
     });
 
     // Un brouillon n'a rien inscrit : rien à ajuster.
-    if (inst.status === RentalInstallmentStatus.DRAFT || !account) continue;
+    if (inst.status === RentalInstallmentStatus.DRAFT) continue;
     const diff = roundMoney(
       periodRent + periodCharges + Number(inst.amount_other_fees) + Number(inst.penalty_amount) - before
     );
     if (diff === 0) continue;
+    await adjustPartnerDistributionsTx(tx, tenantId, {
+      rentalInstallmentId: inst.id,
+      ...distributableAmounts(inst, periodRent, periodCharges),
+      reason: eventId,
+      label: 'Révision du loyer'
+    });
+    if (!account) continue;
     await appendThirdPartyMovementTx(tx, {
       tenantId,
       accountId: account.accountId,
@@ -444,6 +468,12 @@ async function adjustInstallmentAmountsTx(
     data: { amount: new Prisma.Decimal(charges) }
   });
   if (inst.status === RentalInstallmentStatus.DRAFT) return true;
+  await adjustPartnerDistributionsTx(tx, tenantId, {
+    rentalInstallmentId: inst.id,
+    ...distributableAmounts(inst, rent, charges),
+    reason,
+    label: 'Prorata recalculé'
+  });
   const account = await compteLocataireDuBailTx(tx, tenantId, leaseId);
   if (!account) return true;
   const diff = roundMoney(rent + charges + Number(inst.amount_other_fees) + Number(inst.penalty_amount) - before);
@@ -971,6 +1001,10 @@ export async function terminateLease(tenantId: string, leaseId: string, body: un
       }
     }
     if (toCancel.length) {
+      await reversePartnerDistributionsTx(tx, tenantId, {
+        rentalInstallmentIds: toCancel.map(inst => inst.id),
+        reason: 'résiliation du bail'
+      });
       await tx.rentalInstallment.updateMany({
         where: { tenant_id: tenantId, id: { in: toCancel.map(inst => inst.id) } },
         data: { status: RentalInstallmentStatus.CANCELED }
