@@ -2058,6 +2058,41 @@ migration Prisma. Rien de ceci n'a été exécuté sur un serveur. Dans l'ordre 
 6. **Nginx de l'hôte** : poser `server_tokens off;` (hors dépôt), puis
    `sudo nginx -t && sudo systemctl reload nginx`.
 
+### Couche de lecture de l'assistant (vues `assistant_read`)
+
+Rien de ceci n'a été exécuté sur un serveur. Dans l'ordre, sur chaque pile :
+
+1. **Une migration, additive.** `20261228120000_assistant_read_data_layer` remplace les deux
+   anciennes vues par celles du registre et ne touche à aucune table. `deploy.sh` l'applique ;
+   elle passe avec ou sans le rôle lecteur.
+2. **Provisionnement, à la main, en administrateur, après la migration** (voir la règle d'or) :
+
+   ```bash
+   docker exec -i immotopia-saas-postgres sh -c \
+     'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+     < packages/api/scripts/provision-assistant-reader.sql
+   ```
+
+   Production : `immotopia-prod-postgres`. À rejouer après chaque déploiement qui change ce
+   fichier, et après toute restauration.
+
+3. **Mot de passe du rôle, première fois seulement** : `\password immotopia_assistant_reader`
+   dans psql, puis `AI_ASSISTANT_SQL_URL` dans le fichier de secrets de la pile (« Modifier une
+   variable d'environnement »). Tant que la lecture n'est pas voulue, laisser la variable absente.
+
+**Serveur où `AI_ASSISTANT_SQL_URL` existe déjà** : dès que la migration est passée, et jusqu'au
+rejeu du script de provisionnement, les deux outils SQL actuels de l'assistant répondent 503.
+Rejouer donc le script juste après la migration. Il pose aussi `temp_file_limit` (256 Mo) sur le
+rôle, ce qui exige un superutilisateur : rejoué par un autre rôle, il prévient sans échouer.
+
+**Étape oubliée** : la lecture SQL reste fermée, le reste de l'application n'est pas touché. Sans
+l'URL, les outils SQL sont masqués ; sans le provisionnement, la lecture répond 503. Entre la
+migration et le démarrage de la nouvelle API, elle est aussi indisponible.
+
+**Retour arrière** : l'ancienne image refuse de lire tant que le rôle voit les nouvelles vues
+(503) ; rien d'autre n'en dépend. Détail et dépannage : [RUNBOOK.md](RUNBOOK.md), « Activer la
+lecture SQL de l'assistant ».
+
 ## Sauvegarde et restauration
 
 ### Ce que produit `backup.sh` (non éprouvé)
@@ -2228,6 +2263,11 @@ l'horodatage de la paire de fichiers choisie.
    dump ramené de la copie hors serveur peut avoir plus de 24 heures), lancer
    `./infra/scripts/backup.sh prod` sur la base restaurée juste avant. Non
    éprouvé.
+
+   Le dump ne garde pas les droits : si la lecture SQL de l'assistant est activée, rejouer
+   `provision-assistant-reader.sql` (voir
+   [Couche de lecture de l'assistant](#couche-de-lecture-de-lassistant-vues-assistant_read)).
+   D'ici là, elle reste fermée.
 
 8. **Constater** : connexion, quelques agences et documents ouverts, tests de
    fumée du script au vert. Après plusieurs jours sans incident, supprimer

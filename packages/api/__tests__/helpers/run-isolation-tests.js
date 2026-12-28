@@ -39,6 +39,8 @@ const env = {
   ...process.env,
   DATABASE_URL: testDatabaseUrl,
   TEST_DATABASE_URL: testDatabaseUrl,
+  // Les dates sont enregistrees en UTC et l'application compare en jour local : meme fuseau que les serveurs.
+  TZ: 'UTC',
   // PptxGenJS charge les modules natifs via import() dans son entrée CommonJS.
   NODE_OPTIONS: [process.env.NODE_OPTIONS, '--experimental-vm-modules'].filter(Boolean).join(' ')
 };
@@ -54,6 +56,11 @@ const groups = [
     name: 'isolation et lectures sur base reelle',
     files: [
       'isolation.test.ts',
+      // Après isolation.test.ts : remplace les vues de la migration par celles du registre.
+      'isolation-assistant-views.test.ts',
+      // Chacune sur sa copie jetable de la base, creee puis supprimee par le test.
+      'isolation-assistant-registry.test.ts',
+      'assistant-amounts.test.ts',
       'isolation-syndic-lot.test.ts',
       'isolation-tenant-roles.test.ts',
       'external-access.db.test.ts',
