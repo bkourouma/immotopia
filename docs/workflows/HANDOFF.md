@@ -25,6 +25,14 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Pièges** — `node_modules` du checkout principal périmé (zod 3) : `npm ci` dans le worktree. `fake-prisma` n'applique pas les filtres `where` imbriqués dans un `select`.
 
+## Compte du locataire contre-passé à la suppression du bail — `fix/suppression-bail-compte-locataire` (2026-12-28)
+
+**Fait** — Anomalie confirmée par un test : `deleteLease` supprimait un bail à échéance facturée et impayée en laissant le locataire débiteur (et le 411 / 7083 / 7088 de la gestion directe). `contrePasserEcheancesDuBailTx` (`rental-installment-service.ts`), commune à `deleteLease` et `deleteAllInstallments`, contre-passe loyer, révisions, pénalités et part des associés dans la transaction, avant la suppression. Aucune migration. Branche empilée sur `fix/ventilation-associes-resiliation` (PR #309).
+
+**Reste** — Fusionner #309 d'abord, puis cette PR (par l'utilisateur) ; rien n'est déployé. Baux déjà supprimés non corrigés : requête de constat en lecture seule dans la PR, jamais jouée. Non vérifié sur PostgreSQL ni à l'écran.
+
+**Pièges** — La contre-passation doit précéder la suppression du bail : `syncDirectRenterMovementEntryTx` relit le bail, et le mouvement le référence. Frais de rejet de prélèvement : la ligne de remise (`onDelete: Restrict`) empêche déjà de supprimer le bail, qui répond 409. `orch/2026-12-14-fin-de-bail` n'ajoute que `assertLeaseWritable` en tête des deux fonctions.
+
 ## Part des associés contre-passée avec l'échéance — `fix/ventilation-associes-resiliation` (2026-12-28)
 
 **Fait** — Anomalie confirmée : un loyer ventilé entre associés puis annulé (résiliation), recalculé (révision, fiche du bail, prorata, renouvellement) ou supprimé (échéances, bail) laissait l'agence débitrice des associés. `finance/partnerships.ts` : `reversePartnerDistributionsTx` (contre-écriture `VOID`) et `adjustPartnerDistributionsTx` (écart `ADJUSTMENT`, pièce `<ventilation>:<motif>`), appelées dans la transaction de chaque geste. Relevé d'associé : une contre-écriture n'est plus comptée « déjà reversé ». Retrait d'un associé refusé si son compte n'est pas soldé. Aucune migration.
