@@ -1,6 +1,7 @@
 import type { AssistantLanguage } from '../../i18n';
 import type { CopilotToolDefinition, CopilotToolName } from './contracts';
 import { ALL_TOOLS } from './tools/registry';
+import { DATA_QUERY_PROMPT } from './data-layer/prompt';
 
 /**
  * Invite système d'ImmoCopilot. Stable : le même texte pour une langue et un
@@ -109,6 +110,8 @@ const TOOL_CAPABILITIES: Record<CopilotToolName, { group: string; text: string }
   list_property_documents: { group: 'documents', text: 'des documents' },
   propose_rental_document: { group: 'receipts', text: 'des quittances de loyer ou des relevés de compte' },
   show_artifact: { group: 'artifacts', text: "des tableaux, graphiques ou synthèses dans le panneau d'affichage" },
+  describe_data: { group: 'data', text: 'les autres données de l’agence que tes droits permettent de lire' },
+  query_data: { group: 'data', text: 'les autres données de l’agence que tes droits permettent de lire' },
   list_datasets: { group: 'datasets', text: 'les jeux métier disponibles à l’analyse' },
   list_capabilities: { group: 'gateway', text: "d'autres données consultables de l'application" },
   call_read: { group: 'gateway', text: "d'autres données consultables de l'application" },
@@ -278,6 +281,7 @@ export function buildSystemPrompt(
     '',
     'Règles impératives :',
     ...rules,
+    ...(tools.some(tool => tool.name === 'query_data') ? ['', DATA_QUERY_PROMPT] : []),
     '',
     `Style : Markdown simple (paragraphes courts, listes à puces, gras). Pas de tableau dans le texte du chat${canShow ? ' (utilise show_artifact)' : ''}, pas de lien, pas d'image, pas de HTML. Les cartes de résultats (${cards.join(', ')}) s'affichent déjà dans l'interface : ne recopie pas leur contenu en détail, résume et guide.`
   ].join('\n');

@@ -109,11 +109,11 @@ describe('sanitizeArtifact', () => {
 
   it('tronque aux limites de l’API et nettoie les cellules', () => {
     const columns = Array.from({ length: 30 }, (_, i) => ({ key: `c${i}`, label: `C${i}` }));
-    const rows = Array.from({ length: 600 }, (_, i) => ({ c0: i, c1: { x: 1 } as unknown as string }));
+    const rows = Array.from({ length: 1100 }, (_, i) => ({ c0: i, c1: { x: 1 } as unknown as string }));
     const table = sanitizeArtifact({ kind: 'table', id: 't', title: 'T', columns, rows });
     if (table?.kind !== 'table') throw new Error('table attendue');
     expect(table.columns).toHaveLength(20);
-    expect(table.rows).toHaveLength(500);
+    expect(table.rows).toHaveLength(1000);
     expect(table.truncated).toBe(true);
     expect(table.rows[0].c1).toBeNull();
 

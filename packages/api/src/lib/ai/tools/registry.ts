@@ -37,6 +37,8 @@ import { reservedPropertiesTool } from './reserved-properties';
 import { saleCommitmentsTool } from './sale-commitments';
 import { rentalReceiptsSqlTool, rentalInstallmentsSqlTool } from './rental-sql';
 import { rentalDueComparisonTool, rentalMonthlyReviewTool } from './rental-monthly-review';
+import { describeDataTool } from './describe-data';
+import { queryDataTool } from './query-data';
 
 /**
  * Registre des outils exposés au LLM. L'exécution d'un document
@@ -93,7 +95,9 @@ export const ALL_TOOLS: readonly CopilotToolDefinition[] = [
   planWriteTool,
   proposeFollowUpTool,
   prepareBudgetAlertTool,
-  ...rentalAlertTools
+  ...rentalAlertTools,
+  describeDataTool,
+  queryDataTool
 ] as readonly CopilotToolDefinition[];
 
 export type ToolFeature = CopilotToolDefinition['feature'];
@@ -111,7 +115,9 @@ export function toolsForUser(
   const features = entitlements ? new Set<ToolFeature>(entitlements as Iterable<ToolFeature>) : null;
   return ALL_TOOLS.filter(
     tool =>
-      owned.has(tool.requiredPermission) &&
+      (tool.anyOfPermissions
+        ? tool.anyOfPermissions.some(permission => owned.has(permission))
+        : owned.has(tool.requiredPermission)) &&
       (tool.additionalPermissions ?? []).every(permission => owned.has(permission)) &&
       (!features || features.has(tool.feature))
   );
@@ -123,5 +129,11 @@ export function findTool(tools: readonly CopilotToolDefinition[], name: string):
 
 /** Spécifications neutres transmises au fournisseur LLM. */
 export function toLlmToolSpecs(tools: readonly CopilotToolDefinition[]): LlmToolSpec[] {
-  return tools.map(tool => ({ name: tool.name, description: tool.description, inputSchema: tool.jsonSchema }));
+  // Avec query_data, les deux anciens outils SQL restent exécutables (rejeu) mais ne sont plus proposés.
+  const replaced = tools.some(tool => tool.name === 'query_data')
+    ? new Set<CopilotToolName>(['rental_receipts_sql', 'rental_installments_sql'])
+    : new Set<CopilotToolName>();
+  return tools
+    .filter(tool => !replaced.has(tool.name))
+    .map(tool => ({ name: tool.name, description: tool.description, inputSchema: tool.jsonSchema }));
 }

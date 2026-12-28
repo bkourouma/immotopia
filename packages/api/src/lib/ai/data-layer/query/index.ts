@@ -1,0 +1,140 @@
+import { Prisma } from '@prisma/client';
+import { t } from '../../../../i18n';
+import { BadRequestError } from '../../../../middleware/error-middleware';
+import { dataRegistry } from '../registry';
+import { parseSelect } from './ast';
+import { capped, sent, type Sent } from './output';
+import { refuse } from './refusal';
+import { compileSelect, type Environment, type Output, type Plan } from './select';
+import {
+  QUERY_MAX_CURRENCIES,
+  QUERY_MAX_ROWS,
+  type CompiledColumn,
+  type CompiledDataQuery,
+  type CompiledRecordLink,
+  type CompileOptions
+} from './types';
+import { ident, isRatio, sharedIn } from './values';
+
+/**
+ * Compilateur de requêtes de la couche de données. Rôle de chaque fichier :
+ *
+ * - `scan.ts`        : jetons, bornes et constructions écartées avant l'analyse ;
+ * - `ast.ts`         : analyse, propriétés permises de chaque nœud ;
+ * - `scope.ts`       : sources, égalités prouvées, lignes répétées par une jointure ;
+ * - `expressions.ts` : valeurs (colonnes, calculs, fonctions, agrégats) ;
+ * - `conditions.ts`  : conditions de WHERE, ON, HAVING et FILTER ;
+ * - `select.ts`      : un SELECT entier, sous-requêtes comprises ;
+ * - `output.ts`      : taille de ce qui sort de la base.
+ *
+ * Le SQL ne contient que des mots écrits dans ces fichiers, des noms du registre
+ * et des alias au format strict ; toute valeur de la requête est liée.
+ */
+
+function columnOf({ key, label, value, currencyKey, currencyCode }: Output): CompiledColumn {
+  return {
+    key,
+    label,
+    type: value.type as CompiledColumn['type'],
+    ...(value.type === 'enum' && value.values ? { values: value.values } : {}),
+    ...(currencyKey ? { currencyKey } : {}),
+    ...(currencyCode ? { currencyCode } : {})
+  };
+}
+
+/** Un lien par vue de la liste qui a une fiche, porté par sa première colonne lisible. */
+function linksOf(plan: Plan): { links: CompiledRecordLink[]; hidden: (Sent & { sql: Prisma.Sql })[] } {
+  const links: CompiledRecordLink[] = [];
+  const hidden: (Sent & { sql: Prisma.Sql })[] = [];
+  if (!plan.isList) return { links, hidden };
+  plan.entities.forEach((entity, index) => {
+    if (!entity?.recordPath) return;
+    const shown = plan.outputs.filter(({ value }) => value.column?.source === index && !value.column.isCurrencyCode);
+    const texts = shown.filter(({ value }) => value.type === 'string');
+    const carrier = texts.find(({ value }) => !/(^|_)id$/.test(value.column?.name ?? '')) ?? texts[0] ?? shown[0];
+    if (!carrier) return;
+    const source = plan.scope.sources[index];
+    const params: Record<string, string> = {};
+    const read: typeof hidden = [];
+    for (const [, name] of entity.recordPath.matchAll(/\{([a-z0-9_]+)\}/g)) {
+      const column = source.columns.get(name);
+      if (!column) return;
+      const key = `__link${index}_${name}`;
+      if (Object.values(params).includes(key)) continue;
+      params[name] = key;
+      read.push({ key, type: column.type, sql: Prisma.sql`${ident(source.alias)}.${ident(name)} AS ${ident(key)}` });
+    }
+    hidden.push(...read);
+    links.push({ columnKey: carrier.key, recordPath: entity.recordPath, params });
+  });
+  return { links, hidden };
+}
+
+/** Totaux d'une liste : seulement les montants d'une même colonne de devise, sans double compte possible. */
+function summaryOf(plan: Plan): Pick<CompiledDataQuery, 'summarySql' | 'summaryColumns'> {
+  const amounts = plan.isAggregated
+    ? []
+    : plan.outputs.filter(
+        ({ value, additive, currencyKey }) =>
+          value.type === 'currency' && additive && currencyKey && !isRatio(value) && !sharedIn(value)
+      );
+  const currencyKey = amounts[0]?.currencyKey;
+  if (!currencyKey) return { summaryColumns: [] };
+  const summed = amounts.filter(output => output.currencyKey === currencyKey);
+  const currency = capped('r', { key: currencyKey, type: 'string' });
+  const totals = summed.map(
+    ({ key }) => Prisma.sql`pg_catalog.sum("r".${ident(key)})::numeric(38,10) AS ${ident(key)}`
+  );
+  const limit = Prisma.raw(String(QUERY_MAX_CURRENCIES + 1));
+  return {
+    summarySql: Prisma.sql`SELECT ${currency} AS "currency", ${Prisma.join(totals)} FROM (${plan.body()}) AS "r" GROUP BY ${currency} ORDER BY ${currency} LIMIT ${limit}`,
+    summaryColumns: summed.map(({ key, label }) => ({ key, label, type: 'currency' as const }))
+  };
+}
+
+/** Une vue à lignes réservées, lue sans le droit qui les ouvre toutes : le dire, sans dire s'il en manque. */
+function rowNotices(env: Environment): string[] {
+  return [...env.views.values()]
+    .filter(({ rowRestriction }) => rowRestriction && !env.access.permissions.has(rowRestriction.permission))
+    .map(({ label }) =>
+      t('« {{view}} » : certaines lignes peuvent être absentes de ce résultat, selon vos droits.', { view: t(label) })
+    );
+}
+
+function compile(source: string, { access, registry = dataRegistry }: CompileOptions): CompiledDataQuery {
+  const env: Environment = {
+    access,
+    registry,
+    views: new Map(),
+    notices: new Set(),
+    sources: 0,
+    subqueries: 0,
+    budget: { operators: 0, searches: 0 }
+  };
+  const plan = compileSelect(parseSelect(source), env);
+  const { links, hidden } = linksOf(plan);
+  const rowLimit = plan.limit ?? QUERY_MAX_ROWS;
+  const offset = plan.offset ? Prisma.sql` OFFSET ${plan.offset}::integer` : Prisma.empty;
+  const rows = Prisma.sql`${plan.body(hidden.map(({ sql }) => sql))}${plan.order} LIMIT ${rowLimit + 1}::integer${offset}`;
+  const columns = plan.outputs.map(columnOf);
+  return {
+    sql: sent(rows, [...columns, ...hidden]),
+    countSql: Prisma.sql`SELECT pg_catalog.count(*) AS "total" FROM (${plan.body()}) AS "r"`,
+    ...summaryOf(plan),
+    columns,
+    links,
+    rowLimit,
+    views: [...env.views.values()],
+    notices: [...env.notices, ...rowNotices(env)]
+  };
+}
+
+export function compileDataQuery(source: string, options: CompileOptions): CompiledDataQuery {
+  try {
+    return compile(source, options);
+  } catch (error) {
+    if (error instanceof BadRequestError) throw error;
+    // Un défaut interne ferme la porte sans rien révéler de sa cause.
+    return refuse(t('Requête non comprise : simplifie-la.'));
+  }
+}

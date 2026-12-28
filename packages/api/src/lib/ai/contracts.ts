@@ -85,6 +85,8 @@ export type CopilotToolName =
   | 'show_artifact'
   | 'list_capabilities'
   | 'list_datasets'
+  | 'describe_data'
+  | 'query_data'
   | 'call_read'
   | 'plan_write'
   | 'propose_follow_up'
@@ -483,7 +485,12 @@ export type BaseAnalysisQuery =
   | { tool: 'sale_commitments'; programId?: string; signedFrom?: string; signedTo?: string; onlyOverdue?: boolean }
   | { tool: 'rental_receipts_sql' | 'rental_installments_sql'; sql: string };
 
-export type AnalysisQuery = BaseAnalysisQuery | { tool: 'pivot_analysis'; source: BaseAnalysisQuery; input: unknown };
+/** Requête de la couche de données. Hors `BaseAnalysisQuery` : ce n'est pas un jeu du catalogue des analyses. */
+export type DataQuery = { tool: 'query_data'; sql: string; title: string; explanation: string };
+export type SourceAnalysisQuery = BaseAnalysisQuery | DataQuery;
+
+export type AnalysisQuery =
+  SourceAnalysisQuery | { tool: 'pivot_analysis'; source: SourceAnalysisQuery; input: unknown };
 
 export interface ArtifactProvenance {
   scope?: 'agency' | 'shared' | 'attachment';
@@ -722,6 +729,8 @@ export interface CopilotToolContext {
    * Mutable, propre à la requête.
    */
   seenLeaseIds: Set<string>;
+  /** Rejeu seulement : une attente de synchronisation propriétaires partagée (`owner-sync.ts`). */
+  ownerSyncShare?: { pending?: Promise<string | undefined> };
   analysisTables?: Map<string, Extract<CopilotArtifact, { kind: 'table' }>>;
   /**
    * En-têtes qui rejouent l'authentification de l'utilisateur du chat pour la
@@ -746,6 +755,8 @@ export interface CopilotToolDefinition<S extends z.ZodTypeAny = z.ZodTypeAny> {
   inputSchema: S;
   jsonSchema: Record<string, unknown>;
   requiredPermission: string;
+  /** Remplace `requiredPermission` : une seule de ces permissions suffit (outils de la couche de données). */
+  anyOfPermissions?: readonly string[];
   /** Permissions supplémentaires, toutes exigées (ex. voir le document généré pour le télécharger). */
   additionalPermissions?: readonly string[];
   feature: 'CORE' | 'RENTAL' | 'SYNDIC' | 'CONSTRUCTION' | 'CRM' | 'SALES' | 'PATRIMOINE';

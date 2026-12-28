@@ -1,4 +1,4 @@
-import { Workbook } from 'exceljs';
+import { Workbook, type Row, type Worksheet } from 'exceljs';
 import { currentAssistantLanguage, t } from '../../i18n';
 import { AppError } from '../../middleware/error-middleware';
 import {
@@ -7,15 +7,12 @@ import {
   artifactProvenanceLines,
   type ArtifactExportContext
 } from './artifact-pdf';
+import { neutralizeFormulaCell } from './artifact-formula-guard';
 import type { ArtifactCell, CopilotArtifact } from './contracts';
-
-function neutralize(value: ArtifactCell): ArtifactCell {
-  return typeof value === 'string' && /^[\s\uFEFF]*[=+\-@]/u.test(value) ? "'" + value : value;
-}
 
 function csvValue(value: ArtifactCell, separator: string): string {
   if (typeof value === 'number') return separator === ';' ? String(value).replace('.', ',') : String(value);
-  return '"' + String(neutralize(value) ?? '').replace(/"/g, '""') + '"';
+  return '"' + String(neutralizeFormulaCell(value) ?? '').replace(/"/g, '""') + '"';
 }
 
 export function buildArtifactCsv(
@@ -38,6 +35,11 @@ export function buildArtifactCsv(
   return Buffer.from('\uFEFF' + rows.map(row => row.map(value => csvValue(value, sep)).join(sep)).join('\r\n'), 'utf8');
 }
 
+/** Toute ligne de texte d'un classeur passe par la règle anti-formule ; les nombres restent des nombres. */
+function addSafeRow(sheet: Worksheet, values: ArtifactCell[]): Row {
+  return sheet.addRow(values.map(value => neutralizeFormulaCell(value)));
+}
+
 export async function buildArtifactXlsx(
   artifact: CopilotArtifact,
   context: ArtifactExportContext = { exportedAt: new Date() }
@@ -49,36 +51,38 @@ export async function buildArtifactXlsx(
   const sections = artifactExportSections(artifact);
   for (const [index, section] of sections.entries()) {
     const sheet = workbook.addWorksheet(String(index + 1), { views: [{ rightToLeft: rtl }] });
-    sheet.addRow([section.kind === 'grid' ? (section.title ?? artifact.title) : artifact.title]).font = { bold: true };
+    addSafeRow(sheet, [section.kind === 'grid' ? (section.title ?? artifact.title) : artifact.title]).font = {
+      bold: true
+    };
     if (section.kind === 'text') {
-      for (const line of section.text.split(/\r?\n/)) sheet.addRow([line]);
+      for (const line of section.text.split(/\r?\n/)) addSafeRow(sheet, [line]);
       sheet.getColumn(1).width = 85;
       continue;
     }
-    sheet.addRow(section.headers).font = { bold: true };
+    addSafeRow(sheet, section.headers).font = { bold: true };
     for (const [index, row] of section.rows.entries()) {
-      const entry = sheet.addRow(row);
+      const entry = addSafeRow(sheet, row);
       if (section.hasTotals && index === section.rows.length - 1) entry.font = { bold: true };
     }
     section.headers.forEach((header, col) => {
       sheet.getColumn(col + 1).width = Math.min(54, Math.max(18, header.length + 4));
     });
-    if (section.truncated) sheet.addRow([t('Résultat tronqué : seules les premières lignes sont affichées.')]);
-    for (const note of section.notes ?? []) sheet.addRow([note]);
+    if (section.truncated) addSafeRow(sheet, [t('Résultat tronqué : seules les premières lignes sont affichées.')]);
+    for (const note of section.notes ?? []) addSafeRow(sheet, [note]);
     if (section.provenance) {
       sheet.addRow([]);
-      for (const line of artifactProvenanceLines(section.provenance)) sheet.addRow([line]);
+      for (const line of artifactProvenanceLines(section.provenance)) addSafeRow(sheet, [line]);
     }
   }
   const provenance = workbook.addWorksheet(t('Provenance'), { views: [{ rightToLeft: rtl }] });
   provenance.getColumn(1).width = 85;
-  for (const line of artifactExportContextLines(context)) provenance.addRow([line]);
+  for (const line of artifactExportContextLines(context)) addSafeRow(provenance, [line]);
   const references = new Set(
     sections.flatMap(section =>
       section.kind === 'grid' && section.provenance ? artifactProvenanceLines(section.provenance) : []
     )
   );
   if (references.size) provenance.addRow([]);
-  for (const line of references) provenance.addRow([line]);
+  for (const line of references) addSafeRow(provenance, [line]);
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }

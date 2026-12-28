@@ -7,6 +7,7 @@ import { logger } from '../../utils/logger';
 import { getSubscriptionEnforcement } from '../subscription/enforcement';
 import { evaluateFeatureAccess } from '../subscription/feature-access';
 import type { CopilotToolDefinition } from './contracts';
+import { readableEntities, type DataAccess } from './data-layer/registry';
 import { toolsForUser, type ToolFeature } from './tools/registry';
 
 const TOOL_FEATURES: readonly ToolFeature[] = [
@@ -42,6 +43,43 @@ async function entitledFeatures(
   }
 }
 
+const DATA_TOOLS = new Set(['describe_data', 'query_data']);
+const SQL_TOOLS = new Set([...DATA_TOOLS, 'rental_receipts_sql', 'rental_installments_sql']);
+
+function dataAccess(
+  permissions: ReadonlySet<string>,
+  features: Awaited<ReturnType<typeof entitledFeatures>>
+): DataAccess {
+  return {
+    permissions,
+    features: features?.read ?? null,
+    ownAssetsOnly: features?.ownAssetsOnly ?? false
+  };
+}
+
+/**
+ * Droits de lecture de la couche de données, même règle que les outils.
+ * En mode `enforce`, des droits d'abonnement indisponibles refusent (503).
+ */
+export async function resolveDataAccess(tenantId: string, permissions: ReadonlySet<string>): Promise<DataAccess> {
+  return dataAccess(permissions, await entitledFeatures(tenantId, true));
+}
+
+/** Restriction de l'abonnement qui entre dans le périmètre des fils enregistrés. */
+export interface ScopeRestriction {
+  ownAssetsOnly: boolean;
+  closedModules: ToolFeature[];
+}
+
+/** En mode `enforce`, des droits d'abonnement indisponibles refusent (503). Hors `enforce`, aucune restriction. */
+export async function resolveScopeRestriction(tenantId: string): Promise<ScopeRestriction> {
+  const features = await entitledFeatures(tenantId, true);
+  return {
+    ownAssetsOnly: features?.ownAssetsOnly ?? false,
+    closedModules: features ? TOOL_FEATURES.filter(feature => !features.read.has(feature)) : []
+  };
+}
+
 /** Outils que cet utilisateur peut employer : permission détenue et module d'abonnement inclus. */
 export async function resolveAvailableTools(
   userId: string,
@@ -50,10 +88,14 @@ export async function resolveAvailableTools(
 ): Promise<{ permissions: Set<string>; tools: CopilotToolDefinition[]; unavailableFeatures: Set<ToolFeature> }> {
   const permissions = new Set(await getUserPermissions(userId, tenantId, { fresh: requireFreshScope }));
   const features = await entitledFeatures(tenantId, requireFreshScope);
+  // Données : au moins une vue lisible, et jamais sur des droits d'abonnement indisponibles.
+  const hasViews =
+    (!!features || getSubscriptionEnforcement() !== 'enforce') &&
+    readableEntities(dataAccess(permissions, features)).length > 0;
   // Une proposition prépare une écriture : elle exige l'accès en écriture au module.
   const tools = toolsForUser(permissions, features?.read).filter(tool => {
-    if (!env.AI_ASSISTANT_SQL_URL && (tool.name === 'rental_receipts_sql' || tool.name === 'rental_installments_sql'))
-      return false;
+    if (!env.AI_ASSISTANT_SQL_URL && SQL_TOOLS.has(tool.name)) return false;
+    if (DATA_TOOLS.has(tool.name) && !hasViews) return false;
     if (features?.ownAssetsOnly && THIRD_PARTY_TOOLS.has(tool.name)) return false;
     return tool.kind !== 'proposal' || !features || features.write.has(tool.feature);
   });

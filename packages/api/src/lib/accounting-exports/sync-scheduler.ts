@@ -22,6 +22,7 @@ interface TenantSyncState {
   running: Promise<void> | null;
   lastSuccessAt: number | null;
   lastFailureAt: number | null;
+  lastError: unknown;
   status: SyncMeta['status'];
 }
 
@@ -30,7 +31,7 @@ const states = new Map<string, TenantSyncState>();
 function stateOf(tenantId: string): TenantSyncState {
   let state = states.get(tenantId);
   if (!state) {
-    state = { running: null, lastSuccessAt: null, lastFailureAt: null, status: 'idle' };
+    state = { running: null, lastSuccessAt: null, lastFailureAt: null, lastError: undefined, status: 'idle' };
     states.set(tenantId, state);
   }
   return state;
@@ -48,6 +49,7 @@ function start(tenantId: string, state: TenantSyncState): Promise<void> {
       state.status = 'idle';
     } catch (error) {
       state.lastFailureAt = Date.now();
+      state.lastError = error;
       state.status = 'error';
       logger.error('Synchronisation des comptes propriétaires en échec', {
         tenantId,
@@ -80,12 +82,17 @@ export function requestBackgroundSync(tenantId: string): SyncMeta {
   return getSyncState(tenantId);
 }
 
-/** Exports : rejoint la synchronisation en cours, ou en lance une si l'état n'est pas frais ; rejette en cas d'échec. */
+/**
+ * Exports : rejoint la synchronisation en cours, ou en lance une si l'état n'est pas frais ; rejette en cas d'échec.
+ * Après un échec récent, aucun nouvel essai : rejette tout de suite avec la même erreur, pour que des appels
+ * répétés ne relancent pas une synchronisation longue. `forceSync` reste le moyen de réessayer.
+ */
 export async function awaitFreshSync(tenantId: string): Promise<SyncMeta> {
   const state = stateOf(tenantId);
   if (state.running) {
     await state.running;
   } else if (!isFresh(state.lastSuccessAt)) {
+    if (isFresh(state.lastFailureAt)) throw state.lastError;
     await start(tenantId, state);
   }
   return getSyncState(tenantId);
