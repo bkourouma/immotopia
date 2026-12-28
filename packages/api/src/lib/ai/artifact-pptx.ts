@@ -8,6 +8,7 @@ import {
   artifactExportContextLines,
   artifactExportSections,
   artifactProvenanceLines,
+  exportLimitedMessage,
   type ArtifactExportContext
 } from './artifact-pdf';
 
@@ -24,8 +25,10 @@ export async function buildArtifactPowerPoint(
   const align = rtl ? 'right' : 'left';
 
   let slideCount = 0;
+  const maxSlides = 150;
   function slide(title: string) {
-    if (++slideCount > 150) throw new AppError(t('Ce résultat est trop volumineux pour un export PowerPoint.'), 413);
+    if (++slideCount > maxSlides)
+      throw new AppError(t('Ce résultat est trop volumineux pour un export PowerPoint.'), 413);
     const page = pptx.addSlide();
     page.addText(title, {
       x: 0.5,
@@ -215,34 +218,61 @@ export async function buildArtifactPowerPoint(
         });
     } else narrative(artifact.title, t('Aucune valeur numérique à tracer.'));
   }
-  for (const section of artifactExportSections(artifact)) {
+  const sections = artifactExportSections(artifact);
+  let remainingGrids = sections.filter(section => section.kind === 'grid').length;
+  for (const section of sections) {
     if (section.kind === 'text') {
       narrative(artifact.title, section.text);
       continue;
     }
     const title = section.title ?? artifact.title;
-    for (const columns of artifactColumnGroups(section.headers.length, section.dimensionColumns)) {
+    const notes = [
+      ...(section.notes ?? []),
+      ...(section.provenance ? artifactProvenanceLines(section.provenance) : [])
+    ];
+    if (section.truncated) notes.unshift(t('Résultat tronqué : seules les premières lignes sont affichées.'));
+    const groups = artifactColumnGroups(section.headers.length, section.dimensionColumns);
+    // Au-delà du plafond de diapositives, seules les premières lignes sont
+    // gardées (la ligne des totaux reste) et la mention le dit.
+    const total = section.hasTotals && section.rows.length ? section.rows.length - 1 : section.rows.length;
+    const notesSlides = Math.ceil(notes.join('\n').length / 1250) + 2;
+    const share = Math.floor((maxSlides - slideCount - notesSlides) / remainingGrids--);
+    const linesPerGroup = Math.max(1, Math.floor(share / Math.max(1, groups.length))) * 18;
+    const cellParts = (value: unknown, maxChars: number) => {
+      const chars = Array.from(
+        String(value ?? '—')
+          .replace(/\s+/g, ' ')
+          .trim()
+      );
+      const parts: string[] = [];
+      for (let start = 0; start < chars.length; start += maxChars) {
+        parts.push(chars.slice(start, start + maxChars).join(''));
+      }
+      return parts;
+    };
+    const shown = groups.reduce((kept, columns) => {
+      const maxChars = Math.floor(96 / columns.length);
+      const height = (index: number) =>
+        Math.max(1, ...columns.map(column => cellParts(section.rows[index][column], maxChars).length));
+      let used = total < section.rows.length ? height(total) : 0;
+      let count = 0;
+      while (count < kept && used + height(count) <= linesPerGroup) used += height(count++);
+      return count;
+    }, total);
+    const keptRows = [...section.rows.slice(0, shown), ...section.rows.slice(total)];
+    if (shown < total) notes.unshift(t(exportLimitedMessage, { shown, total }));
+    for (const columns of groups) {
       const order = rtl ? [...columns].reverse() : columns;
       const headers = order.map(index => ({
         text: section.headers[index],
         options: { bold: true, fill: { color: 'E9EFF5' }, color: '19334F' }
       }));
       const maxChars = Math.floor(96 / columns.length);
-      const rows = section.rows.flatMap((row, index) => {
-        const total = !!section.hasTotals && index === section.rows.length - 1;
-        const chunks = order.map(index => {
-          const value = String(row[index] ?? '—')
-            .replace(/\s+/g, ' ')
-            .trim();
-          const chars = Array.from(value);
-          const parts: string[] = [];
-          for (let start = 0; start < chars.length; start += maxChars) {
-            parts.push(chars.slice(start, start + maxChars).join(''));
-          }
-          return parts;
-        });
+      const rows = keptRows.flatMap((row, index) => {
+        const isTotal = !!section.hasTotals && index === keptRows.length - 1;
+        const chunks = order.map(index => cellParts(row[index], maxChars));
         return Array.from({ length: Math.max(1, ...chunks.map(parts => parts.length)) }, (_, line) =>
-          chunks.map(parts => ({ text: parts[line] ?? '', ...(total ? { options: { bold: true } } : {}) }))
+          chunks.map(parts => ({ text: parts[line] ?? '', ...(isTotal ? { options: { bold: true } } : {}) }))
         );
       });
       for (let start = 0; start < Math.max(1, rows.length); start += 18) {
@@ -260,11 +290,6 @@ export async function buildArtifactPowerPoint(
         });
       }
     }
-    const notes = [
-      ...(section.notes ?? []),
-      ...(section.provenance ? artifactProvenanceLines(section.provenance) : [])
-    ];
-    if (section.truncated) notes.unshift(t('Résultat tronqué : seules les premières lignes sont affichées.'));
     if (notes.length) narrative(t('Source des données'), notes.join('\n'));
   }
 

@@ -1,13 +1,7 @@
 import type { CopilotArtifact } from '../types/copilot';
 import { t } from '../i18n/t';
-import {
-  artifactScopeLabels,
-  csvSeparator,
-  exportableTable,
-  neutralizeFormula,
-  safeFilename,
-  toCsv
-} from './copilot-artifact';
+import { artifactScopeLabels, csvSeparator, exportableTable, safeFilename } from './copilot-artifact';
+import { neutralizeFormulaCell, toGuardedCsv } from './copilot-formula-guard';
 import { saveBlob } from './save-blob';
 
 /**
@@ -28,6 +22,12 @@ function provenanceRows(artifact: CopilotArtifact, translate: typeof t): string[
   if (artifact.kind === 'markdown' || artifact.kind === 'document') return [];
   const notices =
     artifact.kind === 'chart' ? (artifact.notices ?? []).map(notice => [translate('Information'), notice]) : [];
+  if (artifact.kind === 'table' && artifact.truncated) {
+    notices.push([
+      translate('Information'),
+      translate('Résultat tronqué : seules les premières lignes sont affichées.')
+    ]);
+  }
   const provenance = artifact.provenance;
   if (!provenance) return notices;
   return [
@@ -50,11 +50,11 @@ export function downloadCsv(artifact: CopilotArtifact, settings?: ExportLocale):
   if (!data) return;
   const meta = provenanceRows(artifact, translate);
   const separator = csvSeparator(settings?.locale);
-  const main = toCsv(data.columns, data.rows, separator);
+  const main = toGuardedCsv(data.columns, data.rows, separator);
   const csv = meta.length
     ? main +
       '\r\n\r\n' +
-      toCsv(
+      toGuardedCsv(
         [
           { key: 'key', label: translate('Provenance') },
           { key: 'value', label: translate('Valeur') }
@@ -75,15 +75,10 @@ export async function downloadXlsx(artifact: CopilotArtifact, settings?: ExportL
   const workbook = new ExcelJS.Workbook();
   const options = { views: [{ rightToLeft: settings?.rtl ?? false }] };
   const sheet = workbook.addWorksheet(safeFilename(artifact.title, translate('Feuille1')).slice(0, 31), options);
-  sheet.addRow(data.columns.map(c => neutralizeFormula(c.label)));
+  sheet.addRow(data.columns.map(c => neutralizeFormulaCell(c.label)));
   sheet.getRow(1).font = { bold: true };
   for (const row of data.rows) {
-    sheet.addRow(
-      data.columns.map(c => {
-        const v = row[c.key] ?? null;
-        return typeof v === 'string' ? neutralizeFormula(v) : v;
-      })
-    );
+    sheet.addRow(data.columns.map(c => neutralizeFormulaCell(row[c.key] ?? null)));
   }
   data.columns.forEach((c, i) => {
     sheet.getColumn(i + 1).width = Math.min(Math.max(c.label.length + 2, 12), 50);
@@ -91,7 +86,7 @@ export async function downloadXlsx(artifact: CopilotArtifact, settings?: ExportL
   const meta = provenanceRows(artifact, translate);
   if (meta.length) {
     const provenance = workbook.addWorksheet(translate('Provenance'), options);
-    for (const row of meta) provenance.addRow(row.map(neutralizeFormula));
+    for (const row of meta) provenance.addRow(row.map(neutralizeFormulaCell));
     provenance.getColumn(1).width = 25;
     provenance.getColumn(2).width = 70;
   }
@@ -109,7 +104,10 @@ export function downloadMarkdown(artifact: CopilotArtifact, settings?: ExportLoc
           ...artifact.blocks.flatMap(block => {
             if (block.kind === 'text') return [block.content];
             const { table } = block;
-            const code = toCsv(table.columns, table.rows, csvSeparator(settings?.locale)).replace(/```/g, '` ` `');
+            const code = toGuardedCsv(table.columns, table.rows, csvSeparator(settings?.locale)).replace(
+              /```/g,
+              '` ` `'
+            );
             return [
               `## ${table.title}`,
               '```csv\n' + code + '\n```',
