@@ -5,7 +5,7 @@ import { RentalInstallmentStatus, RentalLeaseStatus, ThirdPartyMovementType } fr
 import { buildInstallmentForPeriod } from '../lib/finance/installment-builder';
 import { appendThirdPartyMovementTx, getOrCreateTenantAccountTx } from '../lib/finance/ledger';
 import { roundMoney } from '../lib/finance/money';
-import { reversePartnerDistributionsTx } from '../lib/finance/partnerships';
+import { distributeInstallmentToPartnersOrThrowTx, reversePartnerDistributionsTx } from '../lib/finance/partnerships';
 import type { FinanceSourceType } from '../lib/finance/types';
 import { computeInstallmentStatus, startOfDay, type InstallmentForStatus } from '../lib/finance/installment-status';
 import { listBillingPeriods } from '../lib/rental/installment-periods';
@@ -119,15 +119,18 @@ export async function compteLocataireTx(
  * Compte de tiers du locataire principal d'un bail. Renvoie `null` si le bail
  * n'existe pas ou n'appartient pas au tenant : il n'y a alors aucune créance à
  * inscrire, et l'isolation multi-tenant est vérifiée ici comme ailleurs.
+ *
+ * `bienEnAssociation` : le bien loué, seulement s'il appartient à une
+ * association. Lu ici pour que l'émission des autres n'ait rien à chercher.
  */
 export async function compteLocataireDuBailTx(
   tx: PrismaTransactionClient,
   tenantId: string,
   leaseId: string
-): Promise<{ accountId: string; tenantClientId: string } | null> {
+): Promise<{ accountId: string; tenantClientId: string; bienEnAssociation: string | null } | null> {
   const bail = await tx.rentalLease.findFirst({
     where: { id: leaseId, tenant_id: tenantId },
-    select: { primary_renter_client_id: true }
+    select: { primary_renter_client_id: true, property_id: true, property: { select: { partnershipId: true } } }
   });
 
   if (!bail) {
@@ -136,7 +139,8 @@ export async function compteLocataireDuBailTx(
 
   return {
     accountId: await compteLocataireTx(tx, tenantId, bail.primary_renter_client_id),
-    tenantClientId: bail.primary_renter_client_id
+    tenantClientId: bail.primary_renter_client_id,
+    bienEnAssociation: bail.property?.partnershipId ? bail.property_id : null
   };
 }
 
@@ -290,6 +294,12 @@ export async function remettrePenaliteTx(
  * L'idempotence du grand livre rend ces appels répétés sans effet : la clé
  * `(RENTAL_INSTALLMENT, id, INSTALLMENT)` n'admet qu'un mouvement, celui-là
  * même que la campagne de facturation ou le rétro-remplissage auraient écrit.
+ *
+ * Quand l'échéance sort du Brouillon (`statutAvant`), elle est émise : la part
+ * des associés du bien naît dans la même transaction que la créance, comme dans
+ * la campagne, qui ne repassera pas sur une échéance déjà émise. Une échéance
+ * émise auparavant sans ventilation n'est pas rattrapée ici : un simple
+ * règlement ne doit pas créditer après coup des associés entrés depuis.
  */
 export async function inscrireEcheanceFactureeTx(
   tx: PrismaTransactionClient,
@@ -304,7 +314,8 @@ export async function inscrireEcheanceFactureeTx(
     amount_rent: unknown;
     amount_service: unknown;
     amount_other_fees: unknown;
-  }
+  },
+  statutAvant: RentalInstallmentStatus
 ) {
   if (installment.status === RentalInstallmentStatus.DRAFT || installment.status === RentalInstallmentStatus.CANCELED) {
     return null;
@@ -316,18 +327,31 @@ export async function inscrireEcheanceFactureeTx(
   }
 
   const periode = libellePeriodeEcheance(installment.period_year, installment.period_month);
+  const montant = montantFactureEcheance(installment);
 
-  return appendThirdPartyMovementTx(tx, {
+  const mouvement = await appendThirdPartyMovementTx(tx, {
     accountId: compte.accountId,
     tenantId,
     type: ThirdPartyMovementType.INSTALLMENT,
-    billed: montantFactureEcheance(installment),
+    billed: montant,
     label: periode ? `Loyer ${periode}` : 'Loyer',
     sourceType: 'RENTAL_INSTALLMENT',
     sourceId: installment.id,
     leaseId: installment.lease_id,
     movementDate: installment.due_date
   });
+
+  if (statutAvant === RentalInstallmentStatus.DRAFT && compte.bienEnAssociation && montant > 0) {
+    await distributeInstallmentToPartnersOrThrowTx(tx, tenantId, {
+      rentalInstallmentId: installment.id,
+      propertyId: compte.bienEnAssociation,
+      amount: montant,
+      periodYear: installment.period_year,
+      periodMonth: installment.period_month
+    });
+  }
+
+  return mouvement;
 }
 
 /**
@@ -741,7 +765,7 @@ export async function updateInstallmentStatus(tenantId: string, installmentId: s
         data: { status: newStatus }
       });
 
-      await inscrireEcheanceFactureeTx(tx, tenantId, updated);
+      await inscrireEcheanceFactureeTx(tx, tenantId, updated, installment.status);
 
       return updated;
     });
@@ -807,7 +831,7 @@ export async function recalculateInstallmentStatuses(tenantId: string, leaseId: 
           data: { status: newStatus }
         });
 
-        await inscrireEcheanceFactureeTx(tx, tenantId, updated);
+        await inscrireEcheanceFactureeTx(tx, tenantId, updated, installment.status);
       });
       updatedCount++;
     }
@@ -864,7 +888,12 @@ export async function markOverdueInstallments(
           if (count === 0) {
             return false;
           }
-          await inscrireEcheanceFactureeTx(tx, installment.tenant_id, { ...installment, status: newStatus });
+          await inscrireEcheanceFactureeTx(
+            tx,
+            installment.tenant_id,
+            { ...installment, status: newStatus },
+            installment.status
+          );
           return true;
         });
 

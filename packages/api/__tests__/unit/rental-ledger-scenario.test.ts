@@ -70,7 +70,7 @@ async function encaisser(paymentId: string, allocationId: string, montant: numbe
     payment: { id: paymentId, amount: montant, method: 'CASH', lease_id: 'lease-1' },
     dejaAffecte: 0
   });
-  await inscrireEcheanceFactureeTx(tx as any, TENANT, echeanceRow as any);
+  await inscrireEcheanceFactureeTx(tx as any, TENANT, echeanceRow as any, 'DRAFT');
   await inscrireAllocationTx(tx as any, {
     tenantId: TENANT,
     accountId: 'acc-1',
@@ -96,7 +96,7 @@ describe('compte du locataire — scénario du bus (669 000 dus)', () => {
 
     await encaisser('pay-1', 'alloc-1', 480000, juillet);
     await encaisser('pay-2', 'alloc-2', 300000, aout);
-    await inscrireEcheanceFactureeTx(tx as any, TENANT, septembre as any);
+    await inscrireEcheanceFactureeTx(tx as any, TENANT, septembre as any, 'DRAFT');
     // Pénalité d'août (posée par le calcul des pénalités).
     await appendThirdPartyMovementTx(tx, {
       accountId: 'acc-1',
@@ -121,7 +121,7 @@ describe('compte du locataire — scénario du bus (669 000 dus)', () => {
   });
 
   it('une échéance Brouillon n’est pas débitée tant qu’elle n’est pas émise', async () => {
-    await inscrireEcheanceFactureeTx(tx as any, TENANT, echeance(10, 'DRAFT') as any);
+    await inscrireEcheanceFactureeTx(tx as any, TENANT, echeance(10, 'DRAFT') as any, 'DRAFT');
     expect(movements).toHaveLength(0);
   });
 
@@ -132,7 +132,7 @@ describe('compte du locataire — scénario du bus (669 000 dus)', () => {
     const soldeAvant = solde();
 
     await encaisser('pay-1', 'alloc-1', 480000, juillet);
-    await inscrireEcheanceFactureeTx(tx as any, TENANT, juillet as any);
+    await inscrireEcheanceFactureeTx(tx as any, TENANT, juillet as any, 'DRAFT');
 
     expect(movements).toHaveLength(avant);
     expect(solde()).toBe(soldeAvant);
