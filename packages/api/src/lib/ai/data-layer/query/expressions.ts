@@ -6,7 +6,7 @@ import { asType, interval, numberValue, parseInterval, textValue } from './liter
 import { refuse, shown } from './refusal';
 import { nodeOf, type Scope } from './scope';
 import { checkTotal, type Total } from './totals';
-import { ident, isConstant, plainColumns, type Value, type ValueType } from './values';
+import { averagedProduct, ident, isConstant, plainColumns, type Value, type ValueType } from './values';
 
 /** Endroit de la requête : dit si un agrégat ou une sous-requête y a sa place. */
 export type Place = 'select' | 'having' | 'order' | 'where' | 'on' | 'group' | 'filter' | 'argument';
@@ -96,10 +96,13 @@ export type Grain = 'once' | 'repeated' | 'none';
 /**
  * Un seul terme répété suffit à gonfler un total. Exceptions : un taux répété
  * qui multiplie une valeur de ligne unique (montant × taux de la règle), et le
- * diviseur, qui ne s'additionne pas.
+ * diviseur, qui ne s'additionne pas. Quantité × prix unitaire : seule la
+ * quantité compte, elle ne doit pas être répétée.
  */
 export function grainOf(value: Value, scope: Scope): Grain {
   if (value.column) return value.column.clean && !scope.repeats(value.column.source) ? 'once' : 'repeated';
+  const product = averagedProduct(value);
+  if (product) return grainOf(product.additive, scope);
   const grains = value.parts.map(part => grainOf(part, scope));
   if (value.op === '/' && grains[0] !== 'none') return grains[0];
   const isRate = (part: Value, index: number) => part.type === 'number' && grains[index] === 'repeated';

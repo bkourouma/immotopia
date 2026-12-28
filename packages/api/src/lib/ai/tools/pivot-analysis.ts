@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { currentAssistantLanguage, t } from '../../../i18n';
 import { NotFoundError } from '../../../middleware/error-middleware';
 import type { AnalysisTable, ArtifactCell, CopilotToolDefinition } from '../contracts';
+import { refusedTotal } from './column-totals';
 import { assertToolPermission, outcome } from './tool-utils';
 
 const key = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/);
@@ -203,6 +204,10 @@ export const pivotAnalysisTool: CopilotToolDefinition<typeof pivotInputSchema> =
       if (!column || (value.operation !== 'count' && column.type !== 'number' && column.type !== 'currency')) {
         return outcome({ error: 'UNKNOWN_MEASURE' });
       }
+      if (value.operation === 'sum' || value.operation === 'average') {
+        const message = refusedTotal(column, value.operation);
+        if (message) return outcome({ error: 'NOT_ADDITIVE', message });
+      }
       measures.push({ column, operation: value.operation });
     }
 
@@ -272,6 +277,8 @@ export const pivotAnalysisTool: CopilotToolDefinition<typeof pivotInputSchema> =
             !dimensions.includes('currency') && onlyCurrency && column.type === 'currency' && operation !== 'count'
               ? ` (${onlyCurrency})`
               : '';
+          // Une moyenne ne s’additionne pas ; minimum et maximum gardent la règle de leur colonne.
+          const totals = operation === 'average' ? 'AVERAGE_ONLY' : operation === 'count' ? undefined : column.totals;
           return {
             columnKey,
             index,
@@ -279,7 +286,8 @@ export const pivotAnalysisTool: CopilotToolDefinition<typeof pivotInputSchema> =
             column: {
               key: outputKey,
               label: [...prefix, `${column.label} · ${labels[operation]}${unit}`].join(' / '),
-              type: operation === 'count' ? ('number' as const) : column.type
+              type: operation === 'count' ? ('number' as const) : column.type,
+              ...(totals ? { totals } : {})
             }
           };
         })
@@ -303,8 +311,8 @@ export const pivotAnalysisTool: CopilotToolDefinition<typeof pivotInputSchema> =
       title: input.title,
       columns: [
         ...input.rows.map(name => {
-          const { key, label, type } = byKey.get(name)!;
-          return { key, label, type };
+          const { key, label, type, totals } = byKey.get(name)!;
+          return { key, label, type, ...(totals ? { totals } : {}) };
         }),
         ...outputColumns.map(item => item.column)
       ],

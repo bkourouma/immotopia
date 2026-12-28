@@ -444,6 +444,36 @@ export async function seedAssistantUsage(db: PrismaClient, url: string): Promise
     ]
   });
 
+  // Écarts du dernier inventaire central : ciment (90 - 100) × 5 000 = -50 000, fer (43 - 40) × 12 000 = +36 000,
+  // soit -14 000. L’inventaire précédent et l’autre agence ne doivent pas compter.
+  const item = async (tenantId: string, reference: string) =>
+    (await db.stockItem.create({ data: { tenantId, reference, label: reference, unit: 'u' } })).id;
+  const cement = await item(tenantA, 'CIMENT');
+  const iron = await item(tenantA, 'FER');
+  const cementB = await item(tenantB, 'CIMENT');
+  const lineOf = async (
+    locationId: string,
+    day: string,
+    itemId: string,
+    expected: number,
+    counted: number,
+    unitCost: number
+  ) => ({
+    countId: (await db.stockCount.findFirstOrThrow({ where: { locationId, countedAt: on(day) } })).id,
+    itemId,
+    expectedQuantity: expected,
+    countedQuantity: counted,
+    unitCostAtValidation: unitCost
+  });
+  await db.stockCountLine.createMany({
+    data: [
+      await lineOf(central, '2025-09-01', cement, 100, 90, 5_000),
+      await lineOf(central, '2025-09-01', iron, 40, 43, 12_000),
+      await lineOf(central, '2025-03-01', cement, 10, 0, 5_000),
+      await lineOf(centralB, '2025-10-01', cementB, 500, 0, 9_000)
+    ]
+  });
+
   // Chantiers : le premier a trois relevés, les autres un seul.
   const site = async (tenantId: string, name: string, percents: number[]) => {
     const { id } = await db.constructionSite.create({
