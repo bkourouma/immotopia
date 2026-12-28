@@ -49,6 +49,8 @@ export interface CompiledColumn {
    * `NEVER` (ni somme ni moyenne). Absent : les deux sont justes.
    */
   totals?: 'AVERAGE_ONLY' | 'NEVER';
+  /** Avec `NEVER` : la colonne se totalise tant que ces colonnes du résultat ne varient pas. */
+  within?: string[];
   /** Montant : clé de la colonne qui porte sa devise. */
   currencyKey?: string;
   /** Montant dont un filtre fixe la devise : son code, même si aucune colonne ne la montre. */

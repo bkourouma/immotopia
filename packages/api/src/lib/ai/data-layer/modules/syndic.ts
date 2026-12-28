@@ -1,4 +1,4 @@
-import { averageOnly, noTotal } from '../types';
+import { averageOnly, noTotal, within } from '../types';
 import type { DataColumn, DataEntity, DataModule, DataRelation } from '../types';
 
 type Values = readonly { code: string; label: string }[];
@@ -238,7 +238,14 @@ const entities: DataEntity[] = [
       noTotal(count('fiscal_year', 'fiscalYear', 'Exercice')),
       count('total_lots', 'totalLots', 'Nombre de lots déclaré', 'Nombre de lots.'),
       count('total_buildings', 'totalBuildings', 'Nombre de bâtiments', 'Nombre de bâtiments.'),
-      count('total_general_shares', 'totalGeneralShares', 'Total des tantièmes généraux', 'Tantièmes, pas un montant.'),
+      averageOnly(
+        count(
+          'total_general_shares',
+          'totalGeneralShares',
+          'Total des tantièmes généraux',
+          'Tantièmes, pas un montant.'
+        )
+      ),
       text('property_id', 'propertyId', 'Identifiant du bien'),
       text('property_reference', 'property.internalReference', 'Référence du bien'),
       text('mandating_agency_id', 'mandatingAgencyId', 'Identifiant du mandant'),
@@ -299,8 +306,8 @@ const entities: DataEntity[] = [
         { code: 'COMMERCIAL', label: 'Local commercial' },
         { code: 'OTHER', label: 'Autre' }
       ]),
-      count('general_shares', 'generalShares', 'Tantièmes généraux'),
-      count('special_shares', 'specialShares', 'Tantièmes spéciaux'),
+      within(count('general_shares', 'generalShares', 'Tantièmes généraux'), ['syndicate_id']),
+      within(count('special_shares', 'specialShares', 'Tantièmes spéciaux'), ['syndicate_id']),
       text('property_id', 'propertyId', 'Identifiant du bien'),
       text('property_reference', 'property.internalReference', 'Référence du bien'),
       text('owner_contact_id', 'ownerContactId', 'Identifiant du propriétaire'),
@@ -460,6 +467,7 @@ const entities: DataEntity[] = [
   }),
   view({
     name: 'syndic_charge_call_batches',
+    totalFilters: ['status'],
     model: 'ChargeCallBatch',
     label: 'Campagnes d’appels de charges',
     description:
@@ -546,6 +554,7 @@ const entities: DataEntity[] = [
   }),
   view({
     name: 'syndic_charge_calls',
+    totalFilters: ['status'],
     model: 'ChargeCall',
     label: 'Appels de charges',
     description:
@@ -687,7 +696,7 @@ const entities: DataEntity[] = [
       text('period_label', 'periodLabel', 'Période'),
       day('period_start', 'periodStart', 'Début de période'),
       day('period_end', 'periodEnd', 'Fin de période'),
-      money('amount', 'amount', 'Montant'),
+      within(money('amount', 'amount', 'Montant'), ['kind']),
       moment('issued_at', 'issuedAt', 'Date d’émission'),
       moment('emailed_at', 'emailedAt', 'Date d’envoi par e-mail')
     ],
@@ -723,7 +732,7 @@ const entities: DataEntity[] = [
         { code: 'FIXED', label: 'Montant fixe' }
       ]),
       text('budget_id', 'budgetId', 'Identifiant du budget'),
-      money('fixed_amount', 'fixedAmount', 'Montant fixe'),
+      averageOnly(money('fixed_amount', 'fixedAmount', 'Montant fixe')),
       choice('allocation_method', 'allocationMethod', 'Répartition', ALLOCATION_METHODS),
       flag('include_annex_lots', 'includeAnnexLots', 'Lots annexes inclus'),
       day('start_date', 'startDate', 'Date de début'),
@@ -844,6 +853,7 @@ const entities: DataEntity[] = [
   }),
   view({
     name: 'syndic_penalties',
+    totalFilters: ['is_waived'],
     model: 'LatePaymentPenalty',
     label: 'Pénalités de retard de charges',
     description:
@@ -910,6 +920,7 @@ const entities: DataEntity[] = [
   }),
   view({
     name: 'syndic_online_payments',
+    totalFilters: ['status'],
     model: 'SyndicOnlineCheckout',
     label: 'Paiements de charges en ligne',
     description: 'Tentatives de paiement en ligne ; seules les réussies ont produit un paiement de charges.',
@@ -963,6 +974,7 @@ const entities: DataEntity[] = [
   }),
   view({
     name: 'syndic_payment_declarations',
+    totalFilters: ['status'],
     model: 'SyndicPaymentDeclaration',
     label: 'Paiements de charges déclarés',
     description:
@@ -1001,6 +1013,7 @@ const entities: DataEntity[] = [
   }),
   view({
     name: 'syndic_payment_declaration_lines',
+    totalFilters: ['declaration_status'],
     model: 'SyndicPaymentDeclarationLine',
     label: 'Lignes des paiements déclarés',
     description: 'Part d’une déclaration attribuée à chaque lot ; le statut est celui de la déclaration.',
@@ -1102,7 +1115,8 @@ const entities: DataEntity[] = [
     name: 'syndic_fund_movements',
     model: 'SyndicateFundMovement',
     label: 'Mouvements des fonds',
-    description: 'Entrées et sorties des fonds de copropriété, avec le solde après mouvement.',
+    description:
+      'Entrées et sorties des fonds de copropriété, avec le solde après mouvement. amount ne s’additionne que par sens ; variation d’un fonds : SUM(signed_amount).',
     tenantPath: 'tenantId',
     currency: { field: 'fund.currency' },
     columns: [
@@ -1114,7 +1128,20 @@ const entities: DataEntity[] = [
         { code: 'CREDIT', label: 'Entrée' },
         { code: 'DEBIT', label: 'Sortie' }
       ]),
-      money('amount', 'amount', 'Montant'),
+      within(money('amount', 'amount', 'Montant'), ['direction'], 'signed_amount'),
+      {
+        name: 'signed_amount',
+        type: 'currency',
+        label: 'Effet sur le fonds',
+        compute: {
+          op: 'weighted',
+          field: 'amount',
+          rules: [
+            { when: [{ field: 'direction', op: 'eq', value: 'CREDIT' }], times: 1 },
+            { when: [{ field: 'direction', op: 'eq', value: 'DEBIT' }], times: -1 }
+          ]
+        }
+      },
       noTotal(money('balance_after', 'balanceAfter', 'Solde après mouvement')),
       text('label', 'label', 'Libellé'),
       choice('source_type', 'sourceType', 'Origine', [
@@ -1132,6 +1159,7 @@ const entities: DataEntity[] = [
   }),
   view({
     name: 'syndic_budgets',
+    totalFilters: ['status'],
     model: 'SyndicateBudget',
     label: 'Budgets de copropriété',
     description:
@@ -1183,6 +1211,7 @@ const entities: DataEntity[] = [
   }),
   view({
     name: 'syndic_budget_lines',
+    totalFilters: ['budget_status'],
     model: 'BudgetLineItem',
     label: 'Postes budgétaires',
     description:
@@ -1235,6 +1264,7 @@ const entities: DataEntity[] = [
   }),
   view({
     name: 'syndic_budget_allocations',
+    totalFilters: ['budget_status'],
     model: 'BudgetAllocation',
     label: 'Répartition du budget par lot',
     description:
@@ -1317,10 +1347,10 @@ const entities: DataEntity[] = [
         { code: 'REJECTED', label: 'Rejetée' },
         { code: 'DEFERRED', label: 'Reportée' }
       ]),
-      count('votes_for', 'votesFor', 'Lots pour'),
-      count('votes_against', 'votesAgainst', 'Lots contre'),
-      count('votes_abstain', 'votesAbstain', 'Abstentions'),
-      count('shares_for', 'sharesFor', 'Tantièmes pour'),
+      within(count('votes_for', 'votesFor', 'Lots pour'), ['id']),
+      within(count('votes_against', 'votesAgainst', 'Lots contre'), ['id']),
+      within(count('votes_abstain', 'votesAbstain', 'Abstentions'), ['id']),
+      within(count('shares_for', 'sharesFor', 'Tantièmes pour'), ['id']),
       moment('vote_opened_at', 'voteOpenedAt', 'Ouverture du vote'),
       moment('vote_closed_at', 'voteClosedAt', 'Clôture du vote')
     ],
@@ -1340,7 +1370,7 @@ const entities: DataEntity[] = [
       text('meeting_id', 'resolution.meetingId', 'Identifiant de l’assemblée'),
       ...syndicateRef('resolution.meeting.syndicateId', 'resolution.meeting.syndicate'),
       ...lotRef(),
-      count('general_shares', 'lot.generalShares', 'Tantièmes du lot'),
+      within(count('general_shares', 'lot.generalShares', 'Tantièmes du lot'), ['resolution_id']),
       choice('vote', 'vote', 'Vote', [
         { code: 'FOR', label: 'Pour' },
         { code: 'AGAINST', label: 'Contre' },
@@ -1372,7 +1402,7 @@ const entities: DataEntity[] = [
       id,
       ...meetingRef(),
       ...lotRef(),
-      count('general_shares', 'lot.generalShares', 'Tantièmes du lot'),
+      within(count('general_shares', 'lot.generalShares', 'Tantièmes du lot'), ['meeting_id']),
       choice('status', 'status', 'Présence', [
         { code: 'PRESENT', label: 'Présent' },
         { code: 'REPRESENTED', label: 'Représenté' },
@@ -1451,6 +1481,7 @@ const entities: DataEntity[] = [
   }),
   view({
     name: 'syndic_contracts',
+    totalFilters: ['status'],
     model: 'MaintenanceContract',
     label: 'Contrats de maintenance',
     description: 'Contrats avec les prestataires, expirés et résiliés compris.',
@@ -1599,6 +1630,7 @@ const entities: DataEntity[] = [
   }),
   view({
     name: 'syndic_provider_invoices',
+    totalFilters: ['status'],
     model: 'SyndicProviderInvoice',
     label: 'Factures prestataires',
     description:
@@ -1638,6 +1670,7 @@ const entities: DataEntity[] = [
   }),
   view({
     name: 'syndic_provider_payments',
+    totalFilters: [],
     model: 'SyndicProviderPayment',
     label: 'Paiements aux prestataires',
     description: 'Règlements de factures prestataires ; un paiement avec une date d’annulation ne compte pas.',

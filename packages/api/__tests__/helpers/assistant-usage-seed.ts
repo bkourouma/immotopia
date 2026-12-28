@@ -430,6 +430,7 @@ export async function seedAssistantUsage(db: PrismaClient, url: string): Promise
     locationId,
     countedAt: on(day),
     status: countedValue === null ? ('DRAFT' as const) : ('VALIDATED' as const),
+    validatedAt: countedValue === null ? null : on(day),
     createdByUserId: tenantId === tenantA ? agentA : agentB,
     countedValue
   });

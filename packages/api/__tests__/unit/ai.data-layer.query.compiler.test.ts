@@ -345,13 +345,15 @@ describe('garde des totaux gonflés', () => {
 
   it('totalise une liste par devise, sauf les montants répétés et les quotients', () => {
     const { summarySql, summaryColumns } = compile(
-      'SELECT number, rent, rent / surface AS m2 FROM leases ORDER BY rent LIMIT 5'
+      'SELECT number, rent, rent / surface AS m2 FROM leases ORDER BY rent'
     );
+    // Un LIMIT écrit par le modèle : la ligne « Total » porterait sur d'autres lignes que celles rendues.
+    expect(compile('SELECT number, rent FROM leases ORDER BY rent LIMIT 5').summarySql).toBeUndefined();
     expect(summaryColumns).toEqual([{ key: 'rent', label: 'Loyer', type: 'currency' }]);
     expect(summarySql?.text).toMatch(
       /^SELECT pg_catalog\.left\("r"\."currency", 201\) AS "currency", ?pg_catalog\.sum\("r"\."rent"\)::numeric\(38,10\) AS "rent" FROM \(/
     );
-    // Seul le nombre de devises est borné : le total porte sur tout le résultat, sans le LIMIT 5 écrit.
+    // Seul le nombre de devises est borné : le total porte sur tout le résultat.
     expect(summarySql?.text).toMatch(
       /\) AS "r" GROUP BY pg_catalog\.left\("r"\."currency", 201\) ORDER BY pg_catalog\.left\("r"\."currency", 201\) LIMIT 21$/
     );

@@ -1,4 +1,4 @@
-import { averageOnly, noTotal, perSnapshot } from '../types';
+import { averageOnly, noTotal, perSnapshot, within } from '../types';
 import { PATRIMOINE_PERSONAL_VIEW } from '../../../patrimoine/personal-permissions';
 import type { DataChildLatest, DataColumn, DataModule, DataRelation, DataRowRestriction } from '../types';
 
@@ -160,6 +160,7 @@ export const patrimoineModule: DataModule = {
   entities: [
     {
       name: 'assets',
+      totalFilters: ['status'],
       model: 'Asset',
       label: 'Actifs du patrimoine',
       description:
@@ -203,6 +204,7 @@ export const patrimoineModule: DataModule = {
     },
     {
       name: 'asset_current_values',
+      totalFilters: ['status'],
       model: 'Asset',
       label: 'Valeur actuelle des actifs',
       description:
@@ -251,10 +253,11 @@ export const patrimoineModule: DataModule = {
     },
     {
       name: 'property_current_values',
+      totalFilters: ['in_portfolio'],
       model: 'Property',
       label: 'Valeur actuelle des biens',
       description:
-        'Une ligne par bien, avec sa valeur actuelle : sa dernière valorisation, dans la devise de celle-ci ; vide si le bien n’a jamais été estimé. Valeur du portefeuille de l’agence : SUM(current_value) par devise, avec ownership_type = TENANT et status NOT IN (SOLD, ARCHIVED) ; l’écran écarte aussi un bien dont l’actif a été cédé ou archivé (statut dans asset_current_values).',
+        "Une ligne par bien, avec sa valeur actuelle : sa dernière valorisation, dans la devise de celle-ci ; vide si le bien n’a jamais été estimé. Valeur du portefeuille de l’agence : SUM(current_value) par devise, avec in_portfolio = 'YES' dans WHERE, comme l’écran : bien de l’agence, ni vendu ni archivé, dont l’actif n’est ni cédé ni archivé.",
       // Remplacé par la règle des biens, comme pour la vue properties.
       tenantPath: 'tenantId',
       feature: 'PATRIMOINE',
@@ -271,6 +274,30 @@ export const patrimoineModule: DataModule = {
           type: 'currency',
           label: 'Valeur actuelle',
           compute: latestPropertyValuation('estimatedValue')
+        },
+        {
+          name: 'in_portfolio',
+          type: 'enum',
+          label: 'Compté dans la valeur du portefeuille',
+          values: [
+            { code: 'YES', label: 'Oui' },
+            { code: 'NO', label: 'Non' }
+          ],
+          // Comme HELD_PROPERTY_FILTER (lib/patrimoine/held-property.ts), sans montrer l'actif.
+          compute: {
+            op: 'firstMatch',
+            rules: [
+              {
+                when: [
+                  { field: 'ownershipType', op: 'eq', value: 'TENANT' },
+                  { field: 'status', op: 'notIn', values: ['SOLD', 'ARCHIVED'] },
+                  { op: 'notExists', relation: 'asset', where: [{ field: 'status', op: 'ne', value: 'ACTIVE' }] }
+                ],
+                then: 'YES'
+              },
+              { when: [{ field: 'status', op: 'isNotNull' }], then: 'NO' }
+            ]
+          }
         },
         {
           name: 'valued_on',
@@ -326,6 +353,7 @@ export const patrimoineModule: DataModule = {
     },
     {
       name: 'property_loans',
+      totalFilters: ['status'],
       model: 'PropertyLoan',
       label: 'Prêts et dettes',
       description:
@@ -381,7 +409,7 @@ export const patrimoineModule: DataModule = {
           { code: 'OTHER', label: 'Autre' }
         ]),
         text('label', 'label', 'Libellé'),
-        money('amount', 'amount', 'Montant'),
+        within(money('amount', 'amount', 'Montant'), ['recurrence']),
         day('paid_at', 'paidAt', 'Date de paiement'),
         flag('is_capitalized', 'isCapitalized', 'Capitalisée'),
         choice('payment_method', 'paymentMethod', 'Mode de paiement', [
@@ -411,6 +439,7 @@ export const patrimoineModule: DataModule = {
     },
     {
       name: 'work_programs',
+      totalFilters: ['status'],
       model: 'WorkProgram',
       label: 'Programmes de travaux',
       description:
@@ -632,6 +661,7 @@ export const patrimoineModule: DataModule = {
     },
     {
       name: 'insurance_policies',
+      totalFilters: ['expiry_status'],
       model: 'InsurancePolicy',
       label: 'Contrats d’assurance',
       description:
@@ -684,6 +714,7 @@ export const patrimoineModule: DataModule = {
     },
     {
       name: 'insurance_claims',
+      totalFilters: ['status'],
       model: 'InsuranceClaim',
       label: 'Sinistres',
       description:
@@ -714,7 +745,7 @@ export const patrimoineModule: DataModule = {
         choice('status', 'status', 'Statut', CLAIM_STATUSES),
         money('claimed_amount', 'claimedAmount', 'Montant réclamé'),
         money('indemnified_amount', 'indemnifiedAmount', 'Montant indemnisé'),
-        money('deductible', 'deductible', 'Franchise'),
+        averageOnly(money('deductible', 'deductible', 'Franchise')),
         text('rejection_reason', 'rejectionReason', 'Motif de rejet'),
         day('insurer_notified_at', 'insurerNotifiedAt', 'Assureur prévenu le'),
         day('expertise_at', 'expertiseAt', 'Date d’expertise'),
@@ -784,6 +815,7 @@ export const patrimoineModule: DataModule = {
     },
     {
       name: 'land_regularizations',
+      totalFilters: ['status'],
       model: 'LandRegularization',
       label: 'Régularisations foncières',
       description: 'Dossiers de régularisation foncière par bien ; l’avancement se lit sur leurs étapes.',
@@ -835,6 +867,7 @@ export const patrimoineModule: DataModule = {
     },
     {
       name: 'land_regularization_steps',
+      totalFilters: ['status'],
       model: 'LandRegularizationStep',
       label: 'Étapes de régularisation',
       description: 'Étapes d’un dossier foncier : statut, échéance et coût en francs CFA.',

@@ -341,8 +341,8 @@ const QUESTIONS: Question[] = [
     q: 'Quelles échéances tombent dans les 30 prochains jours ?',
     sql: `SELECT lease_number, due_on, gross_amount FROM rental_installments
           WHERE due_on BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '30 days'`,
-    rows: [{ lease_number: 'BAIL-A-02', due_on: day(10), gross_amount: 200000, currency: 'XOF' }],
-    summary: { XOF: [200000] }
+    // Pas de ligne « Total » : sans filtre sur le statut, un brouillon ou une échéance annulée y entreraient.
+    rows: [{ lease_number: 'BAIL-A-02', due_on: day(10), gross_amount: 200000, currency: 'XOF' }]
   },
   {
     q: 'Qu’a-t-on encaissé ces 30 derniers jours ?',
@@ -387,9 +387,8 @@ const QUESTIONS: Question[] = [
     rows: [
       { lease_number: 'BAIL-A-01', outstanding_amount: 560000 },
       { lease_number: 'BAIL-A-01', outstanding_amount: 550000 }
-    ],
-    // Le total porte sur tout le résultat, sans LIMIT : 560 + 550 + 250 + 200 + 200 + 150 milliers.
-    summary: { XOF: [1910000] }
+    ]
+    // Pas de ligne « Total » avec un LIMIT : elle porterait sur d’autres lignes que celles rendues.
   },
   {
     q: 'Et le suivant ?',

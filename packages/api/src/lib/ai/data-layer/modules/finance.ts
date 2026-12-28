@@ -1,4 +1,4 @@
-import { averageOnly, noTotal, perSnapshot } from '../types';
+import { averageOnly, noTotal, perSnapshot, within } from '../types';
 import type { DataChildLatest, DataColumn, DataEntity, DataFilter, DataModule, DataRelation } from '../types';
 
 type Values = readonly { code: string; label: string }[];
@@ -190,7 +190,7 @@ const thirdPartyAccounts = (name: string, label: string, description: string, ow
     choice('kind', 'kind', 'Type de tiers', THIRD_PARTY_KINDS),
     text('label', 'label', 'Tiers'),
     text('client_id', 'tenantClientId', 'Identifiant du client'),
-    money('balance', 'balance', 'Solde'),
+    within(money('balance', 'balance', 'Solde'), ['kind']),
     {
       name: 'last_movement_on',
       type: 'date',
@@ -233,8 +233,8 @@ const thirdPartyMovements = (name: string, label: string, description: string, o
     day('moved_on', 'movementDate', 'Date du mouvement'),
     choice('type', 'type', 'Nature', MOVEMENT_TYPES),
     text('label', 'label', 'Libellé'),
-    money('debit', 'debit', 'Débit'),
-    money('credit', 'credit', 'Crédit'),
+    within(money('debit', 'debit', 'Débit'), ['kind']),
+    within(money('credit', 'credit', 'Crédit'), ['kind']),
     noTotal(money('balance_after', 'balanceAfter', 'Solde après mouvement')),
     text('lease_id', 'leaseId', 'Identifiant du bail'),
     text('lease_number', 'lease.lease_number', 'Numéro de bail')
@@ -403,6 +403,24 @@ function accounting(syndic: boolean): DataEntity[] {
   ];
 }
 
+const STATEMENT_TYPES = [
+  { code: 'RENT_COLLECTED', label: 'Loyer encaissé' },
+  { code: 'EXPENSE_DEDUCTED', label: 'Dépense déduite' },
+  { code: 'MANAGEMENT_FEE', label: 'Honoraires de gestion' },
+  { code: 'MANAGEMENT_FEE_VAT', label: 'TVA sur honoraires' },
+  { code: 'ADVANCE', label: 'Avance' },
+  { code: 'OTHER', label: 'Autre' }
+] as const;
+/** La nature `OTHER` mêle la retenue à la source (déduite) et le dépôt conservé (ajouté). */
+const STATEMENT_NATURES = [
+  ...STATEMENT_TYPES,
+  { code: 'WITHHOLDING_TAX', label: 'Retenue à la source' },
+  { code: 'DEPOSIT_RETAINED', label: 'Dépôt de garantie conservé' }
+] as const;
+/** Libellés écrits par lib/patrimoine/owner-statement-computation.ts. */
+const withheld = { field: 'label', op: 'startsWith', value: 'Retenue à la source' } as const;
+const depositKept = { field: 'label', op: 'startsWith', value: 'Dépôt de garantie conservé' } as const;
+
 // @i18n-keys label description
 export const financeModule: DataModule = {
   key: 'finance',
@@ -429,7 +447,7 @@ export const financeModule: DataModule = {
         },
         choice('fee_mode', 'managementFeeMode', 'Mode d’honoraires', FEE_MODES),
         rate('fee_rate_percent', 'managementFeeRate', 'Taux d’honoraires (%)'),
-        money('fee_fixed_amount', 'managementFeeFixedAmount', 'Forfait par échéance'),
+        averageOnly(money('fee_fixed_amount', 'managementFeeFixedAmount', 'Forfait par échéance')),
         choice('fee_base', 'managementFeeBase', 'Assiette', FEE_BASES)
       ],
       relations: [many('owner', 'clients', 'owner_client_id')]
@@ -503,7 +521,7 @@ export const financeModule: DataModule = {
         text('taxpayer_number', 'taxpayerNumber', 'Numéro de compte contribuable'),
         choice('fee_mode', 'managementFeeMode', 'Mode d’honoraires', FEE_MODES),
         rate('fee_rate_percent', 'managementFeeRate', 'Taux d’honoraires (%)'),
-        money('fee_fixed_amount', 'managementFeeFixedAmount', 'Forfait par échéance'),
+        averageOnly(money('fee_fixed_amount', 'managementFeeFixedAmount', 'Forfait par échéance')),
         choice('fee_base', 'managementFeeBase', 'Assiette', FEE_BASES),
         choice('penalty_beneficiary', 'penaltyBeneficiary', 'Bénéficiaire des pénalités', [
           { code: 'OWNER', label: 'Propriétaire' },
@@ -517,6 +535,7 @@ export const financeModule: DataModule = {
     },
     {
       name: 'owner_statements',
+      totalFilters: ['status'],
       model: 'OwnerStatement',
       label: 'Relevés de gérance',
       description:
@@ -552,10 +571,11 @@ export const financeModule: DataModule = {
     },
     {
       name: 'owner_statement_items',
+      totalFilters: ['statement_status'],
       model: 'OwnerStatementItem',
       label: 'Lignes de relevé de gérance',
       description:
-        'Détail d’un relevé par bien. Version de calcul inférieure à 4 et relevé non réglé : montants non fiables, à recalculer ; ne pas les additionner ni les citer sans le dire.',
+        'Détail d’un relevé par bien. Les montants sont tous positifs : amount ne s’additionne que par nature ; SUM(signed_amount) donne le net revenant au propriétaire. Filtrer statement_status : un relevé en brouillon n’est pas arrêté. Version de calcul inférieure à 4 et relevé non réglé : montants non fiables, à recalculer ; ne pas les additionner ni les citer sans le dire.',
       tenantPath: 'statement.tenantId',
       feature: 'RENTAL',
       permissions: ['OWNER_STATEMENTS_VIEW'],
@@ -570,20 +590,50 @@ export const financeModule: DataModule = {
         text('property_id', 'propertyId', 'Identifiant du bien'),
         text('property_reference', 'property.internalReference', 'Référence du bien'),
         text('label', 'label', 'Libellé'),
-        choice('type', 'type', 'Nature', [
-          { code: 'RENT_COLLECTED', label: 'Loyer encaissé' },
-          { code: 'EXPENSE_DEDUCTED', label: 'Dépense déduite' },
-          { code: 'MANAGEMENT_FEE', label: 'Honoraires de gestion' },
-          { code: 'MANAGEMENT_FEE_VAT', label: 'TVA sur honoraires' },
-          { code: 'ADVANCE', label: 'Avance' },
-          { code: 'OTHER', label: 'Autre' }
-        ]),
-        money('amount', 'amount', 'Montant')
+        choice('type', 'type', 'Nature', STATEMENT_TYPES),
+        {
+          name: 'nature',
+          type: 'enum',
+          label: 'Nature détaillée',
+          values: STATEMENT_NATURES,
+          compute: {
+            op: 'firstMatch',
+            rules: [
+              { when: [withheld], then: 'WITHHOLDING_TAX' },
+              { when: [depositKept], then: 'DEPOSIT_RETAINED' },
+              ...STATEMENT_TYPES.map(({ code }) => ({
+                when: [{ field: 'type', op: 'eq' as const, value: code }] as const,
+                then: code
+              }))
+            ]
+          }
+        },
+        within(money('amount', 'amount', 'Montant'), ['nature'], 'signed_amount'),
+        {
+          name: 'signed_amount',
+          type: 'currency',
+          label: 'Effet sur le net du propriétaire',
+          compute: {
+            op: 'weighted',
+            field: 'amount',
+            rules: [
+              { when: [{ field: 'type', op: 'eq', value: 'RENT_COLLECTED' }], times: 1 },
+              {
+                when: [{ field: 'type', op: 'in', values: ['MANAGEMENT_FEE', 'MANAGEMENT_FEE_VAT'] }],
+                times: -1
+              },
+              { when: [{ field: 'type', op: 'in', values: ['EXPENSE_DEDUCTED', 'ADVANCE'] }], times: -1 },
+              { when: [withheld], times: -1 },
+              { when: [depositKept], times: 1 }
+            ]
+          }
+        }
       ],
       relations: [many('statement', 'owner_statements', 'statement_id'), many('property', 'properties', 'property_id')]
     },
     {
       name: 'owner_payouts',
+      totalFilters: ['status'],
       model: 'OwnerPayout',
       label: 'Reversements aux propriétaires',
       description: 'Sommes reversées aux propriétaires. Un reversement annulé reste listé : filtrer sur le statut.',
@@ -713,6 +763,7 @@ export const financeModule: DataModule = {
     },
     {
       name: 'supplier_invoices',
+      totalFilters: ['status'],
       model: 'SupplierInvoice',
       label: 'Factures fournisseurs',
       description:
@@ -787,6 +838,7 @@ export const financeModule: DataModule = {
     },
     {
       name: 'supplier_invoice_lines',
+      totalFilters: ['invoice_status'],
       model: 'SupplierInvoiceLine',
       label: 'Lignes de factures fournisseurs',
       description: 'Détail des factures, brouillons et annulées compris : filtrer sur le statut de la facture.',
@@ -801,7 +853,7 @@ export const financeModule: DataModule = {
         choice('invoice_status', 'invoice.status', 'Statut de la facture', PIECE_STATUSES),
         day('invoice_date', 'invoice.invoiceDate', 'Date de facture'),
         text('label', 'label', 'Désignation'),
-        count('quantity', 'quantity', 'Quantité'),
+        within(count('quantity', 'quantity', 'Quantité'), ['label']),
         averageOnly(money('unit_price', 'unitPrice', 'Prix unitaire')),
         money('amount', 'amount', 'Montant')
       ],
@@ -809,6 +861,7 @@ export const financeModule: DataModule = {
     },
     {
       name: 'supplier_payments',
+      totalFilters: [],
       model: 'SupplierPayment',
       label: 'Règlements fournisseurs',
       description:
@@ -851,6 +904,7 @@ export const financeModule: DataModule = {
     },
     {
       name: 'supplier_payment_allocations',
+      totalFilters: [],
       model: 'SupplierPaymentAllocation',
       label: 'Affectations de règlements fournisseurs',
       description:
@@ -891,6 +945,7 @@ export const financeModule: DataModule = {
     },
     {
       name: 'cost_allocations',
+      totalFilters: [],
       model: 'CostAllocation',
       label: 'Imputations de coûts de chantier',
       description:
@@ -924,6 +979,7 @@ export const financeModule: DataModule = {
     },
     {
       name: 'cash_vouchers',
+      totalFilters: [],
       model: 'CashVoucher',
       label: 'Pièces de caisse de chantier',
       description:
@@ -1016,6 +1072,7 @@ export const financeModule: DataModule = {
     },
     {
       name: 'land_lease_payments',
+      totalFilters: [],
       model: 'LandLeasePayment',
       label: 'Paiements de baux de terrain',
       description: 'Paiements au bailleur, avec la période couverte. Sans date de validation c’est un brouillon.',
@@ -1125,6 +1182,7 @@ export const financeModule: DataModule = {
     },
     {
       name: 'partnership_distributions',
+      totalFilters: ['installment_status'],
       model: 'PartnershipDistribution',
       label: 'Répartitions aux associés',
       description:
@@ -1201,6 +1259,7 @@ export const financeModule: DataModule = {
     },
     {
       name: 'salary_notes',
+      totalFilters: ['status'],
       model: 'SalaryNote',
       label: 'Notes de salaire',
       description: 'Salaire dû par employé et par mois ; seules les notes VALIDÉES sont des dettes.',
@@ -1224,6 +1283,7 @@ export const financeModule: DataModule = {
     },
     {
       name: 'salary_payments',
+      totalFilters: ['status'],
       model: 'SalaryPayment',
       label: 'Paiements de salaires',
       description: 'Salaires versés ; seuls les paiements VALIDÉS sont sortis de la trésorerie.',
@@ -1357,6 +1417,7 @@ export const financeModule: DataModule = {
     },
     {
       name: 'treasury_transfers',
+      totalFilters: ['status'],
       model: 'TreasuryTransfer',
       label: 'Virements de trésorerie',
       description: 'Mouvements entre comptes de l’agence : ni recette ni dépense. Exclure les annulés.',
@@ -1383,6 +1444,7 @@ export const financeModule: DataModule = {
     },
     {
       name: 'tax_remittances',
+      totalFilters: ['status'],
       model: 'TaxRemittance',
       label: 'Reversements d’impôts',
       description: 'Impôts retenus puis reversés à l’administration. Exclure les annulés.',

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { currentAssistantLanguage, t } from '../../../i18n';
 import { NotFoundError } from '../../../middleware/error-middleware';
 import type { AnalysisTable, ArtifactCell, CopilotToolDefinition } from '../contracts';
-import { refusedTotal } from './column-totals';
+import { refusedTotal, variesWithin } from './column-totals';
 import { assertToolPermission, outcome } from './tool-utils';
 import { calendarLabel } from '../calendar-label';
 
@@ -205,7 +205,7 @@ export const pivotAnalysisTool: CopilotToolDefinition<typeof pivotInputSchema> =
       if (!column || (value.operation !== 'count' && column.type !== 'number' && column.type !== 'currency')) {
         return outcome({ error: 'UNKNOWN_MEASURE' });
       }
-      if (value.operation === 'sum' || value.operation === 'average') {
+      if ((value.operation === 'sum' || value.operation === 'average') && !column.within) {
         const message = refusedTotal(column, value.operation);
         if (message) return outcome({ error: 'NOT_ADDITIVE', message });
       }
@@ -218,6 +218,11 @@ export const pivotAnalysisTool: CopilotToolDefinition<typeof pivotInputSchema> =
     const rowGroups = new Map<string, Group>();
     const columnGroups = new Map<string, ArtifactCell[]>();
     const columnTotals = new Map<string, Bucket[]>();
+    // Lignes de chaque case et de chaque colonne du croisement, pour les mesures qui ne se mélangent pas.
+    const cellRows = new Map<string, Row[]>();
+    const columnRows = new Map<string, Row[]>();
+    const keep = (target: Map<string, Row[]>, id: string, row: Row) =>
+      target.get(id)?.push(row) ?? target.set(id, [row]);
     if (!input.columns.length) columnGroups.set('[]', []);
     for (const row of source.rows) {
       if (!filters.every(filter => matches(row, filter))) continue;
@@ -232,11 +237,21 @@ export const pivotAnalysisTool: CopilotToolDefinition<typeof pivotInputSchema> =
       if (input.rows.length + columnGroups.size * measures.length > MAX_COLUMNS) {
         return outcome({ error: 'TOO_MANY_PIVOT_COLUMNS' });
       }
+      keep(cellRows, JSON.stringify([rowKey, columnKey]), row);
+      keep(columnRows, columnKey, row);
       addRow(group.cells, columnKey, measures, row);
       addRow(columnTotals, columnKey, measures, row);
     }
     if (currencies.size > 1 && !dimensions.includes('currency')) {
       return outcome({ error: 'PIVOT_REQUIRES_CURRENCY_DIMENSION' });
+    }
+    const summed = (rows: Row[]) => ({ rows, columns: source.columns });
+    for (const { column, operation } of measures) {
+      if (!column.within || (operation !== 'sum' && operation !== 'average')) continue;
+      for (const rows of cellRows.values()) {
+        const message = refusedTotal(column, operation, summed(rows));
+        if (message) return outcome({ error: 'NOT_ADDITIVE', message });
+      }
     }
     const onlyCurrency = currencies.size === 1 ? [...currencies][0] : undefined;
     const compareText = new Intl.Collator(currentAssistantLanguage(), { numeric: true, sensitivity: 'base' }).compare;
@@ -282,6 +297,23 @@ export const pivotAnalysisTool: CopilotToolDefinition<typeof pivotInputSchema> =
               : '';
           // Une moyenne ne s’additionne pas ; minimum et maximum gardent la règle de leur colonne.
           const totals = operation === 'average' ? 'AVERAGE_ONLY' : operation === 'count' ? undefined : column.totals;
+          // Ce qui varie d'une ligne du croisement à l'autre reste à ne pas additionner.
+          const varying =
+            operation === 'count'
+              ? []
+              : (column.within ?? []).filter(name => variesWithin(name, summed(columnRows.get(columnKey) ?? [])));
+          const marks = !column.within
+            ? totals
+              ? { totals }
+              : {}
+            : varying.length
+              ? {
+                  totals: 'NEVER' as const,
+                  ...(varying.every(name => input.rows.includes(name)) ? { within: varying } : {})
+                }
+              : operation === 'average'
+                ? { totals: 'AVERAGE_ONLY' as const }
+                : {};
           return {
             columnKey,
             index,
@@ -290,7 +322,7 @@ export const pivotAnalysisTool: CopilotToolDefinition<typeof pivotInputSchema> =
               key: outputKey,
               label: [...prefix, `${column.label} · ${labels[operation]}${unit}`].join(' / '),
               type: operation === 'count' ? ('number' as const) : column.type,
-              ...(totals ? { totals } : {})
+              ...marks
             }
           };
         })
@@ -320,7 +352,20 @@ export const pivotAnalysisTool: CopilotToolDefinition<typeof pivotInputSchema> =
         ...outputColumns.map(item => item.column)
       ],
       rows,
-      totals: { [input.rows[0]]: t('Total'), ...valuesFor(columnTotals) },
+      totals: {
+        [input.rows[0]]: t('Total'),
+        // Pas de total général d'une mesure qui mélangerait ce que les lignes du croisement séparent.
+        ...Object.fromEntries(
+          Object.entries(valuesFor(columnTotals)).map(([key, value]) => {
+            const { columnKey, index, operation } = outputColumns.find(item => item.column.key === key)!;
+            const { column } = measures[index];
+            const isMixed =
+              (operation === 'sum' || operation === 'average') &&
+              Boolean(refusedTotal(column, operation, summed(columnRows.get(columnKey) ?? [])));
+            return [key, column.within && isMixed ? null : value];
+          })
+        )
+      },
       dimensionColumns: input.rows.length,
       provenance: {
         ...source.provenance,

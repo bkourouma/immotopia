@@ -19,6 +19,9 @@ import {
   isConstant,
   isName,
   isRatio,
+  isStatusOpen,
+  NEVER_PINNED,
+  traitsOf,
   plainColumns,
   type Node,
   type SourceColumn,
@@ -41,6 +44,8 @@ export interface Environment {
   notices: Set<string>;
   sources: number;
   subqueries: number;
+  /** Un LIMIT ou un OFFSET est écrit quelque part : un total porterait sur d'autres lignes que celles rendues. */
+  sliced?: boolean;
   budget: Budget;
   /** Lectures qui trouvent un texte cherché plus long que la borne des recherches. */
   probes: Prisma.Sql[];
@@ -99,16 +104,29 @@ function viewLimits(
   index: number
 ): TotalLimit[] | undefined {
   const totals = 'totals' in column ? column.totals : undefined;
-  if (!totals) return undefined;
-  const snapshot = totals === 'PER_SNAPSHOT' ? (entity.snapshot?.columns ?? []) : [];
-  return [
-    {
-      totals: totals === 'PER_SNAPSHOT' && !snapshot.length ? 'NEVER' : totals,
+  const within = 'within' in column ? column.within : undefined;
+  const fixed = (names: readonly string[]) => names.map(name => ({ name, nodes: [nodeOf(index, name)] }));
+  const limits: TotalLimit[] = [];
+  if (totals) {
+    const snapshot = totals === 'PER_SNAPSHOT' ? (entity.snapshot?.columns ?? []) : [];
+    const kind = totals === 'PER_SNAPSHOT' && !snapshot.length ? 'NEVER' : totals;
+    limits.push({ totals: kind, column: column.name, entity, snapshot: fixed(snapshot) });
+  }
+  if (within)
+    limits.push({
+      totals: 'WITHIN',
       column: column.name,
       entity,
-      snapshot: snapshot.map(name => ({ name, nodes: [nodeOf(index, name)] }))
-    }
-  ];
+      snapshot: fixed(within),
+      comparable: 'comparable' in column ? column.comparable : undefined
+    });
+  return limits.length ? limits : undefined;
+}
+
+/** Colonnes de statut qu'un total automatique exige de voir fixées. */
+function openStatuses(entity: DataEntity, index: number): readonly Node[] | undefined {
+  if (!entity.totalFilters) return undefined;
+  return entity.totalFilters.length ? entity.totalFilters.map(name => nodeOf(index, name)) : [NEVER_PINNED];
 }
 
 function viewColumns(entity: DataEntity, index: number): Map<string, SourceColumn> {
@@ -125,6 +143,7 @@ function viewColumns(entity: DataEntity, index: number): Map<string, SourceColum
       unit: column?.type === 'currency' ? nodeOf(index, 'currency') : undefined,
       origin: { entity, column: name },
       clean: true,
+      open: column?.type === 'currency' ? openStatuses(entity, index) : undefined,
       limits: column && viewLimits(entity, column, index)
     });
   }
@@ -158,6 +177,8 @@ function planColumns(plan: Plan, index: number): Map<string, SourceColumn> {
           clean: additive,
           isRatio: isRatio(value),
           limits: outerLimits(value, plan, index),
+          open: isStatusOpen(value, plan.scope.pinned) ? [NEVER_PINNED] : undefined,
+          ...traitsOf(value),
           cost: value.cost
         }
       ];
@@ -728,9 +749,14 @@ export function compileSelect(select: SelectFromStatement, env: Environment, rol
     isAggregated,
     keys: grouping ? groupedKeys(grouping, outputs, scope) : listKeys(outputs, scope),
     order: orders.length ? Prisma.sql` ORDER BY ${Prisma.join(orders.map(orderSql))}` : Prisma.empty,
-    ...bounds(select, role, env.notices),
+    ...slice(bounds(select, role, env.notices), env),
     body: hidden => assemble({ outputs, hidden, distinct, from: from.sql, where, groups, having })
   };
+}
+
+function slice<T extends Pick<Plan, 'limit' | 'offset'>>(range: T, env: Environment): T {
+  if (range.limit !== undefined || range.offset !== undefined) env.sliced = true;
+  return range;
 }
 
 /** Colonnes lues par une valeur, chacune telle qu'elle s'écrit dans le SQL. */

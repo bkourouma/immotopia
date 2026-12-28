@@ -387,3 +387,23 @@ describe('colonnes qui ne s’additionnent pas', () => {
     expect(JSON.stringify(result.uiEvent)).not.toContain('Autres');
   });
 });
+
+it('ne dessine une colonne « within » que si chaque point additionné n’en a qu’une valeur', async () => {
+  const marked: typeof table = {
+    ...table,
+    columns: [
+      { key: 'period', label: 'Période' },
+      { key: 'kind', label: 'Type' },
+      { key: 'amount', label: 'Montant', type: 'currency', totals: 'NEVER', within: ['kind'] }
+    ],
+    rows: [
+      { period: '2025-10', kind: 'A', amount: 10, currency: 'XOF' },
+      { period: '2025-11', kind: 'B', amount: 20, currency: 'XOF' }
+    ]
+  };
+  const draw = (overrides: Record<string, unknown>) =>
+    chartAnalysisTool.execute({ ...input, ...overrides }, { ...ctx, analysisTables: new Map([[id, marked]]) });
+  expect((await draw({})).uiEvent).toMatchObject({ type: 'artifact' });
+  // Des parts additionnent les deux types.
+  expect((await draw({ chartType: 'pie' })).modelResult).toMatchObject({ error: 'NOT_ADDITIVE' });
+});

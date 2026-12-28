@@ -96,8 +96,13 @@ function overview(
 /** Ce que `query_data` accepte sur une colonne qui porte `totals`, en quelques mots. */
 function totalsMark(entity: DataEntity, column: DataEntity['columns'][number] | undefined): string {
   const totals = column && 'totals' in column ? column.totals : undefined;
+  const within = column && 'within' in column ? column.within : undefined;
+  const columns = [...(totals === 'PER_SNAPSHOT' ? (entity.snapshot?.columns ?? []) : []), ...(within ?? [])].join(
+    ' + '
+  );
+  if (within && totals !== 'NEVER' && totals !== 'AVERAGE_ONLY')
+    return ` [${t('additionner par {{columns}} seulement', { columns })}]`;
   if (!totals) return '';
-  const columns = entity.snapshot?.columns.join(' + ');
   if (totals === 'AVERAGE_ONLY') return ` [${t('ne pas additionner, moyenne permise')}]`;
   if (totals === 'PER_SNAPSHOT' && columns) return ` [${t('additionner par {{columns}} seulement', { columns })}]`;
   return ` [${t('ne pas additionner ni moyenner')}]`;
@@ -121,6 +126,28 @@ function snapshotRule({ snapshot }: DataEntity, readableNames: ReadonlySet<strin
 }
 
 /** `level` 0 : tout ; 1 : sans libellés de colonnes ni d'énumérations ; 2 : noms et types seuls. */
+/** Comment fixer les colonnes d'un `within`, une règle par groupe de colonnes. */
+function withinRules(entity: DataEntity, readableNames: ReadonlySet<string>): string[] {
+  const rules = entity.columns.flatMap(column => {
+    if (!('within' in column) || !column.within) return [];
+    const words = {
+      columns: column.within.join(' + '),
+      filter: column.within.map(name => `${name} = …`).join(' AND '),
+      group: column.within.join(', ')
+    };
+    const rule = t(
+      '« additionner par {{columns}} » : SUM et AVG exigent {{filter}} dans WHERE, ou {{group}} dans GROUP BY.',
+      words
+    );
+    const { comparable } = column;
+    const isReadable = comparable && (!comparable.includes('.') || readableNames.has(comparable.split('.')[0]));
+    return isReadable
+      ? [`${rule} ${t('Un total déjà comparable existe : {{current}}.', { current: comparable })}`]
+      : [rule];
+  });
+  return [...new Set(rules)];
+}
+
 function describeEntity(entity: DataEntity, readableNames: ReadonlySet<string>, describe: Describe, level: 0 | 1 | 2) {
   const columns = new Map(entity.columns.map(column => [column.name, column]));
   const listed = viewColumnNames(entity).map(name => {
@@ -140,7 +167,7 @@ function describeEntity(entity: DataEntity, readableNames: ReadonlySet<string>, 
   const relations = (entity.relations ?? [])
     .filter(relation => readableNames.has(relation.view))
     .map(r => `${r.name} -> ${r.view} (${r.localColumn} = ${r.remoteColumn}, ${r.cardinality})`);
-  const totals = snapshotRule(entity, readableNames);
+  const totals = [snapshotRule(entity, readableNames), ...withinRules(entity, readableNames)].filter(Boolean).join(' ');
   return {
     name: entity.name,
     label: t(entity.label),

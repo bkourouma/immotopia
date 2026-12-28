@@ -1,4 +1,4 @@
-import { averageOnly, noTotal } from '../types';
+import { averageOnly, noTotal, within } from '../types';
 import type { DataColumn, DataExpression, DataModule, DataRelation } from '../types';
 
 const grossAmount = {
@@ -141,6 +141,18 @@ const installmentStatus = (name: string, label: string, via = ''): DataColumn =>
   }
 });
 
+/** Comme `annualizeRent` (lib/patrimoine/yield.ts) rapporté au mois, sans arrondi. */
+const monthlyEquivalent = (field: string): DataExpression => ({
+  op: 'weighted',
+  field,
+  rules: [
+    { when: [{ field: 'billing_frequency', op: 'eq', value: 'MONTHLY' }], times: 1 },
+    { when: [{ field: 'billing_frequency', op: 'eq', value: 'QUARTERLY' }], times: 1, over: 3 },
+    { when: [{ field: 'billing_frequency', op: 'eq', value: 'SEMIANNUAL' }], times: 1, over: 6 },
+    { when: [{ field: 'billing_frequency', op: 'eq', value: 'ANNUAL' }], times: 1, over: 12 }
+  ]
+});
+
 // @i18n-keys label description
 export const rentalModule: DataModule = {
   key: 'rental',
@@ -173,6 +185,7 @@ export const rentalModule: DataModule = {
     },
     {
       name: 'rental_installments',
+      totalFilters: ['status'],
       model: 'RentalInstallment',
       label: 'Échéances locatives',
       description:
@@ -206,6 +219,7 @@ export const rentalModule: DataModule = {
     },
     {
       name: 'rental_leases',
+      totalFilters: ['status'],
       model: 'RentalLease',
       label: 'Baux',
       description:
@@ -241,14 +255,30 @@ export const rentalModule: DataModule = {
           { code: 'ANNUAL', label: 'Annuel' }
         ]),
         noTotal(count('due_day_of_month', 'due_day_of_month', 'Jour d’échéance dans le mois', 'Numéro de jour.')),
-        money('rent_amount', 'rent_amount', 'Loyer'),
-        money('service_charge_amount', 'service_charge_amount', 'Charges'),
+        within(money('rent_amount', 'rent_amount', 'Loyer'), ['billing_frequency'], 'monthly_rent_amount'),
+        {
+          name: 'monthly_rent_amount',
+          type: 'currency',
+          label: 'Loyer mensuel équivalent',
+          compute: monthlyEquivalent('rent_amount')
+        },
+        within(
+          money('service_charge_amount', 'service_charge_amount', 'Charges'),
+          ['billing_frequency'],
+          'monthly_service_charge_amount'
+        ),
+        {
+          name: 'monthly_service_charge_amount',
+          type: 'currency',
+          label: 'Charges mensuelles équivalentes',
+          compute: monthlyEquivalent('service_charge_amount')
+        },
         money('security_deposit_amount', 'security_deposit_amount', 'Dépôt de garantie prévu'),
         averageOnly(count('penalty_grace_days', 'penalty_grace_days', 'Délai de grâce (jours)', 'Nombre de jours.')),
         choice('penalty_mode', 'penalty_mode', 'Mode de pénalité', PENALTY_MODES),
         averageOnly(count('penalty_rate', 'penalty_rate', 'Taux de pénalité (%)', 'Pourcentage.')),
-        money('penalty_fixed_amount', 'penalty_fixed_amount', 'Pénalité fixe'),
-        money('penalty_cap_amount', 'penalty_cap_amount', 'Plafond des pénalités'),
+        averageOnly(money('penalty_fixed_amount', 'penalty_fixed_amount', 'Pénalité fixe')),
+        averageOnly(money('penalty_cap_amount', 'penalty_cap_amount', 'Plafond des pénalités')),
         moment('signed_at', 'signed_at', 'Date de signature électronique'),
         moment('created_at', 'created_at', 'Date de création')
       ],
@@ -286,6 +316,7 @@ export const rentalModule: DataModule = {
     },
     {
       name: 'rental_installment_items',
+      totalFilters: ['installment_status'],
       model: 'RentalInstallmentItem',
       label: 'Lignes d’échéance',
       description: 'Détail des échéances par nature de somme ; le statut de l’échéance dit si elle est annulée.',
@@ -314,6 +345,7 @@ export const rentalModule: DataModule = {
     },
     {
       name: 'rental_payments',
+      totalFilters: ['status'],
       model: 'RentalPayment',
       label: 'Paiements de loyer',
       description: 'Tous les paiements enregistrés, quel que soit leur statut ; seuls les réussis sont encaissés.',
@@ -347,6 +379,7 @@ export const rentalModule: DataModule = {
     },
     {
       name: 'rental_allocations',
+      totalFilters: ['payment_status'],
       model: 'RentalPaymentAllocation',
       label: 'Affectations des paiements',
       description: 'Part de chaque paiement affectée à une échéance, avec le statut du paiement.',
@@ -372,6 +405,7 @@ export const rentalModule: DataModule = {
     },
     {
       name: 'rental_online_payments',
+      totalFilters: ['status'],
       model: 'OnlinePaymentCheckout',
       label: 'Paiements de loyer en ligne',
       description: 'Tentatives de paiement en ligne, leur état et la suite donnée aux mises en vérification.',
@@ -417,6 +451,7 @@ export const rentalModule: DataModule = {
     },
     {
       name: 'rental_refunds',
+      totalFilters: ['status'],
       model: 'RentalRefund',
       label: 'Remboursements de loyer',
       description: 'Remboursements rattachés à un paiement, quel que soit leur statut.',
@@ -437,6 +472,7 @@ export const rentalModule: DataModule = {
     },
     {
       name: 'rental_penalties',
+      totalFilters: ['installment_status'],
       model: 'RentalPenalty',
       label: 'Pénalités de retard',
       description: 'Pénalités calculées ou ajustées sur les échéances.',
@@ -455,7 +491,7 @@ export const rentalModule: DataModule = {
         averageOnly(count('days_late', 'days_late', 'Jours de retard')),
         choice('mode', 'mode', 'Mode de pénalité', PENALTY_MODES),
         averageOnly(count('rate', 'rate', 'Taux (%)', 'Pourcentage.')),
-        money('fixed_amount', 'fixed_amount', 'Montant fixe appliqué'),
+        averageOnly(money('fixed_amount', 'fixed_amount', 'Montant fixe appliqué')),
         money('amount', 'amount', 'Montant retenu'),
         money('calculated_amount', 'calculatedAmount', 'Montant calculé'),
         flag('is_manual_override', 'is_manual_override', 'Ajustée à la main')
@@ -480,9 +516,9 @@ export const rentalModule: DataModule = {
         averageOnly(count('grace_days', 'grace_days', 'Délai de grâce (jours)')),
         choice('mode', 'mode', 'Mode de pénalité', PENALTY_MODES),
         averageOnly(count('rate', 'rate', 'Taux (%)', 'Pourcentage.')),
-        money('fixed_amount', 'fixed_amount', 'Montant fixe'),
-        money('cap_amount', 'cap_amount', 'Plafond'),
-        money('min_balance_to_apply', 'min_balance_to_apply', 'Solde minimal pour appliquer'),
+        averageOnly(money('fixed_amount', 'fixed_amount', 'Montant fixe')),
+        averageOnly(money('cap_amount', 'cap_amount', 'Plafond')),
+        averageOnly(money('min_balance_to_apply', 'min_balance_to_apply', 'Solde minimal pour appliquer')),
         moment('created_at', 'created_at', 'Date de création')
       ]
     },
@@ -529,7 +565,8 @@ export const rentalModule: DataModule = {
       name: 'rental_deposit_movements',
       model: 'RentalDepositMovement',
       label: 'Mouvements de dépôt de garantie',
-      description: 'Encaissements, blocages, remboursements et retenues des dépôts de garantie.',
+      description:
+        'Encaissements, blocages, remboursements et retenues des dépôts de garantie. amount ne s’additionne que par type de mouvement ; SUM(signed_amount) donne le montant encore détenu (encaissé moins remboursé et retenu).',
       tenantPath: 'tenant_id',
       feature: 'RENTAL',
       permissions: ['RENTAL_DEPOSITS_VIEW'],
@@ -547,7 +584,21 @@ export const rentalModule: DataModule = {
           { code: 'FORFEIT', label: 'Retenue définitive' },
           { code: 'ADJUSTMENT', label: 'Ajustement' }
         ]),
-        money('amount', 'amount', 'Montant'),
+        within(money('amount', 'amount', 'Montant'), ['movement_type'], 'signed_amount'),
+        {
+          name: 'signed_amount',
+          type: 'currency',
+          label: 'Effet sur le dépôt détenu',
+          compute: {
+            op: 'weighted',
+            field: 'amount',
+            rules: [
+              { when: [{ field: 'type', op: 'in', values: ['COLLECT', 'ADJUSTMENT'] }], times: 1 },
+              { when: [{ field: 'type', op: 'in', values: ['REFUND', 'FORFEIT'] }], times: -1 },
+              { when: [{ field: 'type', op: 'in', values: ['HOLD', 'RELEASE'] }], times: 0 }
+            ]
+          }
+        },
         text('payment_id', 'payment_id', 'Identifiant du paiement'),
         text('installment_id', 'installment_id', 'Identifiant de l’échéance'),
         moment('created_at', 'created_at', 'Date du mouvement')
@@ -637,6 +688,7 @@ export const rentalModule: DataModule = {
     },
     {
       name: 'rental_payment_declarations',
+      totalFilters: ['status'],
       model: 'RentalPaymentDeclaration',
       label: 'Déclarations de paiement',
       description: 'Paiements déclarés par les locataires, en attente, acceptés, refusés ou annulés.',
@@ -769,7 +821,7 @@ export const rentalModule: DataModule = {
           { code: 'FIXED', label: 'Montant fixe' }
         ]),
         averageOnly(count('fee_rate', 'managementFeeRate', 'Taux d’honoraires (%)', 'Pourcentage.')),
-        money('fee_fixed_amount', 'managementFeeFixedAmount', 'Honoraires fixes'),
+        averageOnly(money('fee_fixed_amount', 'managementFeeFixedAmount', 'Honoraires fixes')),
         choice('fee_base', 'managementFeeBase', 'Assiette des honoraires', [
           { code: 'RENT_ONLY', label: 'Le loyer seul' },
           { code: 'ALL_COLLECTED', label: 'Tout l’encaissé' }

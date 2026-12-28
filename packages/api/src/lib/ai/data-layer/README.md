@@ -147,6 +147,31 @@ par lot dans une résolution.
 un statut que la description donne. `supplier_invoices.outstanding_before_retention` porte ce nom parce qu'elle ne
 retranche pas la retenue de garantie détenue : la description dit comment obtenir le reste à payer de l'écran.
 
+### À l'intérieur d'un groupe : `within`
+
+`within(colonne, ['kind'], 'montant_comparable')` : la colonne ne s'additionne et ne se moyenne que si chaque
+colonne citée est égalée à une constante dans le WHERE de tête ou groupée (même mécanisme que `PER_SNAPSHOT`, avec
+lequel il se cumule). Pour les sens opposés (`direction`), les périodicités (`billing_frequency`), les types mêlés
+(`kind`, `movement_type`), des unités différentes (`item_id`) ou des valeurs répétées (`resolution_id`). Les
+colonnes citées sont dans la même vue, donc lisibles avec les mêmes droits ; `comparable` (`colonne` ou
+`vue.colonne`) n'est cité dans le refus qu'à qui peut le lire. Un tableau croisé ou un graphique n'additionne
+une telle colonne que si la colonne citée y est constante, ou en axe. Quantité × prix unitaire reste un montant :
+il ne porte pas le `within` de la quantité.
+
+L'expression `{ op: 'weighted', field, rules }` donne la colonne qui s'additionne à la place : montant signé
+(`signed_amount`) ou équivalent mensuel, sans arrondi.
+
+### Ligne « Total » automatique : `totalFilters`
+
+Une liste n'a pas de ligne « Total » si la requête écrit un LIMIT ou un OFFSET. Une vue où certaines lignes ne
+comptent pas (en attente, échouées, annulées, brouillons) déclare `totalFilters: ['status']` : pas de total tant
+que le WHERE de tête ne fixe pas ces colonnes. `totalFilters: []` : jamais (aucune colonne ne permet d'écarter les
+pièces annulées). La `description` dit quels statuts comptent.
+
+### Somme multipliée par une moyenne
+
+`SUM(quantité) * AVG(prix)` est refusé, sous-requêtes comprises : écrire `SUM(quantité * prix)`.
+
 ## Dernière ligne liée
 
 `latestOf` rend un champ de la ligne enfant la plus récente : valeur actuelle, dernier inventaire, dernier reversement.

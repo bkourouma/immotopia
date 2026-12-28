@@ -176,6 +176,8 @@ maybeDescribe('Assistant : etancheite de tout le registre', () => {
         if (fieldNamed(child, name).type === 'DateTime') values[name] = new Date(Date.now() - 86_400_000);
       const { kind, type } = fieldNamed(child, field);
       if (kind === 'enum') values[field] = enumValues(type).find(code => !seen.includes(code));
+      // La date rendue n'est pas toujours celle qui ordonne : un inventaire se classe par sa validation.
+      else if (type === 'DateTime') values[field] = new Date(Date.now() - 86_400_000);
       return values;
     };
     /** Ajoute a chaque total une ligne qui y repond en tout point, de l'agence donnee. */

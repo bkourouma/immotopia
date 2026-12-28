@@ -2,7 +2,7 @@ import { t } from '../../../../i18n';
 import { canReadEntity, type DataAccess, type DataRegistry } from '../registry';
 import { refuse } from './refusal';
 import type { Scope } from './scope';
-import { allColumns, limitsOf, type Node, type TotalLimit, type Value } from './values';
+import { allColumns, limitsOf, traitsOf, type Node, type TotalLimit, type Value } from './values';
 
 /**
  * Règle des totaux (`totals` du registre, README.md, « Ce qui ne s'additionne pas »).
@@ -16,6 +16,21 @@ export interface Total {
   value: Value;
   /** Porte un FILTER : il ne fixe pas une photo. */
   filtered: boolean;
+}
+
+/** SUM(quantité) × AVG(prix) n'est pas le total des lignes, même passé par des sous-requêtes. */
+export function refuseAverageProduct(left: Value, right: Value): void {
+  const [a, b] = [traitsOf(left), traitsOf(right)];
+  const found =
+    a.summed && b.averaged ? [a.summed, b.averaged] : b.summed && a.averaged ? [b.summed, a.averaged] : null;
+  if (!found) return;
+  const [quantity, column] = found;
+  refuse(
+    t(
+      '« {{column}} » : un total multiplié ou divisé par une moyenne n’est pas le total des lignes. Écrire SUM({{quantity}} * {{column}}), calculé ligne par ligne.',
+      { column, quantity }
+    )
+  );
 }
 
 /** Refus qui ne dépendent pas du reste de la requête. */
@@ -39,10 +54,10 @@ export function checkTotal(fn: Total['fn'], value: Value): void {
     );
 }
 
-/** Limites qui restent sur les lignes du SELECT : une photo fixée par son WHERE l'est pour toute requête qui le lit. */
+/** Limites qui restent sur les lignes du SELECT : une photo (ou un groupe) fixé par son WHERE l'est pour toute requête qui le lit. */
 export function pendingLimits(value: Value, scope: Scope): TotalLimit[] {
   return limitsOf(value).flatMap(limit => {
-    if (limit.totals !== 'PER_SNAPSHOT') return [limit];
+    if (limit.totals !== 'PER_SNAPSHOT' && limit.totals !== 'WITHIN') return [limit];
     const snapshot = limit.snapshot.filter(({ nodes }) => !nodes.some(node => scope.pinned.has(node)));
     return snapshot.length ? [{ ...limit, snapshot }] : [];
   });
@@ -68,6 +83,17 @@ function readableCurrent({ entity }: TotalLimit, access: DataAccess, registry: D
   const current = entity.snapshot?.current;
   const view = registry.entities.find(({ name }) => name === current?.split('.')[0]);
   return view && canReadEntity(view, access) ? current : undefined;
+}
+
+/** Montant déjà comparable : une colonne de la même vue, ou d'une vue que l'utilisateur peut lire. */
+function readableComparable(
+  { comparable }: TotalLimit,
+  access: DataAccess,
+  registry: DataRegistry
+): string | undefined {
+  if (!comparable?.includes('.')) return comparable;
+  const view = registry.entities.find(({ name }) => name === comparable.split('.')[0]);
+  return view && canReadEntity(view, access) ? comparable : undefined;
 }
 
 /** Nom courant d'une photo, tiré du libellé de ses colonnes : « Identifiant de l’inventaire » donne « inventaire ». */
@@ -96,12 +122,31 @@ function refuseSnapshot(
   const names = limit.snapshot.map(({ name, nodes }) => (nodes.length ? written(nodes[0]) : name));
   const words = {
     column: limit.column,
-    snapshot: snapshotName(limit),
+    snapshot: limit.totals === 'WITHIN' ? '' : snapshotName(limit),
     filter: names.map(name => `${name} = …`).join(' AND '),
     group: names.join(', ')
   };
   const isLost = limit.snapshot.some(({ nodes }) => !nodes.length);
   const reader = allColumns(value).find(({ limits }) => limits?.some(({ column }) => column === limit.column));
+  if (limit.totals === 'WITHIN') {
+    const group = { ...words, source: reader ? scope.sources[reader.source].alias : '' };
+    const comparable = readableComparable(limit, access, registry);
+    return refuse(
+      [
+        isLost
+          ? t(
+              '« {{column}} » ne s’additionne et ne se moyenne qu’à l’intérieur de « {{group}} » : filtrer {{filter}} dans la sous-requête « {{source}} », ou garder {{group}} dans son résultat et grouper aussi par cette colonne ici.',
+              group
+            )
+          : t(
+              '« {{column}} » ne s’additionne et ne se moyenne qu’à l’intérieur de « {{group}} » : filtrer {{filter}} ou grouper par {{group}}.',
+              group
+            ),
+        ...(filtered ? [t('Le filtre va dans WHERE : FILTER ne suffit pas.')] : []),
+        ...(comparable ? [t('Un total déjà comparable existe : {{current}}.', { current: comparable })] : [])
+      ].join(' ')
+    );
+  }
   const current = readableCurrent(limit, access, registry);
   return refuse(
     [
