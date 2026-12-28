@@ -352,7 +352,7 @@
   "Total des dettes": "कुल ऋण",
   "Valeur nette": "निवल मूल्य",
   "Chaque actif retenu utilise sa dernière valorisation à la date étudiée, convertie en XOF au taux enregistré.": "हर शामिल परिसंपत्ति के लिए विश्लेषण की तारीख तक का सबसे हालिया मूल्यांकन लिया जाता है और दर्ज विनिमय दर से XOF में बदला जाता है।",
-  "Les dettes correspondent au capital restant dû des prêts actuellement actifs. Les montants sans taux de change exploitable sont écartés.": "ऋण में वर्तमान सक्रिय ऋणों का बकाया मूलधन शामिल है। जिन राशियों के लिए उपयोग योग्य विनिमय दर उपलब्ध नहीं है, उन्हें छोड़ दिया जाता है।",
+  "Les dettes correspondent au capital restant dû des prêts actifs ou en défaut. Les montants sans taux de change exploitable sont écartés.": "ऋण में सक्रिय या चूक वाले ऋणों का बकाया मूलधन शामिल है। जिन राशियों के लिए उपयोग योग्य विनिमय दर उपलब्ध नहीं है, उन्हें छोड़ दिया जाता है।",
   "La valeur nette est égale au total des actifs moins le total des dettes.": "निवल मूल्य कुल परिसंपत्तियों में से कुल ऋण घटाकर निकाला जाता है।",
   "Valorisation du patrimoine": "संपत्ति पोर्टफ़ोलियो का मूल्यांकन",
   "Part peu fiable ou inconnue (%)": "कम विश्वसनीय या अज्ञात मूल्यांकन का हिस्सा (%)",

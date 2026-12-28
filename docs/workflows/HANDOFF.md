@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Prêts en défaut comptés dans la valeur nette — `fix/valeur-nette-prets-en-defaut` (2026-12-28)
+
+**Fait** — La règle du 16/12 (P5 de `docs/recette/patrimoine/ANOMALIES.md`, spec 023 FR-005) comptait les prêts `ACTIVE` et `DEFAULTED` dans le calcul, mais quatre chargements ne lisaient que `ACTIVE` : valeur nette et historique, dette restante par actif, détail des dettes de l'export, projection. Tous passent par `OUTSTANDING_LOAN_STATUSES` (`lib/patrimoine/assets/net-worth.ts`). La simulation propose aussi de rembourser une dette en défaut. Aide intégrée (fr/en/ar) et textes de l'assistant corrigés : ils disaient l'inverse. Aucune migration.
+
+**Reste** — PR à relire, non fusionnée, rien déployé, pas de recette navigateur, relecture de l'arabe. Classeur des fonctionnalités : quatre cellules corrigées ; plusieurs branches ouvertes (#307, #308, #309, assistant) le modifient aussi, conflit binaire à prévoir (reprendre la base, réappliquer, `wiki:export`). Volontairement inchangés, faute de règle dans la spec : plan de trésorerie, rendement et ratios (R6), portail propriétaire, accès tiers, alerte d'échéance. Défauts voisins à traiter à part : un bien dont le seul prêt est en défaut se supprime sans blocage (`property-service.ts`), et le dossier PDF d'un bien omet ce prêt (`export/pdf.ts`).
+
+**Pièges** — Un test du calcul pur ne voit pas un filtre trop étroit dans le `where` : tester par le service.
+
 ## Deux fichiers de tests web instables — `fix/tests-web-instables` (2026-12-26)
 
 **Fait** — Contrôle du stock : « Cette alerte est introuvable. » s'affichait pendant que le filtre « Toutes » chargeait encore (`keepPreviousData`), corrigé dans `StockControle.tsx` avec un test. Navigation particulier : deux `vi.mock` du même module, doublon retiré. PR #304 fusionnée (`04da5635`), staging déployé le 2026-12-26 (run `51987071809`, succès, accueil 200), production non. Correctif non revérifié à l'écran.

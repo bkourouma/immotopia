@@ -2,7 +2,13 @@ import { prisma } from '../../../utils/database';
 import { roundMoneyXof } from '../../finance/money';
 import { getNetWorth, getNetWorthHistory } from '../../../services/patrimoine-assets-service';
 import { assetScopeWhere } from '../asset-scope';
-import { toXof, type NetWorthClassBreakdown, type NetWorthResult, type Reliability } from '../assets';
+import {
+  OUTSTANDING_LOAN_STATUSES,
+  toXof,
+  type NetWorthClassBreakdown,
+  type NetWorthResult,
+  type Reliability
+} from '../assets';
 
 /**
  * Collecte des données de l'export de la situation patrimoniale (lot 5).
@@ -164,7 +170,7 @@ export async function collectNetWorthExport(tenantId: string, query: { asOf?: st
   const [originals, loanRows, history] = await Promise.all([
     loadOriginalValues(tenantId, rows, result.assets, asOfEnd),
     prisma.propertyLoan.findMany({
-      where: { tenantId, status: 'ACTIVE' },
+      where: { tenantId, status: { in: OUTSTANDING_LOAN_STATUSES } },
       select: {
         id: true,
         assetId: true,

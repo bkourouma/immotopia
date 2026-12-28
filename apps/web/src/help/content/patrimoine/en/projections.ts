@@ -36,7 +36,7 @@ const entries: HelpEntry[] = [
     consequences: [
       'These are indicative assumptions, not a forecast. A banner reminds you of this at the top of the screen.',
       'Your income is not taken into account: your debt monthly payments are assumed to be paid from your income, so net worth increases by the principal repaid.',
-      'Only assets with the status "Active" that have a value, and debts with the status "Active", enter the calculation. An asset with no value is flagged and left out.',
+      'Only assets with the status "Active" that have a value, and debts with the status "Active" or "In default", enter the calculation. An asset with no value is flagged and left out.',
       'Simulations change neither your assets nor your debts. Only the scenarios you save are kept.'
     ],
     faq: [
@@ -256,7 +256,7 @@ const entries: HelpEntry[] = [
         'Sale of an asset: assets with the status "Active", valued, excluding "Accounts and mobile money". Without a sale price, it is the projected value of the asset that year; fees in percent are deducted. The money goes into the simulated cash. A debt linked to the asset is not paid off by the sale.',
         'Purchase of an asset: class, name, price, year, optional growth. The price leaves the cash; the asset is worth its price, then grows.',
         'New loan: amount, annual rate, term in years (1 to 30). The amount enters the cash, the debt is repaid by constant monthly payments.',
-        'Early repayment: an "Active" debt, an amount that does not exceed the remaining principal projected for that year. It leaves the cash.',
+        'Early repayment: an "Active" or "In default" debt, an amount that does not exceed the remaining principal projected for that year. It leaves the cash.',
         'Monthly saving: amount per month, from the start year to the end year (by default, the horizon). Each year adds 12 deposits to the cash, without interest in the year of the deposit.',
         'At most 50 operations. Within the same year, growth and maturities come first, then saving, then the other operations in the order of the list.'
       ]

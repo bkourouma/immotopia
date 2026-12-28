@@ -352,7 +352,7 @@
   "Total des dettes": "债务总额",
   "Valeur nette": "净值",
   "Chaque actif retenu utilise sa dernière valorisation à la date étudiée, convertie en XOF au taux enregistré.": "每项纳入的资产采用截至分析日期的最新估值，并按记录的汇率换算为 XOF。",
-  "Les dettes correspondent au capital restant dû des prêts actuellement actifs. Les montants sans taux de change exploitable sont écartés.": "债务是当前有效贷款的未偿本金。无法按有效汇率换算的金额不计入。",
+  "Les dettes correspondent au capital restant dû des prêts actifs ou en défaut. Les montants sans taux de change exploitable sont écartés.": "债务是有效或违约贷款的未偿本金。无法按有效汇率换算的金额不计入。",
   "La valeur nette est égale au total des actifs moins le total des dettes.": "净值等于资产总额减去债务总额。",
   "Valorisation du patrimoine": "资产组合估值",
   "Part peu fiable ou inconnue (%)": "低可信或未知估值占比（%）",

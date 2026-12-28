@@ -352,7 +352,7 @@
   "Total des dettes": "Total de deudas",
   "Valeur nette": "Patrimonio neto",
   "Chaque actif retenu utilise sa dernière valorisation à la date étudiée, convertie en XOF au taux enregistré.": "Para cada activo incluido se usa la última valoración disponible en la fecha analizada, convertida a XOF al tipo de cambio registrado.",
-  "Les dettes correspondent au capital restant dû des prêts actuellement actifs. Les montants sans taux de change exploitable sont écartés.": "Las deudas corresponden al principal pendiente de los préstamos activos. Se excluyen los importes que carecen de un tipo de cambio utilizable.",
+  "Les dettes correspondent au capital restant dû des prêts actifs ou en défaut. Les montants sans taux de change exploitable sont écartés.": "Las deudas corresponden al principal pendiente de los préstamos activos o en mora. Se excluyen los importes que carecen de un tipo de cambio utilizable.",
   "La valeur nette est égale au total des actifs moins le total des dettes.": "El patrimonio neto es el total de activos menos el total de deudas.",
   "Valorisation du patrimoine": "Valoración del patrimonio",
   "Part peu fiable ou inconnue (%)": "Proporción de fiabilidad baja o desconocida (%)",

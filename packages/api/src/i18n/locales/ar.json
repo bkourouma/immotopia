@@ -4974,7 +4974,7 @@
   "Les dates de début et de fin sont requises pour le relevé de loyer": "تاريخا البداية والنهاية مطلوبان لكشف الإيجار",
   "Les dates de fin contractuelles sont comparées à la période affichée, bornes incluses. Les baux sans date de fin comptent dans les baux actifs.": "تُقارَن تواريخ الانتهاء التعاقدية بالفترة المعروضة بما في ذلك تاريخا البداية والنهاية. وتُحتسب العقود السارية التي بلا تاريخ انتهاء ضمن العقود السارية.",
   "Les détails de l’actif sont invalides.": "تفاصيل الأصل غير صالحة.",
-  "Les dettes correspondent au capital restant dû des prêts actuellement actifs. Les montants sans taux de change exploitable sont écartés.": "تمثل الديون أصل المبالغ المتبقية للقروض النشطة حالياً. تُستبعد المبالغ التي لا يتوفر لها سعر صرف صالح.",
+  "Les dettes correspondent au capital restant dû des prêts actifs ou en défaut. Les montants sans taux de change exploitable sont écartés.": "تمثل الديون أصل المبالغ المتبقية للقروض النشطة أو المتعثرة. تُستبعد المبالغ التي لا يتوفر لها سعر صرف صالح.",
   "Les dettes passées reprennent le capital restant dû actuel (aucun amortissement reconstitué)": "تعتمد الديون السابقة رأس المال المتبقي الحالي (دون إعادة بناء الاستهلاك)",
   "Les deux": "كلاهما",
   "Les données du formulaire sont illisibles.": "بيانات النموذج غير مقروءة.",

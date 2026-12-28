@@ -4974,7 +4974,7 @@
   "Les dates de début et de fin sont requises pour le relevé de loyer": "The start and end dates are required for the rent statement",
   "Les dates de fin contractuelles sont comparées à la période affichée, bornes incluses. Les baux sans date de fin comptent dans les baux actifs.": "Contractual end dates are compared with the displayed period, including both endpoints. Leases without an end date count as active leases.",
   "Les détails de l’actif sont invalides.": "The asset details are invalid.",
-  "Les dettes correspondent au capital restant dû des prêts actuellement actifs. Les montants sans taux de change exploitable sont écartés.": "Debts are the outstanding principal of currently active loans. Amounts without a usable exchange rate are excluded.",
+  "Les dettes correspondent au capital restant dû des prêts actifs ou en défaut. Les montants sans taux de change exploitable sont écartés.": "Debts are the outstanding principal of loans that are active or in default. Amounts without a usable exchange rate are excluded.",
   "Les dettes passées reprennent le capital restant dû actuel (aucun amortissement reconstitué)": "Past debts use the current outstanding principal (no amortisation is reconstructed)",
   "Les deux": "Both",
   "Les données du formulaire sont illisibles.": "The form data is unreadable.",
