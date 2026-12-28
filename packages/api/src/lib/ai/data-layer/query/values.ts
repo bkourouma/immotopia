@@ -77,6 +77,8 @@ export function ident(name: string): Prisma.Sql {
 /** Vrai pour une moyenne ou un quotient par une valeur variable. */
 export function isRatio(value: Value): boolean {
   if (value.column) return value.column.isRatio ?? false;
+  const product = averagedProduct(value);
+  if (product) return false;
   if (value.aggregate === 'avg' || (value.op === '/' && !isConstant(value.parts[1]))) return true;
   return value.parts.some(isRatio);
 }
@@ -85,7 +87,32 @@ export function isRatio(value: Value): boolean {
 export function limitsOf(value: Value): readonly TotalLimit[] {
   if (value.column) return value.column.limits ?? [];
   if (value.aggregate === 'count' || value.aggregate === 'countDistinct') return [];
-  return value.parts.flatMap(limitsOf);
+  const product = averagedProduct(value);
+  if (!product) return value.parts.flatMap(limitsOf);
+  const carried = limitsOf(product.averaged).filter(({ totals }) => totals !== 'AVERAGE_ONLY');
+  return [...limitsOf(product.additive), ...carried];
+}
+
+/** Lit une colonne, n'est ni moyenne ni quotient, et n'exige au plus qu'une photo fixée. */
+const isAdditive = (value: Value): boolean =>
+  !isConstant(value) && !isRatio(value) && limitsOf(value).every(({ totals }) => totals === 'PER_SNAPSHOT');
+
+/** Ne lit que des colonnes `AVERAGE_ONLY`, et au moins une. */
+function isAveraged(value: Value): boolean {
+  const columns = allColumns(value);
+  return columns.length > 0 && columns.every(({ limits }) => limits?.some(({ totals }) => totals === 'AVERAGE_ONLY'));
+}
+
+/**
+ * Quantité × prix unitaire, ou quotient d'une quantité par un taux ou un prix : le résultat s'additionne comme son
+ * facteur additif. Le diviseur ne peut pas être ce facteur.
+ */
+export function averagedProduct(value: Value): { additive: Value; averaged: Value } | undefined {
+  if (value.op !== '*' && value.op !== '/') return undefined;
+  const [left, right] = value.parts;
+  if (isAveraged(right) && isAdditive(left)) return { additive: left, averaged: right };
+  if (value.op === '*' && isAveraged(left) && isAdditive(right)) return { additive: right, averaged: left };
+  return undefined;
 }
 
 /** Vrai si aucune colonne n'est lue. */

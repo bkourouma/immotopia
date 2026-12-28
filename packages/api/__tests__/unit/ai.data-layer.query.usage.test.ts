@@ -440,6 +440,14 @@ const QUESTIONS: Question[] = [
     rows: [{ currency: 'XOF', total: 4500000 }]
   },
   {
+    q: 'Valeur des écarts du dernier inventaire du dépôt central',
+    sql: `SELECT v.count_id, sum(v.variance_quantity * c.unit_cost_at_validation) AS ecart
+          FROM stock_count_variances v JOIN stock_count_line_costs c ON c.id = v.id
+          WHERE v.count_id IN (SELECT last_count_id FROM stock_locations WHERE label ILIKE '%depot central%')
+          GROUP BY v.count_id`,
+    rows: [{ currency: 'XOF', ecart: -14000 }]
+  },
+  {
     q: 'Quel est l’avancement moyen de mes chantiers ?',
     sql: `SELECT round(avg(progress_percent), 1) AS moyenne FROM construction_sites`,
     rows: [{ moyenne: 50 }]

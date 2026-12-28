@@ -526,7 +526,14 @@ export type CopilotArtifact =
       kind: 'table';
       id: string;
       title: string;
-      columns: { key: string; label: string; linkKey?: string; type?: 'text' | 'number' | 'currency' | 'date' }[];
+      columns: {
+        key: string;
+        label: string;
+        linkKey?: string;
+        type?: 'text' | 'number' | 'currency' | 'date';
+        /** Posé par `query_data` : voir `CompiledColumn.totals`. Absent (dont les tableaux anciens) : additionnable. */
+        totals?: 'AVERAGE_ONLY' | 'NEVER';
+      }[];
       provenance?: ArtifactProvenance;
       rows: Record<string, ArtifactCell>[];
       totals?: Record<string, ArtifactCell>;

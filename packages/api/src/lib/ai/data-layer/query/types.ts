@@ -42,6 +42,11 @@ export interface CompiledColumn {
   type: DataColumnType;
   /** Colonne d'énumération restituée telle quelle : libellés français non traduits des codes. */
   values?: readonly { code: string; label: string }[];
+  /**
+   * Nombre ou montant qui ne s'additionne pas d'une ligne du résultat à l'autre : `AVERAGE_ONLY` (moyenne permise) ou
+   * `NEVER` (ni somme ni moyenne). Absent : les deux sont justes.
+   */
+  totals?: 'AVERAGE_ONLY' | 'NEVER';
   /** Montant : clé de la colonne qui porte sa devise. */
   currencyKey?: string;
   /** Montant dont un filtre fixe la devise : son code, même si aucune colonne ne la montre. */

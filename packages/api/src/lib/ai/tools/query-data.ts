@@ -224,7 +224,8 @@ export const queryDataTool: CopilotToolDefinition<typeof inputSchema> = {
     const columns: AnalysisTable['columns'] = compiled.columns.map(column => ({
       key: column.key,
       label: t(column.label),
-      type: COLUMN_TYPES[column.type]
+      type: COLUMN_TYPES[column.type],
+      ...(column.totals ? { totals: column.totals } : {})
     }));
     const rows: AnalysisTable['rows'] = source.map(row =>
       Object.fromEntries(compiled.columns.map(column => [column.key, cell(row[column.key], column)]))
