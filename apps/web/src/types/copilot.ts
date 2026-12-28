@@ -422,6 +422,8 @@ export type CopilotArtifact = { canRefresh?: boolean } & (
       rows: Record<string, ArtifactCell>[];
       totals?: Record<string, ArtifactCell>;
       truncated?: boolean;
+      /** Listes paginées : total exact de la collection et nombre de lignes avant cette page. */
+      page?: { total: number; offset: number };
     }
   | { kind: 'markdown'; id: string; title: string; content: string }
   | {

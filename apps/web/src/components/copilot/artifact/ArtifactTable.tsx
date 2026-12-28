@@ -40,6 +40,10 @@ export const ArtifactTable: React.FC<{ artifact: TableArtifact }> = ({ artifact 
 
   const dataSource = useMemo(() => artifact.rows.map((r, i) => ({ ...r, [ROW_KEY]: i })), [artifact.rows]);
 
+  const page = artifact.page;
+  const lastRow = page ? page.offset + artifact.rows.length : 0;
+  const noteStyle = { display: 'block', marginBlockStart: 8 } as const;
+
   return (
     <div>
       <Table<Row>
@@ -72,10 +76,17 @@ export const ArtifactTable: React.FC<{ artifact: TableArtifact }> = ({ artifact 
         scroll={{ x: 'max-content', y: 'max(240px, calc(100dvh - 380px))' }}
         aria-label={artifact.title}
       />
-      {artifact.truncated && (
-        <Typography.Text type="secondary" style={{ display: 'block', marginBlockStart: 8 }}>
-          {t('Résultat tronqué : seules les premières lignes sont affichées.')}
+      {page && artifact.rows.length > 0 ? (
+        <Typography.Text type="secondary" style={noteStyle}>
+          {t('Lignes {{from}} à {{to}} sur {{total}}.', { from: page.offset + 1, to: lastRow, total: page.total })}
+          {lastRow < page.total && ` ${t('Demandez la suite pour afficher les lignes suivantes.')}`}
         </Typography.Text>
+      ) : (
+        artifact.truncated && (
+          <Typography.Text type="secondary" style={noteStyle}>
+            {t('Résultat tronqué : seules les premières lignes sont affichées.')}
+          </Typography.Text>
+        )
       )}
     </div>
   );

@@ -441,10 +441,10 @@ type MaintenanceQueryFilters = {
 };
 
 export type BaseAnalysisQuery =
-  | { tool: 'syndicate_budget'; syndicateId: string; fiscalYear: number; budgetId?: string; status?: BudgetStatus }
+  | { tool: 'syndicate_budget'; syndicateId?: string; fiscalYear: number; budgetId?: string; status?: BudgetStatus }
   | {
       tool: 'syndicate_charges';
-      syndicateId: string;
+      syndicateId?: string;
       lotId?: string;
       year: number;
       month?: string;
@@ -452,7 +452,7 @@ export type BaseAnalysisQuery =
     }
   | { tool: 'rental_arrears' | 'rental_receipts' | 'rental_due_comparison'; month: string }
   | (MaintenanceQueryFilters &
-      ({ tool: 'maintenance_overview' } | { tool: 'syndicate_maintenance'; syndicateId: string }))
+      ({ tool: 'maintenance_overview' } | { tool: 'syndicate_maintenance'; syndicateId?: string }))
   | { tool: 'property_portfolio'; groupBy: 'propertyType' | 'zone'; propertyType?: PropertyType; zone?: string }
   | { tool: 'lease_portfolio'; start: string; end: string; propertyId?: string; onlyEnding?: boolean }
   | { tool: 'crm_pipeline'; assignedToUserId?: string; stages?: Exclude<CrmDealStage, 'WON' | 'LOST'>[] }
@@ -525,6 +525,8 @@ export type CopilotArtifact =
       dimensionColumns?: number;
       truncated?: boolean;
       query?: AnalysisQuery;
+      /** Listes paginées : total exact de la collection et nombre de lignes avant cette page. */
+      page?: { total: number; offset: number };
     }
   | { kind: 'markdown'; id: string; title: string; content: string }
   | {

@@ -939,7 +939,8 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
         const calls = mockProviderRequests.slice(firstProviderRequest).map(({ messages }) => JSON.stringify(messages));
         for (const run of runs) {
           const history = calls.filter(call => call.includes(run.question));
-          expect(history).toHaveLength((run.deep ? deepLimit : standardLimit) + 1);
+          // Le budget dépassé déclenche un dernier appel sans outil ; le script redemande un outil, donc MAX_ROUNDS reste attendu.
+          expect(history).toHaveLength((run.deep ? deepLimit : standardLimit) + 2);
           expect(history.at(-1)).toContain(run.propertyId);
           const other = participants.find(participant => participant.tenantId !== run.tenantId)!;
           expect(history.at(-1)).not.toContain(other.propertyId);

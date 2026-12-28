@@ -16,10 +16,12 @@ import {
   type CopilotToolContext,
   type CopilotToolDefinition
 } from '../contracts';
+import { NOT_IN_LIQUIDATION, syndicateLabels } from './syndicate-charges';
 import { assertToolPermission, outcome } from './tool-utils';
 
 const permission = 'MAINTENANCE_ADMIN';
 const maxTickets = 20_000;
+const maxSummaries = 20;
 const dayMs = 86_400_000;
 const inputSchema = z
   .object({
@@ -50,40 +52,43 @@ export const maintenanceOverviewTool: CopilotToolDefinition<typeof inputSchema> 
   requiredPermission: permission,
   feature: 'CORE',
   kind: 'read',
-  execute: analyzeMaintenance
+  execute: (input, ctx) => analyzeMaintenance(input, ctx, false)
 };
 
-const syndicateInputSchema = inputSchema.extend({ syndicateId: z.string().guid() });
+const syndicateInputSchema = inputSchema.extend({ syndicateId: z.string().guid().optional() });
 export const syndicateMaintenanceTool: CopilotToolDefinition<typeof syndicateInputSchema> = {
   ...maintenanceOverviewTool,
   name: 'syndicate_maintenance',
   description:
-    'Analyse les tickets liés à une copropriété. Utilise son identifiant trouvé dans ImmoTopia. Accepte les filtres bien, prestataire, statut et priorité. onlyOverdue liste les tickets ouverts dont la date contractuelle est dépassée.',
+    'Analyse les tickets liés aux copropriétés. Sans syndicateId, porte sur toutes les copropriétés de l’agence. Accepte les filtres bien, prestataire, statut et priorité. onlyOverdue liste les tickets ouverts dont la date contractuelle est dépassée.',
   inputSchema: syndicateInputSchema,
   jsonSchema: {
     ...maintenanceOverviewTool.jsonSchema,
-    required: ['syndicateId'],
     properties: {
       ...(maintenanceOverviewTool.jsonSchema.properties as object),
-      syndicateId: { type: 'string', format: 'uuid' }
+      syndicateId: {
+        type: 'string',
+        format: 'uuid'
+      }
     }
   },
   additionalPermissions: ['SYNDIC_VIEW'],
   feature: 'SYNDIC',
-  execute: analyzeMaintenance
+  execute: (input, ctx) => analyzeMaintenance(input, ctx, true)
 };
 
 async function analyzeMaintenance(
   input: z.infer<typeof inputSchema> & { syndicateId?: string },
-  ctx: CopilotToolContext
+  ctx: CopilotToolContext,
+  syndicateScope: boolean
 ) {
   assertToolPermission(ctx, permission);
+  if (syndicateScope) assertToolPermission(ctx, 'SYNDIC_VIEW');
   const syndicateId = input.syndicateId;
   let syndicate: { name: string } | null = null;
   if (syndicateId) {
-    assertToolPermission(ctx, 'SYNDIC_VIEW');
     syndicate = await prisma.syndicate.findFirst({
-      where: { id: syndicateId, tenantId: ctx.tenantId },
+      where: { id: syndicateId, tenantId: ctx.tenantId, status: NOT_IN_LIQUIDATION },
       select: { name: true }
     });
     if (!syndicate) throw new NotFoundError();
@@ -99,19 +104,20 @@ async function analyzeMaintenance(
     throw new NotFoundError();
   const now = new Date();
   const today = startOfMaintenanceDay(now);
+  const where = {
+    tenant_id: ctx.tenantId,
+    property: propertyTenantWhere(ctx.tenantId),
+    property_id: input.propertyId,
+    assigned_vendor_id: input.vendorId,
+    priority: input.priority,
+    status: input.status,
+    ...(input.onlyOverdue ? { AND: [{ status: { in: OPEN_TICKET_STATUSES }, contract_due_date: { lt: today } }] } : {}),
+    ...(syndicateScope
+      ? { syndicateLink: { is: { syndicateId, syndicate: { tenantId: ctx.tenantId, status: NOT_IN_LIQUIDATION } } } }
+      : {})
+  };
   const tickets = await prisma.maintenanceTicket.findMany({
-    where: {
-      tenant_id: ctx.tenantId,
-      property: propertyTenantWhere(ctx.tenantId),
-      property_id: input.propertyId,
-      assigned_vendor_id: input.vendorId,
-      priority: input.priority,
-      status: input.status,
-      ...(input.onlyOverdue
-        ? { AND: [{ status: { in: OPEN_TICKET_STATUSES }, contract_due_date: { lt: today } }] }
-        : {}),
-      ...(syndicateId ? { syndicateLink: { is: { syndicateId, syndicate: { tenantId: ctx.tenantId } } } } : {})
-    },
+    where,
     select: {
       id: true,
       title: true,
@@ -120,16 +126,41 @@ async function analyzeMaintenance(
       declared_at: true,
       resolved_at: true,
       contract_due_date: true,
-      property: { select: { title: true } }
+      property: { select: { title: true } },
+      ...(syndicateScope && !syndicateId
+        ? { syndicateLink: { select: { syndicateId: true, syndicate: { select: { name: true } } } } }
+        : {})
     },
     orderBy: input.onlyOverdue ? [{ contract_due_date: 'asc' }, { id: 'asc' }] : undefined,
     take: (input.onlyOverdue ? COPILOT_ARTIFACT_MAX_ROWS : maxTickets) + 1
   });
   if (tickets.length > maxTickets)
     throw new BadRequestError(t('Le volume des tickets dépasse la limite de cette analyse.'));
+  // Toutes copropriétés : le résultat est ventilé par copropriété.
+  const byBuilding = syndicateScope && !syndicateId;
+  type Link = { syndicateId: string; syndicate: { name: string } };
+  const linkOf = (ticket: unknown) => (ticket as { syndicateLink?: Link | null }).syndicateLink;
+  const names = byBuilding
+    ? syndicateLabels(
+        [
+          ...new Map(
+            tickets.flatMap(ticket => {
+              const link = linkOf(ticket);
+              return link ? [[link.syndicateId, link.syndicate.name] as const] : [];
+            })
+          )
+        ].map(([id, name]) => ({ id, name }))
+      )
+    : new Map<string, string>();
+  const nameOf = (ticket: unknown) => names.get(linkOf(ticket)?.syndicateId ?? '') ?? '';
+  const buildings = new Map<
+    string,
+    { syndicate: string; total: number; open: number; urgent: number; overdue: number }
+  >();
   const groups = new Map<
     string,
     {
+      syndicate: string;
       status: MaintenanceTicketStatus;
       priority: MaintenanceTicketPriority;
       count: number;
@@ -146,8 +177,13 @@ async function analyzeMaintenance(
   let overdue = 0;
   for (const ticket of tickets) {
     const { status, priority } = ticket;
-    const key = status + '/' + priority;
+    const name = byBuilding ? nameOf(ticket) : '';
+    const key = JSON.stringify([name, status, priority]);
+    const building = buildings.get(name) ?? { syndicate: name, total: 0, open: 0, urgent: 0, overdue: 0 };
+    building.total++;
+    buildings.set(name, building);
     const group = groups.get(key) ?? {
+      syndicate: name,
       status,
       priority,
       count: 0,
@@ -163,10 +199,15 @@ async function analyzeMaintenance(
       group.open++;
       group.openDays += Math.max(0, now.getTime() - ticket.declared_at.getTime()) / dayMs;
       open++;
-      if (priority === MaintenanceTicketPriority.URGENT) urgent++;
+      building.open++;
+      if (priority === MaintenanceTicketPriority.URGENT) {
+        urgent++;
+        building.urgent++;
+      }
       if (isOpenMaintenanceOverdue(status, ticket.contract_due_date, today)) {
         group.overdue++;
         overdue++;
+        building.overdue++;
       }
       if (!ticket.contract_due_date) group.withoutDeadline++;
     }
@@ -177,8 +218,15 @@ async function analyzeMaintenance(
     groups.set(key, group);
   }
   const summaryRows = [...groups.values()]
-    .sort((a, b) => b.count - a.count || a.status.localeCompare(b.status) || a.priority.localeCompare(b.priority))
+    .sort(
+      (a, b) =>
+        a.syndicate.localeCompare(b.syndicate) ||
+        b.count - a.count ||
+        a.status.localeCompare(b.status) ||
+        a.priority.localeCompare(b.priority)
+    )
     .map(group => ({
+      ...(byBuilding ? { syndicate: group.syndicate } : {}),
       status: group.status,
       priority: group.priority,
       count: group.count,
@@ -191,8 +239,9 @@ async function analyzeMaintenance(
     }));
   const period = now.toISOString().slice(0, 10);
   const href = '/tenant/' + encodeURIComponent(ctx.tenantId) + '/admin/maintenance/tickets';
-  const rows = input.onlyOverdue
+  const rows: Record<string, string | number | null>[] = input.onlyOverdue
     ? tickets.slice(0, COPILOT_ARTIFACT_MAX_ROWS).map(ticket => ({
+        ...(byBuilding ? { syndicate: nameOf(ticket) } : {}),
         ticket: ticket.title,
         href: `${href}/${encodeURIComponent(ticket.id)}`,
         property: ticket.property.title,
@@ -200,16 +249,17 @@ async function analyzeMaintenance(
         priority: ticket.priority,
         contractDueDate: ticket.contract_due_date?.toISOString().slice(0, 10) ?? null
       }))
-    : summaryRows;
+    : wholeBuildings(summaryRows);
+  const truncated = input.onlyOverdue ? tickets.length > rows.length : summaryRows.length > rows.length;
+  const buildingColumn = byBuilding ? [{ key: 'syndicate', label: t('Copropriété') }] : [];
   const artifact: AnalysisTable = {
     kind: 'table',
     id: randomUUID(),
     title: input.onlyOverdue ? t('Tickets de maintenance en retard') : t('Suivi des tickets de maintenance'),
-    query: syndicateId
-      ? { ...input, tool: 'syndicate_maintenance', syndicateId }
-      : { ...input, tool: 'maintenance_overview' },
+    query: syndicateScope ? { ...input, tool: 'syndicate_maintenance' } : { ...input, tool: 'maintenance_overview' },
     columns: input.onlyOverdue
       ? [
+          ...buildingColumn,
           { key: 'ticket', label: t('Ticket'), linkKey: 'href' },
           { key: 'property', label: t('Bien') },
           { key: 'status', label: t('Statut') },
@@ -217,6 +267,7 @@ async function analyzeMaintenance(
           { key: 'contractDueDate', label: t('Échéance contractuelle'), type: 'date' }
         ]
       : [
+          ...buildingColumn,
           { key: 'status', label: t('Statut') },
           { key: 'priority', label: t('Priorité') },
           { key: 'count', label: t('Nombre de tickets'), type: 'number' },
@@ -228,10 +279,10 @@ async function analyzeMaintenance(
           { key: 'averageResolution', label: t('Délai moyen de résolution (jours)'), type: 'number' }
         ],
     rows,
-    truncated: input.onlyOverdue === true && tickets.length > rows.length,
+    truncated,
     provenance: {
       source: t('Maintenance'),
-      href,
+      href: byBuilding ? `/tenant/${encodeURIComponent(ctx.tenantId)}/syndics` : href,
       period,
       calculatedAt: now.toISOString(),
       rules: [
@@ -252,13 +303,36 @@ async function analyzeMaintenance(
       ]
     }
   };
+  // Résumé par copropriété, seulement quand tous les tickets ont été lus.
+  const complete = !(input.onlyOverdue && truncated);
+  // Liste des retards coupée : le total exact est recompté avec le même filtre.
+  const total = complete ? tickets.length : await prisma.maintenanceTicket.count({ where });
+  const items = rows.slice(0, 8);
   return outcome(
     {
       artifactId: artifact.id,
-      ...(artifact.truncated ? { truncated: true } : { total: tickets.length, open, urgent, overdue }),
+      total,
+      ...(complete ? { open, urgent, overdue } : {}),
+      truncated: truncated || rows.length > items.length || (byBuilding && complete && buildings.size > maxSummaries),
+      ...(byBuilding && complete
+        ? {
+            syndicatesTotal: buildings.size,
+            summary: [...buildings.values()]
+              .sort((a, b) => b.overdue - a.overdue || b.open - a.open || a.syndicate.localeCompare(b.syndicate))
+              .slice(0, maxSummaries)
+          }
+        : {}),
       columns: artifact.columns.map(column => column.key),
-      items: rows.slice(0, 8)
+      items
     },
     { type: 'artifact', artifact }
   );
+}
+
+/** Plafonne le tableau ventilé sans couper une copropriété en deux. */
+function wholeBuildings<T extends { syndicate?: string }>(rows: T[]): T[] {
+  if (rows.length <= COPILOT_ARTIFACT_MAX_ROWS) return rows;
+  const next = rows[COPILOT_ARTIFACT_MAX_ROWS].syndicate;
+  const head = rows.slice(0, COPILOT_ARTIFACT_MAX_ROWS);
+  return head.filter(row => row.syndicate !== next);
 }

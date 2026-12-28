@@ -389,7 +389,7 @@ describe('search_properties', () => {
     expect(mockListProperties).toHaveBeenCalledWith(
       TENANT,
       USER,
-      expect.objectContaining({ city: 'Cocody', page: 1, limit: 10 })
+      expect.objectContaining({ city: 'Cocody', page: 1, limit: 100 })
     );
   });
 
@@ -431,7 +431,10 @@ describe('search_properties', () => {
     mockListProperties.mockResolvedValue({ properties: rows, total: 10 });
     const result = await tool('search_properties').execute({}, ctx());
     expect(Buffer.byteLength(JSON.stringify(result.modelResult))).toBeLessThanOrEqual(MAX_MODEL_RESULT_BYTES);
-    expect(result.modelResult.truncated).toBe(true);
+    // Rien après la page : seul l'échantillon lu par le modèle est réduit, et il le dit.
+    expect(result.modelResult).toMatchObject({ truncated: false, displayed: 10 });
+    expect(result.modelResult.count).toBeLessThan(10);
+    expect(result.modelResult.note).toEqual(expect.any(String));
   });
 });
 
@@ -483,7 +486,7 @@ describe('search_leases', () => {
     });
     const result = await tool('search_leases').execute({ leaseNumber: '', renterName: '', limit: 2 }, ctx());
     expect(mockListLeases).toHaveBeenCalledWith(TENANT, expect.objectContaining({ search: '' }), { page: 1, limit: 2 });
-    expect(result.modelResult).toMatchObject({ total: 5, count: 2, offset: 0, truncated: true, nextOffset: null });
+    expect(result.modelResult).toMatchObject({ total: 5, count: 2, offset: 0, truncated: true, nextPage: 2 });
   });
 
   it('total exact et truncated=false quand toute la liste tient dans la page', async () => {

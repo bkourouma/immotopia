@@ -768,10 +768,10 @@ export class FakeProvider implements LlmProvider {
     // 3. Baux (avant « biens » : « Quels baux concernent ce bien ? » cherche des baux)
     if (/\b(bail|baux|locataire|locataires)\b/.test(normalized)) {
       if (round === 0) return leaseSearch();
-      const count = (results[0]?.data as { count?: unknown } | null)?.count;
+      const total = (results[0]?.data as { total?: unknown } | null)?.total;
       return {
         text: t("J'ai trouvé {{count}} bail(s) correspondant à votre recherche.", {
-          count: typeof count === 'number' ? count : countItems(results[0]?.data)
+          count: typeof total === 'number' ? total : countItems(results[0]?.data)
         })
       };
     }
