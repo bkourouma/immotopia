@@ -17,6 +17,20 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Production déployée sur `04da56351` — 2026-12-28
+
+**État** — Production (`clients.immotopia.cloud`) et staging servent le même commit `04da56351` ; `main` (`04a0d8d1b`) n'en diffère que par ce fichier. La production reçoit donc les PR #299, #301, #302 et #304 : les mentions « production non » des sections ci-dessous sont périmées.
+
+**Fait** — « déploie en production » de l'utilisateur le 2026-12-27, environnement GitHub `production` approuvé par lui le 2026-12-28. Exécution `52183908422` (commit passé explicitement au workflow), job « Déployer » 07:13 → 07:28 UTC, succès ; journal serveur `~/ci-deploy-logs/20261228-071354-prod-04da5635-352547.log`, code 0. Avant : `8aade5ca3` ; 25 commits, aucune migration (194, « No pending migrations »), aucune variable ni changement d'infrastructure. Sauvegarde faite par le workflow, images de retour arrière `immotopia-prod-api|web:avant-20261228-071406-8aade5ca3`.
+
+**Vérifié** — Sans compte : `/health`, `/healthz`, `/`, `/login` = 200, `/api/auth/me` = 401 ; conteneurs API et web `healthy` ; chunk d'entrée `index-D-GyW62e.js` ; les chunks `SyndicProviders` et `InvitationsList` servis contiennent les libellés de #299 (« Lier un contrat existant », « Contrat supprimé », « Copie impossible : copiez le lien affiché. ») ; aucune erreur dans `/app/logs/error.log` après 07:10 UTC.
+
+**Non vérifié** — Aucune connexion ni aucun écran ouvert en production ; la règle 409 du vote (#302) non essayée.
+
+**À regarder** — Le 2026-12-28 entre 04:16 et 04:32 UTC, donc trois heures AVANT le déploiement et sur l'ancienne version, l'API de production a journalisé 8 erreurs « Can't reach database server at `immotopia-prod-postgres:5432` » (tâche d'usage des abonnements pour 5 agences, newsletter, inventaire WhatsApp, rapprochement syndic). Le journal de Postgres est vide sur cette plage, le conteneur n'a pas redémarré (démarré le 2026-12-26 03:05 UTC), pas de trace de mémoire saturée. Cause non cherchée ; aucune erreur le 2026-12-27.
+
+**Pièges** — Le registre des déploiements GitHub affiche pour `production` le commit de la branche d'où part le workflow (`04a0d8d1b`), pas celui réellement déployé : lire le nom du journal serveur (`…-prod-<sha8>-…`). Avant de dire ce que sert un environnement, lire `gh api repos/bkourouma/immotopia/deployments` et les journaux, pas une note : le staging servait #299 depuis le 2026-12-25 alors qu'une passation disait l'inverse. Dans ce worktree, `git merge` refuse à cause du bruit de fins de ligne : `git add -u` (index inchangé) le lève.
+
 ## Deux fichiers de tests web instables — `fix/tests-web-instables` (2026-12-26)
 
 **Fait** — Contrôle du stock : « Cette alerte est introuvable. » s'affichait pendant que le filtre « Toutes » chargeait encore (`keepPreviousData`), corrigé dans `StockControle.tsx` avec un test. Navigation particulier : deux `vi.mock` du même module, doublon retiré. PR #304 fusionnée (`04da5635`), staging déployé le 2026-12-26 (run `51987071809`, succès, accueil 200), production non. Correctif non revérifié à l'écran.
