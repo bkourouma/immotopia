@@ -40,6 +40,8 @@ function report(overrides: Record<string, unknown> = {}) {
       { tool: 'outil_nouveau', calls: 2, failed: 0, denied: 0 },
       { tool: null, calls: 1, failed: 0, denied: 1 }
     ],
+    agenciesTotal: 1,
+    toolsTotal: 3,
     feedback: { helpful: 3, unhelpful: 1 },
     ...overrides
   };
@@ -70,6 +72,33 @@ describe('AssistantQualityPage', () => {
     expect(screen.getByText(/Volume trop important/)).toBeInTheDocument();
   });
 
+  it('calcule « % répondu » sur les tours classés et signale les listes coupées', async () => {
+    const agency = (tenantId: string, name: string, values: Record<string, number>, turns: number) => ({
+      tenantId,
+      agency: name,
+      turns,
+      categories: categories(values),
+      helpful: 0,
+      unhelpful: 0
+    });
+    getAssistantQuality.mockResolvedValue(
+      report({
+        agencies: [
+          agency('a', 'Agence A', { answered: 2, error: 1, unclassified: 5 }, 8),
+          agency('b', 'Agence B', { unclassified: 4 }, 4)
+        ],
+        agenciesTotal: 130,
+        toolsTotal: 25
+      })
+    );
+    render(<AssistantQualityPage />);
+    expect(await screen.findByRole('row', { name: /Agence A.*66,7 %/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /Agence B 4 - / })).toBeInTheDocument();
+    expect(screen.getByText(/seuls tours classés/)).toBeInTheDocument();
+    expect(screen.getByText(/Seules les 2 agences les plus actives sont listées, sur 130/)).toBeInTheDocument();
+    expect(screen.getByText(/Seuls les 3 premiers outils .* sur 25/)).toBeInTheDocument();
+  });
+
   it('montre l’état vide en gardant le sélecteur de période', async () => {
     getAssistantQuality.mockResolvedValue(
       report({
@@ -81,7 +110,7 @@ describe('AssistantQualityPage', () => {
     );
     render(<AssistantQualityPage />);
     expect(await screen.findByText('Aucun tour sur la période')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('29/11/2026')).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('29/11/2026')).toBeInTheDocument();
   });
 
   it('garde les avis visibles quand la période n’a aucun tour', async () => {

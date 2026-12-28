@@ -66,12 +66,18 @@ export function QualityDailyChart({ daily }: { daily: QualityDay[] }) {
 
 const count = (value: number) => formatNumber(value);
 
-export function QualityAgencyTable({ agencies }: { agencies: QualityAgency[] }) {
+/** « % répondu » sur les seuls tours classés ; `null` quand aucun ne l'est. */
+function answeredShare({ turns, categories }: QualityAgency): number | null {
+  const classified = turns - categories.unclassified;
+  return classified > 0 ? (categories.answered / classified) * 100 : null;
+}
+
+export function QualityAgencyTable({ agencies, total }: { agencies: QualityAgency[]; total: number }) {
   const rows = agencies.map(a => ({
     tenantId: a.tenantId,
     agency: a.agency ?? '—',
     turns: a.turns,
-    answeredShare: a.turns ? (a.categories.answered / a.turns) * 100 : 0,
+    answeredShare: answeredShare(a),
     unanswered: unanswered(a.categories),
     clarification: a.categories.clarification_asked,
     aborted: a.categories.aborted,
@@ -82,6 +88,17 @@ export function QualityAgencyTable({ agencies }: { agencies: QualityAgency[] }) 
   const numeric = (title: string, dataIndex: string) => ({ title, dataIndex, align: 'end' as const, render: count });
   return (
     <Card title={t('Par agence')}>
+      <Typography.Paragraph type="secondary">
+        {t('« % répondu » est calculé sur les seuls tours classés ; « - » quand aucun tour n’est classé.')}
+      </Typography.Paragraph>
+      {total > agencies.length && (
+        <Typography.Paragraph type="warning">
+          {t('Seules les {{shown}} agences les plus actives sont listées, sur {{total}}.', {
+            shown: agencies.length,
+            total
+          })}
+        </Typography.Paragraph>
+      )}
       <Table
         size="small"
         exportFilename={t('Qualité par agence')}
@@ -96,7 +113,7 @@ export function QualityAgencyTable({ agencies }: { agencies: QualityAgency[] }) 
             title: t('% répondu'),
             dataIndex: 'answeredShare',
             align: 'end',
-            render: (value: number) => formatPercent(value)
+            render: (value: number | null) => (value === null ? '-' : formatPercent(value))
           },
           numeric(t('Sans réponse'), 'unanswered'),
           numeric(t('Précisions demandées'), 'clarification'),
@@ -116,12 +133,20 @@ function toolName(tool: string | null) {
   return copilotToolLabel(tool as CopilotToolName) ?? <bdi>{tool}</bdi>;
 }
 
-export function QualityToolTable({ tools }: { tools: QualityTool[] }) {
+export function QualityToolTable({ tools, total }: { tools: QualityTool[]; total: number }) {
   return (
     <Card title={t('Par outil')}>
       <Typography.Paragraph type="secondary">
         {t('Seuls les outils ayant au moins un échec ou un refus sont listés.')}
       </Typography.Paragraph>
+      {total > tools.length && (
+        <Typography.Paragraph type="warning">
+          {t('Seuls les {{shown}} premiers outils en échec ou refusés sont listés, sur {{total}}.', {
+            shown: tools.length,
+            total
+          })}
+        </Typography.Paragraph>
+      )}
       <Table
         size="small"
         exportFilename={t('Qualité par outil')}

@@ -104,8 +104,8 @@ function QualityContent({ report }: { report: AssistantQualityReport }) {
     <>
       <QualityTiles report={report} />
       <QualityDailyChart daily={report.daily} />
-      <QualityAgencyTable agencies={report.agencies} />
-      <QualityToolTable tools={report.tools} />
+      <QualityAgencyTable agencies={report.agencies} total={report.agenciesTotal} />
+      <QualityToolTable tools={report.tools} total={report.toolsTotal} />
     </>
   );
 }
