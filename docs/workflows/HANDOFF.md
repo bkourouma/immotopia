@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Réponses d'agence et de clients : trois excès de données — `fix/tenant-reponses-exces-donnees` (2026-12-28)
+
+**Fait** — Empilée sur la PR #308 (section suivante), dont elle ferme trois des défauts restants. (1) `PATCH /api/tenants/:tenantId` et les réponses plateforme (modification, suspension, activation, liste) rendent `TENANT_RECORD_SELECT`, sans clé de signature ni de cachet ; `responseSanitizer` les retirait déjà des réponses JSON, la fuite n'était donc pas ouverte. (2) `GET /api/tenants/:tenantId/clients` exige `PROPERTIES_CREATE`, `PROPERTIES_EDIT`, `CRM_DEALS_EDIT` ou `RENTAL_LEASES_EDIT` (`lib/rbac/tenant-clients-access.ts`) et rend id, compte, type, nom et e-mail ; le bloc `clients` de la fiche d'agence suit la même règle. (3) `GET /api/admin/tenants/:tenantId` : un délégué de plateforme reçoit l'identité, puis modules, abonnement et factures selon `PLATFORM_MODULES_VIEW`, `PLATFORM_SUBSCRIPTIONS_VIEW`, `PLATFORM_INVOICES_VIEW` ; jamais clients ni collaborateurs. Super-admin inchangé. `catalog.generated.json` de l'assistant régénéré (garde de `/clients`).
+
+**Reste** — relecture et fusion, après #308 ; rien déployé ; écrans non rejoués dans un navigateur. Défauts préexistants relevés par la relecture de sécurité, non corrigés : `GET /api/admin/tenants/:tenantId/subscription` rend les factures (brouillons, `notes`) sans `PLATFORM_INVOICES_VIEW` ; le générateur de documents (`document-generator/entities/tenantClient` et `owner`) liste les clients à qui n'a pas les droits ci-dessus (décision produit : le comptable en a un usage légitime) ; `getPaymentById` charge des `TenantClient` entiers (sortie du contrôleur non vérifiée).
+
+**Pièges** — `npm ci` peut échouer sur le téléchargement des moteurs Prisma (ECONNRESET) et laisser `node_modules` vide : Node retombe alors en silence sur celui du checkout principal (zod 3). Contournement : `npm ci --ignore-scripts`, copie des moteurs depuis un worktree au même `package-lock.json`, puis `prisma generate`. Une branche qui touche aussi `catalog.generated.json` se règle par `npm run ai:catalog`, pas à la main.
+
 ## Fiche d'agence : excès de données — `fix/tenant-detail-exces-donnees` (2026-12-28)
 
 **Fait** — `GET /api/tenants/:tenantId` rendait à tout collaborateur l'abonnement, les factures (brouillons compris) et les collaborateurs. Nouveau `getTenantForCollaborator` (`select` explicite) : collaborateurs avec `USERS_VIEW`, abonnement et factures PLATFORM émises avec `TENANT_SETTINGS_VIEW`, bloc absent sinon. Super-admin inchangé (`getTenantById`). L'assistant ImmoCopilot appelle cette route (catalogue `call_read`) : il hérite du correctif. Classeur des fonctionnalités mis à jour.

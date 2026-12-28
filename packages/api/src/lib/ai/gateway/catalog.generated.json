@@ -97,7 +97,7 @@
       "module": "clients",
       "summary": "get tenant clients (clients)",
       "permissions": null,
-      "anyOfPermissions": null,
+      "anyOfPermissions": [["CRM_DEALS_EDIT", "PROPERTIES_CREATE", "PROPERTIES_EDIT", "RENTAL_LEASES_EDIT"]],
       "sensitive": false
     },
     {
