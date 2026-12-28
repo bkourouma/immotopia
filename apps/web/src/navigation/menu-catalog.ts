@@ -142,6 +142,7 @@ const MENU_REQUIREMENTS: Record<string, string[]> = {
   'admin-audit': ['PLATFORM_AUDIT_VIEW'],
   'admin-notifications': ['PLATFORM_TENANTS_VIEW'],
   'admin-ai-settings': ['PLATFORM_TENANTS_EDIT'],
+  'admin-ai-quality': ['PLATFORM_TENANTS_EDIT'],
   'admin-help-feedback': ['PLATFORM_TENANTS_VIEW'],
 
   // Parc immobilier.

@@ -280,7 +280,8 @@ function buildNavigation(): Record<PersonaId, PersonaNav> {
             { key: 'admin-audit', label: t("Journaux d'audit"), href: '/admin/audit' },
             { key: 'admin-notifications', label: t('Notifications (plateforme)'), href: '/admin/notifications' },
             { key: 'admin-ai-settings', label: t('Assistant IA'), href: '/admin/ai-settings' },
-            { key: 'admin-help-feedback', label: t("Avis sur l'aide"), href: '/admin/help-feedback' }
+            { key: 'admin-help-feedback', label: t("Avis sur l'aide"), href: '/admin/help-feedback' },
+            { key: 'admin-ai-quality', label: t('Qualité de l’assistant'), href: '/admin/ai-quality' }
           ]
         }
       ]
