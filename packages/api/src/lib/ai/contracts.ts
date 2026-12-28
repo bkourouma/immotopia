@@ -533,6 +533,8 @@ export type CopilotArtifact =
         type?: 'text' | 'number' | 'currency' | 'date';
         /** Posé par `query_data` : voir `CompiledColumn.totals`. Absent (dont les tableaux anciens) : additionnable. */
         totals?: 'AVERAGE_ONLY' | 'NEVER';
+        /** Avec `NEVER` : la colonne se totalise tant que ces colonnes du tableau ne varient pas. */
+        within?: string[];
       }[];
       provenance?: ArtifactProvenance;
       rows: Record<string, ArtifactCell>[];

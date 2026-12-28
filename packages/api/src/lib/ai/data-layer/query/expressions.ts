@@ -5,7 +5,7 @@ import { only } from './ast';
 import { asType, interval, numberValue, parseInterval, textValue } from './literals';
 import { refuse, shown } from './refusal';
 import { nodeOf, type Scope } from './scope';
-import { checkTotal, type Total } from './totals';
+import { checkTotal, refuseAverageProduct, type Total } from './totals';
 import { averagedProduct, ident, isConstant, plainColumns, type Value, type ValueType } from './values';
 
 /** Endroit de la requête : dit si un agrégat ou une sous-requête y a sa place. */
@@ -214,6 +214,7 @@ function arithmetic(expr: ExprBinary, context: Context): Value {
 const bounded = (sql: Prisma.Sql) => Prisma.sql`${sql}::numeric(48,20)`;
 
 function calculate(op: '+' | '-' | '*' | '/', left: Value, right: Value, scope: Scope): Value {
+  if (op === '*' || op === '/') refuseAverageProduct(left, right);
   const amounts = [left, right].filter(value => value.type === 'currency').length;
   const parts = [left, right];
   // `numeric` partout : ni division entière, ni dépassement d'un entier.

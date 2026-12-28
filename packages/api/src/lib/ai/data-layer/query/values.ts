@@ -27,15 +27,23 @@ export interface SourceColumn {
   isRatio?: boolean;
   /** Ce que SUM et AVG exigent encore de la valeur ; absent : rien. */
   limits?: readonly TotalLimit[];
+  /** Colonnes de statut à fixer avant un total automatique ; `NEVER_PINNED` : jamais. */
+  open?: readonly Node[];
+  /** La colonne d'une sous-requête est un total (nom de la colonne additionnée). */
+  summed?: string;
+  /** La colonne d'une sous-requête est la moyenne d'un prix ou d'un taux (son nom). */
+  averaged?: string;
   /** Opérations qu'il faut refaire pour lire cette colonne d'une sous-requête. */
   cost?: number;
 }
 
 /** Colonne du registre qui porte `totals`, lue par une valeur. Règle : `totals.ts`. */
 export interface TotalLimit {
-  totals: DataTotals;
+  /** `WITHIN` : la marque `within` du registre, traitée comme une photo faite d'autres colonnes. */
+  totals: DataTotals | 'WITHIN';
   column: string;
   entity: DataEntity;
+  comparable?: string;
   /**
    * `PER_SNAPSHOT` : colonnes de la photo encore à fixer ou à grouper, et où elles se lisent dans la requête
    * courante. Aucun nœud : la sous-requête ne les rend pas.
@@ -90,12 +98,17 @@ export function limitsOf(value: Value): readonly TotalLimit[] {
   const product = averagedProduct(value);
   if (!product) return value.parts.flatMap(limitsOf);
   const carried = limitsOf(product.averaged).filter(({ totals }) => totals !== 'AVERAGE_ONLY');
-  return [...limitsOf(product.additive), ...carried];
+  // Quantité × prix donne de l'argent : des quantités d'articles différents s'y additionnent.
+  const isAmount = product.additive.type === 'number' && product.averaged.type === 'currency';
+  const additive = limitsOf(product.additive);
+  return [...(isAmount ? additive.filter(({ totals }) => totals !== 'WITHIN') : additive), ...carried];
 }
 
-/** Lit une colonne, n'est ni moyenne ni quotient, et n'exige au plus qu'une photo fixée. */
+/** Lit une colonne, n'est ni moyenne ni quotient, et n'exige au plus qu'une photo ou un groupe fixé. */
 const isAdditive = (value: Value): boolean =>
-  !isConstant(value) && !isRatio(value) && limitsOf(value).every(({ totals }) => totals === 'PER_SNAPSHOT');
+  !isConstant(value) &&
+  !isRatio(value) &&
+  limitsOf(value).every(({ totals }) => totals === 'PER_SNAPSHOT' || totals === 'WITHIN');
 
 /** Ne lit que des colonnes `AVERAGE_ONLY`, et au moins une. */
 function isAveraged(value: Value): boolean {
@@ -114,6 +127,29 @@ export function averagedProduct(value: Value): { additive: Value; averaged: Valu
   if (value.op === '*' && isAveraged(left) && isAdditive(right)) return { additive: right, averaged: left };
   return undefined;
 }
+
+/** Ce que la valeur tient d'un SUM et d'un AVG de prix ou de taux, à travers calculs et sous-requêtes. */
+export function traitsOf(value: Value): { summed?: string; averaged?: string } {
+  if (value.column) return { summed: value.column.summed, averaged: value.column.averaged };
+  if (value.aggregate === 'count' || value.aggregate === 'countDistinct') return {};
+  const found = value.parts.map(traitsOf);
+  const traits = {
+    summed: found.find(part => part.summed)?.summed,
+    averaged: found.find(part => part.averaged)?.averaged
+  };
+  const [argument] = value.parts;
+  if (value.aggregate === 'sum' && argument) traits.summed ??= allColumns(argument)[0]?.name;
+  if (value.aggregate === 'avg' && argument)
+    traits.averaged ??= limitsOf(argument).find(({ totals }) => totals === 'AVERAGE_ONLY')?.column;
+  return traits;
+}
+
+/** Nœud qu'aucun filtre ne fixe : pas de total automatique. */
+export const NEVER_PINNED: Node = '!';
+
+/** Vrai si la valeur lit un montant dont le statut qui compte n'est pas fixé. */
+export const isStatusOpen = (value: Value, pinned: ReadonlySet<Node>): boolean =>
+  allColumns(value).some(column => column.open?.some(node => !pinned.has(node)));
 
 /** Vrai si aucune colonne n'est lue. */
 export function isConstant(value: Value): boolean {

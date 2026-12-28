@@ -882,14 +882,26 @@ describe('valeurs qui ne s’additionnent pas', () => {
         stock_count_values: ['counted_value', 'set_aside_variance_value'],
         stock_count_lines: ['counted_quantity'],
         stock_count_variances: ['expected_quantity', 'counted_quantity', 'variance_quantity'],
-        stock_alert_amounts: ['amount', 'threshold'],
+        stock_alert_amounts: ['amount'],
         stock_field_capture_quantities: ['proposed_total', 'indicated_quantity']
       },
       AVERAGE_ONLY: {
         cash_sessions: ['opening_float', 'expected_amount', 'counted_amount'],
         cashier_sessions: ['opening_float', 'expected_amount', 'counted_amount'],
         rental_reminders: ['level'],
-        rental_penalties: ['days_late', 'rate'],
+        rental_penalties: ['days_late', 'rate', 'fixed_amount'],
+        // Barèmes, plafonds, seuils et offres concurrentes.
+        rental_leases: ['penalty_fixed_amount', 'penalty_cap_amount'],
+        rental_penalty_rules: ['fixed_amount', 'cap_amount', 'min_balance_to_apply'],
+        rental_management_terms: ['fee_fixed_amount'],
+        owner_management_terms: ['fee_fixed_amount'],
+        sale_mandates: ['commission_fixed_amount', 'minimum_price'],
+        sale_offers: ['amount', 'counter_amount'],
+        contacts: ['income_min', 'income_max', 'salary'],
+        deals: ['budget_min', 'budget_max'],
+        insurance_claims: ['deductible'],
+        syndicates: ['total_general_shares'],
+        stock_alert_amounts: ['threshold'],
         rental_lease_events: ['previous_rent', 'new_rent', 'previous_charges', 'new_charges', 'revision_rate'],
         syndic_reminders: ['level'],
         syndic_penalties: ['days_late', 'penalty_rate'],
@@ -914,6 +926,59 @@ describe('valeurs qui ne s’additionnent pas', () => {
         });
     const photos = dataRegistry.entities.filter(item => item.snapshot).map(item => item.name);
     expect(photos.sort()).toEqual(Object.keys(columns.PER_SNAPSHOT).sort());
+  });
+
+  it('dit à l’intérieur de quoi s’additionne une colonne qui mêle des sens, des périodes ou des types', () => {
+    const expected: Readonly<Record<string, readonly string[]>> = {
+      'rental_leases.rent_amount': ['billing_frequency'],
+      'rental_leases.service_charge_amount': ['billing_frequency'],
+      'owner_statement_items.amount': ['nature'],
+      'third_party_accounts.balance': ['kind'],
+      'third_party_movements.debit': ['kind'],
+      'rental_deposit_movements.amount': ['movement_type'],
+      'syndic_fund_movements.amount': ['direction'],
+      'stock_movement_values.total_value': ['movement_type', 'is_decrease'],
+      'stock_movements.quantity': ['item_id', 'movement_type', 'is_decrease'],
+      'stock_balances.quantity': ['item_id'],
+      'syndic_votes.general_shares': ['resolution_id'],
+      'syndic_attendances.general_shares': ['meeting_id'],
+      'property_expenses.amount': ['recurrence'],
+      'properties.price': ['transaction_modes']
+    };
+    const found = Object.fromEntries(
+      Object.keys(expected).map(path => {
+        const [view, name] = path.split('.');
+        const column = findEntity(view)?.columns.find(item => item.name === name);
+        return [path, column && 'within' in column ? column.within : undefined];
+      })
+    );
+    expect(found).toEqual(expected);
+  });
+
+  it('refuse un within ou un totalFilters qui cite une colonne absente', () => {
+    const problems = checkRegistry(
+      {
+        ...dataRegistry,
+        entities: dataRegistry.entities.map(entity =>
+          entity.name === 'third_party_accounts'
+            ? {
+                ...entity,
+                totalFilters: ['absente'],
+                columns: entity.columns.map(column =>
+                  column.name === 'balance' && column.type === 'currency'
+                    ? { ...column, within: ['absente'] as const }
+                    : column
+                )
+              }
+            : entity
+        )
+      },
+      context
+    );
+    expect(problems).toEqual([
+      expect.stringContaining('totalFilters : absente'),
+      expect.stringContaining('within cite absente')
+    ]);
   });
 
   it('laisse s’additionner la valeur actuelle, le dernier inventaire et les montants d’un budget', () => {

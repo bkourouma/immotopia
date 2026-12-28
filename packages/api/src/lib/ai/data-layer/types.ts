@@ -120,12 +120,26 @@ export type DataCondition =
    * vaut minuit UTC : il est donc passé dès le jour même (« aujourd'hui ou avant »).
    */
   | { field: DataFieldPath; op: 'beforeNow' }
+  /** Texte qui commence par `value` : un libellé fixe écrit par un service. */
+  | { field: DataFieldPath; op: 'startsWith'; value: string }
+  /** Aucune ligne liée ne remplit `where` : seul un oui/non sort, jamais la ligne liée. */
+  | DataNotExists
   | { op: 'gt' | 'gte'; left: DataExpression; right: DataExpression; field?: undefined };
 
 /** Code de la première règle dont TOUTES les conditions sont vraies ; nul si aucune ne l'est. Colonne `enum` seulement. */
 export interface DataFirstMatch {
   op: 'firstMatch';
   rules: readonly { when: readonly [DataCondition, ...DataCondition[]]; then: string }[];
+}
+
+/**
+ * Un champ numérique multiplié selon la ligne : la première règle vraie donne `times / over`. Sert aux montants
+ * signés et aux équivalents mensuels, qui s'additionnent là où le champ brut ne le peut pas. Aucune règle : nul.
+ */
+export interface DataWeighted {
+  op: 'weighted';
+  field: DataFieldPath;
+  rules: readonly { when: readonly [DataCondition, ...DataCondition[]]; times: number; over?: number }[];
 }
 
 /**
@@ -142,6 +156,7 @@ export type DataExpression =
   | DataChildCount
   | DataChildLatest
   | DataClientName
+  | DataWeighted
   | DataTextBefore
   | DataFirstMatch;
 
@@ -167,6 +182,13 @@ export type DataTotals = 'NEVER' | 'PER_SNAPSHOT' | 'AVERAGE_ONLY';
 /** Colonne numérique : montant ou nombre. */
 interface DataNumericColumn {
   totals?: DataTotals;
+  /**
+   * La colonne ne s'additionne et ne se moyenne qu'à l'intérieur de chacune de ces colonnes de la même vue :
+   * la requête les fixe par une égalité dans le WHERE de tête, ou les groupe.
+   */
+  within?: readonly [string, ...string[]];
+  /** Le montant déjà comparable, à citer dans le refus : `colonne` ou `vue.colonne`. */
+  comparable?: string;
 }
 
 export type DataColumnSource =
@@ -196,6 +218,15 @@ const withTotals =
       throw new Error(`${column.name} : seule une colonne numérique porte totals.`);
     return { ...column, totals };
   };
+export const within = (
+  column: DataColumn,
+  columns: readonly [string, ...string[]],
+  comparable?: string
+): DataColumn => {
+  if (column.type !== 'currency' && column.type !== 'number')
+    throw new Error(`${column.name} : seule une colonne numérique porte within.`);
+  return { ...column, within: columns, ...(comparable ? { comparable } : {}) };
+};
 /** Raccourcis des modules : voir `DataTotals`. */
 export const noTotal = withTotals('NEVER');
 export const perSnapshot = withTotals('PER_SNAPSHOT');
@@ -269,6 +300,12 @@ export interface DataEntity {
   columns: readonly DataColumn[];
   /** Obligatoire dès qu'une colonne est de type `currency`, interdite sinon. */
   currency?: DataCurrency;
+  /**
+   * Certaines lignes ne comptent pas (en attente, échouées, annulées, brouillons…) : pas de total automatique sur
+   * une liste tant que le WHERE de tête ne fixe pas CHACUNE de ces colonnes. Liste vide : jamais de total
+   * automatique, quand aucune colonne ne permet de les écarter.
+   */
+  totalFilters?: readonly string[];
   /** Obligatoire dès qu'une colonne est `PER_SNAPSHOT`, interdit sinon. */
   snapshot?: DataSnapshot;
   /** Filtre fixe (toutes les conditions). Une valeur nulle ne satisfait jamais une comparaison. */

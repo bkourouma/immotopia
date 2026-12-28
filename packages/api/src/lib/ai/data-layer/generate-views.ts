@@ -363,6 +363,8 @@ function condition(item: DataCondition, joins: Joins): string {
       return `${joins.read(item.field).sql}::date < ${TODAY}`;
     case 'beforeNow':
       return `${joins.read(item.field).sql} < ${NOW}`;
+    case 'startsWith':
+      return `left(${joins.read(item.field).sql}, ${[...item.value].length}) = ${literal(item.value)}`;
     case 'gt':
     case 'gte':
       return `${expression(item.left, joins)} ${item.op === 'gt' ? '>' : '>='} ${expression(item.right, joins)}`;
@@ -379,6 +381,15 @@ function expression(node: DataExpression, joins: Joins): string {
   if (node.op === 'sumOf' || node.op === 'countOf') return joins.aggregate(node);
   if (node.op === 'latestOf') return joins.latest(node);
   if (node.op === 'clientName') return joins.clientName(node.client);
+  if (node.op === 'weighted') {
+    if (!node.rules.length || node.rules.some(rule => !rule.when.length)) throw new Error('Règle sans condition.');
+    const value = joins.read(node.field).sql;
+    const rules = node.rules.map(({ when, times, over }) => {
+      const scaled = `${value} * ${literal(times)}${over === undefined ? '' : ` / ${literal(over)}`}`;
+      return `WHEN ${when.map(item => condition(item, joins)).join(' AND ')} THEN ${scaled}`;
+    });
+    return `(CASE ${rules.join(' ')} END)`;
+  }
   if (node.op === 'before') {
     if ([...node.separator].length !== 1) throw new Error('Séparateur : un seul caractère attendu.');
     return `nullif(split_part(${joins.read(node.field).sql}, ${literal(node.separator)}, 1), '')`;

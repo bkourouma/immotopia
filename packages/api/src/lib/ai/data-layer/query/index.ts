@@ -15,7 +15,7 @@ import {
   type CompiledRecordLink,
   type CompileOptions
 } from './types';
-import { ident, isRatio } from './values';
+import { ident, isRatio, isStatusOpen } from './values';
 
 /**
  * Compilateur de requêtes de la couche de données. Rôle de chaque fichier :
@@ -34,18 +34,26 @@ import { ident, isRatio } from './values';
  */
 
 /** Ce que vaut le total d'une colonne du résultat, pour qui recalcule dessus ; absent : somme et moyenne justes. */
-function totalsOf({ value, additive }: Output, plan: Plan): CompiledColumn['totals'] {
-  if (value.type !== 'number' && value.type !== 'currency') return undefined;
+function totalsOf({ value, additive }: Output, plan: Plan): Pick<CompiledColumn, 'totals' | 'within'> {
+  if (value.type !== 'number' && value.type !== 'currency') return {};
   const limits = pendingLimits(value, plan.scope);
-  if (!additive || limits.some(({ totals }) => totals !== 'AVERAGE_ONLY')) return 'NEVER';
-  return limits.length || isRatio(value) ? 'AVERAGE_ONLY' : undefined;
+  if (!additive || limits.some(({ totals }) => totals !== 'AVERAGE_ONLY' && totals !== 'WITHIN'))
+    return { totals: 'NEVER' };
+  const groups = limits.filter(({ totals }) => totals === 'WITHIN').flatMap(({ snapshot }) => snapshot);
+  if (!groups.length) return limits.length || isRatio(value) ? { totals: 'AVERAGE_ONLY' } : {};
+  // Le résultat montre les colonnes du groupe : un tableau croisé ou un graphique peut les prendre pour axe.
+  const keys = groups.map(
+    ({ nodes }) => plan.outputs.find(output => output.value.column && nodes.includes(output.value.column.node))?.key
+  );
+  return keys.every((key): key is string => key !== undefined)
+    ? { totals: 'NEVER', within: [...new Set(keys)] }
+    : { totals: 'NEVER' };
 }
 
 function columnOf(output: Output, plan: Plan): CompiledColumn {
   const { key, label, value, currencyKey, currencyCode } = output;
-  const totals = totalsOf(output, plan);
   return {
-    ...(totals ? { totals } : {}),
+    ...totalsOf(output, plan),
     key,
     label,
     type: value.type as CompiledColumn['type'],
@@ -84,17 +92,19 @@ function linksOf(plan: Plan): { links: CompiledRecordLink[]; hidden: (Sent & { s
 }
 
 /** Totaux d'une liste : montants d'une même colonne de devise, sans double compte, et dont SUM serait accepté. */
-function summaryOf(plan: Plan): Pick<CompiledDataQuery, 'summarySql' | 'summaryColumns'> {
-  const amounts = plan.isAggregated
-    ? []
-    : plan.outputs.filter(
-        ({ value, additive, currencyKey }) =>
-          value.type === 'currency' &&
-          additive &&
-          currencyKey &&
-          !isRatio(value) &&
-          !pendingLimits(value, plan.scope).length
-      );
+function summaryOf(plan: Plan, sliced: boolean): Pick<CompiledDataQuery, 'summarySql' | 'summaryColumns'> {
+  const amounts =
+    plan.isAggregated || sliced
+      ? []
+      : plan.outputs.filter(
+          ({ value, additive, currencyKey }) =>
+            value.type === 'currency' &&
+            additive &&
+            currencyKey &&
+            !isRatio(value) &&
+            !isStatusOpen(value, plan.scope.pinned) &&
+            !pendingLimits(value, plan.scope).length
+        );
   const currencyKey = amounts[0]?.currencyKey;
   if (!currencyKey) return { summaryColumns: [] };
   const summed = amounts.filter(output => output.currencyKey === currencyKey);
@@ -145,7 +155,7 @@ function compile(source: string, { access, registry = dataRegistry }: CompileOpt
   return {
     sql: sent(rows, [...columns, ...hidden]),
     countSql: Prisma.sql`SELECT pg_catalog.count(*) AS "total" FROM (${plan.body()}) AS "r"`,
-    ...summaryOf(plan),
+    ...summaryOf(plan, Boolean(env.sliced)),
     ...longTextsOf(env.probes),
     columns,
     links,

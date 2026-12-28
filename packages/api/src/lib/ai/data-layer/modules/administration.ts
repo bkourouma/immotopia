@@ -1,4 +1,4 @@
-import { averageOnly, noTotal } from '../types';
+import { averageOnly, noTotal, within } from '../types';
 import type { DataColumn, DataEntity, DataModule, DataRelation } from '../types';
 
 const many = (name: string, view: string, localColumn: string, remoteColumn = 'id'): DataRelation => ({
@@ -394,6 +394,7 @@ export const administrationModule: DataModule = {
     },
     {
       name: 'subscription_items',
+      totalFilters: ['status'],
       model: 'SubscriptionItem',
       label: 'Packs et options de l’abonnement',
       description:
@@ -407,7 +408,7 @@ export const administrationModule: DataModule = {
         text('subscription_id', 'subscriptionId', 'Identifiant de l’abonnement'),
         text('item_name', 'catalogItem.name', 'Élément'),
         text('item_code', 'catalogItem.code', 'Code'),
-        number('quantity', 'quantity', 'Quantité'),
+        within(number('quantity', 'quantity', 'Quantité'), ['item_code']),
         averageOnly(money('unit_monthly_price', 'unitMonthlyPrice', 'Prix mensuel unitaire HT')),
         averageOnly(money('unit_setup_price', 'unitSetupPrice', 'Frais de mise en route unitaires HT')),
         averageOnly(number('discount_percent', 'discountPercent', 'Remise (%)')),
@@ -432,7 +433,7 @@ export const administrationModule: DataModule = {
       columns: [
         id,
         text('catalog_code', 'catalogCode', 'Extension demandée'),
-        number('quantity', 'quantity', 'Quantité'),
+        within(number('quantity', 'quantity', 'Quantité'), ['catalog_code']),
         text('message', 'message', 'Message'),
         choice('status', 'status', 'Statut', [
           { code: 'OPEN', label: 'En attente' },
@@ -448,6 +449,7 @@ export const administrationModule: DataModule = {
     },
     {
       name: 'platform_invoices',
+      totalFilters: ['status'],
       model: 'Invoice',
       label: 'Factures d’abonnement',
       description:
@@ -570,7 +572,7 @@ export const administrationModule: DataModule = {
           { code: 'TAX', label: 'Taxe' }
         ]),
         text('line_label', 'label', 'Libellé'),
-        number('quantity', 'quantity', 'Quantité'),
+        within(number('quantity', 'quantity', 'Quantité'), ['line_label']),
         averageOnly(money('unit_price', 'unitPrice', 'Prix unitaire HT')),
         money('amount', 'amount', 'Montant HT'),
         day('period_start_on', 'periodStart', 'Début de période'),
@@ -599,6 +601,7 @@ export const administrationModule: DataModule = {
     },
     {
       name: 'subscription_checkouts',
+      totalFilters: ['status'],
       model: 'PlatformPaymentCheckout',
       label: 'Paiements en ligne de l’abonnement',
       description:

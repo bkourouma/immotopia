@@ -150,7 +150,10 @@ function plotScene(
   const label = [measure.label, [...currencies][0]].filter(Boolean).join(' · ');
   const series: AnalysisChartSeries[] = [{ key: 'value0', label }];
   // Une carte de proportions additionne ; les autres seulement quand plusieurs lignes se réunissent.
-  const refused = refusedTotal(measure, input.aggregation ?? 'sum');
+  const refusal = (rows: AnalysisTable['rows']) =>
+    refusedTotal(measure, input.aggregation ?? 'sum', { rows, columns: source.columns });
+  const valued = selected.filter(row => finite(row[measure.key]));
+  const refused = refusal(valued);
   if (refused && (type === 'treemap' || (type === 'gauge' && values.length > 1))) return notAdditive(refused);
 
   if (type === 'gauge') {
@@ -192,20 +195,32 @@ function plotScene(
     });
   }
 
-  const buckets = new Map<string, { category: string; group?: string; sum: Prisma.Decimal; count: number }>();
+  const buckets = new Map<
+    string,
+    { category: string; group?: string; sum: Prisma.Decimal; count: number; rows: AnalysisTable['rows'] }
+  >();
   for (const row of selected) {
     const category = String(row[dimension.key] ?? t('Non renseigné'));
     const grouping = group ? String(row[group.key] ?? t('Non renseigné')) : undefined;
     const id = JSON.stringify([category, grouping]);
-    const bucket = buckets.get(id) ?? { category, group: grouping, sum: new Prisma.Decimal(0), count: 0 };
+    const bucket = buckets.get(id) ?? {
+      category,
+      group: grouping,
+      sum: new Prisma.Decimal(0),
+      count: 0,
+      rows: []
+    };
     const value = row[measure.key];
     if (finite(value)) {
       bucket.sum = bucket.sum.plus(value);
       bucket.count += 1;
+      bucket.rows.push(row);
     }
     buckets.set(id, bucket);
   }
-  if (refused && [...buckets.values()].some(bucket => bucket.count > 1)) return notAdditive(refused);
+  const merged = [...buckets.values()].map(bucket => (bucket.count > 1 ? refusal(bucket.rows) : undefined));
+  const mixed = merged.find(Boolean);
+  if (mixed) return notAdditive(mixed);
   const points = [...buckets.values()].map(bucket => {
     const value = bucket.count
       ? (input.aggregation === 'average' ? bucket.sum.div(bucket.count) : bucket.sum).toNumber()
@@ -334,10 +349,12 @@ function plotMeasures(
   }
 
   const groups = new Map<string, { sum: Prisma.Decimal; count: number }[]>();
+  const grouped = new Map<string, AnalysisTable['rows']>();
   for (const row of rows) {
     const category = String(row[dimension.key] ?? '');
     const buckets = groups.get(category) ?? specs.map(() => ({ sum: new Prisma.Decimal(0), count: 0 }));
     groups.set(category, buckets);
+    grouped.set(category, [...(grouped.get(category) ?? []), row]);
     specs.forEach((spec, index) => {
       const value = row[spec.measure];
       if (!finite(value)) return;
@@ -346,8 +363,12 @@ function plotMeasures(
     });
   }
   for (const [index, spec] of specs.entries()) {
-    const refused = refusedTotal(columns[index]!, spec.aggregation ?? 'sum');
-    if (refused && [...groups.values()].some(buckets => buckets[index].count > 1)) return notAdditive(refused);
+    for (const [category, buckets] of groups) {
+      if (buckets[index].count < 2) continue;
+      const rows = grouped.get(category)!.filter(row => finite(row[spec.measure]));
+      const refused = refusedTotal(columns[index]!, spec.aggregation ?? 'sum', { rows, columns: source.columns });
+      if (refused) return notAdditive(refused);
+    }
   }
   if (!input.limit && groups.size > COPILOT_ARTIFACT_MAX_CHART_POINTS) {
     return outcome({ error: 'TOO_MANY_POINTS', message: t('Le résultat dépasse la capacité de ce graphique.') });
@@ -474,6 +495,8 @@ export const chartAnalysisTool: CopilotToolDefinition<typeof schema> = {
     const currencies = new Set<string>();
     let negative = false;
     let combined = false;
+    // Lignes de chaque point, pour les mesures qui ne se mélangent pas.
+    const points = new Map<string, { category: string; rows: AnalysisTable['rows'] }>();
 
     for (const row of source.rows) {
       const currency = String(row.currency === 'FCFA' ? 'XOF' : (row.currency ?? ''));
@@ -493,6 +516,10 @@ export const chartAnalysisTool: CopilotToolDefinition<typeof schema> = {
       if (typeof point !== 'number' || !Number.isFinite(point)) continue;
       currencies.add(currency);
       negative ||= point < 0;
+      const at = JSON.stringify([label, id]);
+      const found = points.get(at) ?? { category: label, rows: [] };
+      found.rows.push(row);
+      points.set(at, found);
       const previous = entry.get(id);
       combined ||= previous !== undefined;
       entry.set(id, { sum: (previous?.sum ?? new Prisma.Decimal(0)).plus(point), count: (previous?.count ?? 0) + 1 });
@@ -509,9 +536,20 @@ export const chartAnalysisTool: CopilotToolDefinition<typeof schema> = {
         message: t('Ce graphique exige des valeurs additives de même unité.')
       });
     }
-    const refused = refusedTotal(measure, input.aggregation ?? 'sum');
     // Des parts et un empilement de séries additionnent, même sans réunir deux lignes en un point.
-    if (refused && (combined || parts || (stacked && series.size > 1))) return notAdditive(refused);
+    const adds = combined || parts || (stacked && series.size > 1);
+    // Ce qui est additionné ensemble : tout le graphique en parts, une pile, sinon un point.
+    const sums = new Map<string, AnalysisTable['rows']>();
+    for (const [at, { category, rows }] of points) {
+      const sum = parts ? '' : stacked ? category : at;
+      sums.set(sum, [...(sums.get(sum) ?? []), ...rows]);
+    }
+    const refused = measure.within
+      ? [...sums.values()]
+          .map(rows => refusedTotal(measure, input.aggregation ?? 'sum', { rows, columns: source.columns }))
+          .find(Boolean)
+      : refusedTotal(measure, input.aggregation ?? 'sum');
+    if (refused && (measure.within || adds)) return notAdditive(refused);
     if (negative && input.chartType === 'stacked_area') {
       return outcome({ error: 'NEGATIVE_AREA', message: t('Une aire empilée exige des valeurs positives ou nulles.') });
     }

@@ -80,8 +80,10 @@ const size = (value: unknown) => Buffer.byteLength(JSON.stringify(value), 'utf8'
 const byName = new Map(entities.map(entity => [entity.name, entity]));
 const totalsOf = (column: DataEntity['columns'][number]) => ('totals' in column ? column.totals : undefined);
 const amountsOf = (entity: DataEntity) => entity.columns.filter(c => c.type === 'currency').map(c => c.name);
+const withinOf = (column: DataEntity['columns'][number]): readonly string[] =>
+  ('within' in column ? column.within : undefined) ?? [];
 const summableOf = (entity: DataEntity) =>
-  entity.columns.filter(c => c.type === 'currency' && !totalsOf(c)).map(c => c.name);
+  entity.columns.filter(c => c.type === 'currency' && !totalsOf(c) && !withinOf(c).length).map(c => c.name);
 const chunks = <T>(list: readonly T[], length: number): T[][] =>
   Array.from({ length: Math.ceil(list.length / length) }, (_, i) => list.slice(i * length, (i + 1) * length));
 
@@ -93,6 +95,12 @@ function viewQueries(entity: DataEntity): string[] {
   queries.push(`SELECT COUNT(*) AS n FROM ${entity.name}`);
   for (const list of chunks(amounts, BATCH))
     queries.push(`SELECT ${list.map((name, i) => `SUM(${name}) AS s${i}`).join(', ')} FROM ${entity.name}`);
+  // Une colonne `within` se totalise groupée par ce qu'elle cite.
+  for (const column of entity.columns)
+    if (column.type === 'currency' && !totalsOf(column) && withinOf(column).length) {
+      const group = withinOf(column).join(', ');
+      queries.push(`SELECT ${group}, SUM(${column.name}) AS s FROM ${entity.name} GROUP BY ${group}`);
+    }
   for (const column of entity.columns) {
     if (column.type === 'enum') {
       const codes = column.values.map(value => `'${value.code}'`).join(', ');
@@ -232,7 +240,8 @@ describe('colonnes qui ne s’additionnent pas, sur le registre entier', () => {
     };
     for (const { entity, column, totals } of marked) {
       count[totals] += 1;
-      const columns = entity.snapshot?.columns ?? [];
+      const snapshot = totals === 'PER_SNAPSHOT' ? (entity.snapshot?.columns ?? []) : [];
+      const columns = [...new Set([...snapshot, ...withinOf(column)])];
       const filters = columns.map(name => {
         const snapshot = entity.columns.find(candidate => candidate.name === name)!;
         return `${name} = ${constantFor(snapshot)}`;
@@ -242,7 +251,7 @@ describe('colonnes qui ne s’additionnent pas, sur le registre entier', () => {
       for (const fn of ['SUM', 'AVG']) {
         const select = `SELECT ${fn}(${column.name}) AS r FROM ${entity.name}`;
         const free = totals === 'AVERAGE_ONLY' && fn === 'AVG';
-        const pinned = free || (totals === 'PER_SNAPSHOT' && columns.length > 0);
+        const pinned = free || (totals === 'PER_SNAPSHOT' && snapshot.length > 0);
         expectations(select, free);
         expectations(`${select}${where}`, pinned);
         expectations(`${select}${group}`, pinned);

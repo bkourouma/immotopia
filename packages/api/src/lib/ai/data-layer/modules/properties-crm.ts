@@ -1,3 +1,4 @@
+import { averageOnly, within } from '../types';
 import type { DataChildLatest, DataColumn, DataCurrency, DataModule, DataRelation } from '../types';
 
 const XOF: DataCurrency = { fixed: 'XOF', reason: 'Montants saisis en FCFA, sans champ de devise.' };
@@ -26,6 +27,14 @@ const contactColumns = (via: string): DataColumn[] => [
   { name: 'contact_name', type: 'string', label: 'Contact', compute: personName(`${via}.`) },
   { name: 'contact_company', field: `${via}.legalName`, type: 'string', label: 'Raison sociale du contact' }
 ];
+
+// @i18n-keys label description
+const AGREEMENT_STATUSES = [
+  { code: 'DRAFT', label: 'Brouillon' },
+  { code: 'SIGNED', label: 'Signé' },
+  { code: 'COMPLETED', label: 'Complété' },
+  { code: 'CANCELLED', label: 'Annulé' }
+] as const;
 
 // @i18n-keys label description
 const PROPERTY_STATUSES = [
@@ -60,6 +69,7 @@ export const propertiesCrmModule: DataModule = {
     // Vues pivot (properties, contacts, clients) : visées par les relations des autres modules.
     {
       name: 'properties',
+      totalFilters: ['status'],
       model: 'Property',
       label: 'Biens',
       description:
@@ -139,8 +149,8 @@ export const propertiesCrmModule: DataModule = {
         { name: 'zone', field: 'locationZone', type: 'string', label: 'Zone' },
         { name: 'latitude', field: 'latitude', type: 'number', totals: 'AVERAGE_ONLY', label: 'Latitude' },
         { name: 'longitude', field: 'longitude', type: 'number', totals: 'AVERAGE_ONLY', label: 'Longitude' },
-        { name: 'price', field: 'price', type: 'currency', label: 'Prix' },
-        { name: 'fees', field: 'fees', type: 'currency', label: 'Frais' },
+        within({ name: 'price', field: 'price', type: 'currency', label: 'Prix' }, ['transaction_modes']),
+        within({ name: 'fees', field: 'fees', type: 'currency', label: 'Frais' }, ['transaction_modes']),
         { name: 'surface_area', field: 'surfaceArea', type: 'number', label: 'Surface (m²)' },
         { name: 'surface_useful', field: 'surfaceUseful', type: 'number', label: 'Surface utile (m²)' },
         { name: 'surface_land', field: 'surfaceTerrain', type: 'number', label: 'Surface du terrain (m²)' },
@@ -292,9 +302,9 @@ export const propertiesCrmModule: DataModule = {
             { code: 'UNKNOWN', label: 'Inconnue' }
           ]
         },
-        { name: 'income_min', field: 'incomeMin', type: 'currency', label: 'Revenus minimum' },
-        { name: 'income_max', field: 'incomeMax', type: 'currency', label: 'Revenus maximum' },
-        { name: 'salary', field: 'salaire', type: 'currency', label: 'Salaire' },
+        averageOnly({ name: 'income_min', field: 'incomeMin', type: 'currency', label: 'Revenus minimum' }),
+        averageOnly({ name: 'income_max', field: 'incomeMax', type: 'currency', label: 'Revenus maximum' }),
+        averageOnly({ name: 'salary', field: 'salaire', type: 'currency', label: 'Salaire' }),
         {
           name: 'status',
           field: 'status',
@@ -496,6 +506,7 @@ export const propertiesCrmModule: DataModule = {
     },
     {
       name: 'deals',
+      totalFilters: ['stage'],
       model: 'CrmDeal',
       label: 'Affaires',
       description:
@@ -535,8 +546,8 @@ export const propertiesCrmModule: DataModule = {
             { code: 'LOST', label: 'Perdue' }
           ]
         },
-        { name: 'budget_min', field: 'budgetMin', type: 'currency', label: 'Budget minimum' },
-        { name: 'budget_max', field: 'budgetMax', type: 'currency', label: 'Budget maximum' },
+        averageOnly({ name: 'budget_min', field: 'budgetMin', type: 'currency', label: 'Budget minimum' }),
+        averageOnly({ name: 'budget_max', field: 'budgetMax', type: 'currency', label: 'Budget maximum' }),
         { name: 'expected_value', field: 'expectedValue', type: 'currency', label: 'Valeur attendue' },
         {
           name: 'probability',
@@ -936,6 +947,7 @@ export const propertiesCrmModule: DataModule = {
     },
     {
       name: 'sale_mandates',
+      totalFilters: ['status'],
       model: 'SaleMandate',
       label: 'Mandats de vente',
       description:
@@ -994,7 +1006,7 @@ export const propertiesCrmModule: DataModule = {
           }
         },
         { name: 'asking_price', field: 'askingPrice', type: 'currency', label: 'Prix demandé' },
-        { name: 'minimum_price', field: 'minimumPrice', type: 'currency', label: 'Prix plancher' },
+        averageOnly({ name: 'minimum_price', field: 'minimumPrice', type: 'currency', label: 'Prix plancher' }),
         {
           name: 'commission_mode',
           field: 'commissionMode',
@@ -1013,12 +1025,12 @@ export const propertiesCrmModule: DataModule = {
           label: 'Taux de commission (%)',
           notMoney: 'Pourcentage.'
         },
-        {
+        averageOnly({
           name: 'commission_fixed_amount',
           field: 'commissionFixedAmount',
           type: 'currency',
           label: 'Commission forfaitaire'
-        },
+        }),
         {
           name: 'commission_payer',
           field: 'commissionPayer',
@@ -1071,6 +1083,7 @@ export const propertiesCrmModule: DataModule = {
     },
     {
       name: 'sale_offers',
+      totalFilters: ['status'],
       model: 'SaleOffer',
       label: 'Offres d’achat',
       description:
@@ -1099,8 +1112,8 @@ export const propertiesCrmModule: DataModule = {
           label: 'Raison sociale de l’acquéreur'
         },
         { name: 'deal_id', field: 'dealId', type: 'string', label: 'Identifiant de l’affaire' },
-        { name: 'amount', field: 'amount', type: 'currency', label: 'Montant offert' },
-        { name: 'counter_amount', field: 'counterAmount', type: 'currency', label: 'Contre-offre' },
+        averageOnly({ name: 'amount', field: 'amount', type: 'currency', label: 'Montant offert' }),
+        averageOnly({ name: 'counter_amount', field: 'counterAmount', type: 'currency', label: 'Contre-offre' }),
         {
           name: 'financing',
           field: 'financing',
@@ -1157,6 +1170,7 @@ export const propertiesCrmModule: DataModule = {
     },
     {
       name: 'sale_agreements',
+      totalFilters: ['status'],
       model: 'SaleAgreement',
       label: 'Compromis de vente',
       description:
@@ -1191,12 +1205,7 @@ export const propertiesCrmModule: DataModule = {
           field: 'status',
           type: 'enum',
           label: 'Statut',
-          values: [
-            { code: 'DRAFT', label: 'Brouillon' },
-            { code: 'SIGNED', label: 'Signé' },
-            { code: 'COMPLETED', label: 'Complété' },
-            { code: 'CANCELLED', label: 'Annulé' }
-          ]
+          values: AGREEMENT_STATUSES
         },
         { name: 'price', field: 'price', type: 'currency', label: 'Prix de vente' },
         { name: 'deposit_amount', field: 'depositAmount', type: 'currency', label: 'Acompte' },
@@ -1265,6 +1274,7 @@ export const propertiesCrmModule: DataModule = {
     },
     {
       name: 'sale_milestones',
+      totalFilters: ['agreement_status'],
       model: 'SalePaymentMilestone',
       label: 'Échéancier des ventes',
       description:
@@ -1286,12 +1296,20 @@ export const propertiesCrmModule: DataModule = {
         { name: 'due_date', field: 'dueDate', type: 'date', label: 'Date d’échéance' },
         { name: 'amount', field: 'amount', type: 'currency', label: 'Montant' },
         { name: 'paid_at', field: 'paidAt', type: 'date', label: 'Date de paiement' },
+        {
+          name: 'agreement_status',
+          field: 'agreement.status',
+          type: 'enum',
+          label: 'Statut du compromis',
+          values: AGREEMENT_STATUSES
+        },
         { name: 'sort_order', field: 'sortOrder', type: 'number', totals: 'NEVER', label: 'Ordre' }
       ],
       relations: [many('agreement', 'sale_agreements', 'agreement_id')]
     },
     {
       name: 'sale_commissions',
+      totalFilters: ['status'],
       model: 'SaleCommission',
       label: 'Commissions de vente',
       description:
@@ -1392,6 +1410,7 @@ export const propertiesCrmModule: DataModule = {
     },
     {
       name: 'sale_commission_payments',
+      totalFilters: ['status'],
       model: 'SaleCommissionPayment',
       label: 'Règlements de commissions de vente',
       description:

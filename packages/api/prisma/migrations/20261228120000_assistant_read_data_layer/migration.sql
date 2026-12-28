@@ -1358,8 +1358,10 @@ SELECT
   j2."internal_reference"::text AS "property_reference",
   t."label"::text AS "label",
   t."type"::text AS "type",
+  (CASE WHEN left(t."label", 19) = 'Retenue à la source' THEN 'WITHHOLDING_TAX' WHEN left(t."label", 26) = 'Dépôt de garantie conservé' THEN 'DEPOSIT_RETAINED' WHEN t."type" = 'RENT_COLLECTED' THEN 'RENT_COLLECTED' WHEN t."type" = 'EXPENSE_DEDUCTED' THEN 'EXPENSE_DEDUCTED' WHEN t."type" = 'MANAGEMENT_FEE' THEN 'MANAGEMENT_FEE' WHEN t."type" = 'MANAGEMENT_FEE_VAT' THEN 'MANAGEMENT_FEE_VAT' WHEN t."type" = 'ADVANCE' THEN 'ADVANCE' WHEN t."type" = 'OTHER' THEN 'OTHER' END)::text AS "nature",
   CASE WHEN j1."currency" = 'FCFA' THEN 'XOF' ELSE left(j1."currency", 12) END AS "currency",
-  t."amount" AS "amount"
+  t."amount" AS "amount",
+  (CASE WHEN t."type" = 'RENT_COLLECTED' THEN t."amount" * 1 WHEN t."type" IN ('MANAGEMENT_FEE', 'MANAGEMENT_FEE_VAT') THEN t."amount" * (-1) WHEN t."type" IN ('EXPENSE_DEDUCTED', 'ADVANCE') THEN t."amount" * (-1) WHEN left(t."label", 19) = 'Retenue à la source' THEN t."amount" * (-1) WHEN left(t."label", 26) = 'Dépôt de garantie conservé' THEN t."amount" * 1 END) AS "signed_amount"
 FROM public."owner_statement_items" t
 LEFT JOIN public."owner_statements" j1 ON j1."id" = t."statement_id" AND j1."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '')
 LEFT JOIN public."properties" j2 ON j2."id" = t."property_id" AND (j2."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') OR (j2."tenant_id" IS NULL AND j2."ownership_type" = 'CLIENT' AND EXISTS (SELECT 1 FROM public."property_mandates" m WHERE m."property_id" = j2."id" AND m."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND m."is_active" = true)))
@@ -1620,8 +1622,9 @@ SELECT
   t."status"::text AS "status",
   left(coalesce(nullif(coalesce((SELECT c1."currency" FROM public."asset_valuations" c1 WHERE c1."property_id" = t."id" AND c1."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c1."property_id" IS NOT NULL ORDER BY c1."valuated_at" DESC, c1."created_at" DESC, c1."id" DESC LIMIT 1), t."currency"), 'FCFA'), 'XOF'), 12) AS "currency",
   (SELECT c2."estimated_value" FROM public."asset_valuations" c2 WHERE c2."property_id" = t."id" AND c2."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c2."property_id" IS NOT NULL ORDER BY c2."valuated_at" DESC, c2."created_at" DESC, c2."id" DESC LIMIT 1) AS "current_value",
-  (SELECT c3."valuated_at" FROM public."asset_valuations" c3 WHERE c3."property_id" = t."id" AND c3."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c3."property_id" IS NOT NULL ORDER BY c3."valuated_at" DESC, c3."created_at" DESC, c3."id" DESC LIMIT 1)::date AS "valued_on",
-  (SELECT c4."method" FROM public."asset_valuations" c4 WHERE c4."property_id" = t."id" AND c4."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c4."property_id" IS NOT NULL ORDER BY c4."valuated_at" DESC, c4."created_at" DESC, c4."id" DESC LIMIT 1)::text AS "method"
+  (CASE WHEN t."ownership_type" = 'TENANT' AND t."status" NOT IN ('SOLD', 'ARCHIVED') AND (nullif(current_setting('immotopia.assistant_tenant', true), '') IS NOT NULL AND t."id" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public."assets" c3 WHERE c3."property_id" = t."id" AND c3."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c3."status" <> 'ACTIVE')) THEN 'YES' WHEN t."status" IS NOT NULL THEN 'NO' END)::text AS "in_portfolio",
+  (SELECT c4."valuated_at" FROM public."asset_valuations" c4 WHERE c4."property_id" = t."id" AND c4."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c4."property_id" IS NOT NULL ORDER BY c4."valuated_at" DESC, c4."created_at" DESC, c4."id" DESC LIMIT 1)::date AS "valued_on",
+  (SELECT c5."method" FROM public."asset_valuations" c5 WHERE c5."property_id" = t."id" AND c5."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c5."property_id" IS NOT NULL ORDER BY c5."valuated_at" DESC, c5."created_at" DESC, c5."id" DESC LIMIT 1)::text AS "method"
 FROM public."properties" t
 WHERE ((t."ownership_type" = 'TENANT' AND t."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '')) OR (t."ownership_type" = 'CLIENT' AND (t."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') OR t."tenant_id" IS NULL) AND EXISTS (SELECT 1 FROM public."property_mandates" m WHERE m."property_id" = t."id" AND m."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND m."is_active" = true)) OR (t."ownership_type" = 'CLIENT' AND t."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND NOT EXISTS (SELECT 1 FROM public."property_mandates" m WHERE m."property_id" = t."id" AND m."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), ''))));
 
@@ -1955,6 +1958,7 @@ SELECT
   t."type"::text AS "movement_type",
   CASE WHEN t."currency" = 'FCFA' THEN 'XOF' ELSE left(t."currency", 12) END AS "currency",
   t."amount" AS "amount",
+  (CASE WHEN t."type" IN ('COLLECT', 'ADJUSTMENT') THEN t."amount" * 1 WHEN t."type" IN ('REFUND', 'FORFEIT') THEN t."amount" * (-1) WHEN t."type" IN ('HOLD', 'RELEASE') THEN t."amount" * 0 END) AS "signed_amount",
   t."payment_id"::text AS "payment_id",
   t."installment_id"::text AS "installment_id",
   t."created_at" AS "created_at"
@@ -2124,7 +2128,9 @@ SELECT
   t."due_day_of_month" AS "due_day_of_month",
   CASE WHEN t."currency" = 'FCFA' THEN 'XOF' ELSE left(t."currency", 12) END AS "currency",
   t."rent_amount" AS "rent_amount",
+  (CASE WHEN t."billing_frequency" = 'MONTHLY' THEN t."rent_amount" * 1 WHEN t."billing_frequency" = 'QUARTERLY' THEN t."rent_amount" * 1 / 3 WHEN t."billing_frequency" = 'SEMIANNUAL' THEN t."rent_amount" * 1 / 6 WHEN t."billing_frequency" = 'ANNUAL' THEN t."rent_amount" * 1 / 12 END) AS "monthly_rent_amount",
   t."service_charge_amount" AS "service_charge_amount",
+  (CASE WHEN t."billing_frequency" = 'MONTHLY' THEN t."service_charge_amount" * 1 WHEN t."billing_frequency" = 'QUARTERLY' THEN t."service_charge_amount" * 1 / 3 WHEN t."billing_frequency" = 'SEMIANNUAL' THEN t."service_charge_amount" * 1 / 6 WHEN t."billing_frequency" = 'ANNUAL' THEN t."service_charge_amount" * 1 / 12 END) AS "monthly_service_charge_amount",
   t."security_deposit_amount" AS "security_deposit_amount",
   t."penalty_grace_days" AS "penalty_grace_days",
   t."penalty_mode"::text AS "penalty_mode",
@@ -2569,6 +2575,7 @@ SELECT
   'XOF'::text AS "currency",
   t."amount" AS "amount",
   t."paid_at"::date AS "paid_at",
+  j1."status"::text AS "agreement_status",
   t."sort_order" AS "sort_order"
 FROM public."sale_payment_milestones" t
 LEFT JOIN public."sale_agreements" j1 ON j1."id" = t."agreement_id" AND j1."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '')
@@ -3131,12 +3138,12 @@ SELECT
   t."site_id"::text AS "site_id",
   j1."name"::text AS "site_name",
   t."is_active" AS "is_active",
-  (SELECT c1."id" FROM public."stock_counts" c1 WHERE c1."location_id" = t."id" AND c1."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c1."status" = 'VALIDATED' ORDER BY c1."counted_at" DESC, c1."created_at" DESC, c1."id" DESC LIMIT 1)::text AS "last_count_id",
-  (SELECT c2."counted_at" FROM public."stock_counts" c2 WHERE c2."location_id" = t."id" AND c2."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c2."status" = 'VALIDATED' ORDER BY c2."counted_at" DESC, c2."created_at" DESC, c2."id" DESC LIMIT 1)::date AS "last_counted_on",
+  (SELECT c1."id" FROM public."stock_counts" c1 WHERE c1."location_id" = t."id" AND c1."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c1."status" = 'VALIDATED' AND c1."validated_at" IS NOT NULL ORDER BY c1."validated_at" DESC, c1."created_at" DESC, c1."id" DESC LIMIT 1)::text AS "last_count_id",
+  (SELECT c2."counted_at" FROM public."stock_counts" c2 WHERE c2."location_id" = t."id" AND c2."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c2."status" = 'VALIDATED' AND c2."validated_at" IS NOT NULL ORDER BY c2."validated_at" DESC, c2."created_at" DESC, c2."id" DESC LIMIT 1)::date AS "last_counted_on",
   'XOF'::text AS "currency",
-  (SELECT c3."counted_value" FROM public."stock_counts" c3 WHERE c3."location_id" = t."id" AND c3."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c3."status" = 'VALIDATED' ORDER BY c3."counted_at" DESC, c3."created_at" DESC, c3."id" DESC LIMIT 1) AS "last_counted_value",
-  (SELECT c4."variance_value_gross" FROM public."stock_counts" c4 WHERE c4."location_id" = t."id" AND c4."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c4."status" = 'VALIDATED' ORDER BY c4."counted_at" DESC, c4."created_at" DESC, c4."id" DESC LIMIT 1) AS "last_variance_value_gross",
-  (SELECT c5."variance_value_net" FROM public."stock_counts" c5 WHERE c5."location_id" = t."id" AND c5."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c5."status" = 'VALIDATED' ORDER BY c5."counted_at" DESC, c5."created_at" DESC, c5."id" DESC LIMIT 1) AS "last_variance_value_net"
+  (SELECT c3."counted_value" FROM public."stock_counts" c3 WHERE c3."location_id" = t."id" AND c3."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c3."status" = 'VALIDATED' AND c3."validated_at" IS NOT NULL ORDER BY c3."validated_at" DESC, c3."created_at" DESC, c3."id" DESC LIMIT 1) AS "last_counted_value",
+  (SELECT c4."variance_value_gross" FROM public."stock_counts" c4 WHERE c4."location_id" = t."id" AND c4."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c4."status" = 'VALIDATED' AND c4."validated_at" IS NOT NULL ORDER BY c4."validated_at" DESC, c4."created_at" DESC, c4."id" DESC LIMIT 1) AS "last_variance_value_gross",
+  (SELECT c5."variance_value_net" FROM public."stock_counts" c5 WHERE c5."location_id" = t."id" AND c5."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c5."status" = 'VALIDATED' AND c5."validated_at" IS NOT NULL ORDER BY c5."validated_at" DESC, c5."created_at" DESC, c5."id" DESC LIMIT 1) AS "last_variance_value_net"
 FROM public."stock_locations" t
 LEFT JOIN public."construction_sites" j1 ON j1."id" = t."site_id" AND j1."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '')
 WHERE t."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '');
@@ -3149,8 +3156,8 @@ SELECT
   t."site_id"::text AS "site_id",
   j1."name"::text AS "site_name",
   t."is_active" AS "is_active",
-  (SELECT c1."id" FROM public."stock_counts" c1 WHERE c1."location_id" = t."id" AND c1."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c1."status" = 'VALIDATED' ORDER BY c1."counted_at" DESC, c1."created_at" DESC, c1."id" DESC LIMIT 1)::text AS "last_count_id",
-  (SELECT c2."counted_at" FROM public."stock_counts" c2 WHERE c2."location_id" = t."id" AND c2."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c2."status" = 'VALIDATED' ORDER BY c2."counted_at" DESC, c2."created_at" DESC, c2."id" DESC LIMIT 1)::date AS "last_counted_on"
+  (SELECT c1."id" FROM public."stock_counts" c1 WHERE c1."location_id" = t."id" AND c1."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c1."status" = 'VALIDATED' AND c1."validated_at" IS NOT NULL ORDER BY c1."validated_at" DESC, c1."created_at" DESC, c1."id" DESC LIMIT 1)::text AS "last_count_id",
+  (SELECT c2."counted_at" FROM public."stock_counts" c2 WHERE c2."location_id" = t."id" AND c2."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '') AND c2."status" = 'VALIDATED' AND c2."validated_at" IS NOT NULL ORDER BY c2."validated_at" DESC, c2."created_at" DESC, c2."id" DESC LIMIT 1)::date AS "last_counted_on"
 FROM public."stock_locations" t
 LEFT JOIN public."construction_sites" j1 ON j1."id" = t."site_id" AND j1."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '')
 WHERE t."tenant_id" = nullif(current_setting('immotopia.assistant_tenant', true), '');
@@ -3208,11 +3215,13 @@ SELECT
   t."location_id"::text AS "location_id",
   j2."label"::text AS "location_label",
   t."quantity" AS "quantity",
+  (CASE WHEN t."is_decrease" = true THEN t."quantity" * (-1) WHEN t."is_decrease" = false THEN t."quantity" * 1 END) AS "signed_quantity",
   t."is_decrease" AS "is_decrease",
   t."site_id"::text AS "site_id",
   j3."name"::text AS "site_name",
   CASE WHEN t."currency" = 'FCFA' THEN 'XOF' ELSE left(t."currency", 12) END AS "currency",
   t."total_value" AS "total_value",
+  (CASE WHEN t."is_decrease" = true THEN t."total_value" * (-1) WHEN t."is_decrease" = false THEN t."total_value" * 1 END) AS "signed_value",
   t."supplier_credit_value" AS "supplier_credit_value",
   t."valuation_source"::text AS "valuation_source",
   t."taker_id"::text AS "taker_id",
@@ -3239,6 +3248,7 @@ SELECT
   t."location_id"::text AS "location_id",
   j2."label"::text AS "location_label",
   t."quantity" AS "quantity",
+  (CASE WHEN t."is_decrease" = true THEN t."quantity" * (-1) WHEN t."is_decrease" = false THEN t."quantity" * 1 END) AS "signed_quantity",
   t."is_decrease" AS "is_decrease",
   t."site_id"::text AS "site_id",
   j3."name"::text AS "site_name",
@@ -3861,6 +3871,7 @@ SELECT
   t."direction"::text AS "direction",
   CASE WHEN j1."currency" = 'FCFA' THEN 'XOF' ELSE left(j1."currency", 12) END AS "currency",
   t."amount" AS "amount",
+  (CASE WHEN t."direction" = 'CREDIT' THEN t."amount" * 1 WHEN t."direction" = 'DEBIT' THEN t."amount" * (-1) END) AS "signed_amount",
   t."balance_after" AS "balance_after",
   t."label"::text AS "label",
   t."source_type"::text AS "source_type",

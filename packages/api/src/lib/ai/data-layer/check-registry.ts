@@ -116,6 +116,8 @@ function expressionFields(node: DataExpression): string[] {
       return [];
     case 'before':
       return [node.field];
+    case 'weighted':
+      return [node.field, ...node.rules.flatMap(rule => rule.when.flatMap(conditionFields))];
     case 'clientName':
       return [[node.client, CLIENT_NAME_RULE.account, CLIENT_NAME_RULE.accountName].filter(Boolean).join('.')];
     case 'firstMatch':
@@ -125,8 +127,10 @@ function expressionFields(node: DataExpression): string[] {
   }
 }
 
-const conditionFields = (item: DataCondition): string[] =>
-  'left' in item ? [item.left, item.right].flatMap(expressionFields) : [item.field];
+const conditionFields = (item: DataCondition): string[] => {
+  if ('left' in item) return [item.left, item.right].flatMap(expressionFields);
+  return item.op === 'notExists' ? [] : [item.field];
+};
 
 function childNodes(node: DataExpression): ChildNode[] {
   if ('args' in node) return node.args.flatMap(childNodes);
@@ -199,6 +203,7 @@ class EntityCheck {
       }
     }
     this.snapshot();
+    this.groups();
     this.rowRestriction();
     this.modelRules(reads);
     this.freshness();
@@ -405,10 +410,29 @@ class EntityCheck {
     return resolved;
   }
 
+  /**
+   * Le seul oui/non lu sur un actif sans le droit personnel : « ce bien n'a pas d'actif cédé ou archivé », la règle
+   * de l'écran patrimoine (HELD_PROPERTY_FILTER). Ni ligne ni valeur de l'actif ne sort.
+   */
+  private isHeldTest(child: SchemaModel, node: ChildNode | DataNotExists): boolean {
+    return (
+      'op' in node &&
+      node.op === 'notExists' &&
+      this.entity.model === 'Property' &&
+      child.name === 'Asset' &&
+      same(node.where, [{ field: 'status', op: 'ne', value: 'ACTIVE' }])
+    );
+  }
+
   /** Lignes réservées, filtres imposés et permissions du modèle enfant. */
   private childGuards(child: SchemaModel, node: ChildNode | DataNotExists, filtered: string[], use: string): void {
     const guard = ROW_GUARDS[child.name];
-    if (guard && !this.restrictedBy({ permission: guard.permission }) && !exempted(guard.orWhen, node.where))
+    if (
+      guard &&
+      !this.restrictedBy({ permission: guard.permission }) &&
+      !exempted(guard.orWhen, node.where) &&
+      !this.isHeldTest(child, node)
+    )
       this.fail(`${use} : ${child.name} exige la restriction de lignes ${guard.permission}, sans exception.`);
     if (THIRD_PARTY_MODELS.has(child.name) && !this.entity.thirdPartyManagement)
       this.fail(`${use} : ${child.name} exige thirdPartyManagement.`);
@@ -455,7 +479,8 @@ class EntityCheck {
     if (!node.orderBy.length) this.fail(`${use} : latestOf attend un ordre.`);
     for (const name of node.orderBy) {
       const key = this.read(name, use, child.name);
-      if (key && (key.hops.length || key.field.isList || !key.field.isRequired))
+      const isKept = plainFilters(node.where).some(filter => filter.field === name && filter.op === 'isNotNull');
+      if (key && (key.hops.length || key.field.isList || !(key.field.isRequired || isKept)))
         this.fail(`${use} : ${name} ne peut pas ordonner ${child.name} (champ de l'enfant, jamais vide, attendu).`);
     }
     if (!child.fields.some(item => item.name === 'id' && item.isId))
@@ -579,6 +604,27 @@ class EntityCheck {
     return reads;
   }
 
+  /** `within`, `comparable` et `totalFilters` ne citent que des colonnes qui existent. */
+  private groups(): void {
+    const { columns, totalFilters = [] } = this.entity;
+    const names = new Set(columns.map(column => column.name));
+    for (const name of totalFilters)
+      if (!names.has(name) || ['number', 'currency'].includes(columns.find(c => c.name === name)!.type))
+        this.fail(`totalFilters : ${name} n'est pas une colonne de statut de la vue.`);
+    for (const column of columns) {
+      if (column.type !== 'currency' && column.type !== 'number') continue;
+      for (const name of column.within ?? [])
+        if (!names.has(name) || name === column.name)
+          this.fail(`colonne ${column.name} : within cite ${name}, qui n'est pas une autre colonne de la vue.`);
+      if (column.comparable === undefined) continue;
+      const [first, second] = column.comparable.split('.');
+      const view = second === undefined ? this.entity : this.registry.entities.find(item => item.name === first);
+      const target = view?.columns.find(item => item.name === (second ?? first));
+      if (!column.within || !target || (target.type !== 'currency' && target.type !== 'number'))
+        this.fail(`colonne ${column.name} : comparable ${column.comparable} n'est pas une colonne numérique.`);
+    }
+  }
+
   /** Ce que valent SUM et AVG, quand le schéma ou le nom de la colonne le dit : voir `DataTotals`. */
   private totals(column: DataColumn, hops: ResolvedPath['hops'], use: string): void {
     if ((column.type !== 'currency' && column.type !== 'number') || column.totals === 'NEVER') return;
@@ -651,6 +697,7 @@ class EntityCheck {
   }
 
   private condition(item: DataCondition, use: string): void {
+    if (item.op === 'notExists') return void this.children(item, use);
     if ('left' in item) {
       for (const side of [item.left, item.right]) {
         this.operands(side, false, use);
@@ -661,7 +708,10 @@ class EntityCheck {
     }
     const field = this.resolved(item.field);
     if (!field) return; // Déjà signalé.
-    if (item.op !== 'beforeToday' && item.op !== 'beforeNow') this.filterValues(item, field);
+    if (item.op === 'startsWith') {
+      if (field.type !== 'String' || field.isList || !item.value)
+        this.fail(`${use} : ${item.field} n'est pas un texte.`);
+    } else if (item.op !== 'beforeToday' && item.op !== 'beforeNow') this.filterValues(item, field);
     else if (field.type !== 'DateTime' || field.isList) this.fail(`${use} : ${item.field} n'est pas une date.`);
   }
 
@@ -701,6 +751,18 @@ class EntityCheck {
       if (!text) this.fail(`${use} : calcul mêlant texte et nombres.`);
       if (this.relationTarget(node.client) !== CLIENT_NAME_RULE.model)
         this.fail(`${use} : ${node.client ?? this.model.name} ne désigne pas un client.`);
+      return;
+    }
+    if (node.op === 'weighted') {
+      const read = this.resolved(node.field);
+      if (text || (read && (read.isList || !NUMERIC.has(read.type))))
+        this.fail(`${use} : ${node.field} inutilisable dans ce calcul.`);
+      if (!node.rules.length) this.fail(`${use} : aucune règle.`);
+      for (const { when, times, over } of node.rules) {
+        if (!when.length || !Number.isFinite(times) || (over !== undefined && !(over > 0)))
+          this.fail(`${use} : règle invalide.`);
+        for (const item of when) this.condition(item, use);
+      }
       return;
     }
     if (node.op === 'firstMatch') return this.fail(`${use} : firstMatch ne s'emploie pas dans un calcul.`);

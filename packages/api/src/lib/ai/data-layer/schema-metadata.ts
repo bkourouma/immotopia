@@ -154,7 +154,8 @@ export function resolveChildren(modelName: string, path: string): ResolvedChildr
   const segments = path.split('.');
   const { hops, model: parent } = followHops(modelName, segments.slice(0, -1));
   const list = fieldNamed(parent, segments[segments.length - 1]);
-  if (list.kind !== 'object' || !list.isList)
+  // Vers-plusieurs, ou l'autre côté d'un un-à-un : dans les deux cas la clé est chez l'enfant.
+  if (list.kind !== 'object' || (!list.isList && list.relationFromFields?.length))
     throw new Error(`${parent.name}.${list.name} n'est pas une relation vers-plusieurs.`);
   const child = modelNamed(list.type);
   const back = child.fields.find(

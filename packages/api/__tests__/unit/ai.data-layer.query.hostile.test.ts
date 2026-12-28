@@ -903,10 +903,11 @@ describe('règle des totaux : contournements sur le registre réel', () => {
 
   it('une liste ne totalise pas tout seul une colonne limitée, même renommée', () => {
     const summed = (source: string) => accepted(source).summaryColumns.map(({ key }) => key);
-    expect(summed('SELECT total_arrears AS montant, net_amount FROM owner_statements')).toEqual(['net_amount']);
-    expect(summed("SELECT total_arrears AS montant FROM owner_statements WHERE period = '2026-03'")).toEqual([
-      'montant'
-    ]);
+    const sent = "FROM owner_statements WHERE status = 'SENT'";
+    // Sans le statut, un brouillon entrerait dans le total.
+    expect(summed('SELECT net_amount FROM owner_statements')).toEqual([]);
+    expect(summed(`SELECT total_arrears AS montant, net_amount ${sent}`)).toEqual(['net_amount']);
+    expect(summed(`SELECT total_arrears AS montant ${sent} AND period = '2026-03'`)).toEqual(['montant']);
     expect(summed('SELECT estimated_value AS montant FROM asset_valuations')).toEqual([]);
   });
 

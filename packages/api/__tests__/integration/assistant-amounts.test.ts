@@ -589,7 +589,15 @@ maybeDescribe('Assistant : montants des vues et montants de l’application', ()
             await rows.make(owner, 'StockCount', {
               salt: `${salt} ${countedAt}`,
               variant: 'sparse',
-              values: { locationId: id, countedAt: new Date(countedAt), status, countedValue, kind: 'REGULAR' }
+              values: {
+                locationId: id,
+                countedAt: new Date(countedAt),
+                // Le service pose la date de validation : c’est elle qui désigne le dernier inventaire.
+                validatedAt: status === 'VALIDATED' ? new Date(countedAt) : null,
+                status,
+                countedValue,
+                kind: 'REGULAR'
+              }
             })
           ).id
         );

@@ -1,5 +1,6 @@
-import { averageOnly, noTotal, perSnapshot } from '../types';
+import { averageOnly, noTotal, perSnapshot, within } from '../types';
 import type {
+  DataExpression,
   DataChildLatest,
   DataColumn,
   DataCurrency,
@@ -253,14 +254,29 @@ const siteProgressColumns: DataColumn[] = [
   moment('created_at', 'createdAt', 'Date de saisie')
 ];
 
-/** Dernier inventaire VALIDÉ du lieu : lui seul est définitif et porte des valeurs figées. */
+/**
+ * Dernier inventaire VALIDÉ du lieu (lui seul est définitif et porte des valeurs figées), par date de validation
+ * comme lib/finance/stock-controles.ts et site-closing.ts.
+ */
 const lastCount = (field: string): DataChildLatest => ({
   op: 'latestOf',
   relation: 'counts',
   field,
-  orderBy: ['countedAt', 'createdAt'],
-  where: [{ field: 'status', op: 'eq', value: 'VALIDATED' }]
+  orderBy: ['validatedAt', 'createdAt'],
+  where: [
+    { field: 'status', op: 'eq', value: 'VALIDATED' },
+    { field: 'validatedAt', op: 'isNotNull' }
+  ]
 });
+const signedByDirection = (field: string): DataExpression => ({
+  op: 'weighted',
+  field,
+  rules: [
+    { when: [{ field: 'isDecrease', op: 'eq', value: true }], times: -1 },
+    { when: [{ field: 'isDecrease', op: 'eq', value: false }], times: 1 }
+  ]
+});
+
 const lastCountColumns = (): DataColumn[] => [
   {
     name: 'last_count_id',
@@ -406,6 +422,7 @@ export const constructionStockModule: DataModule = {
     // ------------------------------------------------------------ budgets
     entity({
       name: 'site_budgets',
+      totalFilters: ['status'],
       model: 'SiteBudget',
       label: 'Budgets de chantier',
       description:
@@ -440,6 +457,7 @@ export const constructionStockModule: DataModule = {
     }),
     entity({
       name: 'site_budget_lines',
+      totalFilters: ['budget_status'],
       model: 'SiteBudgetLine',
       label: 'Lignes de budget de chantier',
       description:
@@ -457,7 +475,7 @@ export const constructionStockModule: DataModule = {
         text('cost_category_label', 'costCategory.label', 'Poste de dépense'),
         text('label', 'label', 'Libellé'),
         money('amount_forecast', 'amountForecast', 'Montant prévu'),
-        num('quantity', 'quantity', 'Quantité'),
+        within(num('quantity', 'quantity', 'Quantité'), ['label']),
         averageOnly(money('unit_price', 'unitPrice', 'Prix unitaire'))
       ],
       relations: [
@@ -468,6 +486,7 @@ export const constructionStockModule: DataModule = {
     }),
     entity({
       name: 'budget_amendments',
+      totalFilters: ['status'],
       model: 'BudgetAmendment',
       label: 'Avenants budgétaires',
       description: 'Avenants avec motif et écart total signé. Seuls les avenants validés modifient le budget.',
@@ -504,6 +523,7 @@ export const constructionStockModule: DataModule = {
     }),
     entity({
       name: 'budget_amendment_lines',
+      totalFilters: ['amendment_status', 'budget_status'],
       model: 'BudgetAmendmentLine',
       label: 'Lignes d’avenant budgétaire',
       description:
@@ -522,7 +542,7 @@ export const constructionStockModule: DataModule = {
         text('cost_category_id', 'costCategoryId', 'Identifiant du poste de dépense'),
         text('cost_category_label', 'costCategory.label', 'Poste de dépense'),
         money('amount_delta', 'amountDelta', 'Écart de montant'),
-        num('quantity', 'quantity', 'Quantité'),
+        within(num('quantity', 'quantity', 'Quantité'), ['cost_category_id']),
         averageOnly(money('unit_price', 'unitPrice', 'Prix unitaire'))
       ],
       relations: [
@@ -558,6 +578,7 @@ export const constructionStockModule: DataModule = {
     // ------------------------------------------------------------ bons de commande
     entity({
       name: 'purchase_orders',
+      totalFilters: ['status'],
       model: 'PurchaseOrder',
       label: 'Bons de commande',
       description:
@@ -633,6 +654,7 @@ export const constructionStockModule: DataModule = {
     }),
     entity({
       name: 'purchase_order_lines',
+      totalFilters: ['order_status'],
       model: 'PurchaseOrderLine',
       label: 'Lignes de bons de commande',
       description:
@@ -652,7 +674,7 @@ export const constructionStockModule: DataModule = {
         text('cost_category_label', 'costCategory.label', 'Poste de dépense'),
         text('label', 'label', 'Libellé'),
         money('amount', 'amount', 'Montant'),
-        num('quantity', 'quantity', 'Quantité'),
+        within(num('quantity', 'quantity', 'Quantité'), ['label']),
         averageOnly(money('unit_price', 'unitPrice', 'Prix unitaire'))
       ],
       relations: [
@@ -757,6 +779,7 @@ export const constructionStockModule: DataModule = {
     }),
     entity({
       name: 'progress_statements',
+      totalFilters: ['status'],
       model: 'ProgressStatement',
       label: 'Situations de travaux',
       description:
@@ -786,6 +809,7 @@ export const constructionStockModule: DataModule = {
     }),
     entity({
       name: 'contractor_payments',
+      totalFilters: ['status'],
       model: 'ContractorPayment',
       label: 'Règlements de tâcherons',
       description:
@@ -964,8 +988,8 @@ export const constructionStockModule: DataModule = {
       currency: xof('Les seuils du stock sont saisis en francs CFA.'),
       columns: [
         id,
-        money('issue_alert_amount', 'issueAlertAmount', 'Seuil de sortie importante'),
-        money('count_variance_alert_amount', 'countVarianceAlertAmount', 'Seuil d’écart d’inventaire'),
+        averageOnly(money('issue_alert_amount', 'issueAlertAmount', 'Seuil de sortie importante')),
+        averageOnly(money('count_variance_alert_amount', 'countVarianceAlertAmount', 'Seuil d’écart d’inventaire')),
         averageOnly(
           num(
             'count_variance_alert_percent',
@@ -974,7 +998,7 @@ export const constructionStockModule: DataModule = {
             'Pourcentage.'
           )
         ),
-        money('cash_material_alert_amount', 'cashMaterialAlertAmount', 'Seuil d’achat en espèces'),
+        averageOnly(money('cash_material_alert_amount', 'cashMaterialAlertAmount', 'Seuil d’achat en espèces')),
         moment('controls_updated_at', 'controlsUpdatedAt', 'Contrôles modifiés le'),
         member('controls_updated_by', 'controlsUpdatedByUserId', 'Contrôles modifiés par')
       ]
@@ -993,7 +1017,7 @@ export const constructionStockModule: DataModule = {
         id,
         ...itemRef(),
         ...locationRef(),
-        num('quantity', 'quantity', 'Quantité'),
+        within(num('quantity', 'quantity', 'Quantité'), ['item_id']),
         moment('updated_at', 'updatedAt', 'Dernière mise à jour')
       ],
       relations: [many('item', 'stock_items', 'item_id'), many('location', 'stock_locations', 'location_id')]
@@ -1011,7 +1035,7 @@ export const constructionStockModule: DataModule = {
         id,
         ...itemRef(),
         ...locationRef(),
-        num('quantity', 'quantity', 'Quantité'),
+        within(num('quantity', 'quantity', 'Quantité'), ['item_id']),
         money('value', 'value', 'Valeur'),
         moment('updated_at', 'updatedAt', 'Dernière mise à jour')
       ],
@@ -1022,11 +1046,20 @@ export const constructionStockModule: DataModule = {
       model: 'StockMovement',
       label: 'Mouvements de stock',
       description:
-        'Journal des mouvements, sans valeur ni personne. La quantité est toujours positive : is_decrease = vrai pour une diminution du lieu. Un transfert fait deux lignes liées.',
+        'Journal des mouvements, sans valeur ni personne. La quantité est toujours positive : is_decrease = vrai pour une diminution du lieu. Un transfert fait deux lignes liées. Variation du stock d’un article : SUM(signed_quantity).',
       permissions: ['STOCK_VIEW'],
       columns: [
         ...movementColumns(),
-        num('quantity', 'quantity', 'Quantité'),
+        within(num('quantity', 'quantity', 'Quantité'), ['item_id', 'movement_type', 'is_decrease'], 'signed_quantity'),
+        within(
+          {
+            name: 'signed_quantity',
+            type: 'number',
+            label: 'Quantité signée (effet sur le stock)',
+            compute: signedByDirection('quantity')
+          },
+          ['item_id']
+        ),
         flag('is_decrease', 'isDecrease', 'Diminue le stock'),
         ...siteRef(),
         text('cost_category_id', 'costCategoryId', 'Identifiant du poste de dépense'),
@@ -1055,15 +1088,34 @@ export const constructionStockModule: DataModule = {
       model: 'StockMovement',
       label: 'Valeurs et preneurs des mouvements',
       description:
-        'Valeur et personnes de chaque mouvement de stock. La valeur est positive quel que soit le sens (voir is_decrease) ; un transfert porte deux lignes, à ne pas additionner.',
+        'Valeur et personnes de chaque mouvement de stock. La valeur est positive quel que soit le sens (voir is_decrease) : total_value ne s’additionne que par type de mouvement et par sens ; SUM(signed_value) donne la variation de la valeur du stock, les deux lignes d’un transfert s’annulant.',
       permissions: ['STOCK_VIEW', 'STOCK_VALUES_VIEW'],
       currency: byCurrency(),
       columns: [
         ...movementColumns(),
-        num('quantity', 'quantity', 'Quantité'),
+        within(num('quantity', 'quantity', 'Quantité'), ['item_id', 'movement_type', 'is_decrease'], 'signed_quantity'),
+        within(
+          {
+            name: 'signed_quantity',
+            type: 'number',
+            label: 'Quantité signée (effet sur le stock)',
+            compute: signedByDirection('quantity')
+          },
+          ['item_id']
+        ),
         flag('is_decrease', 'isDecrease', 'Diminue le stock'),
         ...siteRef(),
-        money('total_value', 'totalValue', 'Valeur du mouvement'),
+        within(
+          money('total_value', 'totalValue', 'Valeur du mouvement'),
+          ['movement_type', 'is_decrease'],
+          'signed_value'
+        ),
+        {
+          name: 'signed_value',
+          type: 'currency',
+          label: 'Valeur signée (effet sur le stock)',
+          compute: signedByDirection('totalValue')
+        },
         money('supplier_credit_value', 'supplierCreditValue', 'Avoir fournisseur attendu'),
         choice('valuation_source', 'valuationSource', 'Origine du prix', VALUATION_SOURCES),
         text('taker_id', 'takerId', 'Identifiant du preneur'),
@@ -1178,7 +1230,7 @@ export const constructionStockModule: DataModule = {
       columns: [
         id,
         ...countRef(),
-        perSnapshot(num('counted_quantity', 'countedQuantity', 'Quantité comptée')),
+        within(perSnapshot(num('counted_quantity', 'countedQuantity', 'Quantité comptée')), ['item_id']),
         member('counted_by', 'countedByUserId', 'Compté par'),
         moment('counted_at', 'countedAtServer', 'Compté le'),
         flag('counted_blind', 'countedBlind', 'Compté à l’aveugle'),
@@ -1209,14 +1261,17 @@ export const constructionStockModule: DataModule = {
       columns: [
         id,
         ...countRef(),
-        perSnapshot(num('expected_quantity', 'expectedQuantity', 'Quantité attendue')),
-        perSnapshot(num('counted_quantity', 'countedQuantity', 'Quantité comptée')),
-        perSnapshot({
-          name: 'variance_quantity',
-          compute: { op: 'subtract', args: [{ field: 'countedQuantity' }, { field: 'expectedQuantity' }] },
-          type: 'number',
-          label: 'Écart en quantité'
-        }),
+        within(perSnapshot(num('expected_quantity', 'expectedQuantity', 'Quantité attendue')), ['item_id']),
+        within(perSnapshot(num('counted_quantity', 'countedQuantity', 'Quantité comptée')), ['item_id']),
+        within(
+          perSnapshot({
+            name: 'variance_quantity',
+            compute: { op: 'subtract', args: [{ field: 'countedQuantity' }, { field: 'expectedQuantity' }] },
+            type: 'number',
+            label: 'Écart en quantité'
+          }),
+          ['item_id']
+        ),
         choice('reason_code', 'reasonCode', 'Motif de l’écart', REASONS),
         moment('set_aside_at', 'setAsideAt', 'Écartée le'),
         num('movements_since_capture', 'movementsSinceCapture', 'Mouvements depuis le comptage', 'Nombre.')
@@ -1387,7 +1442,7 @@ export const constructionStockModule: DataModule = {
         choice('status', 'status', 'Statut', ALERT_STATUSES),
         moment('raised_at', 'raisedAt', 'Date de l’alerte'),
         perSnapshot(money('amount', 'amount', 'Montant')),
-        perSnapshot(money('threshold', 'threshold', 'Seuil'))
+        averageOnly(money('threshold', 'threshold', 'Seuil'))
       ],
       relations: [twin('alert', 'stock_alerts')]
     }),
