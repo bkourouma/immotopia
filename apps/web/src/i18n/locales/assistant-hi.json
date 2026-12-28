@@ -615,5 +615,7 @@
   "Il est réservé aux collaborateurs d'une agence.": "यह एजेंसी के सहकर्मियों के लिए आरक्षित है।",
   "L'assistant n'est pas activé pour cette agence.": "इस एजेंसी के लिए सहायक सक्रिय नहीं है।",
   "Demandez à un administrateur de l'activer.": "किसी व्यवस्थापक से इसे सक्रिय करने को कहें।",
-  "Plus d’actions": "और कार्रवाइयाँ"
+  "Plus d’actions": "और कार्रवाइयाँ",
+  "Affiche la suite de « {{title}} » à partir de la ligne {{from}}.": "« {{title}} » का आगे का भाग पंक्ति {{from}} से दिखाता है।",
+  "Afficher la suite": "आगे का भाग दिखाएँ"
 }

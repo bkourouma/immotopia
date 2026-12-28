@@ -615,5 +615,7 @@
   "Il est réservé aux collaborateurs d'une agence.": "Está reservado a los colaboradores de una agencia.",
   "L'assistant n'est pas activé pour cette agence.": "El asistente no está activado para esta agencia.",
   "Demandez à un administrateur de l'activer.": "Pida a un administrador que lo active.",
-  "Plus d’actions": "Más acciones"
+  "Plus d’actions": "Más acciones",
+  "Affiche la suite de « {{title}} » à partir de la ligne {{from}}.": "Muestra la continuación de « {{title}} » a partir de la fila {{from}}.",
+  "Afficher la suite": "Mostrar la continuación"
 }

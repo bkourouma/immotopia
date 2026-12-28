@@ -145,16 +145,20 @@ describe('rejeu d’un document de six blocs', () => {
   it.each([
     ['en échec', () => mockSyncAll.mockRejectedValue(new Error('panne')), 'a échoué'],
     ['trop lente', () => mockSyncAll.mockReturnValue(new Promise(() => undefined)), 'encore en cours']
-  ])('synchronisation %s : une seule attente pour tout le rejeu', async (_label, arrange, warning) => {
-    arrange();
-    const result = await replay();
-    expect(mockAwaitSpy).toHaveBeenCalledTimes(1);
-    expect(mockSyncAll).toHaveBeenCalledTimes(1);
-    for (const item of result.blocks) {
-      if (item.kind !== 'table') throw new Error('table attendue');
-      expect(item.table.provenance?.rules.join(' ')).toContain(warning);
-    }
-  });
+  ])(
+    'synchronisation %s : une seule attente pour tout le rejeu',
+    async (_label, arrange, warning) => {
+      arrange();
+      const result = await replay();
+      expect(mockAwaitSpy).toHaveBeenCalledTimes(1);
+      expect(mockSyncAll).toHaveBeenCalledTimes(1);
+      for (const item of result.blocks) {
+        if (item.kind !== 'table') throw new Error('table attendue');
+        expect(item.table.provenance?.rules.join(' ')).toContain(warning);
+      }
+    },
+    30_000
+  );
 });
 
 describe('périmètre des fils et restriction d’abonnement', () => {

@@ -142,6 +142,9 @@ const entries: HelpEntry[] = [
         'Export limits: Excel and CSV, 1,000 rows at most; PDF, 100 pages at most. A PDF or PowerPoint may show only the first rows, and says so. Beyond the limits, the content is cut or the export refused: add filters.',
         'Not everything can be added up: a balance, a rate, an average or a unit price has no correct total. The assistant then refuses that total, including in a pivot table or a chart, and suggests another calculation.',
         'A pivot table, a chart or indicators are not calculated from a cut result: add filters first.',
+        'When a table shows only some of the rows, the "Show more rows" button asks for the next ones.',
+        'Amounts with different frequencies, directions or natures are not added together: the assistant offers the comparable amount, for example the equivalent monthly rent or the signed amount.',
+        'There is no "Total" line on a limited list, or on a list that mixes cancelled or pending rows.',
         'In answers to your free-form questions, texts longer than 200 characters are cut, and the result says so.',
         "If the owners' accounts could not be updated in time, the result says so: check the amounts on the screen concerned."
       ]

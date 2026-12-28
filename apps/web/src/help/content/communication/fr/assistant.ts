@@ -142,6 +142,9 @@ const entries: HelpEntry[] = [
         "Limites des exports : Excel et CSV, 1 000 lignes au plus ; PDF, 100 pages au plus. Un PDF ou un PowerPoint peut ne montrer que les premières lignes, et le dit. Au-delà des limites, le contenu est coupé ou l'export refusé : ajoutez des filtres.",
         "Tout ne s'additionne pas : un solde, un taux, une moyenne ou un prix unitaire n'a pas de total juste. L'assistant refuse alors ce total, y compris dans un tableau croisé ou un graphique, et propose un autre calcul.",
         "Un tableau croisé, un graphique ou des indicateurs ne se calculent pas sur un résultat coupé : ajoutez d'abord des filtres.",
+        "Quand un tableau n'affiche qu'une partie des lignes, le bouton « Afficher la suite » demande les suivantes.",
+        "Des montants de périodicités, de sens ou de natures différentes ne s'additionnent pas entre eux : l'assistant propose le montant comparable, par exemple le loyer mensuel équivalent ou le montant signé.",
+        "Il n'y a pas de ligne « Total » sur une liste limitée, ni sur une liste qui mêle des lignes annulées ou en attente.",
         'Dans les réponses à vos questions libres, les textes de plus de 200 caractères sont coupés, et le résultat le signale.',
         "Si les comptes des propriétaires n'ont pas pu être mis à jour à temps, le résultat l'indique : vérifiez alors les montants dans l'écran concerné."
       ]

@@ -182,6 +182,8 @@
   "Affaires par étape, et valeur espérée": "Deals by stage, and expected value",
   "Affectations": "Allocations",
   "Affichage dans le panneau": "Showing in the side panel",
+  "Affiche la suite de « {{title}} » à partir de la ligne {{from}}.": "Shows the rest of “{{title}}” from row {{from}}.",
+  "Afficher la suite": "Show more rows",
   "Afficher les données du graphique": "Show chart data",
   "Afficher plus": "Show more",
   "Afficher plus de conversations": "Show more conversations",

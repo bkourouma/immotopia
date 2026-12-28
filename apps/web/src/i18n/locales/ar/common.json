@@ -182,6 +182,8 @@
   "Affaires par étape, et valeur espérée": "الصفقات حسب المرحلة، والقيمة المتوقَّعة",
   "Affectations": "التخصيصات",
   "Affichage dans le panneau": "العرض في اللوحة الجانبية",
+  "Affiche la suite de « {{title}} » à partir de la ligne {{from}}.": "يعرض تتمة «{{title}}» ابتداءً من السطر {{from}}.",
+  "Afficher la suite": "عرض التتمة",
   "Afficher les données du graphique": "عرض بيانات الرسم البياني",
   "Afficher plus": "عرض المزيد",
   "Afficher plus de conversations": "عرض المزيد من المحادثات",

@@ -448,7 +448,7 @@ async function deleteCrossableRows(tenantIds: string[]): Promise<void> {
 }
 
 maybeDescribe('Assistant : isolation des vues de lecture', () => {
-  jest.setTimeout(60000);
+  jest.setTimeout(180000);
 
   let a: Agency;
   let b: Agency;

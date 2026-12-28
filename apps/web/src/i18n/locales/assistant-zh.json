@@ -615,5 +615,7 @@
   "Il est réservé aux collaborateurs d'une agence.": "仅供机构员工使用。",
   "L'assistant n'est pas activé pour cette agence.": "该机构未启用助手。",
   "Demandez à un administrateur de l'activer.": "请联系管理员启用。",
-  "Plus d’actions": "更多操作"
+  "Plus d’actions": "更多操作",
+  "Affiche la suite de « {{title}} » à partir de la ligne {{from}}.": "从第 {{from}} 行起显示“{{title}}”的后续内容。",
+  "Afficher la suite": "显示后续内容"
 }
