@@ -351,7 +351,7 @@ export const addPartnershipShareTx: AddPartnershipShareTx = async (tx, tenantId,
 export const removePartnershipShareTx: RemovePartnershipShareTx = async (tx, tenantId, shareId) => {
   const share = await tx.partnershipShare.findFirst({
     where: { id: shareId, partnership: { tenantId } },
-    select: { id: true, partnershipId: true }
+    select: { id: true, partnershipId: true, partnerAccountId: true }
   });
   if (!share) {
     throw notFound('Quote-part introuvable');
@@ -368,6 +368,16 @@ export const removePartnershipShareTx: RemovePartnershipShareTx = async (tx, ten
     throw conflict(
       'Cet associé a déjà une ventilation constatée sur cette part : son historique ne peut pas disparaître avec elle.'
     );
+  }
+
+  // Les ventilations d'échéances supprimées disparaissent avec elles : un
+  // trop-perçu peut donc subsister sans aucune ligne. Il faut d'abord solder.
+  const account = await tx.thirdPartyAccount.findFirst({
+    where: { id: share.partnerAccountId, tenantId },
+    select: { balance: true }
+  });
+  if (roundMoneyXof(toAmountOrZero(account?.balance)) !== 0) {
+    throw conflict('Le compte de cet associé n’est pas soldé : il ne peut pas être retiré.');
   }
 
   await tx.partnershipShare.delete({ where: { id: shareId } });
@@ -614,6 +624,197 @@ export const distributeInstallmentToPartnersTx: DistributeInstallmentToPartnersT
 };
 
 // ---------------------------------------------------------------------------
+// G bis. La ventilation suit le sort de l'échéance
+//
+// Une échéance annulée, recalculée ou supprimée emporte la part des associés :
+// sans cela l'agence garderait une dette pour un loyer qui n'est plus dû. À la
+// différence de la ventilation à la facturation, ces fonctions LÈVENT en cas
+// d'échec : elles servent un geste unitaire (résiliation, révision…), qui doit
+// être annulé en entier plutôt que de laisser un compte faux.
+//
+// Toujours par contre-écriture, jamais par suppression d'un mouvement. La ligne
+// `PartnershipDistribution` porte, elle, la part COURANTE (zéro si annulée),
+// comme l'échéance porte son montant courant : l'histoire est au grand livre.
+//
+// Une part déjà versée se contre-passe comme les autres : le solde de l'associé
+// devient négatif (trop-perçu), à imputer sur ses parts suivantes. Hypothèse
+// métier : aucun remboursement n'est demandé automatiquement.
+// ---------------------------------------------------------------------------
+
+const DISTRIBUTION_SOURCE = 'PARTNERSHIP_DISTRIBUTION' as const;
+
+interface RecordedDistribution {
+  id: string;
+  partnershipShareId: string;
+  accountId: string;
+  /** Ce que la ventilation a réellement inscrit au compte, ajustements compris. */
+  recorded: number;
+  /** Clés de pièce déjà écrites, pour ne rien appliquer deux fois. */
+  sourceIds: Set<string>;
+  label: string;
+  movementDate: Date;
+}
+
+/** Relit au grand livre ce que chaque ventilation des échéances a inscrit (deux requêtes, quel que soit leur nombre). */
+async function loadRecordedDistributionsTx(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  installmentIds: string[]
+): Promise<RecordedDistribution[]> {
+  if (installmentIds.length === 0) {
+    return [];
+  }
+  const rows = await tx.partnershipDistribution.findMany({
+    where: { tenantId, rentalInstallmentId: { in: installmentIds } },
+    select: { id: true, partnershipShareId: true },
+    orderBy: { createdAt: 'asc' }
+  });
+  if (rows.length === 0) {
+    return [];
+  }
+
+  // Pièce `<ventilation>` (facturation, annulation) ou `<ventilation>:<motif>` (ajustement).
+  const movements = await tx.thirdPartyMovement.findMany({
+    where: {
+      tenantId,
+      sourceType: DISTRIBUTION_SOURCE,
+      OR: rows.flatMap(row => [{ sourceId: row.id }, { sourceId: { startsWith: `${row.id}:` } }])
+    },
+    select: { accountId: true, sourceId: true, type: true, debit: true, credit: true, label: true, movementDate: true }
+  });
+  const movementsByDistribution = new Map<string, typeof movements>();
+  for (const movement of movements) {
+    const key = movement.sourceId.split(':')[0];
+    movementsByDistribution.set(key, [...(movementsByDistribution.get(key) ?? []), movement]);
+  }
+
+  return rows.flatMap(row => {
+    const own = movementsByDistribution.get(row.id) ?? [];
+    const original = own.find(movement => movement.type === 'INSTALLMENT');
+    // Sans mouvement d'origine, l'agence n'a jamais rien inscrit pour cette part.
+    if (!original) {
+      return [];
+    }
+    return [
+      {
+        id: row.id,
+        partnershipShareId: row.partnershipShareId,
+        accountId: original.accountId,
+        recorded: roundMoneyXof(own.reduce((sum, m) => sum + toAmountOrZero(m.debit) - toAmountOrZero(m.credit), 0)),
+        sourceIds: new Set(own.map(movement => movement.sourceId)),
+        label: original.label,
+        movementDate: original.movementDate
+      }
+    ];
+  });
+}
+
+/** Inscrit l'écart au compte de l'associé et ramène la ventilation à `target`. */
+async function moveDistributionToTx(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  distribution: RecordedDistribution,
+  target: number,
+  piece: { type: 'VOID' | 'ADJUSTMENT'; sourceId: string; label: string }
+): Promise<void> {
+  const delta = roundMoneyXof(target - distribution.recorded);
+  if (delta !== 0) {
+    const movement = await appendThirdPartyMovementTx(tx, {
+      accountId: distribution.accountId,
+      tenantId,
+      type: piece.type,
+      billed: delta > 0 ? delta : undefined,
+      settled: delta < 0 ? -delta : undefined,
+      label: piece.label,
+      sourceType: DISTRIBUTION_SOURCE,
+      sourceId: piece.sourceId,
+      // Date du mouvement d'origine, comme `inverserMouvementsDeTiersTx`
+      // (`accounting.ts`) : la correction appartient au mois qu'elle corrige.
+      movementDate: distribution.movementDate
+    });
+    if (!movement) {
+      throw conflict("Compte de l'associé introuvable : sa quote-part ne peut pas être corrigée.");
+    }
+  }
+  await tx.partnershipDistribution.updateMany({
+    where: { id: distribution.id, tenantId },
+    data: { amount: target }
+  });
+}
+
+/**
+ * Contre-passe la part des associés sur des échéances annulées ou supprimées.
+ *
+ * À appeler AVANT de supprimer les échéances : leurs ventilations partent avec
+ * elles (cascade en base), et le lien vers les mouvements serait perdu. Une
+ * échéance jamais ventilée, ou déjà contre-passée, n'écrit rien.
+ */
+export async function reversePartnerDistributionsTx(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  params: { rentalInstallmentIds: string[]; reason: string }
+): Promise<void> {
+  const distributions = await loadRecordedDistributionsTx(tx, tenantId, params.rentalInstallmentIds);
+  for (const distribution of distributions) {
+    if (distribution.recorded === 0) continue;
+    await moveDistributionToTx(tx, tenantId, distribution, 0, {
+      type: 'VOID',
+      sourceId: distribution.id,
+      label: `Annulation : ${distribution.label} (${params.reason})`
+    });
+  }
+}
+
+/**
+ * Répercute sur la part des associés le nouveau montant d'une échéance déjà
+ * ventilée. Une échéance jamais ventilée n'écrit rien.
+ *
+ * C'est l'ÉCART entre les deux répartitions qui est appliqué, pas la nouvelle
+ * répartition : des frais ajoutés à l'échéance après sa facturation (rejet de
+ * prélèvement) n'ont pas été ventilés et ne doivent pas l'être à l'occasion
+ * d'une révision. Sans de tels frais, le résultat est au franc près celui d'une
+ * ventilation neuve. Les quotes-parts sont celles des associés ventilés, pas
+ * celles d'associés entrés depuis.
+ *
+ * `reason` identifie le recalcul : le même, rejoué, n'écrit rien de plus.
+ */
+export async function adjustPartnerDistributionsTx(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  params: { rentalInstallmentId: string; amountBefore: number; amountAfter: number; reason: string; label: string }
+): Promise<void> {
+  const distributions = await loadRecordedDistributionsTx(tx, tenantId, [params.rentalInstallmentId]);
+  if (distributions.length === 0) {
+    return;
+  }
+
+  // Même ordre que la ventilation d'origine : le reliquat d'arrondi va au même associé.
+  const shares = (
+    await tx.partnershipShare.findMany({
+      where: { id: { in: distributions.map(d => d.partnershipShareId) }, partnership: { tenantId } },
+      select: { id: true, sharePercent: true },
+      orderBy: { createdAt: 'asc' }
+    })
+  ).map(share => ({ id: share.id, sharePercent: toAmountOrZero(share.sharePercent) }));
+  const before = splitAmountAcrossShares(params.amountBefore, shares);
+  const after = splitAmountAcrossShares(params.amountAfter, shares);
+
+  for (const distribution of distributions) {
+    const sourceId = `${distribution.id}:${params.reason}`;
+    if (distribution.sourceIds.has(sourceId)) continue;
+    const change =
+      (after.get(distribution.partnershipShareId) ?? 0) - (before.get(distribution.partnershipShareId) ?? 0);
+    if (change === 0) continue;
+    // Plancher à zéro : une part ancienne, restée fausse avant ce correctif, ne doit pas devenir négative.
+    await moveDistributionToTx(tx, tenantId, distribution, Math.max(0, roundMoneyXof(distribution.recorded + change)), {
+      type: 'ADJUSTMENT',
+      sourceId,
+      label: `${params.label} : ${distribution.label}`
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
 // H. L'état de quote-part — lecture seule
 // ---------------------------------------------------------------------------
 
@@ -665,6 +866,7 @@ async function loadInstallmentContextByIds(
     where: { id: { in: installmentIds }, tenant_id: tenantId },
     select: {
       id: true,
+      status: true,
       amount_rent: true,
       amount_service: true,
       amount_other_fees: true,
@@ -676,9 +878,15 @@ async function loadInstallmentContextByIds(
   for (const row of rows as Array<Record<string, any>>) {
     map.set(row.id, {
       propertyLabel: row.lease?.property?.title ?? 'Bien inconnu',
-      rentBilled: roundMoneyXof(
-        toAmountOrZero(row.amount_rent) + toAmountOrZero(row.amount_service) + toAmountOrZero(row.amount_other_fees)
-      ),
+      // Une échéance annulée garde ses montants, mais n'est plus facturée à personne.
+      rentBilled:
+        row.status === 'CANCELED'
+          ? 0
+          : roundMoneyXof(
+              toAmountOrZero(row.amount_rent) +
+                toAmountOrZero(row.amount_service) +
+                toAmountOrZero(row.amount_other_fees)
+            ),
       rentCollected: roundMoneyXof(toAmountOrZero(row.amount_paid))
     });
   }
@@ -732,13 +940,15 @@ export const getPartnerStatement: GetPartnerStatement = async (tenantId, shareId
 
   // « Ce qui a déjà été reversé, sur la période » : la somme des règlements
   // (`credit`, jamais `debit` — voir `ledger.ts`) portés au compte de
-  // l'associé, sur les mêmes bornes que les lignes ci-dessus.
+  // l'associé, sur les mêmes bornes que les lignes ci-dessus. Une quote-part
+  // annulée ou réduite s'écrit aussi au crédit, mais n'est pas un versement.
   const movementDateFilter = buildMovementDateFilter(range);
   const paidOutAggregate = await prisma.thirdPartyMovement.aggregate({
     where: {
       accountId: share.partnerAccountId,
       tenantId,
       credit: { not: null },
+      sourceType: { not: DISTRIBUTION_SOURCE },
       ...(movementDateFilter ? { movementDate: movementDateFilter } : {})
     },
     _sum: { credit: true }
