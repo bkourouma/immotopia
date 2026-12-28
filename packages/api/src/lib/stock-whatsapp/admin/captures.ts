@@ -6,7 +6,9 @@ import { AuditActionKey } from '../../../types/audit-types';
 import { logger } from '../../../utils/logger';
 import type { PrivateFile } from '../../files/private-files';
 import type { StockCallerContext } from '../../finance/types-040-controle';
+import { readStockAlertSettings } from '../../finance/stock-alertes';
 import { deleteCapturePhoto, readCapturePhoto } from '../capture-files';
+import { computeCorrectionPercent, isCorrectionFlagged } from '../correction';
 import type { StockVisionResult } from '../types';
 import { stockVisionResultSchema } from '../types';
 import { isUuid, type CapturesQuery } from './schemas';
@@ -119,9 +121,22 @@ export type CaptureView = CaptureSummary & {
   canReadConversation: boolean;
 };
 
+/** Correction la plus forte parmi les captures qui composent la ligne (W15). */
+export type LineCorrection = {
+  captureId: string;
+  proposedTotal: number;
+  confirmedQuantity: number;
+  percent: number;
+  flagged: boolean;
+  /** Photo de la capture CORRIGÉE (pas forcément la plus récente de la ligne). */
+  hasPhoto: boolean;
+};
+
 export type CountFieldCaptures = {
   countId: string;
   source: 'WEB' | 'WHATSAPP';
+  /** Seuil de l'agence ; `null` : alerte désactivée. */
+  correctionAlertPercent: number | null;
   lines: Array<{
     itemId: string;
     countLineId: string | null;
@@ -131,8 +146,60 @@ export type CountFieldCaptures = {
     confirmedAt: string;
     hasPhoto: boolean;
     capturesCount: number;
+    correction: LineCorrection | null;
   }>;
 };
+
+type ChainCapture = {
+  id: string;
+  outcome: string;
+  mergeMode: string | null;
+  proposedTotal: unknown;
+  confirmedQuantity: unknown;
+  lineQuantityAfter: unknown;
+  fileUrl: string | null;
+  photoRemovedAt: Date | null;
+};
+
+/**
+ * Vrai si `current` est une addition posée sur la valeur écrite par `previous`.
+ * Une ressaisie au bureau entre les deux rompt l'égalité : la capture
+ * précédente ne fait plus partie de la ligne.
+ */
+function addsOnto(current: ChainCapture, previous: ChainCapture): boolean {
+  if (current.mergeMode !== 'ADD') return false;
+  const after = quantityOf(current.lineQuantityAfter);
+  const added = quantityOf(current.confirmedQuantity);
+  const before = quantityOf(previous.lineQuantityAfter);
+  return after !== null && added !== null && before !== null && quantityOf(after - added) === before;
+}
+
+/**
+ * `captures` : celles d'un article, de la plus récente à la plus ancienne. La
+ * chaîne remonte tant que la capture examinée est une addition (`ADD`) posée
+ * sur la valeur écrite par la précédente.
+ */
+function correctionOf(captures: readonly ChainCapture[], threshold: number | null): LineCorrection | null {
+  let worst: LineCorrection | null = null;
+  for (const [index, capture] of captures.entries()) {
+    const proposedTotal = toNumber(capture.proposedTotal);
+    const confirmedQuantity = toNumber(capture.confirmedQuantity);
+    const percent = capture.outcome === 'CORRECTED' ? computeCorrectionPercent(proposedTotal, confirmedQuantity) : null;
+    if (percent !== null && (!worst || percent > worst.percent)) {
+      worst = {
+        captureId: capture.id,
+        proposedTotal: proposedTotal as number,
+        confirmedQuantity: confirmedQuantity as number,
+        percent,
+        flagged: isCorrectionFlagged(percent, threshold),
+        hasPhoto: hasPhotoOf(capture)
+      };
+    }
+    const previous = captures[index + 1];
+    if (!previous || !addsOnto(capture, previous)) break;
+  }
+  return worst;
+}
 
 // ---------------------------------------------------------------------------
 // Lecture des lignes
@@ -492,6 +559,9 @@ export async function removeCapturePhoto(
  * ACTUELLE de la ligne (`captureWroteLineValue`) : après une ressaisie au
  * bureau, l'article n'a plus de badge WhatsApp ni de « Voir la photo », et ses
  * captures restent listées par `GET …/captures?countId=`.
+ *
+ * `correction` (W15) : la plus forte correction parmi les captures qui composent
+ * la valeur actuelle de la ligne, comparée au seuil de l'agence.
  */
 export async function listCountCaptures(tenantId: string, countId: string): Promise<CountFieldCaptures> {
   if (!isUuid(countId)) throw new NotFoundError('Inventaire introuvable.');
@@ -518,6 +588,7 @@ export async function listCountCaptures(tenantId: string, countId: string): Prom
       outcome: true,
       mergeMode: true,
       confirmedAt: true,
+      proposedTotal: true,
       confirmedQuantity: true,
       lineQuantityAfter: true,
       fileUrl: true,
@@ -532,6 +603,15 @@ export async function listCountCaptures(tenantId: string, countId: string): Prom
   });
   const lineById = new Map(countLines.map(line => [line.id, line]));
   const lineByItem = new Map(countLines.map(line => [line.itemId, line]));
+
+  const threshold = (await readStockAlertSettings(prisma, tenantId)).fieldCorrectionAlertPercent;
+  const capturesByItem = new Map<string, typeof captures>();
+  for (const capture of captures) {
+    if (!capture.itemId) continue;
+    const list = capturesByItem.get(capture.itemId);
+    if (list) list.push(capture);
+    else capturesByItem.set(capture.itemId, [capture]);
+  }
 
   const byItem = new Map<string, CountFieldCaptures['lines'][number]>();
   const latestSeen = new Set<string>();
@@ -556,13 +636,15 @@ export async function listCountCaptures(tenantId: string, countId: string): Prom
       mergeMode: mergeModeOf(capture.mergeMode),
       confirmedAt: capture.confirmedAt.toISOString(),
       hasPhoto: hasPhotoOf(capture),
-      capturesCount: 1
+      capturesCount: 1,
+      correction: correctionOf(capturesByItem.get(capture.itemId) ?? [], threshold)
     });
   }
 
   return {
     countId: count.id,
     source: count.source === 'WHATSAPP' ? 'WHATSAPP' : 'WEB',
+    correctionAlertPercent: threshold,
     lines: [...byItem.values()]
   };
 }

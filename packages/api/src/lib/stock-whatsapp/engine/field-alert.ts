@@ -1,5 +1,7 @@
 import { raiseStockAlertTx, readStockAlertSettings } from '../../finance/stock-alertes';
 import type { PrismaTransactionClient } from '../../../utils/database';
+import { logger } from '../../../utils/logger';
+import { computeCorrectionPercent, isCorrectionFlagged } from '../correction';
 
 /**
  * Alerte `FIELD_COUNT_CLOSED` d'un inventaire de chantier clos par WhatsApp
@@ -122,4 +124,73 @@ export async function raiseFieldCountClosedAlertTx(
     }
   });
   return { severity, linesCount: lines.length };
+}
+
+// ---------------------------------------------------------------------------
+// Correction importante d'un total proposé (spec W15)
+// ---------------------------------------------------------------------------
+
+/** Une alerte par inventaire : la première correction signalée. */
+export const fieldCountCorrectedKey = (countId: string): string => `FIELD_COUNT_CORRECTED:${countId}`;
+
+type CorrectionAlertInput = {
+  tenantId: string;
+  captureId: string;
+  countId: string;
+  siteId: string | null;
+  locationId: string;
+  /** Quantité tapée par le chef pour CETTE photo (avant toute addition). */
+  quantity: number;
+};
+
+async function raiseIfCorrectionFlaggedTx(tx: PrismaTransactionClient, input: CorrectionAlertInput): Promise<void> {
+  const capture = await tx.stockFieldCapture.findFirst({
+    where: { id: input.captureId, tenantId: input.tenantId },
+    select: { proposedTotal: true }
+  });
+  const proposed = capture?.proposedTotal;
+  const percent = computeCorrectionPercent(
+    proposed === null || proposed === undefined ? null : Number(proposed),
+    input.quantity
+  );
+  if (percent === null) return;
+  const threshold = (await readStockAlertSettings(tx, input.tenantId)).fieldCorrectionAlertPercent;
+  if (!isCorrectionFlagged(percent, threshold)) return;
+  await raiseStockAlertTx(tx, {
+    tenantId: input.tenantId,
+    kind: 'FIELD_COUNT_CORRECTED',
+    severity: 'WARNING',
+    dedupeKey: fieldCountCorrectedKey(input.countId),
+    amount: null,
+    threshold: null,
+    siteId: input.siteId,
+    locationId: input.locationId,
+    subjectType: 'StockCount',
+    subjectId: input.countId,
+    details: { percentThreshold: threshold, correctionPercent: percent }
+  });
+}
+
+/**
+ * Lève l'alerte dans la transaction de la confirmation, sans jamais la faire
+ * échouer : en PostgreSQL une commande en échec condamne la transaction, d'où
+ * le point de reprise. AVEUGLE : rien de ceci ne sort vers le chef.
+ */
+export async function raiseFieldCountCorrectedAlertTx(
+  tx: PrismaTransactionClient,
+  input: CorrectionAlertInput
+): Promise<void> {
+  await tx.$executeRaw`SAVEPOINT field_count_corrected`;
+  try {
+    await raiseIfCorrectionFlaggedTx(tx, input);
+  } catch (error) {
+    await tx.$executeRaw`ROLLBACK TO SAVEPOINT field_count_corrected`;
+    logger.error('Inventaire WhatsApp : alerte de correction non levée', {
+      tenantId: input.tenantId,
+      countId: input.countId,
+      captureId: input.captureId,
+      error: error instanceof Error ? error.name : 'inconnue'
+    });
+  }
+  await tx.$executeRaw`RELEASE SAVEPOINT field_count_corrected`;
 }

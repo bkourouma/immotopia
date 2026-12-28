@@ -9,15 +9,16 @@ fondations du lot 040 déjà fusionnées dans sa branche (plan.md §1).
 
 ## 1. Vue d'ensemble
 
-| Nature                      | Objet                                                                                                                                                                                                                                                                                                                                 | Exigences   |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| Valeurs d'enum ajoutées     | `CapacityKey` + `PHOTOS_INVENTAIRE` ; `StockAlertKind` (lot 040) + `FIELD_COUNT_CLOSED`                                                                                                                                                                                                                                               | W11, W5-R6  |
-| Enums neufs                 | `StockCountSource`, `StockWhatsappRegistrationStatus`, `StockWhatsappSessionState`, `StockWhatsappSessionCloseReason`, `StockWhatsappMessageDirection`, `StockWhatsappMessageKind`, `StockFieldCaptureOutcome`, `StockVisionQuality`, `StockVisionMethod`, `WhatsappCloudEventKind`, `WhatsappCloudEventStatus`, `WhatsappInboundVia` | W1 à W14    |
-| Colonne ajoutée             | `StockCount.source`                                                                                                                                                                                                                                                                                                                   | W5-R2       |
-| Tables neuves (cloisonnées) | `StockWhatsappRegistration`, `StockWhatsappRegistrationSite`, `StockWhatsappSession`, `StockWhatsappMessage`, `StockFieldCapture`, `StockWhatsappUsage`                                                                                                                                                                               | W3 à W14    |
-| Table neuve (globale)       | `WhatsappCloudEvent`                                                                                                                                                                                                                                                                                                                  | W6, W7      |
-| SQL hors Prisma             | Index uniques partiels, `CHECK`                                                                                                                                                                                                                                                                                                       | W3, W4, W11 |
-| Données                     | Ligne de catalogue `EXT_INVENTAIRE_WHATSAPP` et sa capacité ; rôle `TENANT_SITE_MANAGER` et ses droits                                                                                                                                                                                                                                | W2, W11     |
+| Nature                      | Objet                                                                                                                                                                                                                                                                                                                                 | Exigences       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| Valeurs d'enum ajoutées     | `CapacityKey` + `PHOTOS_INVENTAIRE` ; `StockAlertKind` (lot 040) + `FIELD_COUNT_CLOSED`, `FIELD_COUNT_CORRECTED`                                                                                                                                                                                                                      | W11, W5-R6, W15 |
+| Enums neufs                 | `StockCountSource`, `StockWhatsappRegistrationStatus`, `StockWhatsappSessionState`, `StockWhatsappSessionCloseReason`, `StockWhatsappMessageDirection`, `StockWhatsappMessageKind`, `StockFieldCaptureOutcome`, `StockVisionQuality`, `StockVisionMethod`, `WhatsappCloudEventKind`, `WhatsappCloudEventStatus`, `WhatsappInboundVia` | W1 à W14        |
+| Colonne ajoutée             | `StockCount.source`                                                                                                                                                                                                                                                                                                                   | W5-R2           |
+| Colonne ajoutée (28/12)     | `StockSettings.fieldCorrectionAlertPercent`                                                                                                                                                                                                                                                                                           | W15             |
+| Tables neuves (cloisonnées) | `StockWhatsappRegistration`, `StockWhatsappRegistrationSite`, `StockWhatsappSession`, `StockWhatsappMessage`, `StockFieldCapture`, `StockWhatsappUsage`                                                                                                                                                                               | W3 à W14        |
+| Table neuve (globale)       | `WhatsappCloudEvent`                                                                                                                                                                                                                                                                                                                  | W6, W7          |
+| SQL hors Prisma             | Index uniques partiels, `CHECK`                                                                                                                                                                                                                                                                                                       | W3, W4, W11     |
+| Données                     | Ligne de catalogue `EXT_INVENTAIRE_WHATSAPP` et sa capacité ; rôle `TENANT_SITE_MANAGER` et ses droits                                                                                                                                                                                                                                | W2, W11         |
 
 Conventions du stock reprises (data-model 040 §1) : `id String @id
 @default(uuid()) @db.Uuid`, `tenantId String @map("tenant_id")` sans
@@ -47,7 +48,13 @@ enum StockAlertKind {
   /// Lot 041 (W5-R6). Inventaire de chantier clos par WhatsApp : a justifier
   /// et a valider au bureau. INFO, ou WARNING au-dela des seuils d'ecart.
   FIELD_COUNT_CLOSED
+  /// Lot 041 (W15). Total propose corrige par le chef au-dela du seuil.
+  FIELD_COUNT_CORRECTED
 }
+
+// StockSettings (lot 040), colonne ajoutee par W15 ; nul = alerte desactivee.
+//   fieldCorrectionAlertPercent Decimal? @default(10)
+//     @map("field_correction_alert_percent") @db.Decimal(5, 2)
 
 /// Lot 041. Canal d'ouverture d'un inventaire.
 enum StockCountSource {
@@ -572,6 +579,13 @@ présente. Quatre migrations, dans cet ordre :
 | 2   | `<ts>_inventaire_whatsapp`           | `CREATE TYPE` des enums neufs, colonne `stock_counts.source` (défaut `WEB`, sans réécriture), sept tables, clés étrangères, index ; puis le SQL du §5.2. | Générée **sans base** par `prisma migrate diff` (même méthode que plan 040 §3.2) ; `ALTER TYPE … ADD VALUE` produits par le diff déplacés en migration 1. |
 | 3   | `<ts>_inventaire_whatsapp_catalogue` | Ligne `EXT_INVENTAIRE_WHATSAPP` et sa capacité (§5.1).                                                                                                   | Utilise `PHOTOS_INVENTAIRE` (migration 1 validée).                                                                                                        |
 | 4   | `<ts>_inventaire_whatsapp_role`      | §3.                                                                                                                                                      | Migration de données.                                                                                                                                     |
+
+Ajout W15 (28/12/2026), deux migrations écrites à la main et idempotentes :
+`20261228090000_alerte_correction_comptage_enum` (`ALTER TYPE "StockAlertKind"
+ADD VALUE IF NOT EXISTS 'FIELD_COUNT_CORRECTED';`, seule), puis
+`20261228090100_alerte_correction_comptage_reglage` (`ALTER TABLE
+"stock_settings" ADD COLUMN IF NOT EXISTS "field_correction_alert_percent"
+DECIMAL(5,2) DEFAULT 10;`).
 
 ### 5.1 Amorçage du catalogue
 

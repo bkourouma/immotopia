@@ -1983,6 +1983,8 @@ components:
           RECEIPT_UNVALUED,
           CASH_MATERIAL_PURCHASE,
           COUNT_SELF_VALIDATED,
+          FIELD_COUNT_CLOSED,
+          FIELD_COUNT_CORRECTED,
         ]
     AlertSeverity: { type: string, enum: [INFO, WARNING] }
     AlertStatus: { type: string, enum: [OPEN, ACKNOWLEDGED] }
@@ -3521,6 +3523,7 @@ components:
           issueAlertAmount,
           countVarianceAlertAmount,
           countVarianceAlertPercent,
+          fieldCorrectionAlertPercent,
           cashMaterialAlertAmount,
           materialCostCategoryIds,
           effectiveMaterialCostCategoryIds,
@@ -3533,6 +3536,8 @@ components:
         issueAlertAmount: { type: number, nullable: true }
         countVarianceAlertAmount: { type: number, nullable: true }
         countVarianceAlertPercent:
+          { type: number, nullable: true, minimum: 0, maximum: 100 }
+        fieldCorrectionAlertPercent:
           { type: number, nullable: true, minimum: 0, maximum: 100 }
         cashMaterialAlertAmount: { type: number, nullable: true }
         materialCostCategoryIds:
@@ -3555,6 +3560,8 @@ components:
         issueAlertAmount: { type: number, minimum: 0, nullable: true }
         countVarianceAlertAmount: { type: number, minimum: 0, nullable: true }
         countVarianceAlertPercent:
+          { type: number, minimum: 0, maximum: 100, nullable: true }
+        fieldCorrectionAlertPercent:
           { type: number, minimum: 0, maximum: 100, nullable: true }
         cashMaterialAlertAmount: { type: number, minimum: 0, nullable: true }
         materialCostCategoryIds:

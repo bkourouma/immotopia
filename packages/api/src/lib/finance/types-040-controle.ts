@@ -659,6 +659,8 @@ export interface StockControlsSettingsValues {
   issueAlertAmount: number | null;
   countVarianceAlertAmount: number | null;
   countVarianceAlertPercent: number | null;
+  /** Lot 041 (W15). Seuil de correction d'un total proposé par photo, en %. */
+  fieldCorrectionAlertPercent: number | null;
   cashMaterialAlertAmount: number | null;
   materialCostCategoryIds: string[];
 }

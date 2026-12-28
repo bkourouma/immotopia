@@ -812,6 +812,7 @@ describe('readStockAlertSettings — défauts en mémoire, jamais de ligne cré�
       issueAlertAmount: 500_000,
       countVarianceAlertAmount: 100_000,
       countVarianceAlertPercent: 5,
+      fieldCorrectionAlertPercent: 10,
       cashMaterialAlertAmount: 100_000,
       materialCostCategoryIds: []
     });
@@ -826,6 +827,7 @@ describe('readStockAlertSettings — défauts en mémoire, jamais de ligne cré�
       issueAlertAmount: '750000.00',
       countVarianceAlertAmount: null,
       countVarianceAlertPercent: '2.50',
+      fieldCorrectionAlertPercent: '7.50',
       cashMaterialAlertAmount: null,
       materialCostCategoryIds: ['poste-1']
     });
@@ -836,6 +838,7 @@ describe('readStockAlertSettings — défauts en mémoire, jamais de ligne cré�
       issueAlertAmount: 750_000,
       countVarianceAlertAmount: null,
       countVarianceAlertPercent: 2.5,
+      fieldCorrectionAlertPercent: 7.5,
       cashMaterialAlertAmount: null,
       materialCostCategoryIds: ['poste-1']
     });

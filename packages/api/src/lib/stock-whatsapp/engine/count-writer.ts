@@ -5,7 +5,7 @@ import { logger } from '../../../utils/logger';
 import { closeStockCountTx, createStockCountTx, setStockCountLineTx } from '../lot040-bridge';
 import { resolveChefAccess } from '../registrations/access';
 import type { ChefAccess } from '../types';
-import { raiseFieldCountClosedAlertTx } from './field-alert';
+import { raiseFieldCountClosedAlertTx, raiseFieldCountCorrectedAlertTx } from './field-alert';
 import { loadEligibleSites } from './site-choice';
 import {
   abandonPendingCapture,
@@ -235,6 +235,17 @@ async function confirmTx(tx: PrismaTransactionClient, input: ConfirmInput): Prom
       confirmedAt: input.now
     }
   });
+  if (input.mode === 'CORRECTED') {
+    // Spec W15 : muette pour le chef, aucun message ne change.
+    await raiseFieldCountCorrectedAlertTx(tx, {
+      tenantId: input.tenantId,
+      captureId: input.captureId,
+      countId,
+      siteId: session.siteId,
+      locationId: session.locationId,
+      quantity: input.quantity
+    });
+  }
   await transitionSession(tx, session, [session.state], {
     state: 'READY',
     countId,

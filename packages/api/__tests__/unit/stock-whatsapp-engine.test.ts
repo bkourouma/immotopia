@@ -21,6 +21,7 @@ import {
 } from '../../src/lib/stock-whatsapp/engine/commands';
 import { runSessionTimers } from '../../src/lib/stock-whatsapp/engine/timers';
 import { computeFieldVariance, fieldAlertSeverity } from '../../src/lib/stock-whatsapp/engine/field-alert';
+import * as stockAlertes from '../../src/lib/finance/stock-alertes';
 import { matchItems } from '../../src/lib/stock-whatsapp/engine/item-matching';
 import { checkWhatsappAnalysisBudget, resetQuotaWarningsForTests } from '../../src/lib/stock-whatsapp/quota';
 import { MediaFetchError } from '../../src/lib/stock-whatsapp/types';
@@ -2118,5 +2119,97 @@ describe('corrections mineures du moteur', () => {
     await send(text('٨٤'));
     expect(mockDb.rows('stockFieldCapture')[0].outcome).toBe('CORRECTED');
     expect(lastSent().text).toContain('(quantité corrigée)');
+  });
+});
+
+describe('W15 — alerte sur une correction importante du total proposé', () => {
+  const corrected = () => mockDb.rows('stockAlert').filter(a => a.kind === 'FIELD_COUNT_CORRECTED');
+
+  it('correction au-delà du seuil : une alerte WARNING sur l’inventaire, sans montant ni nom', async () => {
+    seedAgency();
+    await countByPhoto({ total: 84, answer: '95' });
+    const count = mockDb.rows('stockCount')[0];
+    expect(corrected()).toHaveLength(1);
+    expect(corrected()[0]).toMatchObject({
+      tenantId: TENANT,
+      severity: 'WARNING',
+      dedupeKey: `FIELD_COUNT_CORRECTED:${count.id}`,
+      subjectType: 'StockCount',
+      subjectId: count.id,
+      siteId: 'site-1',
+      locationId: 'loc-site-1',
+      amount: null,
+      threshold: null
+    });
+    expect(corrected()[0].details).toEqual({ percentThreshold: 10, correctionPercent: 13.1 });
+  });
+
+  it('le chef ne voit rien : mêmes messages avec ou sans alerte', async () => {
+    seedAgency();
+    await countByPhoto({ total: 84, answer: '95' });
+    const flagged = sentTexts();
+    resetWorld();
+    resetEngineMemoryForTests();
+    seedAgency();
+    mockDb.insert('stockSettings', { tenantId: TENANT, fieldCorrectionAlertPercent: null });
+    await countByPhoto({ total: 84, answer: '95' });
+    expect(corrected()).toHaveLength(0);
+    expect(sentTexts()).toEqual(flagged);
+  });
+
+  it.each([
+    ['90', 'sous le seuil (7,1 %)'],
+    ['1', 'proposition acceptée']
+  ])('« %s » : aucune alerte, %s', async answer => {
+    seedAgency();
+    await countByPhoto({ total: 84, answer });
+    expect(mockDb.rows('stockCountLine')).toHaveLength(1);
+    expect(corrected()).toHaveLength(0);
+  });
+
+  it('après la question « ajouter ou remplacer » : la quantité de la photo est comparée, pas le total de la ligne', async () => {
+    seedAgency();
+    await countByPhoto({ total: 40 });
+    mockVisionImpl = async request => mockVisionOk(request);
+    await send(photo());
+    await send(text('60'));
+    expect(openSession()!.state).toBe('AWAITING_MERGE');
+    expect(corrected()).toHaveLength(0);
+    await send(text('1'));
+    expect(mockDb.rows('stockCountLine')[0].countedQuantity).toBe(100);
+    expect(corrected()).toHaveLength(1);
+    expect(corrected()[0].details).toEqual({ percentThreshold: 10, correctionPercent: 28.6 });
+  });
+
+  it('après « remplacer » : la quantité de la photo est comparée, alerte levée', async () => {
+    seedAgency();
+    await countByPhoto({ total: 40 });
+    mockVisionImpl = async request => mockVisionOk(request);
+    await send(photo());
+    await send(text('60'));
+    await send(text('2'));
+    expect(mockDb.rows('stockCountLine')[0].countedQuantity).toBe(60);
+    expect(mockDb.rows('stockFieldCapture')[1]).toMatchObject({ outcome: 'CORRECTED', mergeMode: 'REPLACE' });
+    expect(corrected()).toHaveLength(1);
+    expect(corrected()[0].details).toEqual({ percentThreshold: 10, correctionPercent: 28.6 });
+  });
+
+  it('une seule alerte par inventaire : la première correction signalée', async () => {
+    seedAgency();
+    await countByPhoto({ total: 84, answer: '95' });
+    await countByPhoto({ total: 12, itemId: 'item-fer8', answer: '30' });
+    expect(mockDb.rows('stockCountLine')).toHaveLength(2);
+    expect(corrected()).toHaveLength(1);
+    expect(corrected()[0].details.correctionPercent).toBe(13.1);
+  });
+
+  it('une alerte en échec ne fait pas échouer la confirmation', async () => {
+    seedAgency();
+    const spy = jest.spyOn(stockAlertes, 'raiseStockAlertTx').mockRejectedValueOnce(new Error('panne'));
+    await countByPhoto({ total: 84, answer: '95' });
+    expect(mockDb.rows('stockCountLine')[0].countedQuantity).toBe(95);
+    expect(mockDb.rows('stockFieldCapture')[0].outcome).toBe('CORRECTED');
+    expect(openSession()!.state).toBe('READY');
+    spy.mockRestore();
   });
 });

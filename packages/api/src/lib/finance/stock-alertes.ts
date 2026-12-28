@@ -87,6 +87,7 @@ export async function readStockAlertSettings(db: PrismaLike, tenantId: string): 
       issueAlertAmount: true,
       countVarianceAlertAmount: true,
       countVarianceAlertPercent: true,
+      fieldCorrectionAlertPercent: true,
       cashMaterialAlertAmount: true,
       materialCostCategoryIds: true
     }
@@ -103,6 +104,7 @@ export async function readStockAlertSettings(db: PrismaLike, tenantId: string): 
     issueAlertAmount: toAmount(row.issueAlertAmount),
     countVarianceAlertAmount: toAmount(row.countVarianceAlertAmount),
     countVarianceAlertPercent: toAmount(row.countVarianceAlertPercent),
+    fieldCorrectionAlertPercent: toAmount(row.fieldCorrectionAlertPercent),
     cashMaterialAlertAmount: toAmount(row.cashMaterialAlertAmount),
     materialCostCategoryIds: [...(row.materialCostCategoryIds ?? [])]
   };

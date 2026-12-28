@@ -8338,6 +8338,9 @@ enum StockAlertKind {
   /// Lot 041 (W5-R6). Inventaire de chantier clos par WhatsApp : a justifier
   /// et a valider au bureau. INFO, ou WARNING au-dela des seuils d'ecart.
   FIELD_COUNT_CLOSED
+  /// Lot 041 (W15). Total propose a partir d'une photo corrige par le chef
+  /// au-dela du seuil de l'agence.
+  FIELD_COUNT_CORRECTED
 }
 
 enum StockAlertSeverity {
@@ -8380,6 +8383,9 @@ model StockSettings {
   issueAlertAmount          Decimal?  @default(500000) @map("issue_alert_amount") @db.Decimal(16, 2)
   countVarianceAlertAmount  Decimal?  @default(100000) @map("count_variance_alert_amount") @db.Decimal(16, 2)
   countVarianceAlertPercent Decimal?  @default(5) @map("count_variance_alert_percent") @db.Decimal(5, 2)
+  /// Lot 041 (W15). Ecart, en %, entre le total propose par l'IA et la quantite
+  /// tapee par le chef a partir duquel une alerte nait. Nul = desactivee.
+  fieldCorrectionAlertPercent Decimal? @default(10) @map("field_correction_alert_percent") @db.Decimal(5, 2)
   cashMaterialAlertAmount   Decimal?  @default(100000) @map("cash_material_alert_amount") @db.Decimal(16, 2)
   /// Lot 040 (A9-R1). Postes « materiaux ». Vide : deduits des postes proposes
   /// par les articles actifs. Chaque identifiant est verifie (assertBelongsToTenant).

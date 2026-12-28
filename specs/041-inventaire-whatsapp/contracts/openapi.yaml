@@ -710,7 +710,10 @@ paths:
         Rend la source de l'inventaire et, par article, la capture qui a fixé la
         quantité de sa ligne (confirmedAt le plus récent, outcome ACCEPTED ou
         CORRECTED). Aucun attendu : l'écran Inventaire le lit dans CountView,
-        sous les règles du lot 040.
+        sous les règles du lot 040. correction (W15) : parmi les captures qui
+        composent la valeur actuelle de la ligne (la plus récente, puis les
+        précédentes tant que la capture examinée est en ADD), la correction au
+        plus fort pourcentage.
       parameters:
         - $ref: "#/components/parameters/TenantId"
         - {
@@ -730,10 +733,16 @@ paths:
                   success: { type: boolean }
                   data:
                     type: object
-                    required: [countId, source, lines]
+                    required: [countId, source, correctionAlertPercent, lines]
                     properties:
                       countId: { type: string, format: uuid }
                       source: { type: string, enum: [WEB, WHATSAPP] }
+                      correctionAlertPercent:
+                        {
+                          type: number,
+                          nullable: true,
+                          description: "Seuil de l'agence, en %. null = désactivé.",
+                        }
                       lines:
                         type: array
                         items:
@@ -760,6 +769,29 @@ paths:
                                 type: integer,
                                 description: "Captures confirmées pour cet article dans l’inventaire (additions comprises).",
                               }
+                            correction:
+                              type: object
+                              nullable: true
+                              required:
+                                [
+                                  captureId,
+                                  proposedTotal,
+                                  confirmedQuantity,
+                                  percent,
+                                  flagged,
+                                  hasPhoto,
+                                ]
+                              properties:
+                                captureId: { type: string, format: uuid }
+                                proposedTotal: { type: number }
+                                confirmedQuantity: { type: number }
+                                percent: { type: number }
+                                flagged: { type: boolean }
+                                hasPhoto:
+                                  {
+                                    type: boolean,
+                                    description: "Photo de la capture corrigée encore disponible.",
+                                  }
         "404": { $ref: "#/components/responses/NotFound" }
 
   # ===========================================================================

@@ -183,6 +183,7 @@ const mockPrisma: any = {
   stockWhatsappMessage: mockDelegate('stockWhatsappMessage'),
   stockWhatsappRegistration: mockDelegate('stockWhatsappRegistration'),
   stockWhatsappUsage: mockDelegate('stockWhatsappUsage'),
+  stockSettings: mockDelegate('stockSettings'),
   $queryRaw: jest.fn(async (query: any, ...values: any[]) => {
     const text = mockSqlText(query);
     if (text.includes('DISTINCT ON')) return mockRaw.lastLines;
@@ -487,6 +488,7 @@ function seed(): void {
     { id: REG_A, tenantId: TENANT_A, phoneE164: PHONE_A, status: 'ACTIVE' },
     { id: REG_B, tenantId: TENANT_B, phoneE164: '+2250799999999', status: 'ACTIVE' }
   ];
+  mockDb.stockSettings = [];
   mockDb.stockWhatsappUsage = [{ tenantId: TENANT_A, month: '2026-10', used: 12 }];
   mockDb.stockCountLine = [
     {
@@ -1135,6 +1137,7 @@ describe('captures', () => {
     expect(res.body.data).toEqual({
       countId: COUNT_DRAFT,
       source: 'WHATSAPP',
+      correctionAlertPercent: 10,
       lines: [
         {
           itemId: ITEM_CIMENT,
@@ -1144,7 +1147,15 @@ describe('captures', () => {
           mergeMode: 'ADD',
           confirmedAt: '2026-10-02T09:10:40.000Z',
           hasPhoto: true,
-          capturesCount: 2
+          capturesCount: 2,
+          correction: {
+            captureId: CAPTURE_A2,
+            proposedTotal: 84,
+            confirmedQuantity: 40,
+            percent: 52.4,
+            flagged: true,
+            hasPhoto: true
+          }
         }
       ]
     });
@@ -1594,6 +1605,79 @@ describe('field-counts : dernier comptage physique et preuve', () => {
     });
   });
 
+  const lineCorrection = async () => {
+    const res = await call('get', `/counts/${COUNT_DRAFT}/captures`);
+    expect(res.status).toBe(200);
+    return { threshold: res.body.data.correctionAlertPercent, correction: res.body.data.lines[0].correction };
+  };
+  const captureById = (id: string) => mockDb.stockFieldCapture.find(row => row.id === id) as Row;
+
+  it('correction : ligne simple, comparée au seuil de l’agence (nul : jamais signalée)', async () => {
+    mockDb.stockFieldCapture = [captureRow({ outcome: 'CORRECTED', confirmedQuantity: 90, lineQuantityAfter: 90 })];
+    mockDb.stockCountLine[0].countedQuantity = 90;
+    const expected = { captureId: CAPTURE_A, proposedTotal: 84, confirmedQuantity: 90, percent: 7.1, hasPhoto: true };
+    expect(await lineCorrection()).toEqual({ threshold: 10, correction: { ...expected, flagged: false } });
+
+    mockDb.stockSettings = [{ tenantId: TENANT_A, fieldCorrectionAlertPercent: 5 }];
+    expect(await lineCorrection()).toEqual({ threshold: 5, correction: { ...expected, flagged: true } });
+
+    mockDb.stockSettings = [{ tenantId: TENANT_A, fieldCorrectionAlertPercent: null }];
+    expect(await lineCorrection()).toEqual({ threshold: null, correction: { ...expected, flagged: false } });
+  });
+
+  /** A : 84 proposés, corrigés en 42. A2 : addition de 40 acceptée (ligne à 82). */
+  function seedChain() {
+    Object.assign(captureById(CAPTURE_A), { outcome: 'CORRECTED', confirmedQuantity: 42, lineQuantityAfter: 42 });
+    Object.assign(captureById(CAPTURE_A2), { outcome: 'ACCEPTED', confirmedQuantity: 40, lineQuantityAfter: 82 });
+    mockDb.stockCountLine[0].countedQuantity = 82;
+  }
+
+  it('correction : une capture ancienne d’une chaîne d’additions reste signalée ; un remplacement coupe la chaîne', async () => {
+    seedChain();
+    expect((await lineCorrection()).correction).toEqual({
+      captureId: CAPTURE_A,
+      proposedTotal: 84,
+      confirmedQuantity: 42,
+      percent: 50,
+      flagged: true,
+      hasPhoto: true
+    });
+
+    captureById(CAPTURE_A2).mergeMode = 'REPLACE';
+    expect((await lineCorrection()).correction).toBeNull();
+  });
+
+  it.each([
+    ['ressaisie à 100', 100],
+    ['remise à zéro', 0]
+  ])('correction : %s au bureau avant l’addition, l’ancienne correction ne remonte plus', async (_cas, office) => {
+    seedChain();
+    const total = office + 10;
+    Object.assign(captureById(CAPTURE_A2), { confirmedQuantity: 10, lineQuantityAfter: total });
+    mockDb.stockCountLine[0].countedQuantity = total;
+    expect((await lineCorrection()).correction).toBeNull();
+
+    // Seule la capture récente, corrigée elle aussi, est alors rendue.
+    captureById(CAPTURE_A2).outcome = 'CORRECTED';
+    expect((await lineCorrection()).correction).toMatchObject({ captureId: CAPTURE_A2, confirmedQuantity: 10 });
+  });
+
+  it('correction : la photo annoncée est celle de la capture corrigée, pas de la plus récente', async () => {
+    seedChain();
+    captureById(CAPTURE_A2).fileUrl = null;
+    const res = await call('get', `/counts/${COUNT_DRAFT}/captures`);
+    expect(res.body.data.lines[0].hasPhoto).toBe(false);
+    expect(res.body.data.lines[0].correction).toMatchObject({ captureId: CAPTURE_A, hasPhoto: true });
+
+    captureById(CAPTURE_A).photoRemovedAt = new Date('2026-10-03T10:00:00.000Z');
+    expect((await lineCorrection()).correction).toMatchObject({ captureId: CAPTURE_A, hasPhoto: false });
+  });
+
+  it('correction : null quand tout est accepté', async () => {
+    captureById(CAPTURE_A2).outcome = 'ACCEPTED';
+    expect((await lineCorrection()).correction).toBeNull();
+  });
+
   it('captures d’un inventaire : après une ressaisie au bureau, plus de preuve pour la ligne, captures toujours listées', async () => {
     Object.assign(mockDb.stockCountLine[0], {
       countedQuantity: 130,
@@ -1602,7 +1686,12 @@ describe('field-counts : dernier comptage physique et preuve', () => {
     });
     const res = await call('get', `/counts/${COUNT_DRAFT}/captures`);
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ countId: COUNT_DRAFT, source: 'WHATSAPP', lines: [] });
+    expect(res.body.data).toEqual({
+      countId: COUNT_DRAFT,
+      source: 'WHATSAPP',
+      correctionAlertPercent: 10,
+      lines: []
+    });
 
     const history = await call('get', `/captures?countId=${COUNT_DRAFT}`);
     expect(history.status).toBe(200);

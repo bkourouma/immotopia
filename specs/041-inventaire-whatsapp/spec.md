@@ -455,6 +455,57 @@ WHATSAPP`, il a au moins une ligne, et `counterUserIds` ne contient que le
 7. Aucun appel à un service de mouvement, de validation ou d'ajustement dans le
    module du lot (test de dépendances, §11).
 
+### W15 — Alerte sur les corrections importantes (ajout du 28/12/2026)
+
+Le chef accepte le total proposé à partir de la photo (`ACCEPTED`) ou tape un
+autre nombre (`CORRECTED`). Le bureau est prévenu quand l'écart est important.
+
+- **W15-R1. Écart.** `|confirmé − proposé| / proposé × 100`, à 1 décimale.
+  « Confirmé » est la quantité tapée par le chef pour **cette** photo, avant
+  toute addition (W5-R4). Sans total proposé positif, aucun écart.
+- **W15-R2. Seuil.** Réglage d'agence `fieldCorrectionAlertPercent` (réglages de
+  contrôle du lot 040, même lecture, même modification, même trace
+  `STOCK_CONTROLS_UPDATED`) : strictement positif, au plus 100, `null` =
+  désactivé. L'écart est signalé quand il **atteint** le seuil, dans les deux
+  sens. Hypothèse, à confirmer par le fondateur : seuil par défaut 10 %, dans
+  les deux sens.
+- **W15-R3. Alerte.** Dans la transaction de la confirmation, y compris après
+  M30 : `raiseStockAlertTx` avec `kind = FIELD_COUNT_CORRECTED`, gravité
+  `WARNING`, clé `FIELD_COUNT_CORRECTED:<countId>` (une alerte par inventaire,
+  la première correction signalée), `subjectType = StockCount`, `siteId`,
+  `locationId`, sans montant ni seuil monétaire, `details = { percentThreshold,
+correctionPercent }`. Aucun nom de personne, aucun attendu, aucune valeur. Un
+  échec de l'alerte ne fait pas échouer la confirmation (point de reprise SQL).
+- **W15-R4. Aveugle strict.** Aucun message du bot ne change : le chef ne sait
+  pas qu'une alerte a été levée (§8.3).
+- **W15-R5. Textes.** « Comptage par photo corrigé au-delà du seuil » ; même
+  message avec ou sans `STOCK_VALUES_VIEW`.
+- **W15-R6. Écran d'inventaire.** `GET …/counts/{countId}/captures` rend
+  `correctionAlertPercent` et, par ligne, `correction` : parmi les captures qui
+  composent la valeur actuelle de la ligne, la correction au plus fort
+  pourcentage, avec `flagged` et `hasPhoto` (photo de la capture **corrigée**,
+  lien « Voir la photo ») ; `null` sans aucune correction. La chaîne part de la
+  capture la plus récente et ne passe à la précédente que si la capture examinée
+  est en `ADD` **et** si sa quantité de ligne moins la quantité tapée égale
+  (à 4 décimales) la quantité de ligne écrite par la précédente : une ressaisie
+  au bureau entre les deux arrête la chaîne.
+
+**Critères d'acceptation**
+
+1. Proposé 84, « 95 » : une alerte `FIELD_COUNT_CORRECTED`,
+   `correctionPercent = 13.1`, `percentThreshold = 10`.
+2. « 90 » (7,1 %), « 1 » (accepté) ou seuil `null` : aucune alerte.
+3. Ciment déjà compté 40, proposé 84, « 60 » puis « 1 » (ajouter) : ligne à 100,
+   alerte à 28,6 %.
+4. Deux corrections signalées dans le même inventaire : une seule alerte.
+5. Les messages envoyés au chef sont identiques avec et sans alerte.
+6. Capture ancienne corrigée puis addition acceptée : la ligne porte la
+   correction ancienne ; après un remplacement accepté : `correction = null`.
+7. Chef « 40 » (corrigé), bureau 100 (ou 0), chef « ajouter 10 » accepté : la
+   correction des 40 ne remonte plus.
+8. Capture récente sans photo, capture corrigée avec photo : `hasPhoto` de
+   `correction` vaut vrai.
+
 ### W6 — Webhook Meta
 
 **Règles**
@@ -1013,6 +1064,7 @@ texte ne cite un attendu, un écart ou une valeur.
 | `unit/whatsapp-meta-transport.test.ts`                 | W1-R4/R5/R7, W6-R9 : corps envoyés, bornes, garde SSRF, 10 Mo, empreinte Meta.                                                                                                         |
 | `unit/stock-vision.test.ts`                            | W8 : requêtes Gemini et OpenRouter (aucun champ de stock), validation Zod, délai, faux fournisseur et ses directives.                                                                  |
 | `unit/stock-whatsapp-engine.test.ts`                   | W4, W5, W9, W12 : chaque transition du §7, commandes, M30, courses avec le bureau, clôture et alerte (fonctions du lot 040 simulées).                                                  |
+| `unit/stock-whatsapp-correction.test.ts`               | W15 : calcul de l'écart et comparaison au seuil.                                                                                                                                       |
 | `unit/stock-whatsapp-registration.test.ts`             | W3 : éligibilité lue en base, unicité, code haché, essais, révocation.                                                                                                                 |
 | `unit/stock-whatsapp-quota.test.ts`                    | W11 : modes `enforce` / `warn` / `off`, réservation et restitution, audit une fois par mois.                                                                                           |
 | `unit/stock-whatsapp-job.test.ts`                      | W4-R5, W6-R7, W10 : relance unique, expiration, reprise, purges, deux exécutions simultanées.                                                                                          |
