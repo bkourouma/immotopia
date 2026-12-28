@@ -464,6 +464,10 @@ vérifier avec `ls -l` après).
   (fournisseur, modèle : il est stocké dans la base de la pile, donc propre à
   chaque environnement) prime sur `AI_PROVIDER` : à contrôler dans chaque
   environnement.
+- **Étapes de l'assistant** : la valeur par défaut d'`AI_MAX_TOOL_ROUNDS` est
+  passée à 20. Un `AI_MAX_TOOL_ROUNDS=12` posé dans le fichier d'environnement
+  d'un serveur annule cette valeur : retirer la ligne ou la passer à 20, puis
+  recréer l'API.
 - **Paiement** : `PLATFORM_PAYSECUREHUB_MODE=SIMULATOR` à la création, sans
   `PAYMENT_GATEWAY_SIMULATOR` (donc pas de simulateur pour les paiements des
   agences). Le passage en `LIVE` se fait à l'étape 7.
