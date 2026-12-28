@@ -2575,5 +2575,14 @@
   "Niveau d’urgence": "紧急程度",
   "Modèle de campagne": "活动模板",
   "État des lieux d’entrée": "入住验房",
-  "État des lieux de sortie": "退租验房"
+  "État des lieux de sortie": "退租验房",
+  "Dépenses payées sur les biens. Chaque ligne est un paiement réel, quelle que soit sa périodicité : SUM(amount) les additionne, comme l’écran. Les dépenses capitalisées relèvent du coût de revient, pas des charges courantes ; une dépense périodique n’a qu’une ligne.": "房产上已支付的支出。无论周期如何，每一行都是一笔实际付款：SUM(amount) 将其相加，与界面一致。资本化支出计入成本价，而非日常费用；周期性支出只有一行。",
+  "Détail d’un relevé par bien. Les montants sont tous positifs : amount ne s’additionne que par nature ; SUM(signed_amount) donne le net revenant au propriétaire. Filtrer statement_status : un relevé en brouillon n’est pas arrêté. Version de calcul inférieure à 4 et relevé non réglé : montants non fiables, à recalculer ; ne pas les additionner ni les citer sans le dire.": "按房产列出的结算单明细。所有金额均为正数：amount 只能在同一性质内相加；SUM(signed_amount) 得出应付业主的净额。请按 statement_status 过滤：草稿结算单尚未确定。计算版本低于 4 且结算单未结清时，金额不可靠，需重新计算；未作说明前不要相加或引用。",
+  "Encaissements, blocages, remboursements et retenues des dépôts de garantie. amount ne s’additionne que par type de mouvement ; SUM(signed_amount) donne le montant encore détenu (encaissé moins remboursé et retenu).": "押金的收取、冻结、退还和扣留。amount 只能在同一变动类型内相加；SUM(signed_amount) 得出仍在管的金额（已收取减去已退还和已扣留）。",
+  "Entrées et sorties des fonds de copropriété, avec le solde après mouvement. amount ne s’additionne que par sens ; variation d’un fonds : SUM(signed_amount).": "共有产权基金的收支，附每次变动后的余额。amount 只能在同一方向内相加；基金变动额：SUM(signed_amount)。",
+  "Journal des mouvements, sans valeur ni personne. La quantité est toujours positive : is_decrease = vrai pour une diminution du lieu. Un transfert fait deux lignes liées. Variation du stock d’un article : SUM(signed_quantity).": "库存变动日志，不含价值和人员。数量始终为正：is_decrease = 真表示该地点库存减少。一次调拨生成两条关联记录。某物料库存变化：SUM(signed_quantity)。",
+  "Une ligne par bien, avec sa valeur actuelle : sa dernière valorisation, dans la devise de celle-ci ; vide si le bien n’a jamais été estimé. Valeur du portefeuille de l’agence : SUM(current_value) par devise, avec in_portfolio = 'YES' dans WHERE, comme l’écran : bien de l’agence, ni vendu ni archivé, dont l’actif n’est ni cédé ni archivé.": "每处房产一行，附当前价值：其最近一次估值，以该估值的货币计；从未估值则为空。机构资产组合价值：按货币 SUM(current_value)，并在 WHERE 中加 in_portfolio = 'YES'，与界面一致：机构自有房产，未出售、未归档，且其资产未处置、未归档。",
+  "Valeur et personnes de chaque mouvement de stock. La valeur est positive quel que soit le sens (voir is_decrease) : total_value ne s’additionne que par type de mouvement et par sens ; SUM(signed_value) donne la variation de la valeur du stock, les deux lignes d’un transfert s’annulant.": "每次库存变动的价值和人员。无论方向如何价值均为正（参见 is_decrease）：total_value 只能按变动类型和方向相加；SUM(signed_value) 得出库存价值变化，调拨的两条记录相互抵消。",
+  "« {{view}} » : ce total compte tous les statuts, y compris annulés ou brouillons, sauf filtre sur {{columns}}.": "“{{view}}”：除非按 {{columns}} 筛选，否则此合计包含所有状态，包括已取消和草稿。",
+  "« {{view}} » : ce total compte toutes les pièces, y compris annulées ou brouillons, faute de statut à filtrer.": "“{{view}}”：由于没有可筛选的状态，此合计包含所有单据，包括已取消和草稿。"
 }
