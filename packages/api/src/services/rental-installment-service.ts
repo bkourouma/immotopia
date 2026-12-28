@@ -281,6 +281,85 @@ export async function remettrePenaliteTx(
 }
 
 /**
+ * Reprend au grand livre tout ce que les échéances d'un bail y ont inscrit,
+ * avant leur suppression : la part des associés du bien, le loyer facturé au
+ * locataire (révisions comprises, voir `soldePieceTx`) et ses pénalités.
+ *
+ * À appeler AVANT de supprimer les échéances ou le bail, dans la même
+ * transaction : la suppression emporte ventilations et pénalités en cascade, et
+ * la comptabilité de la gestion directe relit le bail pour savoir s'il en relève
+ * (`syncDirectRenterMovementEntryTx`). Un bail déjà parti la ferait taire.
+ *
+ * Les frais de rejet de prélèvement (`DIRECT_DEBIT_REJECT_FEE`) ne sont pas
+ * repris ici : leur pièce est la ligne de remise, dont les clés étrangères
+ * (`onDelete: Restrict`) interdisent de supprimer l'échéance comme le bail.
+ */
+export async function contrePasserEcheancesDuBailTx(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  leaseId: string,
+  motif: string
+): Promise<void> {
+  const echeances = await tx.rentalInstallment.findMany({
+    where: { tenant_id: tenantId, lease_id: leaseId },
+    select: {
+      id: true,
+      period_year: true,
+      period_month: true,
+      penalties: { select: { id: true } }
+    }
+  });
+  if (echeances.length === 0) {
+    return;
+  }
+
+  await reversePartnerDistributionsTx(tx, tenantId, {
+    rentalInstallmentIds: echeances.map(echeance => echeance.id),
+    reason: motif
+  });
+
+  // Compte cherché, jamais ouvert : sans compte, rien n'a été facturé. En créer un
+  // vide pour un bail en brouillon empêcherait ensuite de retirer le locataire.
+  const bail = await tx.rentalLease.findFirst({
+    where: { id: leaseId, tenant_id: tenantId },
+    select: { primary_renter_client_id: true }
+  });
+  const compte = bail
+    ? await tx.thirdPartyAccount.findFirst({
+        where: { tenantId, kind: 'TENANT', tenantClientId: bail.primary_renter_client_id },
+        select: { id: true }
+      })
+    : null;
+  if (!compte) {
+    return;
+  }
+
+  const commun = { tenantId, accountId: compte.id, leaseId, movementDate: new Date() };
+
+  for (const echeance of echeances) {
+    const periode = libellePeriodeEcheance(echeance.period_year, echeance.period_month);
+
+    await annulerPieceTx(tx, {
+      ...commun,
+      sourceType: 'RENTAL_INSTALLMENT',
+      sourceId: echeance.id,
+      label: periode ? `Annulation du loyer ${periode}` : 'Annulation du loyer'
+    });
+
+    for (const penalite of echeance.penalties) {
+      await remettrePenaliteTx(tx, {
+        ...commun,
+        penaltyId: penalite.id,
+        montantRestant: 0,
+        label: periode
+          ? `Annulation de la pénalité de retard sur l'échéance ${periode}`
+          : 'Annulation de la pénalité de retard'
+      });
+    }
+  }
+}
+
+/**
  * Inscrit au compte du locataire l'échéance devenue exigible.
  *
  * Appelée à chaque changement de statut vers un statut exigible, et non à la
@@ -965,21 +1044,7 @@ export async function deleteAllInstallments(tenantId: string, leaseId: string, a
   // avec leurs échéances (cascade en base) : leurs mouvements aussi.
   await prisma.$transaction(
     async tx => {
-      const supprimees = await tx.rentalInstallment.findMany({
-        where: { tenant_id: tenantId, lease_id: leaseId },
-        select: {
-          id: true,
-          period_year: true,
-          period_month: true,
-          penalties: { select: { id: true } }
-        }
-      });
-
-      // Avant la suppression, qui emporte les ventilations en cascade.
-      await reversePartnerDistributionsTx(tx, tenantId, {
-        rentalInstallmentIds: supprimees.map(echeance => echeance.id),
-        reason: 'échéance supprimée'
-      });
+      await contrePasserEcheancesDuBailTx(tx, tenantId, leaseId, 'échéance supprimée');
 
       await tx.rentalInstallment.deleteMany({
         where: {
@@ -987,41 +1052,6 @@ export async function deleteAllInstallments(tenantId: string, leaseId: string, a
           lease_id: leaseId
         }
       });
-
-      const compte = await compteLocataireDuBailTx(tx, tenantId, leaseId);
-      if (!compte) {
-        return;
-      }
-
-      const maintenant = new Date();
-
-      for (const echeance of supprimees) {
-        const periode = libellePeriodeEcheance(echeance.period_year, echeance.period_month);
-
-        await annulerPieceTx(tx, {
-          tenantId,
-          accountId: compte.accountId,
-          sourceType: 'RENTAL_INSTALLMENT',
-          sourceId: echeance.id,
-          label: periode ? `Annulation du loyer ${periode}` : 'Annulation du loyer',
-          leaseId,
-          movementDate: maintenant
-        });
-
-        for (const penalite of echeance.penalties) {
-          await remettrePenaliteTx(tx, {
-            tenantId,
-            accountId: compte.accountId,
-            penaltyId: penalite.id,
-            montantRestant: 0,
-            label: periode
-              ? `Annulation de la pénalité de retard sur l'échéance ${periode}`
-              : 'Annulation de la pénalité de retard',
-            leaseId,
-            movementDate: maintenant
-          });
-        }
-      }
     },
     { timeout: 30_000, maxWait: 10_000 }
   );
