@@ -39,7 +39,7 @@ const mockPrisma: Row = {
       async ({ where }: Row) => store.clients.find(c => c.id === where.id && c.tenantId === where.tenantId) ?? null
     )
   },
-  rentalInstallment: { findFirst: jest.fn(async () => null) },
+  rentalInstallment: { findFirst: jest.fn(async () => null), findMany: jest.fn(async () => []) },
   rentalPayment: { count: jest.fn(async () => store.payments) },
   rentalSecurityDeposit: { findFirst: jest.fn(async () => store.deposit) },
   rentalDepositMovement: { count: jest.fn(async () => store.depositMovements) },

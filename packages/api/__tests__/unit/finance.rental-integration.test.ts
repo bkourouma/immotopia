@@ -375,6 +375,9 @@ const mockPrisma: Row = {
     })
   },
 
+  // Aucun bien en association dans cette suite : voir `partnership-distribution-reversal.test.ts`.
+  partnershipDistribution: { findMany: jest.fn(async () => []) },
+
   thirdPartyMovement: {
     create: jest.fn(async ({ data }: Row) => {
       const plain = toPlainRow(data);
