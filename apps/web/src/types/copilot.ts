@@ -420,7 +420,13 @@ export type CopilotArtifact = { canRefresh?: boolean } & (
       kind: 'table';
       id: string;
       title: string;
-      columns: { key: string; label: string; linkKey?: string; type?: 'text' | 'number' | 'currency' | 'date' }[];
+      columns: {
+        key: string;
+        label: string;
+        linkKey?: string;
+        type?: 'text' | 'number' | 'currency' | 'date';
+        period?: 'month' | 'year';
+      }[];
       provenance?: ArtifactProvenance;
       rows: Record<string, ArtifactCell>[];
       totals?: Record<string, ArtifactCell>;
@@ -438,6 +444,9 @@ export type CopilotArtifact = { canRefresh?: boolean } & (
       xKey: string;
       /** Libellé de l'axe des abscisses, si le serveur en fournit un ; sinon la clé rendue lisible. */
       xLabel?: string;
+      /** Abscisses (ou séries) issues d'une troncature au mois ou à l'année. */
+      xPeriod?: 'month' | 'year';
+      groupPeriod?: 'month' | 'year';
       groupKey?: string;
       groupLabel?: string;
       scene?: ChartScene;

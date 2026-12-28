@@ -6,6 +6,7 @@ import { embedChineseUnicodeFonts, embedUnicodeFamily, embedUnicodeFonts, TextFa
 import { chartExportData } from './artifact-chart-data';
 import { chartHeight, drawArtifactChart, drawChartScene } from './artifact-chart-pdf';
 import type { ArtifactCell, ArtifactProvenance, CopilotArtifact } from './contracts';
+import { calendarLabel } from './calendar-label';
 
 const margin = 42;
 const pageSize: [number, number] = [842, 595];
@@ -99,7 +100,7 @@ export function artifactExportSections(artifact: CopilotArtifact): ExportSection
           ...(artifact.dimensionColumns ? { dimensionColumns: artifact.dimensionColumns } : {}),
           ...(artifact.totals ? { hasTotals: true } : {}),
           rows: (artifact.totals ? [...artifact.rows, artifact.totals] : artifact.rows).map(row =>
-            artifact.columns.map(column => row[column.key] ?? null)
+            artifact.columns.map(column => calendarLabel(row[column.key] ?? null, column.period))
           ),
           provenance: artifact.provenance
         }
@@ -114,8 +115,8 @@ export function artifactExportSections(artifact: CopilotArtifact): ExportSection
             ...artifact.series.map(series => series.label)
           ],
           rows: artifact.data.map(row => [
-            row[artifact.xKey] ?? null,
-            ...(artifact.groupKey ? [row[artifact.groupKey] ?? null] : []),
+            calendarLabel(row[artifact.xKey] ?? null, artifact.xPeriod),
+            ...(artifact.groupKey ? [calendarLabel(row[artifact.groupKey] ?? null, artifact.groupPeriod)] : []),
             ...artifact.series.map(series => row[series.key] ?? null)
           ]),
           ...(artifact.notices?.length ? { notes: artifact.notices } : {}),

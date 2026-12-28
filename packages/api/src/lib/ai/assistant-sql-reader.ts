@@ -24,8 +24,20 @@ function unavailable() {
   return new AppError(t('La lecture SQL de l’assistant est indisponible.'), 503);
 }
 
+/**
+ * La base n'a pas pu être préparée (contrôle du rôle trop lent, connexion…) : la requête de l'utilisateur n'est
+ * jamais partie. L'appelant ne doit pas la lui reprocher ; il reconnaît l'erreur à son `name`.
+ */
+export class AssistantReaderNotReadyError extends AppError {
+  constructor() {
+    super(t('La lecture des données est momentanément indisponible. Réessayez dans un instant.'), 503);
+    this.name = 'AssistantReaderNotReadyError';
+  }
+}
+
 const MAX_WAIT_MS = 1_000;
-const TRANSACTION_TIMEOUT_MS = 5_000;
+/** Couvre le contrôle du rôle (3 s) puis la requête (2 s). */
+const TRANSACTION_TIMEOUT_MS = 6_000;
 /** En dessous, une nouvelle tentative n'a pas le temps d'aboutir. */
 const MIN_RETRY_TIMEOUT_MS = 2_500;
 /** Serveur injoignable ou connexion fermée (P10xx), réserve ou ouverture de transaction trop lente (P20xx). */
@@ -73,12 +85,18 @@ export async function readAssistantSql(
   if (!url || !tenantId?.trim()) throw unavailable();
   signal.throwIfAborted();
   reader ??= new PrismaClient({ datasourceUrl: url, log: [] });
+  // Vrai seulement quand la requête de l'utilisateur est envoyée : avant, l'échec n'est pas le sien.
+  let queried = false;
+  let unsafe = false;
   try {
     return await openTransaction(
       reader,
       async tx => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
-        await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
+        // Le contrôle du rôle a son propre délai : à froid (connexion neuve), il lit tout le catalogue et peut
+        // dépasser la seconde. Il est rejoué à CHAQUE lecture : un droit accordé après coup à ce rôle ferme la
+        // lecture suivante. Aucun résultat n'est gardé en mémoire.
+        await tx.$executeRaw`SET LOCAL statement_timeout = '3s'`;
         // Compiler une vue à totaux peut prendre plus que ce délai, pour un gain nul.
         await tx.$executeRaw`SET LOCAL jit = off`;
         await tx.$executeRaw`SET LOCAL lock_timeout = '500ms'`;
@@ -105,8 +123,12 @@ export async function readAssistantSql(
           )
         ) AS safe FROM pg_roles r WHERE rolname = current_user
       `;
-        if (!role?.safe) throw unavailable();
+        if (!role?.safe) {
+          unsafe = true;
+          throw unavailable();
+        }
         signal.throwIfAborted();
+        await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
         // Les trois variables sont toujours posées, même vides : rien ne reste d'une lecture précédente.
         const granted = [...(access.permissions ?? [])].filter(permission => rowPermissions.has(permission)).join(',');
         await tx.$queryRaw`
@@ -114,6 +136,7 @@ export async function readAssistantSql(
                  set_config('immotopia.assistant_user', ${access.userId?.trim() ?? ''}, true),
                  set_config('immotopia.assistant_row_permissions', ${granted}, true)
         `;
+        queried = true;
         const rows = await tx.$queryRaw<Record<string, unknown>[]>(sql);
         signal.throwIfAborted();
         return rows;
@@ -125,8 +148,10 @@ export async function readAssistantSql(
     signal.throwIfAborted();
     // Ne jamais journaliser l'URL, la requête ni les valeurs métier.
     logger.warn('ImmoCopilot : lecture SQL impossible', {
-      errorName: error instanceof Error ? error.name : typeof error
+      errorName: error instanceof Error ? error.name : typeof error,
+      stage: queried ? 'query' : 'setup'
     });
-    throw unavailable();
+    // Rôle refusé : réglage à corriger, pas une panne passagère.
+    throw queried || unsafe ? unavailable() : new AssistantReaderNotReadyError();
   }
 }

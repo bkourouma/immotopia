@@ -531,6 +531,8 @@ export type CopilotArtifact =
         label: string;
         linkKey?: string;
         type?: 'text' | 'number' | 'currency' | 'date';
+        /** Posé par `query_data` sur un regroupement : voir `calendarLabel`. */
+        period?: 'month' | 'year';
         /** Posé par `query_data` : voir `CompiledColumn.totals`. Absent (dont les tableaux anciens) : additionnable. */
         totals?: 'AVERAGE_ONLY' | 'NEVER';
       }[];
@@ -553,6 +555,9 @@ export type CopilotArtifact =
       chartType: AnalysisChartType;
       xKey: string;
       xLabel?: string;
+      /** Abscisses (ou séries) issues d'une troncature au mois ou à l'année. */
+      xPeriod?: 'month' | 'year';
+      groupPeriod?: 'month' | 'year';
       groupKey?: string;
       groupLabel?: string;
       scene?: ChartScene;

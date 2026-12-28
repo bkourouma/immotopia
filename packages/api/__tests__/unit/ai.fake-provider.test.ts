@@ -1,5 +1,5 @@
 import { FakeProvider, FAKE_CHUNK_SIZE } from '../../src/lib/ai/providers/fake-provider';
-import type { LlmBlock, LlmMessage, LlmTurnResult } from '../../src/lib/ai/contracts';
+import type { CopilotToolName, LlmBlock, LlmMessage, LlmTurnResult } from '../../src/lib/ai/contracts';
 
 const NOW = () => new Date('2026-09-29T10:00:00Z');
 const user = (text: string): LlmMessage => ({ role: 'user', content: [{ type: 'text', text }] });
@@ -243,5 +243,130 @@ describe('FakeProvider', () => {
       const { calls } = await converse('Trouve le bail du locataire Awa Koné', { search_leases: { items: [] } });
       expect(calls).toEqual([{ name: 'search_leases', input: { renterName: 'Awa Koné' } }]);
     });
+  });
+});
+
+describe('FakeProvider : couche de données', () => {
+  const ALL = ['describe_data', 'query_data', 'find_records', 'chart_analysis', 'pivot_analysis', 'search_properties'];
+  const tools = (names: string[]) =>
+    names.map(name => ({ name: name as CopilotToolName, description: '', inputSchema: {} }));
+
+  async function ask(question: string, names = ALL) {
+    const provider = new FakeProvider(undefined, NOW);
+    const result = await provider.runTurn(
+      { system: '', messages: [user(question)], tools: tools(names), maxOutputTokens: 100 },
+      () => undefined,
+      new AbortController().signal
+    );
+    return result.toolCalls.map(({ name, input }) => ({ name, input }));
+  }
+
+  /** Second tour : le résultat (ou le refus) de l'outil est revenu. */
+  async function answer(question: string, content: unknown, isError = false) {
+    const provider = new FakeProvider(undefined, NOW);
+    const request = (messages: LlmMessage[]) => ({ system: '', messages, tools: tools(ALL), maxOutputTokens: 100 });
+    const signal = new AbortController().signal;
+    const first = await provider.runTurn(request([user(question)]), () => undefined, signal);
+    let text = '';
+    await provider.runTurn(
+      request([
+        user(question),
+        { role: 'assistant', content: first.assistantContent },
+        {
+          role: 'user',
+          content: [
+            { type: 'tool_result', toolUseId: first.toolCalls[0].id, content: JSON.stringify(content), isError }
+          ]
+        }
+      ]),
+      delta => (text += delta),
+      signal
+    );
+    return text;
+  }
+
+  it('« décris les données » appelle describe_data, avec ou sans thème', async () => {
+    expect(await ask('Décris les données syndic.')).toEqual([{ name: 'describe_data', input: { names: ['syndic'] } }]);
+    expect(await ask('décris les données')).toEqual([{ name: 'describe_data', input: {} }]);
+  });
+
+  it('« requête : » transmet le SQL à query_data, sans les blocs de contexte', async () => {
+    const [call] = await ask('<screen_context>{}</screen_context>\n\nRequête : SELECT a FROM v WHERE b < 2;');
+    expect(call).toMatchObject({ name: 'query_data', input: { sql: 'SELECT a FROM v WHERE b < 2' } });
+  });
+
+  it('répète tel quel le refus d’un outil, et annonce le nombre de lignes', async () => {
+    const refusal = { error: 'BAD_REQUEST', message: 'Devises mélangées.' };
+    expect(await answer('requête : SELECT 1', refusal, true)).toBe('Devises mélangées.');
+    expect(await answer('requête : SELECT 1', { total: 3, notices: [] })).toContain('3 ligne(s)');
+  });
+
+  it('« cherche <nom> » appelle find_records, pas « cherche les biens »', async () => {
+    expect(await ask('Cherche Koné Awa ?')).toEqual([{ name: 'find_records', input: { q: 'Koné Awa' } }]);
+    expect((await ask('Cherche les biens à Cocody'))[0].name).toBe('search_properties');
+  });
+
+  it('« en graphique » et « en tableau croisé » reprennent le dernier résultat du fil', async () => {
+    const sources = '<analysis_sources>[{"id":"s1","columns":["mois","currency","total"]}]</analysis_sources>\n\n';
+    expect(await ask(`${sources}Le même en graphique`)).toEqual([
+      {
+        name: 'chart_analysis',
+        input: { sourceId: 's1', title: 'Graphique', dimension: 'mois', measure: 'total', chartType: 'bar' }
+      }
+    ]);
+    expect((await ask(`${sources}en tableau croisé`))[0]).toMatchObject({
+      name: 'pivot_analysis',
+      input: { sourceId: 's1', rows: ['mois'], values: [{ key: 'total', operation: 'sum' }] }
+    });
+  });
+
+  it('n’appelle rien qui ne soit offert', async () => {
+    for (const question of ['décris les données syndic', 'requête : SELECT 1', 'cherche Koné']) {
+      expect(await ask(question, ['search_leases'])).toEqual([]);
+    }
+  });
+});
+
+describe('FakeProvider : suite d’une liste et réponse lente', () => {
+  const tools = (names: string[]) =>
+    names.map(name => ({ name: name as CopilotToolName, description: '', inputSchema: {} }));
+  const run = (messages: LlmMessage[], onText: (delta: string) => void, signal = new AbortController().signal) =>
+    new FakeProvider(undefined, NOW).runTurn(
+      { system: '', messages, tools: tools(['search_properties']), maxOutputTokens: 100 },
+      onText,
+      signal
+    );
+
+  it('« affiche la suite » rejoue la dernière liste à partir de la ligne demandée', async () => {
+    const more = 'Affiche la suite de « Biens » à partir de la ligne 101.';
+    const messages: LlmMessage[] = [
+      user('liste les biens'),
+      { role: 'assistant', content: [{ type: 'text', text: '125 biens.' }] },
+      user(more),
+      { role: 'assistant', content: [{ type: 'text', text: 'Suite.' }] },
+      user(more.replace('101', '121'))
+    ];
+    const result = await run(messages, () => undefined);
+    expect(result.toolCalls.map(({ name, input }) => ({ name, input }))).toEqual([
+      // Cette recherche se pagine par `page` : la ligne 121 est sur la deuxième.
+      { name: 'search_properties', input: { page: 2 } }
+    ]);
+  });
+
+  it('« réponds lentement » écrit par morceaux espacés, et s’arrête à l’annulation', async () => {
+    jest.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      const chunks: string[] = [];
+      const pending = run([user('Réponds lentement.')], delta => chunks.push(delta), controller.signal);
+      const outcome = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      await jest.advanceTimersByTimeAsync(2_500);
+      expect(chunks).toHaveLength(2);
+      controller.abort();
+      await outcome;
+      expect(chunks).toHaveLength(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

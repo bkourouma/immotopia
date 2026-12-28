@@ -44,8 +44,10 @@ function totalsOf({ value, additive }: Output, plan: Plan): CompiledColumn['tota
 function columnOf(output: Output, plan: Plan): CompiledColumn {
   const { key, label, value, currencyKey, currencyCode } = output;
   const totals = totalsOf(output, plan);
+  const period = value.op === 'trunc_month' ? 'month' : value.op === 'trunc_year' ? 'year' : undefined;
   return {
     ...(totals ? { totals } : {}),
+    ...(period ? { period } : {}),
     key,
     label,
     type: value.type as CompiledColumn['type'],

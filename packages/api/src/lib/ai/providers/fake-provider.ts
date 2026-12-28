@@ -1,5 +1,6 @@
 import { t } from '../../../i18n';
 import { createAbortError } from './anthropic-provider';
+import { MAX_DISPLAY_ROWS } from '../tools/tool-utils';
 import type { CopilotToolName, LlmBlock, LlmMessage, LlmProvider, LlmToolSpec, LlmTurnResult } from '../contracts';
 
 /**
@@ -11,6 +12,11 @@ import type { CopilotToolName, LlmBlock, LlmMessage, LlmProvider, LlmToolSpec, L
  * confirmation humaine restent seuls maîtres de la génération.
  *
  * Sans script, des règles par mots-clés lisent le dernier message utilisateur :
+ * - couche de données (chaque règle seulement si son outil est offert ; le début du message fait foi) :
+ *   « décris les données <vue ou thème> » : describe_data ; « requête : <SQL> » : query_data ;
+ *   « cherche <nom> » (sans article) : find_records ; « en graphique », « en tableau croisé » :
+ *   chart_analysis ou pivot_analysis sur le dernier résultat du fil (première colonne en libellé,
+ *   dernière colonne hors devise en mesure). Un refus d'outil est répété tel quel ;
  * - « capacités », « catalogue » (passerelle, seulement si list_capabilities et call_read sont offerts) :
  *   list_capabilities (mot-clé cité après « sur », sinon la liste des modules), puis call_read sur la
  *   première route sans paramètre de chemin trouvée ;
@@ -49,6 +55,44 @@ export interface FakeStep {
 }
 
 export const FAKE_CHUNK_SIZE = 20;
+/** Pause entre deux morceaux d'une réponse demandée « lentement ». */
+export const FAKE_SLOW_CHUNK_MS = 1_000;
+
+/**
+ * Deux règles de recette, explicites : « affiche la suite … à partir de la ligne N » rejoue l'appel de la
+ * dernière liste demandée dans le fil, à la ligne N (`page` ou `offset` selon l'outil) ; « réponds lentement » écrit une réponse en
+ * morceaux espacés, pour essayer l'arrêt d'une réponse.
+ */
+const SHOW_MORE = /^affiche la suite\b[\s\S]*?à partir de la ligne (\d{1,6})/i;
+const SLOW = /^r[ée]ponds lentement(?![\p{L}])/iu;
+
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer);
+      reject(createAbortError());
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', abort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', abort, { once: true });
+  });
+}
+
+/** Recherches paginées par `page` ; les autres listes prennent `offset`. */
+const PAGE_TOOLS: ReadonlySet<string> = new Set(['search_properties', 'search_leases']);
+const nextRows = (tool: string, from: number) =>
+  PAGE_TOOLS.has(tool) ? { page: Math.floor((from - 1) / MAX_DISPLAY_ROWS) + 1 } : { offset: Math.max(from - 1, 0) };
+
+/** Dernière demande du fil qui n'est pas elle-même une demande de suite ; `current` est le message traité. */
+function previousRequest(messages: LlmMessage[], current: string): string | null {
+  const asked = messages
+    .filter(message => message.role === 'user' && message.content.some(block => block.type === 'text'))
+    .map(message => textOf(message));
+  asked.splice(asked.lastIndexOf(current), 1);
+  return asked.reverse().find(text => !SHOW_MORE.test(text.replace(CONTEXT_BLOCKS, '').trim())) ?? null;
+}
 
 type ToolResult = { name: string; data: unknown; isError: boolean };
 
@@ -424,6 +468,100 @@ function capabilitiesText(offered: ReadonlySet<string> | null): string {
   return t('Je peux {{capabilities}}.', { capabilities: parts.join(', ') });
 }
 
+/** Blocs de contexte ajoutés par le serveur au message de l'utilisateur : des données, pas sa demande. */
+const CONTEXT_BLOCKS =
+  /<(screen_context|help_sheet|analysis_sources|recent_results|focused_result|file_extracts)\b[^>]*>[\s\S]*?<\/\1>/g;
+
+/** Dernier tableau annoncé par le serveur dans <analysis_sources>. */
+function lastSource(question: string): { id: string; columns: string[] } | null {
+  const block = /<analysis_sources>([\s\S]*?)<\/analysis_sources>/.exec(question)?.[1];
+  const sources = block ? parseJson(block) : null;
+  if (!Array.isArray(sources)) return null;
+  const last = sources[sources.length - 1] as { id?: unknown; columns?: unknown } | undefined;
+  return typeof last?.id === 'string' && Array.isArray(last.columns)
+    ? { id: last.id, columns: last.columns.map(String) }
+    : null;
+}
+
+/** Résumé lisible d'une réponse de describe_data (vue d'ensemble ou détail). */
+function describedText(data: unknown): string {
+  const record = (data ?? {}) as {
+    modules?: Array<{ module: string; views: unknown }>;
+    views?: Array<{ name: string; label: string; columns: string }>;
+  };
+  const lines = record.views
+    ? record.views.map(view => `- ${view.name} (${view.label}) : ${view.columns}`)
+    : (record.modules ?? []).map(group => {
+        const views = Array.isArray(group.views)
+          ? group.views.map(view => (typeof view === 'string' ? view : (view as { name: string }).name)).join(', ')
+          : String(group.views);
+        return `- ${group.module} : ${views}`;
+      });
+  return lines.length ? lines.join('\n') : t('Aucune vue ne correspond.');
+}
+
+/** Règles de la couche de données ; `null` si le message n'en relève pas. */
+function dataStep(
+  question: string,
+  round: number,
+  results: ToolResult[],
+  offered: ReadonlySet<string> | null
+): FakeStep | null {
+  if (!offered) return null;
+  const text = question.replace(CONTEXT_BLOCKS, '').trim();
+  const run = (name: CopilotToolName, input: unknown, reply: (data: unknown) => string): FakeStep => {
+    if (round === 0) return { toolCalls: [{ name, input }] };
+    const result = results.find(candidate => candidate.name === name);
+    if (!result?.isError) return { text: reply(result?.data) };
+    const message = (result.data as { message?: unknown } | null)?.message;
+    return { text: typeof message === 'string' ? message : t("La consultation n'a pas abouti.") };
+  };
+
+  const described = /^d[ée]cris les donn[ée]es\b[\s:]*(.*?)[\s.?!]*$/i.exec(text);
+  if (described && offered.has('describe_data')) {
+    const theme = described[1].slice(0, 60);
+    return run('describe_data', theme ? { names: [theme] } : {}, describedText);
+  }
+
+  const sql = /^requ[êe]te\s*:\s*([\s\S]+?)[\s;]*$/i.exec(text)?.[1];
+  if (sql && offered.has('query_data')) {
+    return run(
+      'query_data',
+      { sql, title: t('Résultat de la requête'), explanation: t('Requête saisie dans le message.') },
+      data => {
+        const { total, notices, warning } = (data ?? {}) as { total?: number; notices?: string[]; warning?: string };
+        return [t('{{count}} ligne(s).', { count: total ?? 0 }), warning, ...(notices ?? [])].filter(Boolean).join(' ');
+      }
+    );
+  }
+
+  const searched = /^cherche\s+(?!(?:les?|la|l'|l’|des|une?|mes|moi)(?![\p{L}]))(.+?)[\s.?!]*$/iu.exec(text)?.[1];
+  if (searched && offered.has('find_records')) {
+    return run('find_records', { q: searched.slice(0, 100) }, data => {
+      const items = (data as { items?: Array<{ type: string; label: string }> } | null)?.items ?? [];
+      return items.length
+        ? items.map(item => `- ${item.type} : ${item.label}`).join('\n')
+        : t("Je n'ai rien trouvé à ce nom.");
+    });
+  }
+
+  const followUp = /\ben (graphique|tableau crois[ée])(?![\p{L}])/iu.exec(text)?.[1].toLowerCase();
+  const source = followUp ? lastSource(question) : null;
+  if (!source) return null;
+  const dimension = source.columns[0];
+  const measure = [...source.columns].reverse().find(key => key !== 'currency' && key !== dimension);
+  if (!measure) return null;
+  const done = () => t("J'ai affiché le résultat dans le panneau.");
+  if (followUp === 'graphique') {
+    if (!offered.has('chart_analysis')) return null;
+    const input = { sourceId: source.id, title: t('Graphique'), dimension, measure, chartType: 'bar' };
+    return run('chart_analysis', input, done);
+  }
+  if (!offered.has('pivot_analysis')) return null;
+  const values = [{ key: measure, operation: 'sum' }];
+  return run('pivot_analysis', { sourceId: source.id, title: t('Tableau croisé'), rows: [dimension], values }, done);
+}
+
 export class FakeProvider implements LlmProvider {
   readonly id = 'fake' as const;
 
@@ -440,13 +578,19 @@ export class FakeProvider implements LlmProvider {
     if (signal.aborted) throw createAbortError();
 
     const { question, round, results } = this.analyse(req.messages);
+    const offered = req.tools.length > 0 ? new Set(req.tools.map(tool => tool.name)) : null;
+    const asked = question.replace(CONTEXT_BLOCKS, '').trim();
+    const slow = !this.script && SLOW.test(asked);
     const step = this.script
       ? (this.script[round] ?? {})
-      : this.decide(question, round, results, req.tools.length > 0 ? new Set(req.tools.map(tool => tool.name)) : null);
+      : slow
+        ? { text: t('Réponse lente, pour essayer le bouton d’arrêt. ').repeat(6) }
+        : this.decideWithPaging(req.messages, question, round, results, offered);
 
     const blocks: LlmBlock[] = [];
     if (step.text) {
       for (let offset = 0; offset < step.text.length; offset += FAKE_CHUNK_SIZE) {
+        if (slow) await pause(FAKE_SLOW_CHUNK_MS, signal);
         if (signal.aborted) throw createAbortError();
         onTextDelta(step.text.slice(offset, offset + FAKE_CHUNK_SIZE));
       }
@@ -502,12 +646,35 @@ export class FakeProvider implements LlmProvider {
     return { question, round, results };
   }
 
+  private decideWithPaging(
+    messages: LlmMessage[],
+    question: string,
+    round: number,
+    results: ToolResult[],
+    offered: ReadonlySet<string> | null
+  ): FakeStep {
+    const more = SHOW_MORE.exec(question.replace(CONTEXT_BLOCKS, '').trim());
+    const previous = more ? previousRequest(messages, question) : null;
+    if (!more || !previous) return this.decide(question, round, results, offered);
+    const step = this.decide(previous, round, results, offered);
+    const from = Math.max(Number(more[1]), 1);
+    return {
+      ...step,
+      toolCalls: step.toolCalls?.map(call => ({
+        ...call,
+        input: { ...(call.input as object), ...nextRows(call.name, from) }
+      }))
+    };
+  }
+
   private decide(
     question: string,
     round: number,
     results: ToolResult[],
     offered: ReadonlySet<string> | null
   ): FakeStep {
+    const data = dataStep(question, round, results, offered);
+    if (data) return data;
     const normalized = normalize(question);
     const leaseNumber = /\b(?:BAIL-\d{4}-\d+|L-\d+)\b/i.exec(question)?.[0].toUpperCase() ?? null;
     const call = (name: CopilotToolName, input: unknown): FakeStep => ({ toolCalls: [{ name, input }] });

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Table, Typography } from 'antd';
+import { Button, Table, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { useAssistantTranslation } from '../../../i18n/useAssistantTranslation';
 import type { ArtifactCell, CopilotArtifact } from '../../../types/copilot';
@@ -12,7 +12,11 @@ type Row = Record<string, ArtifactCell>;
 
 const ROW_KEY = '\u0000row';
 
-export const ArtifactTable: React.FC<{ artifact: TableArtifact }> = ({ artifact }) => {
+export const ArtifactTable: React.FC<{
+  artifact: TableArtifact;
+  /** Demande la suite d'une liste paginée, à partir de cette ligne. Absent : l'utilisateur ne peut pas écrire. */
+  onShowMore?(from: number): void;
+}> = ({ artifact, onShowMore }) => {
   const { t, locale } = useAssistantTranslation();
   const columns = useMemo<ColumnsType<Row>>(
     () =>
@@ -31,7 +35,7 @@ export const ArtifactTable: React.FC<{ artifact: TableArtifact }> = ({ artifact 
           const isText = !col.type || col.type === 'text';
           const label = isText && typeof value === 'string' ? knownEnumLabel(value, t, col.key) : null;
           const href = col.linkKey ? artifactInternalLink(row[col.linkKey]) : undefined;
-          const content = <bdi>{label ?? formatArtifactCell(value ?? null, col.type, locale)}</bdi>;
+          const content = <bdi>{label ?? formatArtifactCell(value ?? null, col.type, locale, col.period)}</bdi>;
           return href ? <Link to={href}>{content}</Link> : content;
         }
       })),
@@ -65,7 +69,14 @@ export const ArtifactTable: React.FC<{ artifact: TableArtifact }> = ({ artifact 
                           textAlign: column.type === 'number' || column.type === 'currency' ? 'end' : 'start'
                         }}
                       >
-                        <bdi>{formatArtifactCell(artifact.totals?.[column.key] ?? null, column.type, locale)}</bdi>
+                        <bdi>
+                          {formatArtifactCell(
+                            artifact.totals?.[column.key] ?? null,
+                            column.type,
+                            locale,
+                            column.period
+                          )}
+                        </bdi>
                       </Typography.Text>
                     </Table.Summary.Cell>
                   ))}
@@ -79,7 +90,12 @@ export const ArtifactTable: React.FC<{ artifact: TableArtifact }> = ({ artifact 
       {page && artifact.rows.length > 0 ? (
         <Typography.Text type="secondary" style={noteStyle}>
           {t('Lignes {{from}} à {{to}} sur {{total}}.', { from: page.offset + 1, to: lastRow, total: page.total })}
-          {lastRow < page.total && ` ${t('Demandez la suite pour afficher les lignes suivantes.')}`}
+          {lastRow < page.total && !onShowMore && ` ${t('Demandez la suite pour afficher les lignes suivantes.')}`}
+          {lastRow < page.total && onShowMore && (
+            <Button style={{ marginInlineStart: 8 }} onClick={() => onShowMore(lastRow + 1)}>
+              {t('Afficher la suite')}
+            </Button>
+          )}
         </Typography.Text>
       ) : (
         artifact.truncated && (
