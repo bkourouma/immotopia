@@ -1,4 +1,5 @@
 import { prisma } from '../utils/database';
+import type { PlatformBlockAccess } from './platform-block-access';
 
 /**
  * Global statistics across all tenants
@@ -161,7 +162,7 @@ export async function getGlobalStatistics(): Promise<GlobalStatistics> {
  * @param tenantId - Tenant ID
  * @returns Tenant activity statistics
  */
-export async function getTenantActivityStats(tenantId: string) {
+export async function getTenantActivityStats(tenantId: string, access: PlatformBlockAccess) {
   const [memberships, modules, subscription, lastLogin] = await Promise.all([
     // Get membership statistics
     prisma.membership.groupBy({
@@ -170,26 +171,19 @@ export async function getTenantActivityStats(tenantId: string) {
       _count: true
     }),
     // Get enabled modules
-    prisma.tenantModule.findMany({
-      where: {
-        tenantId,
-        enabled: true
-      },
-      select: {
-        moduleKey: true,
-        enabledAt: true
-      }
-    }),
+    access.canViewModules
+      ? prisma.tenantModule.findMany({
+          where: { tenantId, enabled: true },
+          select: { moduleKey: true, enabledAt: true }
+        })
+      : null,
     // Get subscription info
-    prisma.subscription.findUnique({
-      where: { tenantId },
-      select: {
-        planKey: true,
-        status: true,
-        billingCycle: true,
-        currentPeriodEnd: true
-      }
-    }),
+    access.canViewSubscription
+      ? prisma.subscription.findUnique({
+          where: { tenantId },
+          select: { planKey: true, status: true, billingCycle: true, currentPeriodEnd: true }
+        })
+      : null,
     // Get most recent login
     prisma.user.findFirst({
       where: {
@@ -217,21 +211,26 @@ export async function getTenantActivityStats(tenantId: string) {
       active: activeMembers,
       disabled: disabledMembers
     },
-    modules: {
-      enabled: modules.length,
-      modules: modules.map(m => ({
-        key: m.moduleKey,
-        enabledAt: m.enabledAt
-      }))
-    },
-    subscription: subscription
+    ...(modules
       ? {
-          plan: subscription.planKey,
-          status: subscription.status,
-          billingCycle: subscription.billingCycle,
-          currentPeriodEnd: subscription.currentPeriodEnd
+          modules: {
+            enabled: modules.length,
+            modules: modules.map(m => ({ key: m.moduleKey, enabledAt: m.enabledAt }))
+          }
         }
-      : null,
+      : {}),
+    ...(access.canViewSubscription
+      ? {
+          subscription: subscription
+            ? {
+                plan: subscription.planKey,
+                status: subscription.status,
+                billingCycle: subscription.billingCycle,
+                currentPeriodEnd: subscription.currentPeriodEnd
+              }
+            : null
+        }
+      : {}),
     lastLogin: lastLogin?.lastLoginAt || null
   };
 }

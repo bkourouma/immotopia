@@ -48,8 +48,9 @@ export interface TenantStats {
   activeCollaborators: number;
   disabledCollaborators: number;
   /** Codes bruts (`MODULE_AGENCY`, …) : passer par un libellé métier à l'affichage. */
-  enabledModules: TenantModuleKey[];
-  subscription: {
+  enabledModules?: TenantModuleKey[];
+  /** Absent, comme `enabledModules`, si l'appelant n'a pas le droit de le lire. */
+  subscription?: {
     /** `null` pour une agence créée avec des packs (planKey déprécié). */
     plan: TenantPlanKey | null;
     status: string;

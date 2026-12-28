@@ -419,20 +419,24 @@ export const TenantDetail: React.FC = () => {
                 <label className="block text-sm font-medium text-gray-700">{t('Collaborateurs désactivés')}</label>
                 <p className="mt-1 text-2xl font-bold text-gray-900">{stats.disabledCollaborators}</p>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700">{t('Modules actifs')}</label>
-                <p className="mt-1 text-sm text-gray-900">
-                  {stats.enabledModules.length > 0
-                    ? stats.enabledModules.map(key => getModuleKeyLabelFr(key)).join(', ')
-                    : '—'}
-                </p>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700">{t('Abonnement')}</label>
-                <p className="mt-1 text-sm text-gray-900">
-                  {stats.subscription ? <StatusTag status={stats.subscription.status} /> : t('Aucun abonnement')}
-                </p>
-              </div>
+              {stats.enabledModules && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">{t('Modules actifs')}</label>
+                  <p className="mt-1 text-sm text-gray-900">
+                    {stats.enabledModules.length > 0
+                      ? stats.enabledModules.map(key => getModuleKeyLabelFr(key)).join(', ')
+                      : '—'}
+                  </p>
+                </div>
+              )}
+              {stats.subscription !== undefined && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">{t('Abonnement')}</label>
+                  <p className="mt-1 text-sm text-gray-900">
+                    {stats.subscription ? <StatusTag status={stats.subscription.status} /> : t('Aucun abonnement')}
+                  </p>
+                </div>
+              )}
               <div>
                 <label className="block text-sm font-medium text-gray-700">{t('Dernière connexion')}</label>
                 <p className="mt-1 text-sm text-gray-900">{formatDateTime(stats.lastLoginAt)}</p>
