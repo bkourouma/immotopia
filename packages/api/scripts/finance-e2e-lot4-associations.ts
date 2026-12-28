@@ -34,6 +34,8 @@
  *      campagne relancée doublerait ce que l'agence doit à ses associés.
  *   5. Un bien sans association ne produit aucune ventilation, et sa
  *      facturation se déroule normalement.
+ *   6. Réviser le loyer puis résilier le bail emporte la part des associés :
+ *      l'agence ne leur doit rien pour un loyer qui n'est plus dû.
  *
  * Sécurité, identique aux lots précédents : refus en production, tenant
  * jetable au slug reconnaissable, nettoyage systématique, et jamais de
@@ -49,6 +51,7 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { prisma } from '../src/utils/database';
 import { runRentBilling } from '../src/lib/finance/billing-run';
+import { reviseRent, terminateLease } from '../src/lib/lease-lifecycle/service';
 import {
   addPartnershipShareTx,
   attachPropertyToPartnershipTx,
@@ -280,7 +283,7 @@ async function main(): Promise<void> {
       return bail.id;
     }
 
-    await creerBail(`BAIL-ASSOC-${RUN_ID}`, bienPartage.id, locataire.id);
+    const bailPartage = await creerBail(`BAIL-ASSOC-${RUN_ID}`, bienPartage.id, locataire.id);
     await creerBail(`BAIL-SOLO-${RUN_ID}`, bienSolo.id, clientSolo.id);
 
     // -----------------------------------------------------------------------
@@ -398,6 +401,39 @@ async function main(): Promise<void> {
     // Le champ ajoute a la relecture : le contrat evoquait cette grandeur en
     // prose sans jamais l'exposer.
     constater('son solde dit ce qui lui reste du', 200_000, releve.accountBalance);
+
+    // -----------------------------------------------------------------------
+    // Le loyer revise, puis le bail resilie : les parts suivent
+    // -----------------------------------------------------------------------
+    console.log('\nLa revision, puis la resiliation');
+
+    await reviseRent(
+      tenant.id,
+      bailPartage,
+      { effectiveMonth: `${PERIODE.annee}-0${PERIODE.mois}`, newRent: 400_000 },
+      gestionnaire.id
+    );
+    constater('la part de Camara suit le loyer revise', 240_000, await soldeDeCompte(partCamara.partnerAccountId));
+    constater('celle de Diallo aussi', 160_000, await soldeDeCompte(partDiallo.partnerAccountId));
+
+    // Fin la veille de la periode facturee : son echeance est annulee.
+    const veille = new Date(Date.UTC(PERIODE.annee, PERIODE.mois - 1, 0)).toISOString().slice(0, 10);
+    await terminateLease(
+      tenant.id,
+      bailPartage,
+      { noticeDate: veille, effectiveDate: veille, initiatedBy: 'TENANT' },
+      gestionnaire.id
+    );
+    constater('le locataire ne doit plus rien', 0, await soldeDeCompte(compteLocataire!.id));
+    constater("l'agence ne doit plus rien a Camara", 0, await soldeDeCompte(partCamara.partnerAccountId));
+    constater("l'agence ne doit plus rien a Diallo", 0, await soldeDeCompte(partDiallo.partnerAccountId));
+    constater(
+      'par contre-ecriture : facturation, revision et annulation, pour deux associes',
+      6,
+      await prisma.thirdPartyMovement.count({ where: { tenantId: tenant.id, sourceType: 'PARTNERSHIP_DISTRIBUTION' } })
+    );
+    const releveApres = await getPartnerStatement(tenant.id, partCamara.id);
+    constater('une contre-ecriture ne passe pas pour un reversement', 0, releveApres.totalPaidOut);
   } catch (erreur) {
     console.error('\nLe parcours a echoue avant son terme.');
     console.error(erreur instanceof Error ? (erreur.stack ?? erreur.message) : String(erreur));

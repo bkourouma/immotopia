@@ -5,6 +5,7 @@ import { RentalInstallmentStatus, RentalLeaseStatus, ThirdPartyMovementType } fr
 import { buildInstallmentForPeriod } from '../lib/finance/installment-builder';
 import { appendThirdPartyMovementTx, getOrCreateTenantAccountTx } from '../lib/finance/ledger';
 import { roundMoney } from '../lib/finance/money';
+import { reversePartnerDistributionsTx } from '../lib/finance/partnerships';
 import type { FinanceSourceType } from '../lib/finance/types';
 import { computeInstallmentStatus, startOfDay, type InstallmentForStatus } from '../lib/finance/installment-status';
 import { listBillingPeriods } from '../lib/rental/installment-periods';
@@ -962,59 +963,68 @@ export async function deleteAllInstallments(tenantId: string, leaseId: string, a
   // une échéance disparue dont le débit resterait au compte laisserait le
   // locataire débiteur d'un loyer qui n'existe plus. Les pénalités partent
   // avec leurs échéances (cascade en base) : leurs mouvements aussi.
-  await prisma.$transaction(async tx => {
-    const supprimees = await tx.rentalInstallment.findMany({
-      where: { tenant_id: tenantId, lease_id: leaseId },
-      select: {
-        id: true,
-        period_year: true,
-        period_month: true,
-        penalties: { select: { id: true } }
-      }
-    });
-
-    await tx.rentalInstallment.deleteMany({
-      where: {
-        tenant_id: tenantId,
-        lease_id: leaseId
-      }
-    });
-
-    const compte = await compteLocataireDuBailTx(tx, tenantId, leaseId);
-    if (!compte) {
-      return;
-    }
-
-    const maintenant = new Date();
-
-    for (const echeance of supprimees) {
-      const periode = libellePeriodeEcheance(echeance.period_year, echeance.period_month);
-
-      await annulerPieceTx(tx, {
-        tenantId,
-        accountId: compte.accountId,
-        sourceType: 'RENTAL_INSTALLMENT',
-        sourceId: echeance.id,
-        label: periode ? `Annulation du loyer ${periode}` : 'Annulation du loyer',
-        leaseId,
-        movementDate: maintenant
+  await prisma.$transaction(
+    async tx => {
+      const supprimees = await tx.rentalInstallment.findMany({
+        where: { tenant_id: tenantId, lease_id: leaseId },
+        select: {
+          id: true,
+          period_year: true,
+          period_month: true,
+          penalties: { select: { id: true } }
+        }
       });
 
-      for (const penalite of echeance.penalties) {
-        await remettrePenaliteTx(tx, {
+      // Avant la suppression, qui emporte les ventilations en cascade.
+      await reversePartnerDistributionsTx(tx, tenantId, {
+        rentalInstallmentIds: supprimees.map(echeance => echeance.id),
+        reason: 'échéance supprimée'
+      });
+
+      await tx.rentalInstallment.deleteMany({
+        where: {
+          tenant_id: tenantId,
+          lease_id: leaseId
+        }
+      });
+
+      const compte = await compteLocataireDuBailTx(tx, tenantId, leaseId);
+      if (!compte) {
+        return;
+      }
+
+      const maintenant = new Date();
+
+      for (const echeance of supprimees) {
+        const periode = libellePeriodeEcheance(echeance.period_year, echeance.period_month);
+
+        await annulerPieceTx(tx, {
           tenantId,
           accountId: compte.accountId,
-          penaltyId: penalite.id,
-          montantRestant: 0,
-          label: periode
-            ? `Annulation de la pénalité de retard sur l'échéance ${periode}`
-            : 'Annulation de la pénalité de retard',
+          sourceType: 'RENTAL_INSTALLMENT',
+          sourceId: echeance.id,
+          label: periode ? `Annulation du loyer ${periode}` : 'Annulation du loyer',
           leaseId,
           movementDate: maintenant
         });
+
+        for (const penalite of echeance.penalties) {
+          await remettrePenaliteTx(tx, {
+            tenantId,
+            accountId: compte.accountId,
+            penaltyId: penalite.id,
+            montantRestant: 0,
+            label: periode
+              ? `Annulation de la pénalité de retard sur l'échéance ${periode}`
+              : 'Annulation de la pénalité de retard',
+            leaseId,
+            movementDate: maintenant
+          });
+        }
       }
-    }
-  });
+    },
+    { timeout: 30_000, maxWait: 10_000 }
+  );
 
   logger.info('All installments deleted', {
     tenantId,
