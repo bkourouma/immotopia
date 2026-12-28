@@ -22,6 +22,7 @@ import { applyLeaseSearch } from '../lib/rental/lease-list-filters';
 import { generateLeaseNumber, isLeaseNumberCollision } from './rental-lease-number';
 import { toRentalDocumentDto } from './rental-document-service';
 import { repriceUnstartedInstallmentsTx } from '../lib/lease-lifecycle/service';
+import { contrePasserEcheancesDuBailTx } from './rental-installment-service';
 import { cancelOpenRequestsForTarget } from '../lib/signature/cancel';
 import { assertNoLeaseOverlapTx } from '../lib/lease-lifecycle/period-overlap';
 import { env } from '../config/env';
@@ -1569,27 +1570,33 @@ export async function deleteLease(tenantId: string, leaseId: string, actorUserId
   const propertyId = lease.property_id;
   // Un bail ACTIVE supprime peut faire sortir le logement de la reserve de
   // lots (D1) : recalcul dans la meme transaction.
-  await prisma.$transaction(async tx => {
-    await tx.rentalLease.delete({
-      where: {
-        id: leaseId,
-        tenant_id: tenantId
-      }
-    });
-    await syncLotActivationsTx(tx, tenantId, { propertyIds: [propertyId] }, { actorUserId, reason: 'LEASE_DELETED' });
-    // Critical action: audit trail written in the same transaction.
-    await recordAuditEvent(tx, {
-      actorUserId,
-      tenantId,
-      actionKey: 'RENTAL_LEASE_DELETED',
-      entityType: 'RENTAL_LEASE',
-      entityId: leaseId,
-      payload: {
-        leaseNumber: lease.lease_number,
-        status: lease.status
-      }
-    });
-  });
+  await prisma.$transaction(
+    async tx => {
+      // Les échéances partent en cascade avec le bail : ce qu'elles ont inscrit au
+      // compte du locataire et à celui des associés du bien se contre-passe avant.
+      await contrePasserEcheancesDuBailTx(tx, tenantId, leaseId, 'bail supprimé');
+      await tx.rentalLease.delete({
+        where: {
+          id: leaseId,
+          tenant_id: tenantId
+        }
+      });
+      await syncLotActivationsTx(tx, tenantId, { propertyIds: [propertyId] }, { actorUserId, reason: 'LEASE_DELETED' });
+      // Critical action: audit trail written in the same transaction.
+      await recordAuditEvent(tx, {
+        actorUserId,
+        tenantId,
+        actionKey: 'RENTAL_LEASE_DELETED',
+        entityType: 'RENTAL_LEASE',
+        entityId: leaseId,
+        payload: {
+          leaseNumber: lease.lease_number,
+          status: lease.status
+        }
+      });
+    },
+    { timeout: 30_000, maxWait: 10_000 }
+  );
 
   logger.info('Rental lease deleted', {
     tenantId,
