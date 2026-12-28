@@ -25,6 +25,22 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Pièges** — Un CSV à virgules ouvert par un Excel français est découpé sur « ; » : `neutralizeCommaCsvText` traite chaque morceau. L'inverse (fichier « ; » ouvert par un Excel anglais) n'est pas traité. Toute retouche de la règle se fait dans les deux copies.
 
+## Compte du locataire contre-passé à la suppression du bail — `fix/suppression-bail-compte-locataire` (2026-12-28)
+
+**Fait** — Anomalie confirmée par un test : `deleteLease` supprimait un bail à échéance facturée et impayée en laissant le locataire débiteur (et le 411 / 7083 / 7088 de la gestion directe). `contrePasserEcheancesDuBailTx` (`rental-installment-service.ts`), commune à `deleteLease` et `deleteAllInstallments`, contre-passe loyer, révisions, pénalités et part des associés dans la transaction, avant la suppression. Aucune migration. Branche empilée sur `fix/ventilation-associes-resiliation` (PR #309).
+
+**Reste** — Fusionner #309 d'abord, puis cette PR (par l'utilisateur) ; rien n'est déployé. Baux déjà supprimés non corrigés : requête de constat en lecture seule dans la PR, jamais jouée. Non vérifié sur PostgreSQL ni à l'écran.
+
+**Pièges** — La contre-passation doit précéder la suppression du bail : `syncDirectRenterMovementEntryTx` relit le bail, et le mouvement le référence. Frais de rejet de prélèvement : la ligne de remise (`onDelete: Restrict`) empêche déjà de supprimer le bail, qui répond 409. `orch/2026-12-14-fin-de-bail` n'ajoute que `assertLeaseWritable` en tête des deux fonctions.
+
+## Part des associés contre-passée avec l'échéance — `fix/ventilation-associes-resiliation` (2026-12-28)
+
+**Fait** — Anomalie confirmée : un loyer ventilé entre associés puis annulé (résiliation), recalculé (révision, fiche du bail, prorata, renouvellement) ou supprimé (échéances, bail) laissait l'agence débitrice des associés. `finance/partnerships.ts` : `reversePartnerDistributionsTx` (contre-écriture `VOID`) et `adjustPartnerDistributionsTx` (écart `ADJUSTMENT`, pièce `<ventilation>:<motif>`), appelées dans la transaction de chaque geste. Relevé d'associé : une contre-écriture n'est plus comptée « déjà reversé ». Retrait d'un associé refusé si son compte n'est pas soldé. Aucune migration.
+
+**Reste** — PR à fusionner par l'utilisateur, rien n'est déployé. Données existantes non corrigées : requête de constat en lecture seule dans la PR, à jouer par l'utilisateur. Hypothèse à valider : une part déjà versée devient un trop-perçu (solde négatif), imputé sur les parts suivantes. Défauts voisins non traités : une échéance émise hors campagne (passage quotidien en retard, paiement) n'est jamais ventilée ; `deleteLease` ne contre-passe pas le compte du locataire.
+
+**Pièges** — Les ventilations partent en cascade avec les échéances : contre-passer AVANT de supprimer. La branche `orch/2026-12-14-fin-de-bail` modifie les mêmes services : ses tests qui simulent Prisma devront déclarer `partnershipDistribution.findMany`. Disque C: plein le 28/12 (`ENOSPC` dans Jest) : `--cacheDirectory` vers D:.
+
 ## Deux fichiers de tests web instables — `fix/tests-web-instables` (2026-12-26)
 
 **Fait** — Contrôle du stock : « Cette alerte est introuvable. » s'affichait pendant que le filtre « Toutes » chargeait encore (`keepPreviousData`), corrigé dans `StockControle.tsx` avec un test. Navigation particulier : deux `vi.mock` du même module, doublon retiré. PR #304 fusionnée (`04da5635`), staging déployé le 2026-12-26 (run `51987071809`, succès, accueil 200), production non. Correctif non revérifié à l'écran.
