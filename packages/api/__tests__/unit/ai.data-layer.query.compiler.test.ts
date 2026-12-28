@@ -492,8 +492,18 @@ describe('colonnes qui ne s’additionnent pas', () => {
     ],
     relations: [
       { name: 'count', view: 'counts', localColumn: 'count_id', remoteColumn: 'id', cardinality: 'many-to-one' },
-      { name: 'twin', view: 'lines', localColumn: 'id', remoteColumn: 'id', cardinality: 'one-to-one' }
+      { name: 'twin', view: 'lines', localColumn: 'id', remoteColumn: 'id', cardinality: 'one-to-one' },
+      { name: 'article', view: 'items', localColumn: 'item', remoteColumn: 'id', cardinality: 'many-to-one' }
     ]
+  };
+  /** Article : son prix se lit par la jointure vers-un d'une ligne. */
+  const items: DataEntity = {
+    ...base,
+    name: 'items',
+    label: 'Articles',
+    permissions: ['COUNTS'],
+    currency: { field: 'currency' },
+    columns: [id, averageOnly(amount('price')), number('pack')]
   };
   const counts: DataEntity = { ...base, name: 'counts', label: 'Inventaires', permissions: ['COUNTS'], columns: [id] };
   const stock: DataEntity = {
@@ -537,7 +547,7 @@ describe('colonnes qui ne s’additionnent pas', () => {
     [
       {
         key: 'rental',
-        entities: [lines, counts, stock, statements, daily, undeclared],
+        entities: [lines, items, counts, stock, statements, daily, undeclared],
         exclusions: {},
         pending: []
       }
@@ -653,7 +663,6 @@ describe('colonnes qui ne s’additionnent pas', () => {
     });
 
     it.each([
-      'SELECT sum(unit_price * weight) AS q FROM lines',
       'SELECT sum(coalesce(unit_price, 0)) AS q FROM lines',
       'SELECT item FROM lines GROUP BY item HAVING sum(unit_price) > 5',
       'SELECT item FROM lines GROUP BY item ORDER BY sum(unit_price)',
@@ -670,6 +679,101 @@ describe('colonnes qui ne s’additionnent pas', () => {
       'SELECT avg(x.d) AS q FROM (SELECT id, paid - balance AS d, currency FROM lines) x',
       `SELECT sum(a.paid - b.balance) AS q ${SAME} AND b.currency = a.currency`
     ])('suit un solde partagé : %s', source => expect(refused(source)).toContain('« balance »'));
+  });
+
+  describe('quantité × prix unitaire', () => {
+    const PRICED = 'FROM lines l JOIN items i ON i.id = l.item';
+
+    it.each([
+      'SELECT sum(weight * unit_price) AS q, avg(unit_price * weight) AS m FROM lines',
+      'SELECT item, sum(weight * unit_price) AS q FROM lines GROUP BY item',
+      'SELECT sum(round(coalesce(weight, 0) * (unit_price * 1.18), 0)) AS q FROM lines',
+      'SELECT sum(paid / unit_price) AS q, avg(paid / unit_price) AS m FROM lines',
+      'SELECT sum(weight * unit_price - paid) AS q FROM lines',
+      "SELECT sum((counted - weight) * unit_price) AS q FROM lines WHERE count_id = 'a'",
+      'SELECT count_id, sum(counted * unit_price) AS q FROM lines GROUP BY count_id',
+      `SELECT sum(l.weight * i.price) AS q ${PRICED}`,
+      'SELECT sum(l.weight * i.price) AS q FROM items i JOIN lines l ON l.item = i.id',
+      'SELECT sum(x.v) AS q FROM (SELECT weight * unit_price AS v, currency FROM lines) x'
+    ])('accepte %s', source => expect(() => run(source)).not.toThrow());
+
+    it.each([
+      'unit_price',
+      'unit_price * 2',
+      'unit_price / 2',
+      'unit_price / weight',
+      'unit_price * (unit_price / paid)',
+      'weight * unit_price + unit_price',
+      'weight * unit_price - unit_price',
+      'coalesce(paid, unit_price) * 2',
+      '(paid + unit_price) * 2'
+    ])('refuse la somme de %s', expr =>
+      expect(refused(`SELECT sum(${expr}) AS q FROM lines`)).toContain('« unit_price »')
+    );
+
+    it('garde les refus NEVER et de photo dans un produit', () => {
+      expect(refused('SELECT sum(balance * unit_price) AS q FROM lines')).toContain('Deux montants');
+      expect(refused('SELECT sum(balance / unit_price) AS q FROM lines')).toContain('« balance »');
+      expect(refused('SELECT avg(weight * balance) AS q FROM lines')).toContain('« balance »');
+      expect(refused('SELECT sum(counted * unit_price) AS q FROM lines')).toBe(`${SNAPSHOT} ${CURRENT}`);
+      expect(refused('SELECT sum(x.v) AS q FROM (SELECT counted * unit_price AS v, currency FROM lines) x')).toContain(
+        '« counted » est un état'
+      );
+    });
+
+    it('ne laisse pas une jointure répéter le facteur additif', () => {
+      for (const source of [
+        `SELECT sum(i.pack * l.unit_price) AS q ${PRICED}`,
+        `SELECT avg(i.pack * l.unit_price) AS q ${PRICED}`,
+        'SELECT sum(i.pack * l.unit_price) AS q FROM items i JOIN lines l ON l.item = i.id',
+        `SELECT sum(i.pack * i.price) AS q ${PRICED}`
+      ])
+        expect(refused(source)).toContain('compterait plusieurs fois');
+    });
+
+    it('ne mélange pas deux devises', () => {
+      expect(refused(`SELECT sum(l.weight * i.price - l.paid) AS q ${PRICED}`)).toContain('devises');
+      const { columns } = run(`SELECT sum(l.weight * i.price) AS q ${PRICED}`);
+      expect(columns.map(column => column.type)).toEqual(['currency', 'string']);
+      expect(columns[0].currencyKey).toBe(columns[1].key);
+    });
+  });
+
+  describe('nature des colonnes du résultat', () => {
+    const natures = (source: string) => run(source).columns.map(column => column.totals ?? '-');
+
+    it('la porte sur les lignes lues telles quelles', () => {
+      expect(natures('SELECT paid, unit_price, balance, counted, weight * unit_price AS v FROM lines')).toEqual([
+        '-',
+        'AVERAGE_ONLY',
+        'NEVER',
+        'NEVER',
+        '-',
+        '-'
+      ]);
+      expect(natures("SELECT counted FROM lines WHERE count_id = 'a'")).toEqual(['-']);
+    });
+
+    it('distingue un total juste d’une moyenne ou d’un taux', () => {
+      expect(
+        natures(
+          'SELECT item, sum(weight) AS w, count(*) AS n, avg(weight) AS m, sum(weight) / count(*) AS r FROM lines GROUP BY item'
+        )
+      ).toEqual(['-', '-', '-', 'AVERAGE_ONLY', 'AVERAGE_ONLY']);
+      expect(natures('SELECT max(unit_price) AS p, max(balance) AS b FROM lines')).toEqual([
+        'AVERAGE_ONLY',
+        'NEVER',
+        '-'
+      ]);
+    });
+
+    it('un total par photo ne s’additionne pas d’une photo à l’autre', () => {
+      expect(natures('SELECT count_id, sum(counted) AS q FROM lines GROUP BY count_id')).toEqual(['-', 'NEVER']);
+    });
+
+    it('une valeur répétée par la jointure ne s’additionne pas', () => {
+      expect(natures('SELECT l.paid, i.pack FROM lines l JOIN items i ON i.id = l.item')).toEqual(['-', 'NEVER', '-']);
+    });
   });
 
   describe('PER_SNAPSHOT', () => {

@@ -33,8 +33,19 @@ import { ident, isRatio } from './values';
  * et des alias au format strict ; toute valeur de la requête est liée.
  */
 
-function columnOf({ key, label, value, currencyKey, currencyCode }: Output): CompiledColumn {
+/** Ce que vaut le total d'une colonne du résultat, pour qui recalcule dessus ; absent : somme et moyenne justes. */
+function totalsOf({ value, additive }: Output, plan: Plan): CompiledColumn['totals'] {
+  if (value.type !== 'number' && value.type !== 'currency') return undefined;
+  const limits = pendingLimits(value, plan.scope);
+  if (!additive || limits.some(({ totals }) => totals !== 'AVERAGE_ONLY')) return 'NEVER';
+  return limits.length || isRatio(value) ? 'AVERAGE_ONLY' : undefined;
+}
+
+function columnOf(output: Output, plan: Plan): CompiledColumn {
+  const { key, label, value, currencyKey, currencyCode } = output;
+  const totals = totalsOf(output, plan);
   return {
+    ...(totals ? { totals } : {}),
     key,
     label,
     type: value.type as CompiledColumn['type'],
@@ -130,7 +141,7 @@ function compile(source: string, { access, registry = dataRegistry }: CompileOpt
   const rowLimit = plan.limit ?? QUERY_MAX_ROWS;
   const offset = plan.offset ? Prisma.sql` OFFSET ${plan.offset}::integer` : Prisma.empty;
   const rows = Prisma.sql`${plan.body(hidden.map(({ sql }) => sql))}${plan.order} LIMIT ${rowLimit + 1}::integer${offset}`;
-  const columns = plan.outputs.map(columnOf);
+  const columns = plan.outputs.map(output => columnOf(output, plan));
   return {
     sql: sent(rows, [...columns, ...hidden]),
     countSql: Prisma.sql`SELECT pg_catalog.count(*) AS "total" FROM (${plan.body()}) AS "r"`,

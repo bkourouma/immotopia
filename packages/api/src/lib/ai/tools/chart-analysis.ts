@@ -16,6 +16,7 @@ import {
 } from '../contracts';
 import { chartScene } from '../artifact-chart-scene';
 import { rankChart } from '../chart-ranking';
+import { refusedTotal } from './column-totals';
 import { assertToolPermission, outcome } from './tool-utils';
 
 const key = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/);
@@ -90,6 +91,8 @@ function publish(input: ChartInput, source: AnalysisTable, { rule, ...parts }: C
   );
 }
 
+const notAdditive = (message: string) => outcome({ error: 'NOT_ADDITIVE', message });
+
 const sceneTypes = ['heatmap', 'treemap', 'funnel', 'gauge'] as const;
 type SceneType = (typeof sceneTypes)[number];
 const isSceneType = (type: ChartInput['chartType']): type is SceneType => sceneTypes.some(value => type === value);
@@ -146,6 +149,9 @@ function plotScene(
     });
   const label = [measure.label, [...currencies][0]].filter(Boolean).join(' · ');
   const series: AnalysisChartSeries[] = [{ key: 'value0', label }];
+  // Une carte de proportions additionne ; les autres seulement quand plusieurs lignes se réunissent.
+  const refused = refusedTotal(measure, input.aggregation ?? 'sum');
+  if (refused && (type === 'treemap' || (type === 'gauge' && values.length > 1))) return notAdditive(refused);
 
   if (type === 'gauge') {
     if (input.limit || input.sort) return invalid();
@@ -199,6 +205,7 @@ function plotScene(
     }
     buckets.set(id, bucket);
   }
+  if (refused && [...buckets.values()].some(bucket => bucket.count > 1)) return notAdditive(refused);
   const points = [...buckets.values()].map(bucket => {
     const value = bucket.count
       ? (input.aggregation === 'average' ? bucket.sum.div(bucket.count) : bucket.sum).toNumber()
@@ -214,8 +221,8 @@ function plotScene(
     xKey: 'category',
     groupKey: group ? 'group' : undefined,
     rankKey: 'value',
-    rankAverage: input.aggregation === 'average',
-    additive: input.aggregation === 'average' ? [] : ['value'],
+    rankAverage: input.aggregation === 'average' || Boolean(measure.totals),
+    additive: input.aggregation === 'average' || measure.totals ? [] : ['value'],
     order: calendar(dimension) && type === 'heatmap' ? 'date' : (input.sort ?? (type === 'heatmap' ? 'label' : 'desc')),
     rank: input.sort,
     limit: input.limit
@@ -338,6 +345,10 @@ function plotMeasures(
       buckets[index].count += 1;
     });
   }
+  for (const [index, spec] of specs.entries()) {
+    const refused = refusedTotal(columns[index]!, spec.aggregation ?? 'sum');
+    if (refused && [...groups.values()].some(buckets => buckets[index].count > 1)) return notAdditive(refused);
+  }
   if (!input.limit && groups.size > COPILOT_ARTIFACT_MAX_CHART_POINTS) {
     return outcome({ error: 'TOO_MANY_POINTS', message: t('Le résultat dépasse la capacité de ce graphique.') });
   }
@@ -357,7 +368,10 @@ function plotMeasures(
     limit: input.limit,
     rank: input.sort,
     order: calendar(dimension) ? 'date' : (input.sort ?? 'label'),
-    additive: specs.flatMap((spec, index) => (spec.aggregation === 'average' ? [] : [`value${index}`]))
+    rankAverage: Boolean(columns[0]?.totals),
+    additive: specs.flatMap((spec, index) =>
+      spec.aggregation === 'average' || columns[index]?.totals ? [] : [`value${index}`]
+    )
   });
   return publish(input, source, {
     xKey: 'category',
@@ -495,6 +509,9 @@ export const chartAnalysisTool: CopilotToolDefinition<typeof schema> = {
         message: t('Ce graphique exige des valeurs additives de même unité.')
       });
     }
+    const refused = refusedTotal(measure, input.aggregation ?? 'sum');
+    // Des parts et un empilement de séries additionnent, même sans réunir deux lignes en un point.
+    if (refused && (combined || parts || (stacked && series.size > 1))) return notAdditive(refused);
     if (negative && input.chartType === 'stacked_area') {
       return outcome({ error: 'NEGATIVE_AREA', message: t('Une aire empilée exige des valeurs positives ou nulles.') });
     }
@@ -526,6 +543,7 @@ export const chartAnalysisTool: CopilotToolDefinition<typeof schema> = {
       data: parts ? data.filter(row => row.value0 !== undefined) : data,
       xKey,
       rankKey: 'value0',
+      rankAverage: Boolean(measure.totals),
       limit: input.limit,
       rank: input.sort,
       order:
@@ -533,7 +551,7 @@ export const chartAnalysisTool: CopilotToolDefinition<typeof schema> = {
           ? 'date'
           : (input.sort ??
             (parts || (input.chartType === 'horizontal_bar' && actualSeries.length === 1) ? 'desc' : 'label')),
-      additive: input.aggregation === 'average' ? [] : actualSeries.map(item => item.key)
+      additive: input.aggregation === 'average' || measure.totals ? [] : actualSeries.map(item => item.key)
     });
     notices.push(...rank.notices);
     if (

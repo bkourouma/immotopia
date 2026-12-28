@@ -109,6 +109,17 @@ Sans `totals`, une colonne numérique s'additionne et se moyenne. Lire, comparer
 | `PER_SNAPSHOT` | `perSnapshot` | photo fixée | photo fixée | état à une date ou d'un lot : inventaire, arriérés d'un relevé, estimation, relevé d'avancement, alerte        |
 | `AVERAGE_ONLY` | `averageOnly` | refusé      | accepté     | pourcentage, taux, niveau, jours de retard, prix unitaire, contenu d'une caisse, loyer avant ou après révision |
 
+**Quantité × prix unitaire.** SUM et AVG d’un produit sont permis quand un facteur s’additionne (sans `totals`, ou
+`PER_SNAPSHOT` avec photo fixée) et que les autres sont `AVERAGE_ONLY` ou constants, dans la même ligne ou par une
+jointure vers-un ; de même pour le quotient d’un tel facteur par un `AVERAGE_ONLY`. Le facteur qui s’additionne ne
+doit pas être répété par la jointure.
+
+**Nature des colonnes du résultat.** `query_data` marque chaque nombre ou montant dont le total serait faux
+(`totals: 'AVERAGE_ONLY' | 'NEVER'` sur la colonne du tableau). `pivot_analysis` et `chart_analysis` refusent alors la
+somme ; la moyenne reste permise sur `AVERAGE_ONLY`, et minimum, maximum et compte toujours. Un graphique d’une ligne
+par point reste permis, sauf parts, carte de proportions et séries empilées. Colonne sans marque (tableaux anciens
+compris) : additionnable.
+
 **Photo fixée** : la requête fixe CHAQUE colonne de `snapshot.columns` de la vue, par une égalité à une valeur
 (`period = '2026-03'`, dans le AND de tête du WHERE) ou par la colonne elle-même dans le GROUP BY. Ni `IN` de
 plusieurs valeurs, ni intervalle, ni OR, ni fonction de la colonne. Sinon le moteur refuse et cite ces colonnes, puis
