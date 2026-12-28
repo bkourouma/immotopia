@@ -27,6 +27,8 @@ export interface SourceColumn {
   isRatio?: boolean;
   /** Ce que SUM et AVG exigent encore de la valeur ; absent : rien. */
   limits?: readonly TotalLimit[];
+  /** Vues dont un SUM ou un AVG de cette colonne compte tous les statuts : voir `totalFilters`. */
+  statuses?: readonly StatusFilter[];
   /** Colonnes de statut à fixer avant un total automatique ; `NEVER_PINNED` : jamais. */
   open?: readonly Node[];
   /** La colonne d'une sous-requête est un total (nom de la colonne additionnée). */
@@ -91,6 +93,15 @@ export function isRatio(value: Value): boolean {
   return value.parts.some(isRatio);
 }
 
+/** Colonnes qui ne disent que l'unité d'une quantité : un prix la convertit en argent. */
+const UNIT_COLUMNS = new Set(['item_id', 'label', 'line_label', 'cost_category_id', 'item_code', 'catalog_code']);
+
+function withoutUnits(limit: TotalLimit): TotalLimit[] {
+  if (limit.totals !== 'WITHIN') return [limit];
+  const snapshot = limit.snapshot.filter(({ name }) => !UNIT_COLUMNS.has(name));
+  return snapshot.length ? [{ ...limit, snapshot }] : [];
+}
+
 /** Limites de toutes les colonnes lues par la valeur, même à travers un calcul ou un agrégat. Un comptage n'en garde rien. */
 export function limitsOf(value: Value): readonly TotalLimit[] {
   if (value.column) return value.column.limits ?? [];
@@ -98,10 +109,11 @@ export function limitsOf(value: Value): readonly TotalLimit[] {
   const product = averagedProduct(value);
   if (!product) return value.parts.flatMap(limitsOf);
   const carried = limitsOf(product.averaged).filter(({ totals }) => totals !== 'AVERAGE_ONLY');
-  // Quantité × prix donne de l'argent : des quantités d'articles différents s'y additionnent.
+  // Quantité × prix donne de l'argent : des quantités d'articles différents s'y additionnent. Le sens et le type de
+  // mouvement, eux, restent exigés.
   const isAmount = product.additive.type === 'number' && product.averaged.type === 'currency';
   const additive = limitsOf(product.additive);
-  return [...(isAmount ? additive.filter(({ totals }) => totals !== 'WITHIN') : additive), ...carried];
+  return [...(isAmount ? additive.flatMap(withoutUnits) : additive), ...carried];
 }
 
 /** Lit une colonne, n'est ni moyenne ni quotient, et n'exige au plus qu'une photo ou un groupe fixé. */
@@ -143,6 +155,16 @@ export function traitsOf(value: Value): { summed?: string; averaged?: string } {
     traits.averaged ??= limitsOf(argument).find(({ totals }) => totals === 'AVERAGE_ONLY')?.column;
   return traits;
 }
+
+/** Statuts d'une vue que ni un WHERE ni un GROUP BY n'a encore touchés ; sans colonne : rien ne peut les écarter. */
+export interface StatusFilter {
+  entity: DataEntity;
+  columns: readonly { label: string; node: Node }[];
+}
+
+/** Statuts que la colonne garde ouverts : filtrer ou grouper l'une des colonnes suffit. */
+export const openStatusFilters = (column: SourceColumn, touched: ReadonlySet<Node>): StatusFilter[] =>
+  (column.statuses ?? []).filter(({ columns }) => !columns.some(({ node }) => touched.has(node)));
 
 /** Nœud qu'aucun filtre ne fixe : pas de total automatique. */
 export const NEVER_PINNED: Node = '!';

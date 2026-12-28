@@ -1484,6 +1484,7 @@ SELECT
   t."invoice_id"::text AS "invoice_id",
   j1."invoice_number"::text AS "invoice_number",
   t."kind"::text AS "kind",
+  j1."status"::text AS "invoice_status",
   t."label"::text AS "line_label",
   t."quantity" AS "quantity",
   'XOF'::text AS "currency",

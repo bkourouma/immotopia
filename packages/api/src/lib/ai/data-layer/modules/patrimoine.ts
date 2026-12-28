@@ -1,4 +1,4 @@
-import { averageOnly, noTotal, perSnapshot, within } from '../types';
+import { averageOnly, noTotal, perSnapshot } from '../types';
 import { PATRIMOINE_PERSONAL_VIEW } from '../../../patrimoine/personal-permissions';
 import type { DataChildLatest, DataColumn, DataModule, DataRelation, DataRowRestriction } from '../types';
 
@@ -389,7 +389,7 @@ export const patrimoineModule: DataModule = {
       model: 'PropertyExpense',
       label: 'Dépenses des biens',
       description:
-        'Dépenses payées sur les biens. Les dépenses capitalisées relèvent du coût de revient, pas des charges courantes ; une dépense périodique n’a qu’une ligne.',
+        'Dépenses payées sur les biens. Chaque ligne est un paiement réel, quelle que soit sa périodicité : SUM(amount) les additionne, comme l’écran. Les dépenses capitalisées relèvent du coût de revient, pas des charges courantes ; une dépense périodique n’a qu’une ligne.',
       tenantPath: 'tenantId',
       feature: 'PATRIMOINE',
       permissions: ['PROPERTIES_VIEW'],
@@ -409,7 +409,7 @@ export const patrimoineModule: DataModule = {
           { code: 'OTHER', label: 'Autre' }
         ]),
         text('label', 'label', 'Libellé'),
-        within(money('amount', 'amount', 'Montant'), ['recurrence']),
+        money('amount', 'amount', 'Montant'),
         day('paid_at', 'paidAt', 'Date de paiement'),
         flag('is_capitalized', 'isCapitalized', 'Capitalisée'),
         choice('payment_method', 'paymentMethod', 'Mode de paiement', [

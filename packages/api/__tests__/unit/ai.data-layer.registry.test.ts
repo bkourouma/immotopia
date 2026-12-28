@@ -942,7 +942,6 @@ describe('valeurs qui ne s’additionnent pas', () => {
       'stock_balances.quantity': ['item_id'],
       'syndic_votes.general_shares': ['resolution_id'],
       'syndic_attendances.general_shares': ['meeting_id'],
-      'property_expenses.amount': ['recurrence'],
       'properties.price': ['transaction_modes']
     };
     const found = Object.fromEntries(

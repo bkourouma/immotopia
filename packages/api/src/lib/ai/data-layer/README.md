@@ -168,6 +168,9 @@ comptent pas (en attente, échouées, annulées, brouillons) déclare `totalFilt
 que le WHERE de tête ne fixe pas ces colonnes. `totalFilters: []` : jamais (aucune colonne ne permet d'écarter les
 pièces annulées). La `description` dit quels statuts comptent.
 
+Un SUM ou un AVG sur une telle vue, sans que le WHERE ni le GROUP BY ne lise l'une de ces colonnes, passe mais
+porte un avertissement (au modèle et à l'utilisateur), un seul par vue.
+
 ### Somme multipliée par une moyenne
 
 `SUM(quantité) * AVG(prix)` est refusé, sous-requêtes comprises : écrire `SUM(quantité * prix)`.

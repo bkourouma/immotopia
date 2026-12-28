@@ -516,5 +516,39 @@ export async function seedAssistantUsage(db: PrismaClient, url: string): Promise
     ]
   });
 
+  // Comptes des propriétaires : solde négatif = l'agence leur doit cette somme.
+  const ownerAccount = (tenantId: string, label: string, balance: number) => ({
+    tenantId,
+    kind: 'OWNER' as const,
+    label,
+    balance
+  });
+  await db.thirdPartyAccount.createMany({
+    data: [
+      ownerAccount(tenantA, 'Compte Hélène', -150_000),
+      ownerAccount(tenantA, 'Compte Éric', -50_000),
+      ownerAccount(tenantA, 'Compte Awa', 20_000),
+      ownerAccount(tenantB, 'Compte B', -900_000)
+    ]
+  });
+
+  // Dépenses de l'année, ponctuelles et périodiques : chaque ligne est un paiement réel.
+  const expense = (category: 'INSURANCE' | 'RENOVATION', amount: number, recurrence: 'ONE_OFF' | 'MONTHLY') => ({
+    tenantId: tenantA,
+    propertyId: p1,
+    category,
+    label: category,
+    amount,
+    recurrence,
+    paidAt: fromToday(-5)
+  });
+  await db.propertyExpense.createMany({
+    data: [
+      expense('INSURANCE', 40_000, 'MONTHLY'),
+      expense('INSURANCE', 60_000, 'ONE_OFF'),
+      expense('RENOVATION', 500_000, 'ONE_OFF')
+    ]
+  });
+
   return { tenantA, tenantB };
 }

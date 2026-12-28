@@ -18,6 +18,16 @@ const children = (name: string, view: string, remoteColumn: string, localColumn 
 
 const text = (name: string, field: string, label: string): DataColumn => ({ name, field, type: 'string', label });
 const money = (name: string, field: string, label: string): DataColumn => ({ name, field, type: 'currency', label });
+const INVOICE_STATUSES = [
+  { code: 'DRAFT', label: 'Brouillon' },
+  { code: 'ISSUED', label: 'Émise' },
+  { code: 'PAID', label: 'Payée' },
+  { code: 'FAILED', label: 'Échec' },
+  { code: 'CANCELED', label: 'Annulée' },
+  { code: 'REFUNDED', label: 'Remboursée' },
+  { code: 'OVERDUE', label: 'En retard' }
+] as const;
+
 const number = (name: string, field: string, label: string): DataColumn => ({ name, field, type: 'number', label });
 const day = (name: string, field: string, label: string): DataColumn => ({ name, field, type: 'date', label });
 const moment = (name: string, field: string, label: string): DataColumn => ({ name, field, type: 'datetime', label });
@@ -465,15 +475,7 @@ export const administrationModule: DataModule = {
       columns: [
         id,
         text('invoice_number', 'invoiceNumber', 'Numéro de facture'),
-        choice('status', 'status', 'Statut', [
-          { code: 'DRAFT', label: 'Brouillon' },
-          { code: 'ISSUED', label: 'Émise' },
-          { code: 'PAID', label: 'Payée' },
-          { code: 'FAILED', label: 'Échec' },
-          { code: 'CANCELED', label: 'Annulée' },
-          { code: 'REFUNDED', label: 'Remboursée' },
-          { code: 'OVERDUE', label: 'En retard' }
-        ]),
+        choice('status', 'status', 'Statut', INVOICE_STATUSES),
         choice('nature', 'billingNature', 'Nature', [
           { code: 'PERIOD', label: 'Période' },
           { code: 'OVERAGE', label: 'Dépassement' },
@@ -544,6 +546,7 @@ export const administrationModule: DataModule = {
     },
     {
       name: 'platform_invoice_lines',
+      totalFilters: ['invoice_status'],
       model: 'InvoiceLine',
       label: 'Lignes des factures d’abonnement',
       description:
@@ -571,6 +574,7 @@ export const administrationModule: DataModule = {
           { code: 'USAGE', label: 'Consommation' },
           { code: 'TAX', label: 'Taxe' }
         ]),
+        choice('invoice_status', 'invoice.status', 'Statut de la facture', INVOICE_STATUSES),
         text('line_label', 'label', 'Libellé'),
         within(number('quantity', 'quantity', 'Quantité'), ['line_label']),
         averageOnly(money('unit_price', 'unitPrice', 'Prix unitaire HT')),
