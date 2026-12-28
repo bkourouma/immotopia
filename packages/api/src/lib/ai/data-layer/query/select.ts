@@ -9,7 +9,7 @@ import { and, compileCondition, tooLong, type Condition } from './conditions';
 import { compileValue, grainOf, type Budget, type Context } from './expressions';
 import { readableView, refuse, shown } from './refusal';
 import { fixedNode, isFixed, nodeOf, Scope, uniqueColumns, type Equality, type Source } from './scope';
-import { checkSnapshots, pendingLimits } from './totals';
+import { checkSnapshots, pendingLimits, type Total } from './totals';
 import { QUERY_MAX_COLUMNS, QUERY_MAX_ROWS } from './types';
 import {
   allColumns,
@@ -20,6 +20,8 @@ import {
   isName,
   isRatio,
   isStatusOpen,
+  openStatusFilters,
+  type StatusFilter,
   NEVER_PINNED,
   traitsOf,
   plainColumns,
@@ -64,6 +66,8 @@ export interface Output {
 
 export interface Plan {
   scope: Scope;
+  /** Colonnes lues par le WHERE et le GROUP BY. */
+  touched: ReadonlySet<Node>;
   /** Entité de chaque source qui est une vue, par rang. */
   entities: readonly (DataEntity | undefined)[];
   outputs: readonly Output[];
@@ -129,6 +133,14 @@ function openStatuses(entity: DataEntity, index: number): readonly Node[] | unde
   return entity.totalFilters.length ? entity.totalFilters.map(name => nodeOf(index, name)) : [NEVER_PINNED];
 }
 
+function statusFilters(entity: DataEntity, index: number): readonly StatusFilter[] | undefined {
+  const columns = entity.totalFilters?.map(name => ({
+    label: entity.columns.find(column => column.name === name)!.label,
+    node: nodeOf(index, name)
+  }));
+  return columns && [{ entity, columns }];
+}
+
 function viewColumns(entity: DataEntity, index: number): Map<string, SourceColumn> {
   const declared = new Map(entity.columns.map(column => [column.name, column]));
   const columns = new Map<string, SourceColumn>();
@@ -144,6 +156,7 @@ function viewColumns(entity: DataEntity, index: number): Map<string, SourceColum
       origin: { entity, column: name },
       clean: true,
       open: column?.type === 'currency' ? openStatuses(entity, index) : undefined,
+      statuses: column?.type === 'currency' || column?.type === 'number' ? statusFilters(entity, index) : undefined,
       limits: column && viewLimits(entity, column, index)
     });
   }
@@ -162,6 +175,49 @@ const outerLimits = (value: Value, plan: Plan, index: number): TotalLimit[] =>
     }))
   }));
 
+/** Colonnes que le WHERE ou le GROUP BY lit : leurs statuts ne sont plus comptés en silence. */
+const touchedNodes = (values: readonly Value[]): Set<Node> =>
+  new Set(values.flatMap(allColumns).map(({ node }) => node));
+
+/** Un statut non traité dans la sous-requête se traite dehors, par la colonne de statut qu'elle rend. */
+const outerStatuses = (value: Value, plan: Plan, index: number): StatusFilter[] =>
+  allColumns(value)
+    .flatMap(column => openStatusFilters(column, plan.touched))
+    .map(({ entity, columns }) => ({
+      entity,
+      columns: columns.flatMap(({ label, node }) =>
+        plan.outputs
+          .filter(output => output.value.column?.node === node)
+          .map(({ key }) => ({ label, node: nodeOf(index, key) }))
+          .concat({ label, node })
+      )
+    }));
+
+/** Un seul avertissement par vue : le texte est le même pour toutes ses colonnes. */
+function warnStatuses(totals: readonly Total[], touched: ReadonlySet<Node>, notices: Set<string>): void {
+  const columns = totals.flatMap(total => allColumns(total.value));
+  for (const { entity, columns: statuses } of columns.flatMap(column => openStatusFilters(column, touched))) {
+    const view = t(entity.label);
+    const names = [...new Set(statuses.map(({ label }) => t(label)))].join(', ');
+    notices.add(
+      names
+        ? t(
+            '« {{view}} » : ce total compte tous les statuts, y compris annulés ou brouillons, sauf filtre sur {{columns}}.',
+            {
+              view,
+              columns: `« ${names} »`
+            }
+          )
+        : t(
+            '« {{view}} » : ce total compte toutes les pièces, y compris annulées ou brouillons, faute de statut à filtrer.',
+            {
+              view
+            }
+          )
+    );
+  }
+}
+
 function planColumns(plan: Plan, index: number): Map<string, SourceColumn> {
   return new Map(
     plan.outputs.map(({ key, label, value, currencyKey, currencyCode, additive }) => {
@@ -178,6 +234,7 @@ function planColumns(plan: Plan, index: number): Map<string, SourceColumn> {
           isRatio: isRatio(value),
           limits: outerLimits(value, plan, index),
           open: isStatusOpen(value, plan.scope.pinned) ? [NEVER_PINNED] : undefined,
+          statuses: outerStatuses(value, plan, index),
           ...traitsOf(value),
           cost: value.cost
         }
@@ -718,6 +775,8 @@ export function compileSelect(select: SelectFromStatement, env: Environment, rol
   const having = select.having ? compileCondition(select.having, { ...named, place: 'having' }) : undefined;
   const orders = (select.orderBy ?? []).map(item => compileOrder(item, outputs, named));
   checkSnapshots(context.totals, groups.values(), scope, env);
+  const touched = touchedNodes([...(where?.values ?? []), ...groups.values()]);
+  warnStatuses(context.totals, touched, env.notices);
   env.probes.push(...longTextProbes(context.searched, from.wide, where?.wide));
   const read = [...outputs.map(output => output.value), ...(having?.values ?? []), ...orders.map(order => order.value)];
   const isAggregated = groups.size > 0 || having !== undefined || read.some(hasAggregate);
@@ -743,6 +802,7 @@ export function compileSelect(select: SelectFromStatement, env: Environment, rol
 
   return {
     scope,
+    touched,
     entities: from.entities,
     outputs,
     isList: !isAggregated && !distinct,

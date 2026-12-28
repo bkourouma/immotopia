@@ -173,6 +173,9 @@ const LAST_PAYOUT: readonly DataColumn[] = [
 ];
 
 /** Comptes de tiers : les comptes de propriétaires (gestion pour autrui) ont leur propre vue. */
+/** Les comptes des propriétaires ne mêlent pas de types : la vue n'en contient qu'un. */
+const byKind = (column: DataColumn, owner: boolean): DataColumn => (owner ? column : within(column, ['kind']));
+
 const thirdPartyAccounts = (name: string, label: string, description: string, owner: boolean): DataEntity => ({
   name,
   model: 'ThirdPartyAccount',
@@ -190,7 +193,7 @@ const thirdPartyAccounts = (name: string, label: string, description: string, ow
     choice('kind', 'kind', 'Type de tiers', THIRD_PARTY_KINDS),
     text('label', 'label', 'Tiers'),
     text('client_id', 'tenantClientId', 'Identifiant du client'),
-    within(money('balance', 'balance', 'Solde'), ['kind']),
+    byKind(money('balance', 'balance', 'Solde'), owner),
     {
       name: 'last_movement_on',
       type: 'date',
@@ -233,8 +236,8 @@ const thirdPartyMovements = (name: string, label: string, description: string, o
     day('moved_on', 'movementDate', 'Date du mouvement'),
     choice('type', 'type', 'Nature', MOVEMENT_TYPES),
     text('label', 'label', 'Libellé'),
-    within(money('debit', 'debit', 'Débit'), ['kind']),
-    within(money('credit', 'credit', 'Crédit'), ['kind']),
+    byKind(money('debit', 'debit', 'Débit'), owner),
+    byKind(money('credit', 'credit', 'Crédit'), owner),
     noTotal(money('balance_after', 'balanceAfter', 'Solde après mouvement')),
     text('lease_id', 'leaseId', 'Identifiant du bail'),
     text('lease_number', 'lease.lease_number', 'Numéro de bail')

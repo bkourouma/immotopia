@@ -34,8 +34,7 @@ describe('colonnes qui ne s’additionnent qu’à l’intérieur d’un groupe'
     ['rental_deposit_movements', 'amount', 'movement_type', "movement_type = 'COLLECT'"],
     ['syndic_fund_movements', 'amount', 'direction', "direction = 'CREDIT'"],
     ['syndic_votes', 'general_shares', 'resolution_id', "resolution_id = 'r'"],
-    ['syndic_attendances', 'general_shares', 'meeting_id', "meeting_id = 'm'"],
-    ['property_expenses', 'amount', 'recurrence', "recurrence = 'ONE_OFF'"]
+    ['syndic_attendances', 'general_shares', 'meeting_id', "meeting_id = 'm'"]
   ])('%s.%s : refus, puis accepté filtré ou groupé par %s', (view, column, group, filter) => {
     expect(refusal(`SELECT SUM(${column}) AS total FROM ${view}`)).toContain(`« ${group} »`);
     expect(() => compile(`SELECT AVG(${column}) AS total FROM ${view}`)).toThrow(BadRequestError);
@@ -123,5 +122,50 @@ describe('valeur du portefeuille', () => {
     expect(sql).toContain('in_portfolio');
     expect(values).toContain('YES');
     expect(totalled('SELECT id, current_value FROM property_current_values')).toEqual([]);
+  });
+});
+
+describe('avertissement sur un total qui compte tous les statuts', () => {
+  const warned = (source: string) => compile(source).notices.filter(notice => notice.includes('ce total compte'));
+
+  it.each([
+    'SELECT SUM(amount) FROM rental_payments',
+    'SELECT AVG(amount) FROM rental_payments',
+    'SELECT SUM(amount), AVG(amount) FROM rental_payments',
+    'SELECT SUM(a) FROM (SELECT amount AS a FROM rental_payments) AS s'
+  ])('avertit une fois : %s', source => {
+    expect(warned(source)).toHaveLength(1);
+  });
+
+  it.each([
+    "SELECT SUM(amount) FROM rental_payments WHERE status = 'SUCCESS'",
+    "SELECT SUM(amount) FROM rental_payments WHERE status <> 'CANCELED'",
+    'SELECT status, SUM(amount) FROM rental_payments GROUP BY status',
+    "SELECT SUM(a) FROM (SELECT amount AS a, status FROM rental_payments) AS s WHERE status = 'SUCCESS'",
+    "SELECT SUM(a) FROM (SELECT amount AS a FROM rental_payments WHERE status = 'SUCCESS') AS s",
+    'SELECT COUNT(*) FROM rental_payments',
+    'SELECT id, amount FROM rental_payments'
+  ])('n’avertit pas : %s', source => {
+    expect(warned(source)).toEqual([]);
+  });
+
+  it('avertit aussi quand aucune colonne ne permet d’écarter les pièces', () => {
+    expect(warned('SELECT SUM(amount) FROM cash_vouchers')).toHaveLength(1);
+  });
+});
+
+describe('retouches de la contre-vérification', () => {
+  it.each([
+    'SELECT SUM(amount) FROM property_expenses',
+    'SELECT SUM(balance) FROM owner_accounts WHERE balance < 0',
+    'SELECT SUM(debit), SUM(credit) FROM owner_account_movements'
+  ])('accepte du premier coup : %s', source => {
+    expect(() => compile(source)).not.toThrow();
+  });
+
+  it('quantité × coût lève l’article, jamais le sens ni le type de mouvement', () => {
+    const join = 'FROM stock_movements m JOIN stock_movement_values v ON v.id = m.id';
+    expect(refusal(`SELECT SUM(m.quantity * v.total_value) ${join}`)).toContain('movement_type');
+    expect(refusal('SELECT SUM(quantity * total_value) FROM stock_movement_values')).toContain('movement_type');
   });
 });

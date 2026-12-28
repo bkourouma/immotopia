@@ -465,6 +465,20 @@ const QUESTIONS: Question[] = [
     ordered: true,
     total: 3,
     rows: [{ period: '2026-03', currency: 'XOF', impayes: 600000 }]
+  },
+  {
+    q: 'Combien dois-je aux propriétaires ?',
+    sql: `SELECT SUM(balance) AS total FROM owner_accounts WHERE balance < 0`,
+    rows: [{ currency: 'XOF', total: -200000 }]
+  },
+  {
+    q: 'Dépenses de l’année par catégorie',
+    sql: `SELECT category, SUM(amount) AS total FROM property_expenses
+          WHERE paid_at >= '${currentYear}-01-01' GROUP BY category`,
+    rows: [
+      { category: 'INSURANCE', currency: 'XOF', total: 100000 },
+      { category: 'RENOVATION', currency: 'XOF', total: 500000 }
+    ]
   }
 ];
 
