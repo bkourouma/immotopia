@@ -384,12 +384,20 @@ export async function runChat(input: RunChatInput): Promise<ChatDoneReason> {
       error: Boolean(block.isError)
     };
     const size = JSON.stringify(entry).length;
-    if (collectedChars + size > MAX_COLLECTED_RESULT_CHARS) {
+    // Un résultat trop gros à lui seul est écarté sans évincer les autres.
+    if (size > MAX_COLLECTED_RESULT_CHARS) {
       omittedResults += 1;
       return;
     }
-    collectedChars += size;
     collected.push(entry);
+    collectedChars += size;
+    // Au-delà de la borne, les plus anciens partent : les plus récents répondent à la question en cours.
+    while (collectedChars > MAX_COLLECTED_RESULT_CHARS) {
+      const oldest = collected.shift();
+      if (!oldest) break;
+      collectedChars -= JSON.stringify(oldest).length;
+      omittedResults += 1;
+    }
   };
 
   const toolInput: RunChatInput = {

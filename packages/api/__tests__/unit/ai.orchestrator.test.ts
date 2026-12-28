@@ -750,7 +750,7 @@ describe('orchestrateur — budget de 20 étapes et réponse partielle', () => {
     expect(text).toContain('\\u003c/tool_results>');
   });
 
-  it('dernier tour : au-delà de 80 000 caractères, les résultats en trop sont omis et comptés', async () => {
+  it('dernier tour : au-delà de 80 000 caractères, les plus anciens sont omis et comptés, les récents gardés dans l’ordre', async () => {
     // Entrée refusée par le schéma : elle est reprise telle quelle, environ 30 000 caractères par appel.
     const calls = Array.from({ length: 4 }, (_, index) => ({
       id: `big${index}`,
@@ -768,8 +768,8 @@ describe('orchestrateur — budget de 20 étapes et réponse partielle', () => {
 
     const text = lastTurnText(harness.requests.at(-1)!);
     const json = text.slice('<tool_results>'.length, text.indexOf('</tool_results>'));
-    const payload = JSON.parse(json) as { results: unknown[]; omitted: number };
-    expect(payload.results).toHaveLength(2);
+    const payload = JSON.parse(json) as { results: { input: { junk: string } }[]; omitted: number };
+    expect(payload.results.map(r => r.input.junk[0])).toEqual(['2', '3']);
     expect(payload.omitted).toBe(2);
     expect(JSON.stringify(payload.results).length).toBeLessThanOrEqual(80_000 + 10);
   });

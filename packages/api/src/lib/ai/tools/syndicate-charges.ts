@@ -311,6 +311,17 @@ export const syndicateChargesTool: CopilotToolDefinition<typeof inputSchema> = {
         ]
       }
     };
+    // Totaux par devise sur toutes les lignes calculées, même quand le tableau est coupé.
+    const byCurrency = new Map<string, { called: number; paid: number; outstanding: number; overdue: number }>();
+    for (const row of cents) {
+      const sum = byCurrency.get(row.currency) ?? { called: 0, paid: 0, outstanding: 0, overdue: 0 };
+      sum.called += row.called;
+      sum.paid += row.paid;
+      sum.outstanding += row.outstanding;
+      sum.overdue += row.overdue;
+      byCurrency.set(row.currency, sum);
+    }
+    const currencyTotals = [...byCurrency].map(([currency, sums]) => ({ currency, ...amounts(sums) }));
     if (syndicateId) {
       const modelResult = fitModelResult(
         count => {
@@ -323,6 +334,7 @@ export const syndicateChargesTool: CopilotToolDefinition<typeof inputSchema> = {
             count,
             truncated: count < cents.length,
             ...(notes.length ? { note: notes.join(' ') } : {}),
+            syndicateTotals: currencyTotals,
             items: rows.slice(0, count)
           };
         },
@@ -352,16 +364,6 @@ export const syndicateChargesTool: CopilotToolDefinition<typeof inputSchema> = {
       sum.overdue += row.overdue;
       summaries.set(key, sum);
     }
-    const agency = new Map<string, { called: number; paid: number; outstanding: number; overdue: number }>();
-    for (const row of cents) {
-      const sum = agency.get(row.currency) ?? { called: 0, paid: 0, outstanding: 0, overdue: 0 };
-      sum.called += row.called;
-      sum.paid += row.paid;
-      sum.outstanding += row.outstanding;
-      sum.overdue += row.overdue;
-      agency.set(row.currency, sum);
-    }
-    const agencyTotals = [...agency].map(([currency, sums]) => ({ currency, ...amounts(sums) }));
     const summary = [...summaries.values()]
       .sort((a, b) => a.currency.localeCompare(b.currency) || b.overdue - a.overdue)
       .map(({ syndicateId: id, currency, ...sums }) => ({
@@ -389,7 +391,7 @@ export const syndicateChargesTool: CopilotToolDefinition<typeof inputSchema> = {
           count,
           truncated: partialSyndicates || count < cents.length || shown < summary.length,
           ...(notes.length ? { note: notes.join(' ') } : {}),
-          agencyTotals,
+          agencyTotals: currencyTotals,
           summaryTotal: summary.length,
           summary: summary.slice(0, shown),
           items: rows.slice(0, count)
