@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Exports CSV et Excel : injection de formules — `fix/injection-formules-exports` (2026-12-28)
+
+**Fait** — Une seule règle (`lib/formula-guard.ts` côté API, copie identique `utils/formula-guard.ts` côté web, égalité et cas de test vérifiés) appliquée à tous les exports ; nombres signés, téléphones et tiret seul intacts. Relecture `security-auditor` faite, contournement par guillemet corrigé. Ni migration, ni route, ni texte d'écran.
+
+**Reste** — Relecture et fusion par l'utilisateur, rien déployé. `lib/ai/artifact-spreadsheet.ts` n'est pas touché : il est corrigé par `orch/2026-12-28-assistant-robuste`. Une fois les deux branches dans `main`, remplacer `artifact-formula-guard.ts` et `copilot-formula-guard.ts` par la règle commune (leur règle met une apostrophe devant les téléphones, pas celle-ci).
+
+**Pièges** — Un CSV à virgules ouvert par un Excel français est découpé sur « ; » : `neutralizeCommaCsvText` traite chaque morceau. L'inverse (fichier « ; » ouvert par un Excel anglais) n'est pas traité. Toute retouche de la règle se fait dans les deux copies.
+
 ## Deux fichiers de tests web instables — `fix/tests-web-instables` (2026-12-26)
 
 **Fait** — Contrôle du stock : « Cette alerte est introuvable. » s'affichait pendant que le filtre « Toutes » chargeait encore (`keepPreviousData`), corrigé dans `StockControle.tsx` avec un test. Navigation particulier : deux `vi.mock` du même module, doublon retiré. PR #304 fusionnée (`04da5635`), staging déployé le 2026-12-26 (run `51987071809`, succès, accueil 200), production non. Correctif non revérifié à l'écran.

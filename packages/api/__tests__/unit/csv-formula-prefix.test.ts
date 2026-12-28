@@ -1,6 +1,6 @@
 /**
- * Injection de formule CSV : une seule définition (`lib/csv.ts`
- * `FORMULA_START`) pour l'export courant et l'export complet d'agence.
+ * Injection de formule CSV : une seule définition (`lib/formula-guard.ts`)
+ * pour l'export courant et l'export complet d'agence.
  */
 import { csvCell as sharedCell } from '../../src/lib/csv';
 import { csvCell as exportCell } from '../../src/services/tenant-data-export/csv';
