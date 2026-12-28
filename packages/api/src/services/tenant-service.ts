@@ -1,6 +1,6 @@
 import { escapeLike } from '../utils/like-escape';
 import { prisma, type PrismaTransactionClient } from '../utils/database';
-import { ClientType, Prisma, TenantStatus, TenantType } from '@prisma/client';
+import { ClientType, InvoiceKind, InvoiceStatus, Prisma, TenantStatus, TenantType } from '@prisma/client';
 import { logger } from '../utils/logger';
 import { UpdateTenantRequest, TenantFilters, TenantStats } from '../types/tenant-types';
 import { revokeTenantSessions } from '../middleware/session-invalidation';
@@ -56,7 +56,125 @@ export async function getTenantPublicProfile(tenantId: string) {
 }
 
 /**
- * Get tenant by ID (extended with new relationships)
+ * Fiche d'une agence vue par ses propres collaborateurs : identite, contact et
+ * reglages. Liste explicite : `documentSignaturePath` / `documentStampPath`
+ * (cles de stockage privees) et tout champ futur restent en dehors.
+ */
+const TENANT_COLLABORATOR_SELECT = {
+  ...TENANT_PUBLIC_PROFILE_SELECT,
+  isActive: true,
+  createdAt: true,
+  updatedAt: true,
+  legalName: true,
+  status: true,
+  timeZone: true,
+  address: true,
+  subdomain: true,
+  customDomain: true,
+  lastActivityAt: true,
+  // Memes lecteurs que GET /:tenantId/entitlements (tout collaborateur).
+  modules: {
+    select: { id: true, moduleKey: true, enabled: true, enabledAt: true, expiresAt: true, disabledAt: true }
+  },
+  // Memes lecteurs que GET /:tenantId/clients (tout collaborateur), sans `details`.
+  clients: {
+    select: {
+      id: true,
+      userId: true,
+      clientType: true,
+      createdAt: true,
+      user: { select: { id: true, email: true, fullName: true } }
+    }
+  }
+} satisfies Prisma.TenantSelect;
+
+/** Collaborateurs de l'agence : memes lecteurs que GET /:tenantId/users (USERS_VIEW). */
+const TENANT_MEMBERS_SELECT = {
+  select: {
+    id: true,
+    userId: true,
+    status: true,
+    invitedAt: true,
+    acceptedAt: true,
+    createdAt: true,
+    user: { select: { id: true, email: true, fullName: true, lastLoginAt: true } }
+  }
+} satisfies Prisma.Tenant$membershipsArgs;
+
+/**
+ * Abonnement et dix dernieres factures : memes lecteurs que
+ * GET /:tenantId/subscription/invoices (TENANT_SETTINGS_VIEW). Comme la route
+ * dediee : factures PLATFORM seulement, jamais de brouillon. Remise,
+ * `metadata` et prochaine facturation restent au super-admin.
+ */
+const TENANT_BILLING_SELECT = {
+  select: {
+    id: true,
+    status: true,
+    billingCycle: true,
+    startAt: true,
+    currentPeriodStart: true,
+    currentPeriodEnd: true,
+    trialEndsAt: true,
+    pastDueAt: true,
+    graceDays: true,
+    cancelAt: true,
+    canceledAt: true,
+    quotaPolicy: true,
+    manualReadOnlyAt: true,
+    manualReadOnlyReason: true,
+    invoices: {
+      where: { kind: InvoiceKind.PLATFORM, status: { not: InvoiceStatus.DRAFT } },
+      orderBy: { issueDate: 'desc' },
+      take: 10,
+      select: {
+        id: true,
+        invoiceNumber: true,
+        billingNature: true,
+        status: true,
+        issueDate: true,
+        dueDate: true,
+        periodStart: true,
+        periodEnd: true,
+        currency: true,
+        amountExclTax: true,
+        taxRate: true,
+        taxAmount: true,
+        amountTotal: true,
+        paidAt: true
+      }
+    }
+  }
+} satisfies Prisma.Tenant$subscriptionArgs;
+
+/**
+ * Fiche d'une agence pour un de ses collaborateurs. Un bloc auquel l'appelant
+ * n'a pas droit est ABSENT de la reponse (ni `null` ni liste vide, qui se
+ * liraient « pas d'abonnement » ou « aucun collaborateur »).
+ */
+export async function getTenantForCollaborator(
+  tenantId: string,
+  access: { canViewMembers: boolean; canViewBilling: boolean }
+) {
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: tenantId },
+    select: {
+      ...TENANT_COLLABORATOR_SELECT,
+      ...(access.canViewMembers ? { memberships: TENANT_MEMBERS_SELECT } : {}),
+      ...(access.canViewBilling ? { subscription: TENANT_BILLING_SELECT } : {})
+    }
+  });
+  if (!tenant) {
+    throw new NotFoundError(t('Agence introuvable.'));
+  }
+  return tenant;
+}
+
+/**
+ * Fiche complete d'une agence (tous les clients, collaborateurs, abonnement et
+ * factures, brouillons compris). RESERVEE au super-admin et aux usages internes
+ * du serveur : une reponse destinee a un collaborateur passe par
+ * `getTenantForCollaborator`.
  * @param tenantId - Tenant ID
  * @returns Tenant or null
  */
