@@ -785,8 +785,8 @@ export const rentalModule: DataModule = {
         leaseId('leaseId'),
         ...leaseNames('lease'),
         choice('inspection_type', 'type', 'Type d’état des lieux', [
-          { code: 'ENTRY', label: 'Entrée' },
-          { code: 'EXIT', label: 'Sortie' }
+          { code: 'ENTRY', label: 'État des lieux d’entrée' },
+          { code: 'EXIT', label: 'État des lieux de sortie' }
         ]),
         choice('status', 'status', 'Statut', [
           { code: 'DRAFT', label: 'Brouillon' },

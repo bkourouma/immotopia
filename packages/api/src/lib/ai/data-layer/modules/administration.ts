@@ -167,7 +167,7 @@ const signatureViews: DataEntity[] = SIGNATURE_GROUPS.flatMap(group => [
       choice('request_status', 'request.status', 'Statut de la demande', REQUEST_STATUSES),
       text('full_name', 'fullName', 'Signataire'),
       text('role', 'role', 'Rôle'),
-      noTotal(number('position', 'position', 'Ordre')),
+      noTotal(number('position', 'position', 'Ordre d’affichage')),
       text('contact_id', 'contactId', 'Identifiant du contact'),
       choice('channel', 'channel', 'Canal d’envoi', CHANNELS),
       choice('status', 'status', 'Statut', SIGNER_STATUSES),
@@ -325,7 +325,7 @@ export const administrationModule: DataModule = {
         choice('actor_type', 'actorType', 'Type d’auteur', [
           { code: 'USER', label: 'Collaborateur' },
           { code: 'SUPER_ADMIN', label: 'Support de la plateforme' },
-          { code: 'PORTAL', label: 'Portail' },
+          { code: 'PORTAL', label: 'Portail en ligne' },
           { code: 'SYSTEM', label: 'Système' },
           { code: 'AI', label: 'Assistant' }
         ]),

@@ -1125,8 +1125,8 @@ const entities: DataEntity[] = [
       text('fund_name', 'fund.name', 'Fonds'),
       ...syndicateRef('fund.syndicateId', 'fund.syndicate'),
       choice('direction', 'direction', 'Sens', [
-        { code: 'CREDIT', label: 'Entrée' },
-        { code: 'DEBIT', label: 'Sortie' }
+        { code: 'CREDIT', label: 'Entrée de fonds' },
+        { code: 'DEBIT', label: 'Sortie de fonds' }
       ]),
       within(money('amount', 'amount', 'Montant'), ['direction'], 'signed_amount'),
       {
@@ -1533,7 +1533,7 @@ const entities: DataEntity[] = [
       ...syndicateRef(),
       text('title', 'title', 'Titre'),
       choice('document_type', 'type', 'Type de document', [
-        { code: 'REGULATION', label: 'Règlement' },
+        { code: 'REGULATION', label: 'Règlement de copropriété' },
         { code: 'GENERAL_MEETING_MINUTES', label: 'Procès-verbal d’assemblée' },
         { code: 'DIAGNOSTIC', label: 'Diagnostic' },
         { code: 'INSURANCE', label: 'Assurance' },
@@ -1568,7 +1568,7 @@ const entities: DataEntity[] = [
         { code: 'SAFETY', label: 'Sécurité' },
         { code: 'OTHER', label: 'Autre' }
       ]),
-      choice('urgency', 'urgency', 'Urgence', [
+      choice('urgency', 'urgency', 'Niveau d’urgence', [
         { code: 'LOW', label: 'Faible' },
         { code: 'MEDIUM', label: 'Moyenne' },
         { code: 'HIGH', label: 'Élevée' },

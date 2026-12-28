@@ -569,7 +569,7 @@ export const patrimoineModule: DataModule = {
         text('entity_name', 'entity.name', 'Entité détentrice'),
         ...propertyColumns(),
         assetColumn,
-        text('asset_name', 'asset.name', 'Actif'),
+        text('asset_name', 'asset.name', 'Nom de l’actif'),
         averageOnly(count('share_percent', 'sharePercent', 'Quote-part (%)', 'Pourcentage.')),
         day('effective_from', 'effectiveFrom', 'Depuis le'),
         text('notes', 'notes', 'Notes')
@@ -879,7 +879,7 @@ export const patrimoineModule: DataModule = {
         id,
         text('regularization_id', 'regularizationId', 'Identifiant du dossier'),
         text('property_reference', 'regularization.property.internalReference', 'Référence du bien'),
-        noTotal(count('sort_order', 'sortOrder', 'Ordre')),
+        noTotal(count('sort_order', 'sortOrder', 'Ordre d’affichage')),
         text('label', 'label', 'Libellé'),
         flag('required', 'required', 'Obligatoire'),
         choice('status', 'status', 'Statut', [

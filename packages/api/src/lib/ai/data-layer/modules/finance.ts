@@ -290,7 +290,7 @@ function accounting(syndic: boolean): DataEntity[] {
         text('account_name', 'accountName', 'Intitulé'),
         noTotal(count('account_class', 'accountClass', 'Classe')),
         choice('account_type', 'accountType', 'Type de compte', [
-          { code: 'ASSET', label: 'Actif' },
+          { code: 'ASSET', label: 'Compte d’actif' },
           { code: 'LIABILITY', label: 'Passif' },
           { code: 'EQUITY', label: 'Capitaux propres' },
           { code: 'INCOME', label: 'Produit' },
@@ -937,7 +937,7 @@ export const financeModule: DataModule = {
       columns: [
         id,
         text('label', 'label', 'Poste'),
-        noTotal(count('position', 'position', 'Ordre')),
+        noTotal(count('position', 'position', 'Ordre d’affichage')),
         flag('is_active', 'isActive', 'Actif'),
         text('account_number', 'chartOfAccount.accountNumber', 'Compte de charge')
       ],

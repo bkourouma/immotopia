@@ -86,7 +86,7 @@ const FIXED_LABELS = {
   currency: 'Devise',
   count: 'Nombre',
   sum: 'Total',
-  avg: 'Moyenne',
+  avg: 'Valeur moyenne',
   min: 'Minimum',
   max: 'Maximum',
   year: 'Année',

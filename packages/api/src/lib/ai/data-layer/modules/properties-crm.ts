@@ -154,7 +154,7 @@ export const propertiesCrmModule: DataModule = {
         { name: 'surface_area', field: 'surfaceArea', type: 'number', label: 'Surface (m²)' },
         { name: 'surface_useful', field: 'surfaceUseful', type: 'number', label: 'Surface utile (m²)' },
         { name: 'surface_land', field: 'surfaceTerrain', type: 'number', label: 'Surface du terrain (m²)' },
-        { name: 'rooms', field: 'rooms', type: 'number', label: 'Pièces' },
+        { name: 'rooms', field: 'rooms', type: 'number', label: 'Nombre de pièces' },
         { name: 'bedrooms', field: 'bedrooms', type: 'number', label: 'Chambres' },
         { name: 'bathrooms', field: 'bathrooms', type: 'number', label: 'Salles de bain' },
         { name: 'is_published', field: 'isPublished', type: 'boolean', label: 'Publié' },
@@ -265,7 +265,7 @@ export const propertiesCrmModule: DataModule = {
           type: 'enum',
           label: 'Canal de contact préféré',
           values: [
-            { code: 'CALL', label: 'Appel' },
+            { code: 'CALL', label: 'Appel téléphonique' },
             { code: 'WHATSAPP', label: 'WhatsApp' },
             { code: 'EMAIL', label: 'E-mail' },
             { code: 'SMS', label: 'SMS' }
@@ -339,7 +339,7 @@ export const propertiesCrmModule: DataModule = {
           type: 'enum',
           label: 'Maturité',
           values: [
-            { code: 'COLD', label: 'Froid' },
+            { code: 'COLD', label: 'Contact froid' },
             { code: 'WARM', label: 'Tiède' },
             { code: 'HOT', label: 'Chaud' }
           ]
@@ -639,7 +639,7 @@ export const propertiesCrmModule: DataModule = {
           type: 'enum',
           label: 'Type d’activité',
           values: [
-            { code: 'CALL', label: 'Appel' },
+            { code: 'CALL', label: 'Appel téléphonique' },
             { code: 'EMAIL', label: 'E-mail' },
             { code: 'SMS', label: 'SMS' },
             { code: 'WHATSAPP', label: 'WhatsApp' },
@@ -714,7 +714,7 @@ export const propertiesCrmModule: DataModule = {
           name: 'goal',
           field: 'goal',
           type: 'enum',
-          label: 'Objectif',
+          label: 'But de la visite',
           values: [
             { code: 'CONTACT_TAKING', label: 'Prise de contact' },
             { code: 'NETWORKING', label: 'Réseautage' },
@@ -1303,7 +1303,7 @@ export const propertiesCrmModule: DataModule = {
           label: 'Statut du compromis',
           values: AGREEMENT_STATUSES
         },
-        { name: 'sort_order', field: 'sortOrder', type: 'number', totals: 'NEVER', label: 'Ordre' }
+        { name: 'sort_order', field: 'sortOrder', type: 'number', totals: 'NEVER', label: 'Ordre d’affichage' }
       ],
       relations: [many('agreement', 'sale_agreements', 'agreement_id')]
     },
@@ -1537,7 +1537,7 @@ export const propertiesCrmModule: DataModule = {
         { name: 'list_id', field: 'listId', type: 'string', label: 'Identifiant de la liste' },
         { name: 'list_name', field: 'list.name', type: 'string', label: 'Liste' },
         { name: 'template_id', field: 'templateId', type: 'string', label: 'Identifiant du modèle' },
-        { name: 'template_name', field: 'template.name', type: 'string', label: 'Modèle' },
+        { name: 'template_name', field: 'template.name', type: 'string', label: 'Modèle de campagne' },
         {
           name: 'status',
           field: 'status',
