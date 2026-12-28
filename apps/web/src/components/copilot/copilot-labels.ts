@@ -110,7 +110,8 @@ export function copilotToolLabel(tool: CopilotToolName): string {
     list_co_owners: t('Liste des copropriétaires'),
     list_users: t('Liste des utilisateurs de l’agence'),
     list_suppliers: t('Liste des fournisseurs'),
-    list_general_meetings: t('Liste des assemblées générales')
+    list_general_meetings: t('Liste des assemblées générales'),
+    find_records: t('Recherche par nom ou référence')
   };
   return labels[tool];
 }

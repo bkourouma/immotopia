@@ -76,6 +76,7 @@ const CORE_TOOLS = [
   'compose_report',
   'list_capabilities',
   'call_read',
+  'find_records',
   'plan_write',
   'propose_follow_up'
 ];

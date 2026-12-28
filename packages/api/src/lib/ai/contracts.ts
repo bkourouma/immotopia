@@ -83,6 +83,7 @@ export type CopilotToolName =
   | 'list_property_documents'
   | 'propose_rental_document'
   | 'show_artifact'
+  | 'find_records'
   | 'list_capabilities'
   | 'list_datasets'
   | 'call_read'

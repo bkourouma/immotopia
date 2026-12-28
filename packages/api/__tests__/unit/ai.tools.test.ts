@@ -121,6 +121,7 @@ describe('registre', () => {
     expect(ALL_TOOLS.map(t => t.name).sort()).toEqual(
       [
         'call_read',
+        'find_records',
         'list_capabilities',
         'list_lease_documents',
         'list_property_documents',
@@ -208,6 +209,7 @@ describe('registre', () => {
     ['maintenance_log', 'PROPERTIES_VIEW'],
     ['reserved_sale_properties', 'PROPERTIES_VIEW'],
     ['sale_commitments', 'CRM_DEALS_VIEW'],
+    ['find_records', 'PROPERTIES_VIEW'],
     ['list_capabilities', 'PROPERTIES_VIEW'],
     ['call_read', 'PROPERTIES_VIEW'],
     ['plan_write', 'PROPERTIES_VIEW']
@@ -239,6 +241,7 @@ describe('registre', () => {
       'call_read',
       'chart_analysis',
       'compose_report',
+      'find_records',
       'list_capabilities',
       'list_property_documents',
       'maintenance_log',
@@ -260,6 +263,7 @@ describe('registre', () => {
       'call_read',
       'chart_analysis',
       'compose_report',
+      'find_records',
       'list_capabilities',
       'list_contacts',
       'list_owners',

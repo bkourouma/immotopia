@@ -4,6 +4,7 @@ import { syndicateChargesTool } from './syndicate-charges';
 import { maintenanceOverviewTool, syndicateMaintenanceTool } from './maintenance-overview';
 import { callReadTool } from './call-read';
 import { listCapabilitiesTool } from './list-capabilities';
+import { findRecordsTool } from './find-records';
 import { listLeaseDocumentsTool } from './list-lease-documents';
 import { listPropertyDocumentsTool } from './list-property-documents';
 import { planWriteTool } from './plan-write';
@@ -88,6 +89,7 @@ export const ALL_TOOLS: readonly CopilotToolDefinition[] = [
   listPropertyDocumentsTool,
   proposeRentalDocumentTool,
   showArtifactTool,
+  findRecordsTool,
   listCapabilitiesTool,
   callReadTool,
   planWriteTool,

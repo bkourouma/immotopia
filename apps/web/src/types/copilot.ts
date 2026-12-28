@@ -51,6 +51,7 @@ export type CopilotToolName =
   | 'list_renters'
   | 'list_co_owners'
   | 'list_users'
+  | 'find_records'
   | 'list_suppliers'
   | 'list_general_meetings';
 
