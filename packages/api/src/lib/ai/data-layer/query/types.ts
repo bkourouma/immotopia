@@ -40,6 +40,8 @@ export interface CompiledColumn {
   /** Libellé français NON traduit (l'outil appelle `t()`), ou alias choisi par le modèle rendu lisible. */
   label: string;
   type: DataColumnType;
+  /** Valeur issue d'un `date_trunc` au mois ou à l'année : s'affiche en clair, se trie sur la date. */
+  period?: 'month' | 'year';
   /** Colonne d'énumération restituée telle quelle : libellés français non traduits des codes. */
   values?: readonly { code: string; label: string }[];
   /**

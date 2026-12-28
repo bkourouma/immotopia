@@ -255,6 +255,22 @@ describe('E1 : ce que dit query_data', () => {
     expect(await link('x'.repeat(QUERY_MAX_TEXT + 1))).toBeNull();
   });
 
+  it('refus du compilateur : le libellé français accompagne le nom technique', async () => {
+    await expect(run('SELECT reference, count(*) FROM properties')).rejects.toMatchObject({
+      message: expect.stringMatching(/« reference » \([^)]+\) doit figurer/)
+    });
+  });
+
+  it('lecteur pas prêt : l’erreur 503 remonte, sans accuser la requête ni sonder la base', async () => {
+    const down = Object.assign(new AppError('momentanément indisponible', 503), {
+      name: 'AssistantReaderNotReadyError'
+    });
+    mockRead.mockClear();
+    mockRead.mockRejectedValueOnce(down).mockResolvedValueOnce([{ ok: 1 }]);
+    await expect(run('SELECT title FROM properties')).rejects.toBe(down);
+    expect(mockRead).toHaveBeenCalledTimes(1);
+  });
+
   it('explique l’échec d’une requête quand la base répond, sinon rend l’erreur d’origine', async () => {
     const down = new AppError('indisponible', 503);
     mockRead.mockRejectedValueOnce(down).mockResolvedValueOnce([{ ok: 1 }]);

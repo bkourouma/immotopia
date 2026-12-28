@@ -18,7 +18,7 @@ jest.mock('../../src/utils/logger', () => ({
 }));
 
 import type { Prisma } from '@prisma/client';
-import { readAssistantSql } from '../../src/lib/ai/assistant-sql-reader';
+import { AssistantReaderNotReadyError, readAssistantSql } from '../../src/lib/ai/assistant-sql-reader';
 
 const sql = {} as Prisma.Sql;
 const failure = (code: string, key = 'code') => Object.assign(new Error('echec simule'), { [key]: code });
@@ -69,13 +69,13 @@ it('réduit le délai de la nouvelle tentative au temps restant', async () => {
   mockTransaction.mockImplementationOnce(neverOpens(failure('P2028'), 1_000)).mockImplementationOnce(opens());
   await read();
   expect(mockTransaction.mock.calls.map(call => call[1])).toEqual([
-    { maxWait: 1_000, timeout: 5_000 },
-    { maxWait: 1_000, timeout: 4_000 }
+    { maxWait: 1_000, timeout: 6_000 },
+    { maxWait: 1_000, timeout: 5_000 }
   ]);
 });
 
 it('ne retente pas quand le temps restant est insuffisant', async () => {
-  mockTransaction.mockImplementation(neverOpens(failure('P1001'), 2_600));
+  mockTransaction.mockImplementation(neverOpens(failure('P1001'), 3_600));
   await expect(read()).rejects.toMatchObject({ statusCode: 503 });
   expect(mockTransaction).toHaveBeenCalledTimes(1);
 });
@@ -127,4 +127,60 @@ it('abandon pendant la lecture : la raison remonte, jamais l’erreur de la base
     return body(transaction);
   });
   await expect(read(controller.signal)).rejects.toBe(reason);
+});
+
+describe('contrôle de sûreté du rôle', () => {
+  const statements = (transaction: ReturnType<typeof tx>) =>
+    transaction.$executeRaw.mock.calls.map(call => (call as unknown as [string[]])[0].join('?'));
+
+  it('a son propre délai, et la requête de l’utilisateur garde le sien', async () => {
+    const transaction = tx();
+    const order: string[] = [];
+    transaction.$executeRaw.mockImplementation((async (strings: string[]) => {
+      order.push(strings.join('?'));
+      return 0;
+    }) as never);
+    const inner = transaction.$queryRaw.getMockImplementation()!;
+    transaction.$queryRaw.mockImplementation(async () => {
+      order.push('requête');
+      return inner();
+    });
+    mockTransaction.mockImplementation((body: Body) => body(transaction));
+    await read();
+    expect(statements(transaction).filter(text => text.includes('statement_timeout'))).toEqual([
+      "SET LOCAL statement_timeout = '3s'",
+      "SET LOCAL statement_timeout = '2s'"
+    ]);
+    // 3 s, puis le contrôle, puis 2 s, puis les variables de session et la requête.
+    expect(order.filter(text => text === 'requête' || text.includes('statement_timeout'))).toEqual([
+      "SET LOCAL statement_timeout = '3s'",
+      'requête',
+      "SET LOCAL statement_timeout = '2s'",
+      'requête',
+      'requête'
+    ]);
+  });
+
+  it('contrôle impossible : 503 « momentanément indisponible », la requête ne part jamais', async () => {
+    const transaction = tx();
+    transaction.$queryRaw.mockRejectedValue(failure('57014'));
+    mockTransaction.mockImplementation((body: Body) => body(transaction));
+    const error = await read().catch(caught => caught);
+    expect(error).toBeInstanceOf(AssistantReaderNotReadyError);
+    expect(error).toMatchObject({ statusCode: 503, message: expect.stringContaining('momentanément indisponible') });
+    expect(transaction.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejoué à chaque lecture : aucun résultat n’est mémorisé', async () => {
+    mockTransaction.mockImplementationOnce(opens()).mockImplementationOnce(opens({ safe: false }));
+    await expect(read()).resolves.toEqual([{ total: 1 }]);
+    await expect(read()).rejects.toMatchObject({ statusCode: 503 });
+  });
+
+  it('échec de la requête de l’utilisateur : pas une indisponibilité', async () => {
+    mockTransaction.mockImplementation(opens({ queryError: failure('57014') }));
+    const error = await read().catch(caught => caught);
+    expect(error).not.toBeInstanceOf(AssistantReaderNotReadyError);
+    expect(error).toMatchObject({ statusCode: 503 });
+  });
 });

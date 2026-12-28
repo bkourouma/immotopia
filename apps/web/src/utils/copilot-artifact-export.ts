@@ -1,6 +1,6 @@
 import type { CopilotArtifact } from '../types/copilot';
 import { t } from '../i18n/t';
-import { artifactScopeLabels, csvSeparator, exportableTable, safeFilename } from './copilot-artifact';
+import { artifactScopeLabels, csvSeparator, exportableTable, safeFilename, withPeriodLabels } from './copilot-artifact';
 import { neutralizeFormulaCell, toGuardedCsv } from './copilot-formula-guard';
 import { saveBlob } from './save-blob';
 
@@ -46,7 +46,7 @@ function provenanceRows(artifact: CopilotArtifact, translate: typeof t): string[
 
 export function downloadCsv(artifact: CopilotArtifact, settings?: ExportLocale): void {
   const translate = settings?.t ?? t;
-  const data = exportableTable(artifact, translate);
+  const data = exportableTable(artifact, translate, settings?.locale);
   if (!data) return;
   const meta = provenanceRows(artifact, translate);
   const separator = csvSeparator(settings?.locale);
@@ -69,7 +69,7 @@ export function downloadCsv(artifact: CopilotArtifact, settings?: ExportLocale):
 
 export async function downloadXlsx(artifact: CopilotArtifact, settings?: ExportLocale): Promise<void> {
   const translate = settings?.t ?? t;
-  const data = exportableTable(artifact, translate);
+  const data = exportableTable(artifact, translate, settings?.locale);
   if (!data) return;
   const ExcelJS = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
@@ -103,7 +103,7 @@ export function downloadMarkdown(artifact: CopilotArtifact, settings?: ExportLoc
           `# ${artifact.title}`,
           ...artifact.blocks.flatMap(block => {
             if (block.kind === 'text') return [block.content];
-            const { table } = block;
+            const table = withPeriodLabels(block.table, settings?.locale);
             const code = toGuardedCsv(table.columns, table.rows, csvSeparator(settings?.locale)).replace(
               /```/g,
               '` ` `'

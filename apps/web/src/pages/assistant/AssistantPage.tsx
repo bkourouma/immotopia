@@ -456,6 +456,22 @@ const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; narrow: bool
             }
           : undefined
       }
+      onShowMore={
+        conversationId && !streaming && !loadingHistory && !archivedThread && (!activeId || activeId === conversationId)
+          ? (artifact, from) => {
+              // Même effet que l'écrire, sans toucher au brouillon ni aux fichiers en attente.
+              const text = t('Affiche la suite de « {{title}} » à partir de la ligne {{from}}.', {
+                title: artifact.title,
+                from
+              });
+              setExpanded(false);
+              setDrawerOpen(false);
+              void chat.send(text, launchContext.current ?? context, deep).finally(() => {
+                setHistoryRefresh(value => value + 1);
+              });
+            }
+          : undefined
+      }
       onRefresh={
         conversationId && !streaming && chat.replaceArtifact
           ? async (artifactId, expectedVersion = 1) => {

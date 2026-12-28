@@ -6,6 +6,7 @@ import { BadRequestError } from '../../../middleware/error-middleware';
 import { readAssistantSql } from '../assistant-sql-reader';
 import type { AnalysisTable, ArtifactCell, CopilotToolContext, CopilotToolDefinition } from '../contracts';
 import { compileDataQuery } from '../data-layer/query';
+import { withColumnLabels } from '../data-layer/query/refusal';
 import { SEARCHED_CHARS } from '../data-layer/query/conditions';
 import {
   QUERY_CUT_KEY,
@@ -15,7 +16,7 @@ import {
   type CompiledColumn,
   type CompiledDataQuery
 } from '../data-layer/query/types';
-import { dataRegistry, readableEntities } from '../data-layer/registry';
+import { dataRegistry, readableEntities, type DataAccess } from '../data-layer/registry';
 import type { DataEntity } from '../data-layer/types';
 import { refreshOwnerAccounts } from '../owner-sync';
 import { DATA_PERMISSIONS, describer } from './describe-data';
@@ -120,6 +121,16 @@ function addLinks(
   });
 }
 
+/** Refus du compilateur : le nom technique garde sa forme exacte, son libellé français l'accompagne. */
+function compileWithLabels(sql: string, access: DataAccess): CompiledDataQuery {
+  try {
+    return compileDataQuery(sql, { access });
+  } catch (error) {
+    if (!(error instanceof BadRequestError)) throw error;
+    throw new BadRequestError(withColumnLabels(error.message, sql, access, dataRegistry));
+  }
+}
+
 /** Totaux de tout le résultat, une entrée par devise. */
 function readSummary(compiled: CompiledDataQuery, result: readonly Record<string, unknown>[]) {
   return result.map(row => ({
@@ -145,6 +156,8 @@ async function readQuery(ctx: CopilotToolContext, sql: Prisma.Sql): Promise<Reco
     return await read(sql);
   } catch (error) {
     if (ctx.signal.aborted) throw error;
+    // La requête n'est jamais partie : la dire « trop lourde » serait faux.
+    if (error instanceof Error && error.name === 'AssistantReaderNotReadyError') throw error;
     const answers = await read(Prisma.sql`SELECT 1 AS "ok"`).then(
       () => true,
       () => false
@@ -207,7 +220,7 @@ export const queryDataTool: CopilotToolDefinition<typeof inputSchema> = {
     const { resolveDataAccess } = await import('../access-scope');
     const access = await resolveDataAccess(ctx.tenantId, ctx.permissions);
     // Les droits sur chaque vue citée sont vérifiés par le compilateur : un refus remonte tel quel.
-    const compiled = compileDataQuery(input.sql, { access });
+    const compiled = compileWithLabels(input.sql, access);
     const needsSync = compiled.views.some(view => view.freshness === 'OWNER_ACCOUNTS');
     const warning = needsSync ? await refreshOwnerAccounts(ctx) : undefined;
 
@@ -225,6 +238,7 @@ export const queryDataTool: CopilotToolDefinition<typeof inputSchema> = {
       key: column.key,
       label: t(column.label),
       type: COLUMN_TYPES[column.type],
+      ...(column.period ? { period: column.period } : {}),
       ...(column.totals ? { totals: column.totals } : {})
     }));
     const rows: AnalysisTable['rows'] = source.map(row =>

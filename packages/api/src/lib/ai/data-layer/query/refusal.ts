@@ -68,3 +68,18 @@ export function readableView(name: string, access: DataAccess, registry: DataReg
     t('Vue « {{view}} » inconnue ou non autorisée. Vues disponibles : {{views}}.', { view: shown(name), views })
   );
 }
+
+/**
+ * Nom de colonne cité entre guillemets : son libellé français l'accompagne, pour la personne qui lit ; le nom exact
+ * reste, pour que le modèle se corrige. Seules comptent les vues lisibles nommées dans la requête.
+ */
+export function withColumnLabels(message: string, source: string, access: DataAccess, registry: DataRegistry): string {
+  const words = new Set(source.toLowerCase().match(/[a-z_][a-z0-9_]*/g));
+  const columns = registry.entities
+    .filter(entity => words.has(entity.name) && canReadEntity(entity, access))
+    .flatMap(entity => entity.columns);
+  return message.replace(/(?:«\s*|“|")([a-z][a-z0-9_]*)(?:\s*»|”|")/g, (quoted, name: string) => {
+    const label = columns.find(column => column.name === name)?.label;
+    return label && label !== name ? `${quoted} (${t(label)})` : quoted;
+  });
+}

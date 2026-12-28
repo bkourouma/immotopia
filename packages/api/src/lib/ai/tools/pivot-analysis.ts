@@ -6,6 +6,7 @@ import { NotFoundError } from '../../../middleware/error-middleware';
 import type { AnalysisTable, ArtifactCell, CopilotToolDefinition } from '../contracts';
 import { refusedTotal } from './column-totals';
 import { assertToolPermission, outcome } from './tool-utils';
+import { calendarLabel } from '../calendar-label';
 
 const key = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/);
 const operations = ['sum', 'average', 'min', 'max', 'count'] as const;
@@ -272,7 +273,9 @@ export const pivotAnalysisTool: CopilotToolDefinition<typeof pivotInputSchema> =
           let outputKey = `pivot_${suffix}`;
           // Les clés de dimension appartiennent au jeu et peuvent être choisies dans un fichier importé.
           while (input.rows.includes(outputKey)) outputKey += '_';
-          const prefix = cells.map(value => value ?? t('Non renseigné'));
+          const prefix = cells.map((value, position) =>
+            calendarLabel(value ?? t('Non renseigné'), byKey.get(input.columns[position])?.period)
+          );
           const unit =
             !dimensions.includes('currency') && onlyCurrency && column.type === 'currency' && operation !== 'count'
               ? ` (${onlyCurrency})`
@@ -311,8 +314,8 @@ export const pivotAnalysisTool: CopilotToolDefinition<typeof pivotInputSchema> =
       title: input.title,
       columns: [
         ...input.rows.map(name => {
-          const { key, label, type, totals } = byKey.get(name)!;
-          return { key, label, type, ...(totals ? { totals } : {}) };
+          const { key, label, type, period, totals } = byKey.get(name)!;
+          return { key, label, type, ...(period ? { period } : {}), ...(totals ? { totals } : {}) };
         }),
         ...outputColumns.map(item => item.column)
       ],

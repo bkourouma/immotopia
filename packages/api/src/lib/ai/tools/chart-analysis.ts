@@ -18,6 +18,7 @@ import { chartScene } from '../artifact-chart-scene';
 import { rankChart } from '../chart-ranking';
 import { refusedTotal } from './column-totals';
 import { assertToolPermission, outcome } from './tool-utils';
+import { calendarLabel } from '../calendar-label';
 
 const key = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/);
 const aggregationSchema = z.enum(['sum', 'average']);
@@ -71,6 +72,9 @@ const numeric = (column: AnalysisTable['columns'][number] | undefined) =>
 
 function publish(input: ChartInput, source: AnalysisTable, { rule, ...parts }: ChartParts) {
   const id = randomUUID();
+  const periodOf = (key: string | undefined) => source.columns.find(column => column.key === key)?.period;
+  const xPeriod = periodOf(input.dimension);
+  const groupPeriod = periodOf(input.seriesBy);
   return outcome(
     { artifactId: id, sourceId: source.id, ...(parts.notices?.length ? { notices: parts.notices } : {}) },
     {
@@ -81,6 +85,8 @@ function publish(input: ChartInput, source: AnalysisTable, { rule, ...parts }: C
         title: input.title,
         chartType: input.chartType,
         ...parts,
+        ...(xPeriod ? { xPeriod } : {}),
+        ...(groupPeriod && parts.groupKey ? { groupPeriod } : {}),
         provenance:
           source.provenance && rule
             ? { ...source.provenance, rules: [...source.provenance.rules, rule] }
@@ -267,7 +273,15 @@ function plotScene(
       ...(entry.group !== undefined ? { group: entry.group } : {}),
       value0: entry.value
     })),
-    scene: chartScene(type, matrix),
+    // Les libellés dessinés sont en clair ; les données gardent la date, qui les trie.
+    scene: chartScene(
+      type,
+      matrix.map(entry => ({
+        ...entry,
+        category: calendarLabel(entry.category, dimension.period),
+        ...(entry.group !== undefined ? { group: calendarLabel(entry.group, group?.period) } : {})
+      }))
+    ),
     ...(ranked.notices.length ? { notices: ranked.notices } : {}),
     rule:
       type === 'heatmap'
