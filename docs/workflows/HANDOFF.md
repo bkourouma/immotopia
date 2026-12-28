@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Fiche d'agence : excès de données — `fix/tenant-detail-exces-donnees` (2026-12-28)
+
+**Fait** — `GET /api/tenants/:tenantId` rendait à tout collaborateur l'abonnement, les factures (brouillons compris) et les collaborateurs. Nouveau `getTenantForCollaborator` (`select` explicite) : collaborateurs avec `USERS_VIEW`, abonnement et factures PLATFORM émises avec `TENANT_SETTINGS_VIEW`, bloc absent sinon. Super-admin inchangé (`getTenantById`). L'assistant ImmoCopilot appelle cette route (catalogue `call_read`) : il hérite du correctif. Classeur des fonctionnalités mis à jour.
+
+**Reste** — relecture et fusion de la PR ; rien déployé. Défauts préexistants non corrigés ici : `PATCH /api/tenants/:tenantId` renvoie `documentSignaturePath` / `documentStampPath` ; `GET /api/tenants/:tenantId/clients` ouvert à tout collaborateur, `details` compris ; `TENANT_AGENT` a `TENANT_SETTINGS_VIEW`, donc voit les factures ; `GET /api/admin/tenants/:tenantId` rend les factures sans `PLATFORM_INVOICES_VIEW`.
+
+**Pièges** — `node_modules` du checkout principal périmé (zod 3) : `npm ci` dans le worktree. `fake-prisma` n'applique pas les filtres `where` imbriqués dans un `select`.
+
 ## Deux fichiers de tests web instables — `fix/tests-web-instables` (2026-12-26)
 
 **Fait** — Contrôle du stock : « Cette alerte est introuvable. » s'affichait pendant que le filtre « Toutes » chargeait encore (`keepPreviousData`), corrigé dans `StockControle.tsx` avec un test. Navigation particulier : deux `vi.mock` du même module, doublon retiré. PR #304 fusionnée (`04da5635`), staging déployé le 2026-12-26 (run `51987071809`, succès, accueil 200), production non. Correctif non revérifié à l'écran.
