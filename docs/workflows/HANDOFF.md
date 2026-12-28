@@ -21,9 +21,25 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Fait** — La règle du 16/12 (P5 de `docs/recette/patrimoine/ANOMALIES.md`, spec 023 FR-005) comptait les prêts `ACTIVE` et `DEFAULTED` dans le calcul, mais quatre chargements ne lisaient que `ACTIVE` : valeur nette et historique, dette restante par actif, détail des dettes de l'export, projection. Tous passent par `OUTSTANDING_LOAN_STATUSES` (`lib/patrimoine/assets/net-worth.ts`). La simulation propose aussi de rembourser une dette en défaut. Aide intégrée (fr/en/ar) et textes de l'assistant corrigés : ils disaient l'inverse. Aucune migration.
 
-**Reste** — PR à relire, non fusionnée, rien déployé, pas de recette navigateur, relecture de l'arabe. Classeur des fonctionnalités : quatre cellules corrigées ; plusieurs branches ouvertes (#307, #308, #309, assistant) le modifient aussi, conflit binaire à prévoir (reprendre la base, réappliquer, `wiki:export`). Volontairement inchangés, faute de règle dans la spec : plan de trésorerie, rendement et ratios (R6), portail propriétaire, accès tiers, alerte d'échéance. Défauts voisins à traiter à part : un bien dont le seul prêt est en défaut se supprime sans blocage (`property-service.ts`), et le dossier PDF d'un bien omet ce prêt (`export/pdf.ts`).
+**Reste** — PR à relire, non fusionnée, rien déployé, pas de recette navigateur, relecture de l'arabe. Classeur des fonctionnalités : quatre cellules corrigées ; d'autres branches ouvertes le modifient aussi, conflit binaire à prévoir (reprendre la base, réappliquer, `wiki:export`). Volontairement inchangés, faute de règle dans la spec : plan de trésorerie, rendement et ratios (R6), portail propriétaire, accès tiers, alerte d'échéance. Défauts voisins à traiter à part : un bien dont le seul prêt est en défaut se supprime sans blocage (`property-service.ts`), et le dossier PDF d'un bien omet ce prêt (`export/pdf.ts`).
 
 **Pièges** — Un test du calcul pur ne voit pas un filtre trop étroit dans le `where` : tester par le service.
+
+## Compte du locataire contre-passé à la suppression du bail — `fix/suppression-bail-compte-locataire` (2026-12-28)
+
+**Fait** — Anomalie confirmée par un test : `deleteLease` supprimait un bail à échéance facturée et impayée en laissant le locataire débiteur (et le 411 / 7083 / 7088 de la gestion directe). `contrePasserEcheancesDuBailTx` (`rental-installment-service.ts`), commune à `deleteLease` et `deleteAllInstallments`, contre-passe loyer, révisions, pénalités et part des associés dans la transaction, avant la suppression. Aucune migration. Branche empilée sur `fix/ventilation-associes-resiliation` (PR #309).
+
+**Reste** — Fusionner #309 d'abord, puis cette PR (par l'utilisateur) ; rien n'est déployé. Baux déjà supprimés non corrigés : requête de constat en lecture seule dans la PR, jamais jouée. Non vérifié sur PostgreSQL ni à l'écran.
+
+**Pièges** — La contre-passation doit précéder la suppression du bail : `syncDirectRenterMovementEntryTx` relit le bail, et le mouvement le référence. Frais de rejet de prélèvement : la ligne de remise (`onDelete: Restrict`) empêche déjà de supprimer le bail, qui répond 409. `orch/2026-12-14-fin-de-bail` n'ajoute que `assertLeaseWritable` en tête des deux fonctions.
+
+## Part des associés contre-passée avec l'échéance — `fix/ventilation-associes-resiliation` (2026-12-28)
+
+**Fait** — Anomalie confirmée : un loyer ventilé entre associés puis annulé (résiliation), recalculé (révision, fiche du bail, prorata, renouvellement) ou supprimé (échéances, bail) laissait l'agence débitrice des associés. `finance/partnerships.ts` : `reversePartnerDistributionsTx` (contre-écriture `VOID`) et `adjustPartnerDistributionsTx` (écart `ADJUSTMENT`, pièce `<ventilation>:<motif>`), appelées dans la transaction de chaque geste. Relevé d'associé : une contre-écriture n'est plus comptée « déjà reversé ». Retrait d'un associé refusé si son compte n'est pas soldé. Aucune migration.
+
+**Reste** — PR à fusionner par l'utilisateur, rien n'est déployé. Données existantes non corrigées : requête de constat en lecture seule dans la PR, à jouer par l'utilisateur. Hypothèse à valider : une part déjà versée devient un trop-perçu (solde négatif), imputé sur les parts suivantes. Défauts voisins non traités : une échéance émise hors campagne (passage quotidien en retard, paiement) n'est jamais ventilée ; `deleteLease` ne contre-passe pas le compte du locataire.
+
+**Pièges** — Les ventilations partent en cascade avec les échéances : contre-passer AVANT de supprimer. La branche `orch/2026-12-14-fin-de-bail` modifie les mêmes services : ses tests qui simulent Prisma devront déclarer `partnershipDistribution.findMany`. Disque C: plein le 28/12 (`ENOSPC` dans Jest) : `--cacheDirectory` vers D:.
 
 ## Deux fichiers de tests web instables — `fix/tests-web-instables` (2026-12-26)
 
