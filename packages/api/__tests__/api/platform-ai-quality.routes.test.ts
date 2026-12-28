@@ -1,6 +1,6 @@
 /**
  * `GET /api/platform/ai-settings/quality` : super-admin seulement, des compteurs, jamais de texte.
- * Le SQL lui-même est vérifié sur une vraie base ; ici Prisma est simulé.
+ * Prisma est simulé.
  */
 import express from 'express';
 import request from 'supertest';
@@ -160,13 +160,45 @@ it('prend par défaut les 30 derniers jours UTC et borne les avis sur la même p
   expect(mockPrisma.tenant.findMany).not.toHaveBeenCalled();
 });
 
-it('signale une lecture tronquée quand le plafond est atteint', async () => {
-  data([{ tenantId: 't-a', date: '2026-11-01', category: 'answered', turns: 5 }]);
+it('lit une ligne de plus que le plafond et ne signale qu’une vraie coupe', async () => {
   const query = { from: '2026-11-01', to: '2026-11-01' };
+  const turn = { tenantId: 't-a', date: '2026-11-01', category: 'answered', turns: 5, cut: false };
+  data([turn], [{ tool: 'call_read', calls: 5, failed: 0, denied: 0, cut: false }]);
+  expect((await assistantQualityReport(query, 5)).truncated).toBe(false);
+  // Valeurs liées de la requête des tours : la borne de lecture est le plafond + 1.
+  expect(mockPrisma.$queryRaw.mock.calls[0].slice(1)).toContain(6);
+
+  // La ligne en trop forme son propre groupe : coupe signalée, ni jour ni agence en plus.
+  data([turn, { tenantId: 't-b', date: '2026-11-01', category: 'error', turns: 0, cut: true }]);
+  const report = await assistantQualityReport(query, 5);
+  expect([report.truncated, report.totals.turns, report.agenciesTotal]).toEqual([true, 5, 1]);
+
+  data([], [{ tool: 'call_read', calls: 5, failed: 0, denied: 0, cut: true }]);
   expect((await assistantQualityReport(query, 5)).truncated).toBe(true);
-  expect((await assistantQualityReport(query, 6)).truncated).toBe(false);
-  data([], [{ tool: 'call_read', calls: 5, failed: 0, denied: 0 }]);
-  expect((await assistantQualityReport(query, 5)).truncated).toBe(true);
+});
+
+it('signale la coupe des listes et garde les agences sans tour en dernier', async () => {
+  const turns = Array.from({ length: 100 }, (_, index) => ({
+    tenantId: `t-${index}`,
+    date: '2026-11-01',
+    category: 'answered',
+    turns: 1,
+    cut: false
+  }));
+  const tools = Array.from({ length: 23 }, (_, index) => ({
+    tool: `outil_${index}`,
+    calls: 1,
+    failed: 1,
+    denied: 0,
+    cut: false
+  }));
+  data(turns, tools, [{ tenantId: 'a-avis-seuls', helpful: true, _count: { _all: 9 } }]);
+
+  const report = await assistantQualityReport({ from: '2026-11-01', to: '2026-11-01' });
+
+  expect([report.agencies.length, report.agenciesTotal]).toEqual([100, 101]);
+  expect(report.agencies.map(agency => agency.tenantId)).not.toContain('a-avis-seuls');
+  expect([report.tools.length, report.toolsTotal]).toEqual([20, 23]);
 });
 
 it('accepte 92 jours inclus', async () => {
@@ -180,6 +212,8 @@ it.each([
   ['from=2026-12-02&to=2026-12-01', 'La période demandée est invalide.'],
   ['from=2026-02-30', undefined],
   ['to=0000-01-01', undefined],
+  ['to=9999-12-31', undefined],
+  ['from=9999-12-31&to=9999-12-31', undefined],
   ['tenantId=x', undefined]
 ])('400 pour %s, sans lecture', async (query, message) => {
   const response = await request(app).get(`${url}?${query}`);

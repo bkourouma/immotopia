@@ -49,6 +49,9 @@ export interface AssistantQualityReport {
   daily: QualityDay[];
   agencies: QualityAgency[];
   tools: QualityTool[];
+  /** Nombres avant coupe des listes `agencies` et `tools`. */
+  agenciesTotal: number;
+  toolsTotal: number;
   feedback: { helpful: number; unhelpful: number };
 }
 

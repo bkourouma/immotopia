@@ -12,11 +12,11 @@ import { prisma } from '../../utils/database';
  * ni extrait.
  */
 
-/** Une date inexploitable par PostgreSQL (an 0000) est refusée à la validation. */
+/** Bornes exploitables : ni l'an 0000 (PostgreSQL), ni un lendemain en l'an 10000 (Prisma). */
 const day = z
   .string()
   .date()
-  .refine(value => value >= '1970-01-01');
+  .refine(value => value >= '1970-01-01' && value <= '9999-12-30');
 
 export const qualityReportQuery = z.object({ from: day.optional(), to: day.optional() }).strict();
 
@@ -67,38 +67,48 @@ export async function assistantQualityReport(
   // `created_at` est un timestamp sans fuseau en UTC : bornes en dates, indépendantes de la session.
   const period = Prisma.sql`created_at >= ${from}::date AND created_at < ${to}::date + 1`;
 
+  // Une ligne de plus que le plafond est lue : elle n'est pas comptée, elle dit qu'il y a eu coupe.
   const [turnRows, toolRows, feedbackRows] = await Promise.all([
-    prisma.$queryRaw<Array<{ tenantId: string | null; date: string; category: Category; turns: number }>>`
-      WITH bounded AS (
+    prisma.$queryRaw<Array<{ tenantId: string | null; date: string; category: Category; turns: number; cut: boolean }>>`
+      WITH scanned AS (
         SELECT tenant_id, created_at, payload->>'category' AS category
         FROM audit_logs
         WHERE action_key = 'AI_CHAT_TURN' AND ${period}
         ORDER BY created_at DESC
-        LIMIT ${rowCap}
+        LIMIT ${rowCap + 1}
+      ), ranked AS (
+        SELECT *, ROW_NUMBER() OVER (ORDER BY created_at DESC) AS rank FROM scanned
       )
       SELECT tenant_id AS "tenantId",
              to_char(created_at, 'YYYY-MM-DD') AS date,
              CASE WHEN category IN (${Prisma.join([...categoryKeys])}) THEN category ELSE 'unclassified' END AS category,
-             COUNT(*)::int AS turns
-      FROM bounded
+             COUNT(*) FILTER (WHERE rank <= ${rowCap})::int AS turns,
+             BOOL_OR(rank > ${rowCap}) AS cut
+      FROM ranked
       GROUP BY 1, 2, 3`,
     // Un nom hors registre est du texte produit par le modèle : il est effacé dès la base.
-    prisma.$queryRaw<Array<{ tool: string | null; calls: number; failed: number; denied: number }>>`
-      WITH bounded AS (
+    prisma.$queryRaw<Array<{ tool: string | null; calls: number; failed: number; denied: number; cut: boolean }>>`
+      WITH scanned AS (
         SELECT action_key,
+               created_at,
                payload->>'tool' AS tool,
                payload->>'status' AS status,
                payload->>'reason' AS reason
         FROM audit_logs
         WHERE action_key IN ('AI_TOOL_CALLED', 'AI_TOOL_DENIED') AND ${period}
         ORDER BY created_at DESC
-        LIMIT ${rowCap}
+        LIMIT ${rowCap + 1}
+      ), ranked AS (
+        SELECT *, ROW_NUMBER() OVER (ORDER BY created_at DESC) AS rank FROM scanned
       )
       SELECT CASE WHEN reason IS DISTINCT FROM 'UNKNOWN_TOOL' AND tool ~ ${toolName.source} THEN tool END AS tool,
-             COUNT(*)::int AS calls,
-             COUNT(*) FILTER (WHERE action_key = 'AI_TOOL_CALLED' AND status IS DISTINCT FROM 'ok')::int AS failed,
-             COUNT(*) FILTER (WHERE action_key = 'AI_TOOL_DENIED')::int AS denied
-      FROM bounded
+             COUNT(*) FILTER (WHERE rank <= ${rowCap})::int AS calls,
+             COUNT(*) FILTER (
+               WHERE rank <= ${rowCap} AND action_key = 'AI_TOOL_CALLED' AND status IS DISTINCT FROM 'ok'
+             )::int AS failed,
+             COUNT(*) FILTER (WHERE rank <= ${rowCap} AND action_key = 'AI_TOOL_DENIED')::int AS denied,
+             BOOL_OR(rank > ${rowCap}) AS cut
+      FROM ranked
       GROUP BY 1`,
     prisma.assistantResponseFeedback.groupBy({
       by: ['tenantId', 'helpful'],
@@ -125,6 +135,8 @@ export async function assistantQualityReport(
   };
 
   for (const row of turnRows) {
+    // Groupe fait de la seule ligne au-delà du plafond.
+    if (!row.turns) continue;
     add(totals, row.category, row.turns);
     const dayCounts = daily.get(row.date);
     if (dayCounts) add(dayCounts, row.category, row.turns);
@@ -138,9 +150,11 @@ export async function assistantQualityReport(
     agencyOf(row.tenantId)[key] += row._count._all;
   }
 
+  // Tri par tours : une agence qui n'a que des avis (0 tour) vient après toutes les autres.
   const listed = [...agencies.values()]
     .sort((a, b) => b.turns - a.turns || a.tenantId.localeCompare(b.tenantId))
     .slice(0, maxAgencies);
+  const flagged = toolRows.filter(row => row.failed + row.denied > 0);
   const tenants = listed.length
     ? await prisma.tenant.findMany({
         where: { id: { in: listed.map(agency => agency.tenantId) } },
@@ -149,13 +163,10 @@ export async function assistantQualityReport(
     : [];
   const names = new Map(tenants.map(tenant => [tenant.id, tenant.name]));
 
-  // Les groupes couvrent toutes les lignes lues : leur somme dit si le plafond est atteint.
-  const toolRowsRead = toolRows.reduce((sum, row) => sum + row.calls, 0);
-
   return {
     from,
     to,
-    truncated: totals.turns >= rowCap || toolRowsRead >= rowCap,
+    truncated: turnRows.some(row => row.cut) || toolRows.some(row => row.cut),
     totals,
     daily: [...daily.values()],
     agencies: listed.map(({ tenantId, turns, categories, helpful, unhelpful }) => ({
@@ -166,8 +177,10 @@ export async function assistantQualityReport(
       helpful,
       unhelpful
     })),
-    tools: toolRows
-      .filter(row => row.failed + row.denied > 0)
+    // Totaux avant coupe des listes : l'écran dit quand il n'en montre qu'une partie.
+    agenciesTotal: agencies.size,
+    toolsTotal: flagged.length,
+    tools: flagged
       .sort(
         (a, b) =>
           b.failed + b.denied - (a.failed + a.denied) || b.calls - a.calls || (a.tool ?? '').localeCompare(b.tool ?? '')
