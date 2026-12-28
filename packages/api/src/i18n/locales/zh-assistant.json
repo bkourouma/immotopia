@@ -2540,5 +2540,7 @@
   "Prévu": "计划中",
   "Coût estimé": "预计成本",
   "Date d’achèvement": "完工日期",
-  "Capitalisé": "已资本化"
+  "Capitalisé": "已资本化",
+  "« {{column}} » ne s’additionne pas : c’est un taux, une moyenne ou un prix unitaire. Demander la moyenne, le minimum, le maximum ou un nombre ; pour un total, partir d’une colonne de montant ou de quantité.": "“{{column}}”不能求和：它是比率、平均值或单价。请查询平均值、最小值、最大值或数量；如需合计，请使用金额或数量列。",
+  "« {{column}} » ne s’additionne pas et n’a pas de moyenne : solde, état à une date ou valeur répétée sur plusieurs lignes. Demander le minimum, le maximum ou un nombre, afficher une ligne par valeur, ou calculer le total avec query_data.": "“{{column}}”不能求和，也没有平均值：它是余额、某一日期的状态或在多行中重复的值。请查询最小值、最大值或数量，按每个值显示一行，或使用 query_data 计算合计。"
 }

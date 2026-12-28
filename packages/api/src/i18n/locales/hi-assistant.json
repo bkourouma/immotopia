@@ -2540,5 +2540,7 @@
   "Prévu": "नियोजित",
   "Coût estimé": "अनुमानित लागत",
   "Date d’achèvement": "पूर्णता तारीख",
-  "Capitalisé": "पूँजीकृत"
+  "Capitalisé": "पूँजीकृत",
+  "« {{column}} » ne s’additionne pas : c’est un taux, une moyenne ou un prix unitaire. Demander la moyenne, le minimum, le maximum ou un nombre ; pour un total, partir d’une colonne de montant ou de quantité.": "« {{column}} » को नहीं जोड़ा जाता: यह दर, औसत या इकाई मूल्य है। औसत, न्यूनतम, अधिकतम या गिनती माँगें; योग के लिए राशि या मात्रा के कॉलम से शुरू करें।",
+  "« {{column}} » ne s’additionne pas et n’a pas de moyenne : solde, état à une date ou valeur répétée sur plusieurs lignes. Demander le minimum, le maximum ou un nombre, afficher une ligne par valeur, ou calculer le total avec query_data.": "« {{column}} » को न जोड़ा जाता है, न उसका औसत होता है: यह शेष, किसी तारीख की स्थिति या कई पंक्तियों में दोहराया गया मान है। न्यूनतम, अधिकतम या गिनती माँगें, प्रत्येक मान के लिए एक पंक्ति दिखाएँ, या query_data से योग निकालें।"
 }

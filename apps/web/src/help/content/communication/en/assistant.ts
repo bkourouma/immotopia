@@ -33,7 +33,8 @@ const entries: HelpEntry[] = [
     consequences: [
       'Asking a question changes nothing.',
       'When the assistant proposes to create or change something, a card shows you the changes. Nothing is saved until you click "Approve and run". The assistant deletes nothing.',
-      'Leaving the page stops the answer in progress. Conversations are kept in your private history.'
+      'Leaving the page stops the answer in progress. Conversations are kept in your private history.',
+      "If your rights or your agency's modules are reduced, the conversations that used them are no longer offered in the history."
     ],
     faq: [
       {
@@ -138,7 +139,11 @@ const entries: HelpEntry[] = [
       notes: [
         'If there are several results, the "Displayed result" list lets you switch between them; the last one received is shown by default.',
         'A table that is too long is cut: the message "Result truncated: only the first rows are shown" says so.',
-        'Export limits: Excel and CSV, 1,000 rows at most; PDF, 100 pages at most. Beyond that, the content is cut or the export refused: add filters.'
+        'Export limits: Excel and CSV, 1,000 rows at most; PDF, 100 pages at most. A PDF or PowerPoint may show only the first rows, and says so. Beyond the limits, the content is cut or the export refused: add filters.',
+        'Not everything can be added up: a balance, a rate, an average or a unit price has no correct total. The assistant then refuses that total, including in a pivot table or a chart, and suggests another calculation.',
+        'A pivot table, a chart or indicators are not calculated from a cut result: add filters first.',
+        'In answers to your free-form questions, texts longer than 200 characters are cut, and the result says so.',
+        "If the owners' accounts could not be updated in time, the result says so: check the amounts on the screen concerned."
       ]
     },
     steps: [

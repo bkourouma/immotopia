@@ -2082,7 +2082,8 @@ Rien de ceci n'a été exécuté sur un serveur. Dans l'ordre, sur chaque pile :
 
 3. **Mot de passe du rôle, première fois seulement** : `\password immotopia_assistant_reader`
    dans psql, puis `AI_ASSISTANT_SQL_URL` dans le fichier de secrets de la pile (« Modifier une
-   variable d'environnement »). Tant que la lecture n'est pas voulue, laisser la variable absente.
+   variable d'environnement »), puis redémarrer l'API. Tant que la lecture n'est pas voulue,
+   laisser la variable absente.
 
 **Serveur où `AI_ASSISTANT_SQL_URL` existe déjà** : dès que la migration est passée, et jusqu'au
 rejeu du script de provisionnement, les deux outils SQL actuels de l'assistant répondent 503.

@@ -33,7 +33,8 @@ const entries: HelpEntry[] = [
     consequences: [
       'Poser une question ne modifie rien.',
       "Quand l'assistant propose de créer ou de modifier quelque chose, une carte vous montre les changements. Rien n'est enregistré avant que vous cliquiez sur « Approuver et exécuter ». L'assistant ne supprime rien.",
-      'Quitter la page arrête la réponse en cours. Les conversations sont gardées dans votre historique privé.'
+      'Quitter la page arrête la réponse en cours. Les conversations sont gardées dans votre historique privé.',
+      "Si vos droits ou les modules de votre agence sont réduits, les conversations qui les utilisaient ne sont plus proposées dans l'historique."
     ],
     faq: [
       {
@@ -138,7 +139,11 @@ const entries: HelpEntry[] = [
       notes: [
         "S'il y a plusieurs résultats, la liste « Résultat affiché » permet de passer de l'un à l'autre ; le dernier reçu est affiché par défaut.",
         "Un tableau trop long est coupé : le message « Résultat tronqué : seules les premières lignes sont affichées » l'indique.",
-        "Limites des exports : Excel et CSV, 1 000 lignes au plus ; PDF, 100 pages au plus. Au-delà, le contenu est coupé ou l'export refusé : ajoutez des filtres."
+        "Limites des exports : Excel et CSV, 1 000 lignes au plus ; PDF, 100 pages au plus. Un PDF ou un PowerPoint peut ne montrer que les premières lignes, et le dit. Au-delà des limites, le contenu est coupé ou l'export refusé : ajoutez des filtres.",
+        "Tout ne s'additionne pas : un solde, un taux, une moyenne ou un prix unitaire n'a pas de total juste. L'assistant refuse alors ce total, y compris dans un tableau croisé ou un graphique, et propose un autre calcul.",
+        "Un tableau croisé, un graphique ou des indicateurs ne se calculent pas sur un résultat coupé : ajoutez d'abord des filtres.",
+        'Dans les réponses à vos questions libres, les textes de plus de 200 caractères sont coupés, et le résultat le signale.',
+        "Si les comptes des propriétaires n'ont pas pu être mis à jour à temps, le résultat l'indique : vérifiez alors les montants dans l'écran concerné."
       ]
     },
     steps: [
