@@ -138,7 +138,6 @@ describe('list_capabilities', () => {
     const { modelResult } = await list({ query: 'finance' });
     const items = modelResult.items as Array<{
       id: string;
-      path: string;
       module: string;
       summary: string;
       pathParams: string[];
@@ -148,7 +147,7 @@ describe('list_capabilities', () => {
     expect(modelResult.truncated).toBe(true);
     for (const item of items) {
       expect(item.id.startsWith('GET ')).toBe(true);
-      expect(item.path).toContain('/api/tenants/:tenantId');
+      expect(item.id).toContain(' /api/tenants/:tenantId');
       expect(item.pathParams).not.toContain('tenantId');
       expect(typeof item.module).toBe('string');
       expect(typeof item.summary).toBe('string');
@@ -191,7 +190,8 @@ describe('list_capabilities', () => {
     );
     expect(JSON.stringify(withPerm.modelResult)).toContain(guarded.id);
     const openResult = await list(
-      { module: open.module, query: open.path.split('/').pop()! },
+      // La recherche ne porte pas sur les noms de paramètres de chemin : on interroge le résumé.
+      { module: open.module, query: open.summary },
       new Set(['PROPERTIES_VIEW'])
     );
     expect(JSON.stringify(openResult.modelResult)).toContain(open.id);
@@ -687,7 +687,8 @@ describe('invite système', () => {
 describe('list_capabilities — kind write', () => {
   const list = (input: unknown, permissions: Set<string> = ALL_CATALOG_PERMISSIONS) =>
     listCapabilitiesTool.execute(listCapabilitiesTool.inputSchema.parse(input), ctx({ permissions }));
-  type Item = { id: string; method: string; path: string };
+  type Item = { id: string };
+  const methodOf = (item: Item) => item.id.split(' ')[0];
   const itemsOf = (r: { modelResult: Record<string, unknown> }) => (r.modelResult.items ?? []) as Item[];
   const WRITE_QUERIES = ['contacts', 'tag', 'lease', 'finance', 'property', 'user', 'payment', 'task'];
 
@@ -698,8 +699,8 @@ describe('list_capabilities — kind write', () => {
         seen += 1;
         const entry = findCatalogEntry(item.id);
         expect(entry).toBeDefined();
-        expect(['POST', 'PUT', 'PATCH']).toContain(item.method);
-        expect(item.method).toBe(entry?.method);
+        expect(['POST', 'PUT', 'PATCH']).toContain(methodOf(item));
+        expect(methodOf(item)).toBe(entry?.method);
         expect(entry?.sensitive).toBe(false);
         expect(item.id.startsWith('GET ')).toBe(false);
         expect(item.id.startsWith('DELETE ')).toBe(false);
@@ -723,7 +724,7 @@ describe('list_capabilities — kind write', () => {
     for (const input of [{ query: 'contacts' }, { query: 'contacts', kind: 'read' }]) {
       const items = itemsOf(await list(input));
       expect(items.length).toBeGreaterThan(0);
-      for (const item of items) expect(item.method).toBe('GET');
+      for (const item of items) expect(methodOf(item)).toBe('GET');
     }
   });
 
