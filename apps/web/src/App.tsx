@@ -482,6 +482,7 @@ const Statistics = lazy(() =>
 );
 const assistantPages = () => import('./pages/assistant/assistant-pages');
 const AiSettingsPage = lazy(() => assistantPages().then(module => module.loadAiSettings()));
+const AiQualityPage = lazy(() => assistantPages().then(module => module.loadAiQuality()));
 const AuditLogs = lazy(() =>
   import(/* webpackChunkName: "admin" */ './pages/admin/AuditLogs').then(m => ({ default: m.AuditLogs }))
 );
@@ -1490,6 +1491,7 @@ function App() {
                           <Route path="/admin/audit" element={<AuditLogs />} />
                           <Route path="/admin/notifications" element={<PlatformNotificationJournalPage />} />
                           <Route path="/admin/ai-settings" element={<AiSettingsPage />} />
+                          <Route path="/admin/ai-quality" element={<AiQualityPage />} />
                           <Route path="/admin/help-feedback" element={<HelpFeedbackPage scope="platform" />} />
                           <Route path="/admin/roles-permissions" element={<RolesPermissions />} />
                         </Route>

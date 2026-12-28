@@ -36,6 +36,7 @@ export const routes: HelpRoute[] = [
   { pattern: '/admin/statistics', helpId: 'administration.pilotage.statistiques' },
   { pattern: '/admin/audit', helpId: 'administration.pilotage.audit' },
   { pattern: '/admin/ai-settings', helpId: 'administration.pilotage.ia' },
+  { pattern: '/admin/ai-quality', helpId: 'administration.pilotage.ia' },
   { pattern: '/admin/roles-permissions', helpId: 'administration.pilotage.roles' },
   { pattern: '/admin/help-feedback', helpId: 'administration.avis-aide' },
   { pattern: '/tenant/:tenantId/admin/help-feedback', helpId: 'administration.avis-aide' }

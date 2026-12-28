@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   exportAiUsageHandler,
+  getAiQualityHandler,
   getAiSettingsHandler,
   listAiModelsHandler,
   listAiUsageHandler,
@@ -32,6 +33,7 @@ router.put('/', edit, requireSuperAdmin, updateAiSettingsHandler);
 router.get('/models', view, requireSuperAdmin, listAiModelsHandler);
 router.post('/connection-test', edit, requireSuperAdmin, testAiConnectionHandler);
 router.get('/feedback', view, requireSuperAdmin, listAssistantFeedbackHandler);
+router.get('/quality', view, requireSuperAdmin, getAiQualityHandler);
 router.get('/usage', view, requireSuperAdmin, listAiUsageHandler);
 router.get('/usage/export', view, requireSuperAdmin, exportAiUsageHandler);
 
