@@ -29,7 +29,7 @@ export const ArtifactTable: React.FC<{ artifact: TableArtifact }> = ({ artifact 
         // `<bdi>` : en arabe, un texte latin ou un signe en début de cellule (« -5 Villa ») ne se retourne pas.
         render: (value: ArtifactCell, row: Row) => {
           const isText = !col.type || col.type === 'text';
-          const label = isText && typeof value === 'string' ? knownEnumLabel(value, t) : null;
+          const label = isText && typeof value === 'string' ? knownEnumLabel(value, t, col.key) : null;
           const href = col.linkKey ? artifactInternalLink(row[col.linkKey]) : undefined;
           const content = <bdi>{label ?? formatArtifactCell(value ?? null, col.type, locale)}</bdi>;
           return href ? <Link to={href}>{content}</Link> : content;

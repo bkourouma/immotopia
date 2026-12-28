@@ -471,7 +471,8 @@ const entries: HelpEntry[] = [
       notes: [
         "Un bandeau rappelle que les clés se renseignent dans la configuration du serveur, jamais dans cet écran. L'écran n'affiche aucune clé : il indique seulement « Clé configurée » ou « Clé manquante ».",
         "En bas : l'origine du réglage (« Base de données » une fois enregistré ici, sinon « Variables d'environnement ») et la dernière modification (nom de la personne, date).",
-        "Cet écran ne règle ni crédits, ni tarif, ni quota d'utilisation."
+        "Cet écran ne règle ni crédits, ni tarif, ni quota d'utilisation.",
+        "L'écran « Qualité de l'assistant » (menu « Administration ») montre où l'assistant ne répond pas."
       ]
     },
     steps: [
@@ -507,6 +508,10 @@ const entries: HelpEntry[] = [
       {
         q: "Où voir la consommation ou les crédits de l'assistant ?",
         a: "Pas dans cet écran : il ne gère ni crédits ni facturation de l'assistant."
+      },
+      {
+        q: 'Où voir les questions restées sans réponse ?',
+        a: "Dans « Qualité de l'assistant ». Il ne montre que des comptages : ni les questions ni les réponses."
       }
     ],
     permissions: {
@@ -516,7 +521,8 @@ const entries: HelpEntry[] = [
     related: [
       { label: 'Fournisseur', helpId: 'administration.pilotage.ia.fournisseur' },
       { label: 'Modèle', helpId: 'administration.pilotage.ia.modele' },
-      { label: 'Options Anthropic', helpId: 'administration.pilotage.ia.options-anthropic' }
+      { label: 'Options Anthropic', helpId: 'administration.pilotage.ia.options-anthropic' },
+      { label: "Qualité de l'assistant", helpId: 'administration.pilotage.ia.qualite' }
     ],
     keywords: [
       'ia',
@@ -529,6 +535,42 @@ const entries: HelpEntry[] = [
       'modèle',
       'clé'
     ]
+  },
+  {
+    id: 'administration.pilotage.ia.qualite',
+    kind: 'section',
+    title: "Qualité de l'assistant",
+    summary:
+      "Cet écran compte, pour toute la plateforme, les tours de conversation (une question et sa réponse) selon leur issue, par jour, par agence et par outil. Il montre où l'assistant ne répond pas, sans lire les conversations.",
+    purpose: "Repérer les agences et les outils pour lesquels l'assistant échoue, puis suivre l'effet des corrections.",
+    howToRead: {
+      notes: [
+        "Aucun texte de conversation n'est affiché : ni question, ni réponse, ni commentaire.",
+        'Période en UTC : les 30 derniers jours par défaut, 92 jours au plus.',
+        "« Sans réponse » réunit les réponses partielles, les échecs d'outil, les limites d'étapes atteintes, les refus et les erreurs. Les précisions demandées et les réponses interrompues sont comptées à part.",
+        "« Échec d'outil » : tous les outils appelés ont échoué. « Précision demandée » : la réponse se termine par une question sans afficher de résultat.",
+        '« % répondu » ne porte que sur les tours classés ; les tours antérieurs au classement sont « Non classés ».',
+        '« Par agence » liste au plus les 100 agences les plus actives ; « Par outil », au plus 20 outils ayant un échec ou un refus. Un avertissement signale une liste coupée ou un volume trop grand pour être compté en entier.'
+      ]
+    },
+    steps: [
+      { title: "Ouvrir l'écran", detail: "Menu « Administration », entrée « Qualité de l'assistant »." },
+      { title: 'Choisir la période', detail: 'Champ « Période (UTC) ».' },
+      {
+        title: 'Lire les compteurs puis le détail',
+        detail: 'Cartes du haut, courbe par jour, tableaux par agence et par outil.'
+      }
+    ],
+    consequences: ["Écran en lecture seule : rien n'est modifié."],
+    faq: [
+      {
+        q: 'Puis-je lire la question qui a échoué ?',
+        a: 'Non. Seuls des comptages sont affichés, pour la confidentialité des agences.'
+      }
+    ],
+    permissions: { roles: ['Super-administrateur de la plateforme'] },
+    related: [{ label: 'Assistant IA (ImmoCopilot)', helpId: 'administration.pilotage.ia' }],
+    keywords: ['qualité', 'sans réponse', 'assistant', 'immocopilot', 'échec', 'avis', 'suivi']
   },
   {
     id: 'administration.pilotage.ia.fournisseur',

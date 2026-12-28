@@ -1258,14 +1258,14 @@ consomme pas le budget commun.
 | `POST /ai/actions/reject`  | utilisateur et agence | 30 par minute (compteur propre, jetons invalides compris) |
 
 Une IA qui chaîne des écritures reste bornée : au plus 3 plans d'écriture par requête de chat (donc
-au plus 3 cartes d'accord à lire), 12 appels d'outils en mode standard ou 30 en mode approfondi, 20 requêtes de
+au plus 3 cartes d'accord à lire), 20 appels d'outils en mode standard ou 30 en mode approfondi, 20 requêtes de
 chat par minute, et chaque plan ne s'exécute que par une confirmation humaine, limitée à 10 par
 minute. L'appel loopback de la confirmation traverse en plus les limiteurs de la route appelée
 (IP de l'utilisateur transmise par `X-Forwarded-For`).
 
 Autres plafonds : 20 messages de 4 000 caractères et 24 000 au total par
-requête. Le mode standard limite les tours à `AI_MAX_TOOL_ROUNDS` (12 par défaut),
-et le mode approfondi à 30. `AI_REQUEST_TIMEOUT_MS` fixe le délai par appel standard.
+requête. Le mode standard limite les tours à `AI_MAX_TOOL_ROUNDS` (20 par défaut, 20 au plus)
+et les appels d'outils à 20 ; le mode approfondi à 30 et 30. `AI_REQUEST_TIMEOUT_MS` fixe le délai par appel standard.
 
 **Audit** (`AuditLog`, clés de `types/audit-types.ts`) : `AI_CHAT_TURN` (sans
 texte : fournisseur, issue, nombre de tours et d'outils ; son `entityId` est le
