@@ -169,6 +169,8 @@ describe('registre', () => {
         'reserved_sale_properties',
         'sale_commitments',
         'propose_follow_up',
+        'describe_data',
+        'query_data',
         'prepare_budget_alert',
         'prepare_lease_expiry_alert',
         'prepare_declaration_alert',
@@ -241,6 +243,7 @@ describe('registre', () => {
       'call_read',
       'chart_analysis',
       'compose_report',
+      'describe_data',
       'find_records',
       'list_capabilities',
       'list_property_documents',
@@ -249,6 +252,7 @@ describe('registre', () => {
       'plan_write',
       'property_portfolio',
       'propose_follow_up',
+      'query_data',
       'reserved_sale_properties',
       'search_properties',
       'show_artifact',
@@ -263,6 +267,7 @@ describe('registre', () => {
       'call_read',
       'chart_analysis',
       'compose_report',
+      'describe_data',
       'find_records',
       'list_capabilities',
       'list_contacts',
@@ -276,6 +281,7 @@ describe('registre', () => {
       'plan_write',
       'property_portfolio',
       'propose_follow_up',
+      'query_data',
       'search_properties',
       'show_artifact',
       'show_indicators'
@@ -285,7 +291,9 @@ describe('registre', () => {
 
   it('expose des spécifications neutres avec additionalProperties:false', () => {
     const specs = toLlmToolSpecs(toolsForUser(new Set(ALL_PERMS)));
-    expect(specs).toHaveLength(ALL_TOOLS.length);
+    // Les deux anciens outils SQL ne sont plus proposés au modèle quand query_data l'est.
+    expect(specs).toHaveLength(ALL_TOOLS.length - 2);
+    expect(specs.map(spec => spec.name)).not.toContain('rental_receipts_sql');
     for (const spec of specs) expect(spec.inputSchema.additionalProperties).toBe(false);
   });
 

@@ -747,7 +747,9 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
           permissions,
           available.body.data.tools.filter(
             (name: string) =>
-              name !== 'list_datasets' && !calls.some(call => call.name === name) && !LISTING_TOOLS.includes(name)
+              !['list_datasets', 'describe_data', 'query_data'].includes(name) &&
+              !calls.some(call => call.name === name) &&
+              !LISTING_TOOLS.includes(name)
           )
         );
         const previous = await prisma.assistantConversation.create({
@@ -2485,6 +2487,8 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
                 'sale_commitments',
                 'rental_due_comparison',
                 'rental_monthly_review',
+                'describe_data',
+                'query_data',
                 ...LISTING_TOOLS
               ].includes(name)
           )

@@ -32,6 +32,11 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
+const FAILURE = {
+  statusCode: 503,
+  message: 'La synchronisation des comptes propriétaires a échoué. Réessayez dans une minute.'
+};
+
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 
 describe('sync-scheduler', () => {
@@ -136,7 +141,7 @@ describe('sync-scheduler', () => {
 
   it('awaitFreshSync rejette quand la synchronisation échoue', async () => {
     syncAllOwnerAccounts.mockRejectedValue(new Error('boom'));
-    await expect(awaitFreshSync('A')).rejects.toThrow('boom');
+    await expect(awaitFreshSync('A')).rejects.toMatchObject(FAILURE);
     expect(getSyncState('A').status).toBe('error');
     expect(loggerError).toHaveBeenCalledTimes(1);
   });
@@ -148,7 +153,7 @@ describe('sync-scheduler', () => {
     expect(syncAllOwnerAccounts).toHaveBeenCalledTimes(2);
 
     syncAllOwnerAccounts.mockRejectedValue(new Error('boom'));
-    await expect(forceSync('A')).rejects.toThrow('boom');
+    await expect(forceSync('A')).rejects.toMatchObject(FAILURE);
   });
 
   it('forceSync rejoint la synchronisation en cours', async () => {
@@ -159,6 +164,34 @@ describe('sync-scheduler', () => {
     d.resolve();
     await forced;
     expect(syncAllOwnerAccounts).toHaveBeenCalledTimes(1);
+  });
+
+  it('pendant les 60 s après un échec, rejette en 503 sans reprendre l’erreur d’origine', async () => {
+    const prismaError = Object.assign(new Error('Unique constraint failed'), { code: 'P2002', statusCode: 409 });
+    syncAllOwnerAccounts.mockRejectedValue(prismaError);
+    await expect(awaitFreshSync('A')).rejects.toMatchObject(FAILURE);
+    now += SYNC_FRESHNESS_MS - 1;
+    const second = await awaitFreshSync('A').catch(error => error);
+    expect(second).toMatchObject(FAILURE);
+    expect(second).not.toBe(prismaError);
+    expect(second.code).toBeUndefined();
+    expect(syncAllOwnerAccounts).toHaveBeenCalledTimes(1);
+  });
+
+  it('un échec moins de 60 s après un succès ne laisse pas l’état frais', async () => {
+    syncAllOwnerAccounts.mockResolvedValueOnce(undefined).mockRejectedValue(new Error('boom'));
+    await awaitFreshSync('A');
+    const success = new Date(now).toISOString();
+    now += 10_000;
+    await expect(forceSync('A')).rejects.toMatchObject(FAILURE);
+    await expect(awaitFreshSync('A')).rejects.toMatchObject(FAILURE);
+    expect(syncAllOwnerAccounts).toHaveBeenCalledTimes(2);
+    expect(getSyncState('A')).toEqual({ status: 'error', lastSyncedAt: success });
+
+    now += SYNC_FRESHNESS_MS;
+    syncAllOwnerAccounts.mockResolvedValue(undefined);
+    await expect(awaitFreshSync('A')).resolves.toMatchObject({ status: 'idle' });
+    expect(syncAllOwnerAccounts).toHaveBeenCalledTimes(3);
   });
 
   it('isole les agences : A en cours ne bloque pas B', async () => {

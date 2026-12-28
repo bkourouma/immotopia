@@ -24,6 +24,45 @@ function unavailable() {
   return new AppError(t('La lecture SQL de l’assistant est indisponible.'), 503);
 }
 
+const MAX_WAIT_MS = 1_000;
+const TRANSACTION_TIMEOUT_MS = 5_000;
+/** En dessous, une nouvelle tentative n'a pas le temps d'aboutir. */
+const MIN_RETRY_TIMEOUT_MS = 2_500;
+/** Serveur injoignable ou connexion fermée (P10xx), réserve ou ouverture de transaction trop lente (P20xx). */
+const CONNECTION_ERROR_CODES = new Set(['P1001', 'P1002', 'P1017', 'P2024', 'P2028']);
+
+/**
+ * Une seule nouvelle tentative, et seulement si le corps de la transaction n'a
+ * jamais commencé sur un échec de connexion (première lecture à froid). Les deux
+ * tentatives tiennent ensemble dans `MAX_WAIT_MS + TRANSACTION_TIMEOUT_MS`.
+ */
+async function openTransaction<T>(
+  client: PrismaClient,
+  body: (tx: Prisma.TransactionClient) => Promise<T>,
+  signal: AbortSignal
+): Promise<T> {
+  let started = false;
+  const attempt = (timeout: number) =>
+    client.$transaction(
+      tx => {
+        started = true;
+        return body(tx);
+      },
+      { maxWait: MAX_WAIT_MS, timeout }
+    );
+  const begin = Date.now();
+  try {
+    return await attempt(TRANSACTION_TIMEOUT_MS);
+  } catch (error) {
+    const { code, errorCode } = (error ?? {}) as { code?: string; errorCode?: string };
+    // Temps restant, attente d'ouverture de la nouvelle tentative déduite.
+    const timeout = TRANSACTION_TIMEOUT_MS - (Date.now() - begin);
+    if (started || signal.aborted || !CONNECTION_ERROR_CODES.has(code ?? errorCode ?? '')) throw error;
+    if (timeout < MIN_RETRY_TIMEOUT_MS) throw error;
+    return attempt(timeout);
+  }
+}
+
 export async function readAssistantSql(
   tenantId: string,
   sql: Prisma.Sql,
@@ -35,7 +74,8 @@ export async function readAssistantSql(
   signal.throwIfAborted();
   reader ??= new PrismaClient({ datasourceUrl: url, log: [] });
   try {
-    return await reader.$transaction(
+    return await openTransaction(
+      reader,
       async tx => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
         await tx.$executeRaw`SET LOCAL statement_timeout = '2s'`;
@@ -78,10 +118,11 @@ export async function readAssistantSql(
         signal.throwIfAborted();
         return rows;
       },
-      { maxWait: 1_000, timeout: 5_000 }
+      signal
     );
   } catch (error) {
-    if (signal.aborted) throw error;
+    // Abandon : sa raison remonte, pas l'erreur Prisma qu'il a pu provoquer.
+    signal.throwIfAborted();
     // Ne jamais journaliser l'URL, la requête ni les valeurs métier.
     logger.warn('ImmoCopilot : lecture SQL impossible', {
       errorName: error instanceof Error ? error.name : typeof error

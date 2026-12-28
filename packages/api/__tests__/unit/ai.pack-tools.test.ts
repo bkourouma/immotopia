@@ -20,6 +20,7 @@ jest.mock('../../src/services/document-generation-service', () => ({ generateDoc
 jest.mock('../../src/services/audit-service', () => ({ logAuditEvent: (...a: unknown[]) => mockLogAudit(...a) }));
 
 import type { CopilotSseEvent, LlmMessage } from '../../src/lib/ai/contracts';
+import { readableEntities } from '../../src/lib/ai/data-layer/registry';
 import { runChat } from '../../src/lib/ai/orchestrator';
 import { FakeProvider } from '../../src/lib/ai/providers';
 import { buildSystemPrompt } from '../../src/lib/ai/system-prompt';
@@ -78,7 +79,9 @@ const CORE_TOOLS = [
   'call_read',
   'find_records',
   'plan_write',
-  'propose_follow_up'
+  'propose_follow_up',
+  'describe_data',
+  'query_data'
 ];
 
 describe('ImmoCopilot — outils et prompt par pack', () => {
@@ -114,7 +117,17 @@ describe('ImmoCopilot — outils et prompt par pack', () => {
       'patrimony_history'
     ]);
     expect(toolsForUser(['PROPERTIES_VIEW'], ['PATRIMOINE']).map(tool => tool.name)).toEqual(['maintenance_log']);
-    expect(toolsForUser(['PATRIMOINE_PERSONAL_VIEW'], ['CORE'])).toEqual([]);
+    // Seuls les deux outils génériques (CORE) restent ; sans vue lisible, access-scope les cache.
+    expect(toolsForUser(['PATRIMOINE_PERSONAL_VIEW'], ['CORE']).map(tool => tool.name)).toEqual([
+      'describe_data',
+      'query_data'
+    ]);
+    const access = {
+      permissions: new Set(['PATRIMOINE_PERSONAL_VIEW']),
+      features: new Set<ToolFeature>(['CORE']),
+      ownAssetsOnly: false
+    };
+    expect(readableEntities(access)).toEqual([]);
   });
   it('exige le module Ventes pour les biens réservés à la vente', () => {
     expect(toolsForUser(['PROPERTIES_VIEW'], ['SALES']).map(tool => tool.name)).toEqual(['reserved_sale_properties']);
