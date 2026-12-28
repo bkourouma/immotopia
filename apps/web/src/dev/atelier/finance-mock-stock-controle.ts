@@ -275,6 +275,27 @@ const ALERTES: StockAlertView[] = [
     acknowledgedAt: '2026-09-16T08:30:00.000Z',
     acknowledgedByLabel: 'Awa Traoré',
     acknowledgeNote: 'Seule personne présente ce jour-là ; recompté le lendemain.'
+  },
+  {
+    id: 'alerte-correction-05',
+    kind: 'FIELD_COUNT_CORRECTED',
+    severity: 'WARNING',
+    status: 'OPEN',
+    title: 'Comptage par photo corrigé au-delà du seuil',
+    message: 'Fer à béton HA 12 : 140 barres proposées à partir de la photo, 118 retenues (15,7 %).',
+    amount: null,
+    threshold: null,
+    currency: 'FCFA',
+    site: { id: CHANTIER_RIVIERA, name: 'Villa de la Riviera' },
+    location: { id: DEPOT_RIVIERA, label: 'Dépôt de la Villa Riviera' },
+    subjectType: 'StockCount',
+    subjectId: 'comptage-whatsapp-03',
+    subjectLabel: 'Inventaire du 04/10/2026',
+    mode: 'SINGLE',
+    raisedAt: '2026-10-04T09:45:00.000Z',
+    acknowledgedAt: null,
+    acknowledgedByLabel: null,
+    acknowledgeNote: null
   }
 ];
 
@@ -352,6 +373,7 @@ const REGLAGES: StockControlsSettings = {
   issueAlertAmount: 500000,
   countVarianceAlertAmount: 100000,
   countVarianceAlertPercent: 5,
+  fieldCorrectionAlertPercent: 10,
   cashMaterialAlertAmount: null,
   materialCostCategoryIds: [],
   effectiveMaterialCostCategoryIds: ['poste-gros-oeuvre', 'poste-couverture'],

@@ -408,6 +408,7 @@ export function repondreStockWhatsapp(chemin: string, scenario: Scenario): unkno
       data: {
         countId: COMPTAGE_WHATSAPP,
         source: 'WHATSAPP',
+        correctionAlertPercent: 10,
         lines: [
           {
             itemId: CIMENT,
@@ -424,7 +425,15 @@ export function repondreStockWhatsapp(chemin: string, scenario: Scenario): unkno
             mergeMode: 'ADD',
             confirmedAt: '2026-10-04T09:44:50.000Z',
             hasPhoto: false,
-            capturesCount: 2
+            capturesCount: 2,
+            correction: {
+              captureId: CAPTURE_FER,
+              hasPhoto: false,
+              proposedTotal: 140,
+              confirmedQuantity: 118,
+              percent: 15.7,
+              flagged: true
+            }
           }
         ]
       }

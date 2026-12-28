@@ -315,6 +315,7 @@ export async function updateStockControls(
     'issueAlertAmount',
     'countVarianceAlertAmount',
     'countVarianceAlertPercent',
+    'fieldCorrectionAlertPercent',
     'cashMaterialAlertAmount',
     'materialCostCategoryIds'
   ] as const) {

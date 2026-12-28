@@ -848,7 +848,8 @@ const entries: HelpEntry[] = [
         '"Large issue": an issue slip reaches the threshold. "Large scrap": a scrap reaches the threshold, or the total scrap of a location over the calendar month (a "Monthly total" alert).',
         '"Invoice already received", "Value received above the invoice" and "Receipt with no known price" flag a doubtful receipt.',
         '"Cash purchase of materials": a "materials" cash voucher reaches the threshold, or the monthly total of a site ("Monthly total"), which prevents bypassing the alert by splitting.',
-        '"Site stocktake closed via WhatsApp": a site manager closed their count; the alert is "To review" if the gross difference reaches one of the stocktake thresholds, otherwise "Information".'
+        '"Site stocktake closed via WhatsApp": a site manager closed their count; the alert is "To review" if the gross difference reaches one of the stocktake thresholds, otherwise "Information".',
+        '"Photo count corrected beyond the threshold": a site manager retained a quantity that departs from the total proposed from their photo by more than the set threshold; the alert is "To review", with no amount.'
       ]
     },
     steps: [
@@ -1152,6 +1153,7 @@ const entries: HelpEntry[] = [
         '"Require a recipient from the register": when on, each issue and each transfer must name a recipient from the register; when off, a name typed by hand is enough.',
         '"Large issue": alert when an issue slip or a scrap reaches this amount (500 000 FCFA to start with).',
         '"Stocktake difference — amount" and "— rate": alert when the difference of an approved stocktake reaches the amount (100 000 FCFA to start with) or the percentage of the counted value (5% to start with).',
+        '"Correction of a photo count (%)": alert when the site manager departs, by more than this percentage (10% at the start), from the total proposed from their photo; the line then moves to the top of the stocktake.',
         '"Cash purchases of materials": alert when a materials cash voucher, or their monthly total on a site, reaches this amount (100 000 FCFA to start with).',
         '"Materials" cost categories: the cost categories used for the cash purchase alert. If none is chosen, those proposed by your items are used.'
       ]

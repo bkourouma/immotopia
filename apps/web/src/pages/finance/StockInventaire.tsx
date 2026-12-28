@@ -77,10 +77,14 @@ import {
 import { FieldCaptureDrawer } from '../../components/finance/stock/whatsapp/FieldCaptureDrawer';
 import { FieldCapturePhotoLink } from '../../components/finance/stock/whatsapp/FieldCapturePhotoLink';
 import { WhatsappCountBadge } from '../../components/finance/stock/whatsapp/WhatsappCountBadge';
-import { useCaptureDrawerParam, useCountFieldCaptures } from '../../components/finance/stock/whatsapp/useFieldCaptures';
+import {
+  STOCK_COUNT_FIELD_CAPTURES_ENTITY,
+  useCaptureDrawerParam,
+  useCountFieldCaptures
+} from '../../components/finance/stock/whatsapp/useFieldCaptures';
 import type { CountCaptureLine } from '../../types/finance-stock-whatsapp-types';
 import { isModuleNotIncludedError } from '../../utils/module-not-included';
-import { dateFormat } from '../../i18n/format';
+import { dateFormat, formatNumber } from '../../i18n/format';
 import { localizedList } from '../../i18n/localized';
 import { t } from '../../i18n/t';
 import { HelpButton, HelpSectionTitle, helpAnchor } from '../../help';
@@ -234,19 +238,56 @@ export function pastillesDeLigne(ligne: StockCountLine, comptage: StockCount): R
  */
 interface CapturesDeLInventaire {
   lineByItemId: Map<string, CountCaptureLine>;
+  /** Seuil de correction de l'agence, `null` s'il est inconnu. */
+  seuilCorrection: number | null;
   openCapture: (captureId: string) => void;
 }
 
 const CapturesDeLInventaireContext = React.createContext<CapturesDeLInventaire | null>(null);
 
+/**
+ * La correction à regarder d'une ligne active (ni écartée ni non comptée) :
+ * le chef s'est écarté du total proposé à partir de sa photo au-delà du seuil.
+ */
+function correctionSignalee(ligne: StockCountLine, captures: CapturesDeLInventaire | null) {
+  if (ligne.setAside || ligne.notCounted) return null;
+  const correction = captures?.lineByItemId.get(ligne.itemId)?.correction;
+  return correction?.flagged ? correction : null;
+}
+
 /** Badge « WhatsApp » puis lien de la photo de preuve d'une ligne comptée par le bot. */
 function pastillesWhatsappDeLigne(ligne: StockCountLine, captures: CapturesDeLInventaire | null): React.ReactNode[] {
   const capture = captures?.lineByItemId.get(ligne.itemId);
   if (!captures || !capture) return [];
-  return [
+  const correction = correctionSignalee(ligne, captures);
+  const pastilles = [
     <WhatsappCountBadge key="whatsapp" variant="line" line={capture} />,
-    <FieldCapturePhotoLink key="whatsapp-photo" line={capture} onOpen={captures.openCapture} />
+    <FieldCapturePhotoLink
+      key="whatsapp-photo"
+      // Ligne signalée : la preuve à ouvrir est celle de la capture corrigée.
+      line={
+        correction
+          ? { ...capture, captureId: correction.captureId, hasPhoto: correction.hasPhoto ?? capture.hasPhoto }
+          : capture
+      }
+      onOpen={captures.openCapture}
+    />
   ];
+  if (correction) {
+    pastilles.push(
+      <StatusTag
+        key="whatsapp-correction"
+        status="COUNT_CORRECTED"
+        tone="warning"
+        label={t('Corrigée : proposé {{propose}}, retenu {{retenu}} ({{taux}} %)', {
+          propose: formatQuantity(correction.proposedTotal, ligne.itemUnit),
+          retenu: formatQuantity(correction.confirmedQuantity, ligne.itemUnit),
+          taux: formatNumber(correction.percent, { maximumFractionDigits: 1 })
+        })}
+      />
+    );
+  }
+  return pastilles;
 }
 
 export const InventaireLigneArticle: React.FC<{
@@ -1089,6 +1130,43 @@ const TEXTE_LIGNES_AVEUGLE = [
 // « En écart » : la règle existante (`estEnEcart`), aucun calcul nouveau.
 const ACCESSEURS_LIGNES = { ecart: estEnEcart };
 
+/**
+ * Les lignes dont la correction est signalée passent en tête, dans leur ordre
+ * d'origine ; les autres gardent le leur.
+ */
+function useCorrectionsEnTete(lignes: StockCountLine[]) {
+  const captures = React.useContext(CapturesDeLInventaireContext);
+  return useMemo(() => {
+    const signalees = lignes.filter(ligne => correctionSignalee(ligne, captures));
+    const ordonnees =
+      signalees.length === 0 ? lignes : [...signalees, ...lignes.filter(ligne => !correctionSignalee(ligne, captures))];
+    return { ordonnees, nombre: signalees.length, seuil: captures?.seuilCorrection ?? null };
+  }, [lignes, captures]);
+}
+
+/** Bandeau posé au-dessus des lignes d'un inventaire qui reste à valider. */
+function BandeauCorrections({ nombre, seuil }: { nombre: number; seuil: number | null }): React.ReactElement {
+  return (
+    <Alert
+      type="warning"
+      showIcon
+      data-testid="corrections-banner"
+      style={{ marginBlockEnd: 'var(--space-3)' }}
+      message={
+        seuil === null
+          ? t(
+              "{{n}} ligne(s) corrigée(s) au-delà du seuil fixé par l'agence : comparez la photo et la quantité retenue avant de valider.",
+              { n: nombre }
+            )
+          : t(
+              '{{n}} ligne(s) corrigée(s) au-delà du seuil de {{seuil}} % : comparez la photo et la quantité retenue avant de valider.',
+              { n: nombre, seuil: formatNumber(seuil) }
+            )
+      }
+    />
+  );
+}
+
 /** Le tableau des lignes d'un comptage, avec sa barre de recherche (préfixe d'URL `lgn`, 50 par page). */
 const TableauLignes: React.FC<TableauLignesProps> = ({
   comptage,
@@ -1110,8 +1188,10 @@ const TableauLignes: React.FC<TableauLignesProps> = ({
     },
     ...(aveugle ? [] : [{ key: 'ecart', type: 'boolean' as const, label: t('En écart'), primary: true }])
   ];
+  const corrections = useCorrectionsEnTete(lignes);
+  const aValider = comptage.status === 'DRAFT' || comptage.status === 'COUNTED';
   // Les saisies (article, quantité) vivent hors du tableau : paginer n'en perd aucune.
-  const local = useLocalListSearch<StockCountLine>(lignes, {
+  const local = useLocalListSearch<StockCountLine>(corrections.ordonnees, {
     paramPrefix: 'lgn',
     defaultPageSize: LIGNES_PAR_PAGE,
     criteria: criteres,
@@ -1119,19 +1199,24 @@ const TableauLignes: React.FC<TableauLignesProps> = ({
     accessors: ACCESSEURS_LIGNES
   });
   return (
-    <DataView<StockCountLine>
-      helpId="finance.inventaire.lignes"
-      {...local.dataViewProps}
-      // La liste des inventaires et celle d'un comptage ouvert sont montées ensemble : une barre, un nom.
-      search={{ ...local.searchProps, 'aria-label': t('Rechercher dans les lignes du comptage') }}
-      export={{ filename: ariaLabel, fetchAll: local.exportAll }}
-      scrollX={1100}
-      emptyDescription={vide}
-      columns={colonnesLignesInventaire({ comptage, valuesVisible, actions })}
-      rowKey={ligne => ligne.id}
-      aria-label={ariaLabel}
-      renderCard={ligne => <CarteLigneInventaire ligne={ligne} comptage={comptage} action={actionCarte?.(ligne)} />}
-    />
+    <>
+      {aValider && corrections.nombre > 0 ? (
+        <BandeauCorrections nombre={corrections.nombre} seuil={corrections.seuil} />
+      ) : null}
+      <DataView<StockCountLine>
+        helpId="finance.inventaire.lignes"
+        {...local.dataViewProps}
+        // La liste des inventaires et celle d'un comptage ouvert sont montées ensemble : une barre, un nom.
+        search={{ ...local.searchProps, 'aria-label': t('Rechercher dans les lignes du comptage') }}
+        export={{ filename: ariaLabel, fetchAll: local.exportAll }}
+        scrollX={1100}
+        emptyDescription={vide}
+        columns={colonnesLignesInventaire({ comptage, valuesVisible, actions })}
+        rowKey={ligne => ligne.id}
+        aria-label={ariaLabel}
+        renderCard={ligne => <CarteLigneInventaire ligne={ligne} comptage={comptage} action={actionCarte?.(ligne)} />}
+      />
+    </>
   );
 };
 
@@ -2039,14 +2124,17 @@ const DetailInventaire: React.FC<{
   // et l'écran reste celui du lot 040.
   const { captures, lineByItemId } = useCountFieldCaptures(tenantId, countId);
   const { openCapture } = useCaptureDrawerParam();
+  const seuilCorrection = captures?.correctionAlertPercent ?? null;
   const capturesDeLInventaire = useMemo<CapturesDeLInventaire>(
-    () => ({ lineByItemId, openCapture }),
-    [lineByItemId, openCapture]
+    () => ({ lineByItemId, seuilCorrection, openCapture }),
+    [lineByItemId, seuilCorrection, openCapture]
   );
 
   const relire = async () => {
     await queryClient.invalidateQueries({ queryKey: entityKeyPrefix('stock-counts', tenantId) });
     void queryClient.invalidateQueries({ queryKey: entityKeyPrefix(STOCK_FIELD_CONTEXT_ENTITY, tenantId) });
+    // Une ressaisie périme la correction signalée d'une ligne.
+    void queryClient.invalidateQueries({ queryKey: entityKeyPrefix(STOCK_COUNT_FIELD_CAPTURES_ENTITY, tenantId) });
   };
 
   if (lecture.isError) {

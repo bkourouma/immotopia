@@ -1052,12 +1052,18 @@ const OngletIndicateurs: React.FC<{ tenantId: string; champ: StockFieldContext }
 // Onglet « Réglages de contrôle » (A5-R4, B2-R3, B7, A9)
 // ---------------------------------------------------------------------------
 
-type Seuil = 'issueAlertAmount' | 'countVarianceAlertAmount' | 'countVarianceAlertPercent' | 'cashMaterialAlertAmount';
+type Seuil =
+  | 'issueAlertAmount'
+  | 'countVarianceAlertAmount'
+  | 'countVarianceAlertPercent'
+  | 'fieldCorrectionAlertPercent'
+  | 'cashMaterialAlertAmount';
 
 const SEUILS: Seuil[] = [
   'issueAlertAmount',
   'countVarianceAlertAmount',
   'countVarianceAlertPercent',
+  'fieldCorrectionAlertPercent',
   'cashMaterialAlertAmount'
 ];
 
@@ -1365,6 +1371,14 @@ const FormulaireReglages: React.FC<FormulaireReglagesProps> = ({ tenantId, champ
           'countVarianceAlertPercent',
           t('Écart d’inventaire — taux'),
           t('… ou ce pourcentage de la valeur comptée.'),
+          true
+        )}
+        {champSeuil(
+          'fieldCorrectionAlertPercent',
+          t("Correction d'un comptage par photo (%)"),
+          t(
+            "Alerte quand le chef de chantier s'écarte du total proposé à partir de sa photo. Vide : alerte désactivée."
+          ),
           true
         )}
         {champSeuil(

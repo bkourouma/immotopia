@@ -1071,6 +1071,171 @@ describe('Les captures WhatsApp de l’inventaire (lot 041)', () => {
   }, 120000);
 });
 
+describe('Les corrections signalées d’un comptage par photo', () => {
+  /** Le ciment (deuxième ligne du comptage) est signalé ; le fer est corrigé sous le seuil. */
+  function captures(signalee: boolean, seuil: number | null = 10): CountFieldCaptures {
+    const base = { outcome: 'CORRECTED' as const, confirmedAt: '2026-09-25T15:40:00.000Z', hasPhoto: true };
+    return {
+      countId: CLOS,
+      source: 'WHATSAPP',
+      correctionAlertPercent: seuil,
+      lines: [
+        {
+          ...base,
+          itemId: FER,
+          captureId: 'capture-fer-01',
+          correction: {
+            captureId: 'capture-fer-01',
+            proposedTotal: 190,
+            confirmedQuantity: 188,
+            percent: 1.1,
+            flagged: false
+          }
+        },
+        {
+          ...base,
+          itemId: CIMENT,
+          captureId: 'capture-ciment-02',
+          correction: {
+            captureId: 'capture-ciment-01',
+            proposedTotal: 90,
+            confirmedQuantity: 75,
+            percent: 16.7,
+            flagged: signalee
+          }
+        }
+      ]
+    };
+  }
+
+  /** Les références d'article des lignes du tableau, dans l'ordre rendu. */
+  function ordre(): string[] {
+    const tableau = screen.getByRole('table', { name: 'Lignes du comptage' });
+    return Array.from(tableau.querySelectorAll('tbody tr.ant-table-row')).map(
+      rangee => /(FER-12|CIM-42|TOL-BA|SAB-00)/.exec(rangee.textContent ?? '')?.[1] ?? ''
+    );
+  }
+
+  it('ligne signalée en tête, pastille, bandeau, et photo de la capture corrigée', async () => {
+    configurerGet({ liste: [clos()], captures: captures(true) });
+    monterDetail(CLOS);
+    const bandeau = await screen.findByTestId('corrections-banner', {}, TIMEOUT);
+    expect(bandeau).toHaveTextContent(
+      '1 ligne(s) corrigée(s) au-delà du seuil de 10 % : comparez la photo et la quantité retenue avant de valider.'
+    );
+    expect(ordre()).toEqual(['CIM-42', 'FER-12', 'TOL-BA', 'SAB-00']);
+    const pastille = screen.getByText('Corrigée : proposé 90 sac, retenu 75 sac (16,7 %)');
+    const rangee = pastille.closest('tr') as HTMLElement;
+    expect(screen.getAllByText(/^Corrigée : proposé/)).toHaveLength(1);
+
+    fireEvent.click(within(rangee).getByRole('button', { name: 'Photo' }));
+    await waitFor(
+      () =>
+        expect(get.mock.calls.some(([url]) => /\/whatsapp\/captures\/capture-ciment-01/.test(String(url)))).toBe(true),
+      TIMEOUT
+    );
+    attendreVocabulaireNeutre();
+  }, 120000);
+
+  it('seuil inconnu : le bandeau renvoie au seuil de l’agence', async () => {
+    configurerGet({ liste: [clos()], captures: captures(true, null) });
+    monterDetail(CLOS);
+    expect(await screen.findByTestId('corrections-banner', {}, TIMEOUT)).toHaveTextContent(
+      "au-delà du seuil fixé par l'agence"
+    );
+  }, 120000);
+
+  it('capture récente sans photo, capture corrigée avec photo : le bouton ouvre la capture corrigée', async () => {
+    const lues = captures(true);
+    const ciment = lues.lines[1];
+    ciment.hasPhoto = false;
+    Object.assign(ciment.correction ?? {}, { hasPhoto: true });
+    configurerGet({ liste: [clos()], captures: lues });
+    monterDetail(CLOS);
+    const pastille = await screen.findByText(/^Corrigée : proposé/, {}, TIMEOUT);
+    const rangee = pastille.closest('tr') as HTMLElement;
+    expect(within(rangee).queryByText('Photo retirée')).not.toBeInTheDocument();
+
+    fireEvent.click(within(rangee).getByRole('button', { name: 'Photo' }));
+    await waitFor(
+      () =>
+        expect(get.mock.calls.some(([url]) => /\/whatsapp\/captures\/capture-ciment-01/.test(String(url)))).toBe(true),
+      TIMEOUT
+    );
+  }, 120000);
+
+  it('inventaire validé : pas de bandeau, la pastille et le tri restent', async () => {
+    const lues = captures(true);
+    // Le validé porte le ciment puis le fer : c'est le fer qui est signalé ici.
+    Object.assign(lues.lines[0].correction ?? {}, { flagged: true });
+    Object.assign(lues.lines[1].correction ?? {}, { flagged: false });
+    configurerGet({ liste: [valide()], captures: { ...lues, countId: VALIDE } });
+    monterDetail(VALIDE);
+    expect(await screen.findByText(/^Corrigée : proposé/, {}, TIMEOUT)).toBeInTheDocument();
+    expect(ordre()).toEqual(['FER-12', 'CIM-42']);
+    expect(screen.queryByTestId('corrections-banner')).not.toBeInTheDocument();
+  }, 120000);
+
+  it('ligne écartée ou non comptée signalée : ni comptée dans le bandeau, ni mise en tête', async () => {
+    const lues = captures(true);
+    const modele = lues.lines[1];
+    lues.lines.push({ ...modele, itemId: TOLE }, { ...modele, itemId: SABLE });
+    const detail = clos();
+    detail.lines = detail.lines.map(l =>
+      l.itemId === CIMENT
+        ? {
+            ...l,
+            setAside: { reason: 'À recompter', byLabel: 'Awa Traoré', at: '2026-09-26T08:00:00.000Z' }
+          }
+        : l
+    );
+    configurerGet({ liste: [detail], captures: lues });
+    monterDetail(CLOS);
+    expect(await screen.findByTestId('corrections-banner', {}, TIMEOUT)).toHaveTextContent('1 ligne(s) corrigée(s)');
+    // Seule la tôle, active, remonte ; le ciment (écarté) et le sable (non compté) restent à leur place.
+    expect(ordre()).toEqual(['TOL-BA', 'FER-12', 'CIM-42', 'SAB-00']);
+    expect(screen.getAllByText(/^Corrigée : proposé/)).toHaveLength(1);
+  }, 120000);
+
+  it('ressaisie d’une ligne signalée : les captures sont relues, pastille et bandeau disparaissent', async () => {
+    const lues = { ...captures(true), countId: EN_COURS };
+    configurerGet({ liste: [enCours()], captures: lues });
+    monterDetail(EN_COURS);
+    const pastille = await screen.findByText(/^Corrigée : proposé/, {}, TIMEOUT);
+    expect(screen.getByTestId('corrections-banner')).toBeInTheDocument();
+
+    // La relecture ne rend plus la ligne ressaisie.
+    configurerGet({ liste: [enCours()], captures: { ...lues, lines: [] } });
+    fireEvent.click(within(pastille.closest('tr') as HTMLElement).getByRole('button', { name: 'Reprendre' }));
+    fireEvent.change(screen.getByLabelText('Quantité comptée'), { target: { value: '90' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer le comptage' }));
+
+    await waitFor(() => expect(screen.queryByTestId('corrections-banner')).not.toBeInTheDocument(), TIMEOUT);
+    expect(screen.queryByText(/^Corrigée : proposé/)).not.toBeInTheDocument();
+  }, 120000);
+
+  it('sans ligne signalée : ni bandeau, ni pastille, ni changement d’ordre', async () => {
+    configurerGet({ liste: [clos()], captures: captures(false) });
+    monterDetail(CLOS);
+    await screen.findAllByTestId('whatsapp-line-badge', {}, TIMEOUT);
+    expect(screen.queryByTestId('corrections-banner')).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Corrigée : proposé/)).not.toBeInTheDocument();
+    expect(ordre()).toEqual(['FER-12', 'CIM-42', 'TOL-BA', 'SAB-00']);
+  }, 120000);
+
+  it('captures indisponibles : l’ordre et l’écran restent ceux d’aujourd’hui', async () => {
+    configurerGet({ liste: [clos()] });
+    monterDetail(CLOS);
+    expect((await screen.findAllByText('Écart à justifier', {}, TIMEOUT)).length).toBeGreaterThan(0);
+    await waitFor(
+      () => expect(get).toHaveBeenCalledWith(`/tenants/${TENANT}/finance/stock/whatsapp/counts/${CLOS}/captures`),
+      TIMEOUT
+    );
+    expect(screen.queryByTestId('corrections-banner')).not.toBeInTheDocument();
+    expect(ordre()).toEqual(['FER-12', 'CIM-42', 'TOL-BA', 'SAB-00']);
+  }, 120000);
+});
+
 describe('Onglets paresseux et pagination locale', () => {
   it('la liste des inventaires n’est demandée qu’à l’ouverture de l’onglet Inventaire physique', async () => {
     monter();
