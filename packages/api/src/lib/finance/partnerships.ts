@@ -38,6 +38,9 @@
  * inattendue : dans ce contexte précis, toute distinction fine coûterait plus
  * cher qu'une campagne cassée pour tout le monde. Voir la rubrique
  * « HYPOTHÈSES » du rapport de fin de tâche pour la discussion de ce choix.
+ *
+ * Cela ne vaut que pour la campagne. Une échéance émise à l'unité (passage en
+ * retard, règlement…) passe par `distributeInstallmentToPartnersOrThrowTx`.
  */
 
 import { prisma } from '../../utils/database';
@@ -474,142 +477,179 @@ function toDistributionRecord(row: any, propertyLabel: string, partnerName: stri
   };
 }
 
+/**
+ * Verrouille les comptes d'associés avant d'y écrire, jusqu'à la fin de la
+ * transaction. Le solde d'un compte se lit puis se réécrit (`ledger.ts`) : sans
+ * verrou, deux règlements simultanés sur deux biens d'une même association
+ * feraient perdre une part. Toujours dans l'ordre des identifiants, pour que
+ * deux transactions ne s'attendent pas l'une l'autre.
+ */
+async function lockPartnerAccountsTx(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  accountIds: string[]
+): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM third_party_accounts WHERE id = ANY(${accountIds}::uuid[]) AND tenant_id = ${tenantId} ORDER BY id FOR UPDATE`;
+}
+
+/**
+ * Ventile l'échéance, et LÈVE si la base refuse une écriture.
+ *
+ * Pour les émissions unitaires (passage en retard, règlement, déclaration…). Une
+ * erreur SQL condamne la transaction PostgreSQL : l'avaler ferait croire à un
+ * règlement enregistré alors que la validation n'aurait rien écrit. Une
+ * association mal configurée, elle, reste journalisée et sautée.
+ */
+export const distributeInstallmentToPartnersOrThrowTx: DistributeInstallmentToPartnersTx = async (
+  tx,
+  tenantId,
+  params
+) => {
+  // IDEMPOTENCE D'ABORD, ET SUR L'ÉCHÉANCE ENTIÈRE — lecture avant écriture,
+  // imposée par PostgreSQL (voir l'en-tête de `ledger.ts`, même
+  // raisonnement qu'à la constatation mensuelle du bail de terrain). On
+  // teste par échéance, pas par part : si UNE ventilation existe déjà pour
+  // cette échéance, la campagne a déjà tourné pour ce loyer, on ne refait
+  // rien — ni écriture, ni mouvement, ni second passage sur les autres
+  // parts.
+  const existing = await tx.partnershipDistribution.findMany({
+    where: { tenantId, rentalInstallmentId: params.rentalInstallmentId },
+    orderBy: { createdAt: 'asc' }
+  });
+
+  // Le libellé du bien ne dépend que du paramètre `propertyId`, jamais de
+  // l'association actuelle (qui a pu changer depuis, voir la note de
+  // `attachPropertyToPartnershipTx`) : il est donc résolu une seule fois,
+  // qu'on rejoue une ventilation existante ou qu'on en crée une nouvelle.
+  const property = await tx.property.findFirst({
+    where: { id: params.propertyId, tenantId },
+    select: { id: true, title: true, partnershipId: true }
+  });
+  const propertyLabel = property?.title ?? 'Bien inconnu';
+
+  if (existing.length > 0) {
+    const shareIds = [...new Set(existing.map((row: any) => row.partnershipShareId as string))];
+    const shares = await tx.partnershipShare.findMany({
+      where: { id: { in: shareIds } },
+      select: { id: true, partnerName: true }
+    });
+    const partnerNameByShareId = new Map(shares.map((share: any) => [share.id, share.partnerName]));
+    return existing.map((row: any) =>
+      toDistributionRecord(row, propertyLabel, partnerNameByShareId.get(row.partnershipShareId) ?? 'Associé inconnu')
+    );
+  }
+
+  // Bien sans association : rien à ventiler, ce n'est pas une erreur — la
+  // grande majorité des biens sont dans ce cas (contrat : « Ne fait rien
+  // quand le bien n'appartient à aucune association »).
+  if (!property?.partnershipId) {
+    return [];
+  }
+
+  const shares = await tx.partnershipShare.findMany({
+    where: { partnershipId: property.partnershipId },
+    orderBy: { createdAt: 'asc' }
+  });
+
+  // Association sans associé : rien à ventiler non plus, même traitement.
+  if (shares.length === 0) {
+    console.warn(
+      `[finance:partnerships] Ventilation ignorée — association ${property.partnershipId} sans associé (bien ${property.id}, échéance ${params.rentalInstallmentId}).`
+    );
+    return [];
+  }
+
+  const totalSharePercent = roundPercent(
+    shares.reduce((sum: number, share: any) => sum + toAmountOrZero(share.sharePercent), 0)
+  );
+  if (totalSharePercent > 100) {
+    // Ne devrait jamais arriver — `addPartnershipShareTx` refuse déjà ce
+    // cas à l'écriture — mais une donnée corrompue ne doit pas non plus
+    // faire échouer la campagne : elle est journalisée et sautée, comme
+    // toute autre association mal configurée.
+    console.warn(
+      `[finance:partnerships] Ventilation ignorée — association ${property.partnershipId} totalise ${totalSharePercent} % (> 100).`
+    );
+    return [];
+  }
+
+  const amountByShareId = splitAmountAcrossShares(
+    params.amount,
+    shares.map((share: any) => ({ id: share.id, sharePercent: toAmountOrZero(share.sharePercent) }))
+  );
+
+  await lockPartnerAccountsTx(
+    tx,
+    tenantId,
+    shares.map((share: any) => share.partnerAccountId)
+  );
+
+  const label = `Quote-part sur le loyer de ${libellePeriode(params.periodYear, params.periodMonth)} — ${propertyLabel}`;
+  // Date métier du mouvement : premier jour du mois constaté, comme la
+  // constatation mensuelle du bail de terrain — il n'existe pas de « date
+  // de saisie » ici non plus, la ventilation naît d'un geste programmé (la
+  // campagne de facturation), pas d'une pièce saisie à la main.
+  const movementDate = new Date(Date.UTC(params.periodYear, params.periodMonth - 1, 1));
+
+  const created: PartnershipDistributionRecord[] = [];
+  for (const share of shares as Array<Record<string, any>>) {
+    const amount = amountByShareId.get(share.id) ?? 0;
+
+    const distribution = await tx.partnershipDistribution.create({
+      data: {
+        tenantId,
+        partnershipId: property.partnershipId,
+        partnershipShareId: share.id,
+        rentalInstallmentId: params.rentalInstallmentId,
+        periodYear: params.periodYear,
+        periodMonth: params.periodMonth,
+        amount,
+        currency: DEFAULT_CURRENCY
+      }
+    });
+
+    // Compte de tiers de l'associé : la ventilation fait REMONTER son
+    // solde — `billed`, jamais `settled` : ce n'est pas un règlement, c'est
+    // la constatation de ce que l'agence lui doit désormais (même sens que
+    // l'échéance côté locataire, `billing-run.ts`). Le compte du locataire
+    // n'est JAMAIS touché ici : il doit le loyer entier, ce qui se répartit
+    // est le produit, pas la créance.
+    //
+    // `type: 'INSTALLMENT'` est réutilisé plutôt qu'une valeur dédiée :
+    // `ThirdPartyMovementType` (enum Postgres, gelé) n'a pas de valeur pour
+    // une ventilation d'association, même situation qu'à `land-leases.ts`
+    // pour sa constatation mensuelle. Signalé en HYPOTHÈSES.
+    const movement = await appendThirdPartyMovementTx(tx, {
+      accountId: share.partnerAccountId,
+      tenantId,
+      type: 'INSTALLMENT',
+      billed: amount,
+      label,
+      sourceType: 'PARTNERSHIP_DISTRIBUTION',
+      sourceId: distribution.id,
+      movementDate
+    });
+    if (!movement) {
+      // Compte d'associé introuvable : donnée corrompue (l'ajout de la part
+      // crée toujours son compte dans la même transaction), mais toujours
+      // pas un motif pour lever — cette part est sautée, journalisée, les
+      // autres continuent.
+      console.warn(
+        `[finance:partnerships] Compte de l'associé introuvable (${share.partnerAccountId}) — sa part sur l'échéance ${params.rentalInstallmentId} est sautée.`
+      );
+      continue;
+    }
+
+    created.push(toDistributionRecord(distribution, propertyLabel, share.partnerName));
+  }
+
+  return created;
+};
+
 /** Voir `DistributeInstallmentToPartnersTx` dans `./types-lot4-partnerships.ts`. */
 export const distributeInstallmentToPartnersTx: DistributeInstallmentToPartnersTx = async (tx, tenantId, params) => {
   try {
-    // IDEMPOTENCE D'ABORD, ET SUR L'ÉCHÉANCE ENTIÈRE — lecture avant écriture,
-    // imposée par PostgreSQL (voir l'en-tête de `ledger.ts`, même
-    // raisonnement qu'à la constatation mensuelle du bail de terrain). On
-    // teste par échéance, pas par part : si UNE ventilation existe déjà pour
-    // cette échéance, la campagne a déjà tourné pour ce loyer, on ne refait
-    // rien — ni écriture, ni mouvement, ni second passage sur les autres
-    // parts.
-    const existing = await tx.partnershipDistribution.findMany({
-      where: { tenantId, rentalInstallmentId: params.rentalInstallmentId },
-      orderBy: { createdAt: 'asc' }
-    });
-
-    // Le libellé du bien ne dépend que du paramètre `propertyId`, jamais de
-    // l'association actuelle (qui a pu changer depuis, voir la note de
-    // `attachPropertyToPartnershipTx`) : il est donc résolu une seule fois,
-    // qu'on rejoue une ventilation existante ou qu'on en crée une nouvelle.
-    const property = await tx.property.findFirst({
-      where: { id: params.propertyId, tenantId },
-      select: { id: true, title: true, partnershipId: true }
-    });
-    const propertyLabel = property?.title ?? 'Bien inconnu';
-
-    if (existing.length > 0) {
-      const shareIds = [...new Set(existing.map((row: any) => row.partnershipShareId as string))];
-      const shares = await tx.partnershipShare.findMany({
-        where: { id: { in: shareIds } },
-        select: { id: true, partnerName: true }
-      });
-      const partnerNameByShareId = new Map(shares.map((share: any) => [share.id, share.partnerName]));
-      return existing.map((row: any) =>
-        toDistributionRecord(row, propertyLabel, partnerNameByShareId.get(row.partnershipShareId) ?? 'Associé inconnu')
-      );
-    }
-
-    // Bien sans association : rien à ventiler, ce n'est pas une erreur — la
-    // grande majorité des biens sont dans ce cas (contrat : « Ne fait rien
-    // quand le bien n'appartient à aucune association »).
-    if (!property?.partnershipId) {
-      return [];
-    }
-
-    const shares = await tx.partnershipShare.findMany({
-      where: { partnershipId: property.partnershipId },
-      orderBy: { createdAt: 'asc' }
-    });
-
-    // Association sans associé : rien à ventiler non plus, même traitement.
-    if (shares.length === 0) {
-      console.warn(
-        `[finance:partnerships] Ventilation ignorée — association ${property.partnershipId} sans associé (bien ${property.id}, échéance ${params.rentalInstallmentId}).`
-      );
-      return [];
-    }
-
-    const totalSharePercent = roundPercent(
-      shares.reduce((sum: number, share: any) => sum + toAmountOrZero(share.sharePercent), 0)
-    );
-    if (totalSharePercent > 100) {
-      // Ne devrait jamais arriver — `addPartnershipShareTx` refuse déjà ce
-      // cas à l'écriture — mais une donnée corrompue ne doit pas non plus
-      // faire échouer la campagne : elle est journalisée et sautée, comme
-      // toute autre association mal configurée.
-      console.warn(
-        `[finance:partnerships] Ventilation ignorée — association ${property.partnershipId} totalise ${totalSharePercent} % (> 100).`
-      );
-      return [];
-    }
-
-    const amountByShareId = splitAmountAcrossShares(
-      params.amount,
-      shares.map((share: any) => ({ id: share.id, sharePercent: toAmountOrZero(share.sharePercent) }))
-    );
-
-    const label = `Quote-part sur le loyer de ${libellePeriode(params.periodYear, params.periodMonth)} — ${propertyLabel}`;
-    // Date métier du mouvement : premier jour du mois constaté, comme la
-    // constatation mensuelle du bail de terrain — il n'existe pas de « date
-    // de saisie » ici non plus, la ventilation naît d'un geste programmé (la
-    // campagne de facturation), pas d'une pièce saisie à la main.
-    const movementDate = new Date(Date.UTC(params.periodYear, params.periodMonth - 1, 1));
-
-    const created: PartnershipDistributionRecord[] = [];
-    for (const share of shares as Array<Record<string, any>>) {
-      const amount = amountByShareId.get(share.id) ?? 0;
-
-      const distribution = await tx.partnershipDistribution.create({
-        data: {
-          tenantId,
-          partnershipId: property.partnershipId,
-          partnershipShareId: share.id,
-          rentalInstallmentId: params.rentalInstallmentId,
-          periodYear: params.periodYear,
-          periodMonth: params.periodMonth,
-          amount,
-          currency: DEFAULT_CURRENCY
-        }
-      });
-
-      // Compte de tiers de l'associé : la ventilation fait REMONTER son
-      // solde — `billed`, jamais `settled` : ce n'est pas un règlement, c'est
-      // la constatation de ce que l'agence lui doit désormais (même sens que
-      // l'échéance côté locataire, `billing-run.ts`). Le compte du locataire
-      // n'est JAMAIS touché ici : il doit le loyer entier, ce qui se répartit
-      // est le produit, pas la créance.
-      //
-      // `type: 'INSTALLMENT'` est réutilisé plutôt qu'une valeur dédiée :
-      // `ThirdPartyMovementType` (enum Postgres, gelé) n'a pas de valeur pour
-      // une ventilation d'association, même situation qu'à `land-leases.ts`
-      // pour sa constatation mensuelle. Signalé en HYPOTHÈSES.
-      const movement = await appendThirdPartyMovementTx(tx, {
-        accountId: share.partnerAccountId,
-        tenantId,
-        type: 'INSTALLMENT',
-        billed: amount,
-        label,
-        sourceType: 'PARTNERSHIP_DISTRIBUTION',
-        sourceId: distribution.id,
-        movementDate
-      });
-      if (!movement) {
-        // Compte d'associé introuvable : donnée corrompue (l'ajout de la part
-        // crée toujours son compte dans la même transaction), mais toujours
-        // pas un motif pour lever — cette part est sautée, journalisée, les
-        // autres continuent.
-        console.warn(
-          `[finance:partnerships] Compte de l'associé introuvable (${share.partnerAccountId}) — sa part sur l'échéance ${params.rentalInstallmentId} est sautée.`
-        );
-        continue;
-      }
-
-      created.push(toDistributionRecord(distribution, propertyLabel, share.partnerName));
-    }
-
-    return created;
+    return await distributeInstallmentToPartnersOrThrowTx(tx, tenantId, params);
   } catch (error) {
     // Voir l'en-tête du fichier : cette fonction ne lève JAMAIS, quelle que
     // soit la cause, parce qu'elle s'exécute dans la transaction PAR BAIL de
@@ -754,9 +794,18 @@ export async function reversePartnerDistributionsTx(
   tenantId: string,
   params: { rentalInstallmentIds: string[]; reason: string }
 ): Promise<void> {
-  const distributions = await loadRecordedDistributionsTx(tx, tenantId, params.rentalInstallmentIds);
+  const distributions = (await loadRecordedDistributionsTx(tx, tenantId, params.rentalInstallmentIds)).filter(
+    distribution => distribution.recorded !== 0
+  );
+  if (distributions.length === 0) {
+    return;
+  }
+  await lockPartnerAccountsTx(
+    tx,
+    tenantId,
+    distributions.map(distribution => distribution.accountId)
+  );
   for (const distribution of distributions) {
-    if (distribution.recorded === 0) continue;
     await moveDistributionToTx(tx, tenantId, distribution, 0, {
       type: 'VOID',
       sourceId: distribution.id,
@@ -799,6 +848,11 @@ export async function adjustPartnerDistributionsTx(
   const before = splitAmountAcrossShares(params.amountBefore, shares);
   const after = splitAmountAcrossShares(params.amountAfter, shares);
 
+  await lockPartnerAccountsTx(
+    tx,
+    tenantId,
+    distributions.map(distribution => distribution.accountId)
+  );
   for (const distribution of distributions) {
     const sourceId = `${distribution.id}:${params.reason}`;
     if (distribution.sourceIds.has(sourceId)) continue;

@@ -25,6 +25,14 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Pièges** — Un test du calcul pur ne voit pas un filtre trop étroit dans le `where` : tester par le service.
 
+## Part des associés inscrite à toute émission d'échéance — `fix/ventilation-associes-hors-campagne` (2026-12-28)
+
+**Fait** — Anomalie confirmée : seule la campagne de facturation ventilait ; une échéance en Brouillon émise autrement (passage quotidien en retard, recalcul, mise à jour de statut, règlement, déclaration approuvée, renouvellement) débitait le locataire sans rien inscrire aux associés. `inscrireEcheanceFactureeTx` ventile désormais à la sortie du Brouillon (nouvel argument `statutAvant`), dans la transaction de la créance. Comptes d'associés verrouillés (`FOR UPDATE`, ordre des identifiants) avant toute écriture dans `finance/partnerships.ts`. PR #314 ; `main` intégré après la fusion des #309 et #310. Aucune migration.
+
+**Reste** — PR à fusionner par l'utilisateur, puis la #315 ; rien n'est déployé. Échéances déjà émises sans ventilation : non corrigées, requête de constat en lecture seule dans la PR. Défaut voisin : `appendThirdPartyMovementTx` lit puis réécrit le solde sans verrou, les comptes de locataires restent exposés à deux écritures simultanées (corrigé par la PR #315).
+
+**Pièges** — `distributeInstallmentToPartnersTx` avale ses erreurs (campagne seulement) ; ailleurs, utiliser `distributeInstallmentToPartnersOrThrowTx` : une erreur SQL avalée condamne la transaction PostgreSQL sans que l'appelant le sache. Un test qui simule Prisma et ventile doit déclarer `$queryRaw`. `scripts/finance-e2e-lot4-associations.ts` se joue sur une base jetable (`initdb` dans un dossier temporaire ; port 56499 réservé par Windows, 15439 convient). Jest : 2 processus au plus sur ce poste, sinon mémoire épuisée.
+
 ## Fiche d'agence : excès de données — `fix/tenant-detail-exces-donnees` (2026-12-28)
 
 **Fait** — `GET /api/tenants/:tenantId` rendait à tout collaborateur l'abonnement, les factures (brouillons compris) et les collaborateurs. Nouveau `getTenantForCollaborator` (`select` explicite) : collaborateurs avec `USERS_VIEW`, abonnement et factures PLATFORM émises avec `TENANT_SETTINGS_VIEW`, bloc absent sinon. Super-admin inchangé (`getTenantById`). L'assistant ImmoCopilot appelle cette route (catalogue `call_read`) : il hérite du correctif. Classeur des fonctionnalités mis à jour.
@@ -45,9 +53,17 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Fait** — Anomalie confirmée : un loyer ventilé entre associés puis annulé (résiliation), recalculé (révision, fiche du bail, prorata, renouvellement) ou supprimé (échéances, bail) laissait l'agence débitrice des associés. `finance/partnerships.ts` : `reversePartnerDistributionsTx` (contre-écriture `VOID`) et `adjustPartnerDistributionsTx` (écart `ADJUSTMENT`, pièce `<ventilation>:<motif>`), appelées dans la transaction de chaque geste. Relevé d'associé : une contre-écriture n'est plus comptée « déjà reversé ». Retrait d'un associé refusé si son compte n'est pas soldé. Aucune migration.
 
-**Reste** — PR à fusionner par l'utilisateur, rien n'est déployé. Données existantes non corrigées : requête de constat en lecture seule dans la PR, à jouer par l'utilisateur. Hypothèse à valider : une part déjà versée devient un trop-perçu (solde négatif), imputé sur les parts suivantes. Défauts voisins non traités : une échéance émise hors campagne (passage quotidien en retard, paiement) n'est jamais ventilée ; `deleteLease` ne contre-passe pas le compte du locataire.
+**Reste** — PR à fusionner par l'utilisateur, rien n'est déployé. Données existantes non corrigées : requête de constat en lecture seule dans la PR, à jouer par l'utilisateur. Hypothèse à valider : une part déjà versée devient un trop-perçu (solde négatif), imputé sur les parts suivantes. Défaut voisin non traité ici : `deleteLease` ne contre-passe pas le compte du locataire.
 
 **Pièges** — Les ventilations partent en cascade avec les échéances : contre-passer AVANT de supprimer. La branche `orch/2026-12-14-fin-de-bail` modifie les mêmes services : ses tests qui simulent Prisma devront déclarer `partnershipDistribution.findMany`. Disque C: plein le 28/12 (`ENOSPC` dans Jest) : `--cacheDirectory` vers D:.
+
+## Exports CSV et Excel : injection de formules — `fix/injection-formules-exports` (2026-12-28)
+
+**Fait** — Une seule règle (`lib/formula-guard.ts` côté API, copie identique `utils/formula-guard.ts` côté web, égalité et cas de test vérifiés) appliquée à tous les exports ; nombres signés, téléphones et tiret seul intacts. Relecture `security-auditor` faite, contournement par guillemet corrigé. Ni migration, ni route, ni texte d'écran.
+
+**Reste** — Relecture et fusion par l'utilisateur, rien déployé. `lib/ai/artifact-spreadsheet.ts` n'est pas touché : il est corrigé par `orch/2026-12-28-assistant-robuste`. Une fois les deux branches dans `main`, remplacer `artifact-formula-guard.ts` et `copilot-formula-guard.ts` par la règle commune (leur règle met une apostrophe devant les téléphones, pas celle-ci).
+
+**Pièges** — Un CSV à virgules ouvert par un Excel français est découpé sur « ; » : `neutralizeCommaCsvText` traite chaque morceau. L'inverse (fichier « ; » ouvert par un Excel anglais) n'est pas traité. Toute retouche de la règle se fait dans les deux copies.
 
 ## Deux fichiers de tests web instables — `fix/tests-web-instables` (2026-12-26)
 

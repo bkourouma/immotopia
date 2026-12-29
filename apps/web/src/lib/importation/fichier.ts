@@ -1,4 +1,5 @@
 import { t } from '../../i18n/t';
+import { restoreNeutralizedText } from '../../utils/formula-guard';
 import { lireClasseur, type FeuilleLue } from './classeur';
 
 /**
@@ -320,7 +321,8 @@ function decoderCsv(octets: Uint8Array): { texte: string; encodage: 'utf-8' | 'w
 function feuilleDepuisCsv(texte: string, separateur: Separateur, nomFeuille: string): FeuilleLue {
   const brutes = analyserCsv(texte, separateur, LIMITES_IMPORT.lignesMax).map(ligne => ({
     numero: ligne.numero,
-    cellules: ligne.cellules.map(cellule => cellule.trim())
+    // L'apostrophe anti-formule d'un rapport réimporté n'appartient pas à la valeur.
+    cellules: ligne.cellules.map(cellule => restoreNeutralizedText(cellule.trim()))
   }));
   const indexEntetes = brutes.findIndex(ligne => ligne.cellules.some(cellule => cellule !== ''));
   if (indexEntetes === -1) throw new ErreurFichier('CLASSEUR_VIDE');

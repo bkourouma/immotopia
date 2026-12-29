@@ -132,8 +132,10 @@ describe('Export des déclarations — dates et cellules vides', () => {
   });
 
   it('la neutralisation protège toujours les formules, tiret compris', () => {
-    for (const mauvais of ['=1+1', '+1', '-1', '-SUM(A1)', '@SUM(A1)', '\tx', '\rx', '-']) {
+    for (const mauvais of ['=1+1', '+1+1', '-1+1', '-SUM(A1)', '@SUM(A1)', '\tx', '\rx']) {
       expect(neutralizeFormula(mauvais)).toBe(`'${mauvais}`);
     }
+    // Un nombre signé et le tiret seul n'ont rien à exécuter.
+    for (const sain of ['+1', '-1', '-']) expect(neutralizeFormula(sain)).toBe(sain);
   });
 });
