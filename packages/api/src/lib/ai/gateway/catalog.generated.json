@@ -230,7 +230,7 @@
       "module": "clients",
       "summary": "Tous les clients de l'agence (propriétaires, locataires, acheteurs, copropriétaires) avec nom et courriel, sans filtre ni pagination.",
       "permissions": null,
-      "anyOfPermissions": null,
+      "anyOfPermissions": [["CRM_DEALS_EDIT", "PROPERTIES_CREATE", "PROPERTIES_EDIT", "RENTAL_LEASES_EDIT"]],
       "sensitive": false
     },
     {
@@ -3782,7 +3782,7 @@
       "path": "/api/tenants/:tenantId/patrimoine/net-worth",
       "pathParams": [],
       "module": "patrimoine",
-      "summary": "Valeur nette à une date (asOf AAAA-MM-JJ, défaut aujourd’hui) : total des actifs, total des dettes actives seulement, détail et actifs exclus.",
+      "summary": "Valeur nette à une date (asOf AAAA-MM-JJ, défaut aujourd’hui) : total des actifs, total des dettes (prêts actifs ou en défaut), détail et actifs exclus.",
       "query": [
         {
           "name": "asOf",

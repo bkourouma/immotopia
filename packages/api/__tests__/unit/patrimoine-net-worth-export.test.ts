@@ -194,6 +194,20 @@ describe('collectNetWorthExport', () => {
     expect(data.history.length).toBeGreaterThan(1);
   });
 
+  it('liste les prêts en défaut : le détail des dettes additionne au total affiché', async () => {
+    seedTypicalTenants();
+    store.loans.push(
+      loan(4, { status: 'DEFAULTED', lender: 'Prêteur en défaut', remainingCapital: 5_000_000 }),
+      loan(5, { status: 'CLOSED', lender: 'Prêteur soldé', remainingCapital: 1_000_000 }),
+      loan(6, { tenantId: TENANT_B, status: 'DEFAULTED', lender: 'Défaut de B' })
+    );
+    const data = await collectNetWorthExport(TENANT_A, { asOf: '2026-09-29' });
+
+    expect(data.totalDebts).toBe(25_655_957);
+    expect(data.debts.map(d => d.lender)).toEqual(['Banque Atlantique', 'Prêteur en défaut', '=CMD()']);
+    expect(data.debts.reduce((sum, d) => sum + (d.valueXof ?? 0), 0)).toBe(data.totalDebts);
+  });
+
   it('un tenant sans actif obtient un export vide, sans erreur', async () => {
     const data = await collectNetWorthExport(TENANT_A, {});
     expect(data).toMatchObject({

@@ -30,6 +30,16 @@ const BASE_CURRENCY = 'XOF';
 
 export type NetWorthAssetStatus = 'ACTIVE' | 'DISPOSED' | 'ARCHIVED';
 export type NetWorthLoanStatus = 'ACTIVE' | 'CLOSED' | 'DEFAULTED';
+
+/**
+ * Statuts d'un prêt encore dû (spec 023 FR-005) : une dette en défaut l'est toujours, seule une
+ * dette close sort du total. À reprendre dans le `where` de tout chargement qui alimente la
+ * valeur nette : un filtre plus étroit en base ferait disparaître la dette avant le calcul.
+ */
+export const OUTSTANDING_LOAN_STATUSES = ['ACTIVE', 'DEFAULTED'] satisfies NetWorthLoanStatus[];
+
+const isOutstanding = (status: NetWorthLoanStatus): boolean =>
+  OUTSTANDING_LOAN_STATUSES.some(outstanding => outstanding === status);
 export type NetWorthAssetExclusionReason = 'NO_VALUATION' | 'MISSING_EXCHANGE_RATE' | 'DISPOSED' | 'ARCHIVED';
 
 export interface NetWorthValuationInput {
@@ -209,8 +219,7 @@ function computeDebts(loans: NetWorthLoanInput[]): Pick<NetWorthResult, 'totalDe
   const excludedLoans: NetWorthResult['excludedLoans'] = [];
 
   for (const loan of loans) {
-    // Une dette en défaut est toujours due (spec 023 FR-005) : seules les dettes closes sortent du total.
-    if (loan.status !== 'ACTIVE' && loan.status !== 'DEFAULTED') continue;
+    if (!isOutstanding(loan.status)) continue;
     const converted = toXof(loan.remainingCapital, loan.currency, loan.exchangeRateToXof);
     if (converted === null) {
       excludedLoans.push({ loanId: loan.id, reason: 'MISSING_EXCHANGE_RATE' });

@@ -508,6 +508,15 @@ describe('listAssets : pas de N+1', () => {
     expect(villa?.outstandingDebtXof).toBe(40);
   });
 
+  it('dette restante d’un actif : un prêt en défaut reste dû, un prêt clôturé ne compte plus', async () => {
+    seedAsset({ id: 'a-biz', name: 'SARL', assetClass: 'BUSINESS_EQUITY' });
+    seedLoan({ assetId: 'a-biz', remainingCapital: 40 });
+    seedLoan({ assetId: 'a-biz', remainingCapital: 25, status: 'DEFAULTED' });
+    seedLoan({ assetId: 'a-biz', remainingCapital: 900, status: 'CLOSED' });
+    const [asset] = await service.listAssets(TENANT_A, {});
+    expect(asset.outstandingDebtXof).toBe(65);
+  });
+
   it('ne renvoie que les actifs du tenant et filtre par classe', async () => {
     seedAsset({ id: 'mine', name: 'Cpt', assetClass: 'CASH' });
     seedAsset({ id: 'theirs', name: 'Cpt B', assetClass: 'CASH', tenantId: TENANT_B });
@@ -564,6 +573,23 @@ describe('valeur nette', () => {
     expect(result.totalDebts).not.toBe(50000000);
     store.propertyLoan = store.propertyLoan.filter(l => l.remainingCapital !== 5000000);
     expect((await service.getNetWorth(TENANT_A, { asOf: '2026-06-30' })).totalDebts).toBe(15000000);
+  });
+
+  it('un prêt en défaut reste dû : il réduit la valeur nette et l’historique (FR-005)', async () => {
+    seedScenario();
+    seedLoan({ assetId: 'a-biz', remainingCapital: 4000000, status: 'DEFAULTED' });
+    seedLoan({ remainingCapital: 1000000, status: 'DEFAULTED' });
+    // Jamais comptés : bien sans actif, autre agence, prêt clôturé.
+    seedLoan({ propertyId: 'prop-noasset', remainingCapital: 7000000, status: 'DEFAULTED' });
+    seedLoan({ tenantId: TENANT_B, remainingCapital: 9000000, status: 'DEFAULTED' });
+    seedLoan({ remainingCapital: 3000000, status: 'CLOSED' });
+
+    const result = await service.getNetWorth(TENANT_A, { asOf: '2026-06-30' });
+    expect(result.totalDebts).toBe(25000000);
+    expect(result.netWorth).toBe(61400000);
+
+    const points = await service.getNetWorthHistory(TENANT_A, { to: '2026-06-30' });
+    expect(points[11]).toMatchObject({ totalDebts: 25000000, netWorth: 61400000 });
   });
 
   it('une valorisation postérieure à la date demandée est ignorée ; le jour même compte en entier', async () => {

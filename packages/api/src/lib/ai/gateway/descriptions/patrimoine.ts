@@ -238,7 +238,7 @@ export const PATRIMOINE_DESCRIPTIONS: RouteDescriptions = {
   // Valeur nette, synthèses, projections, fiscalité
   'GET /api/tenants/:tenantId/patrimoine/net-worth': {
     summary:
-      'Valeur nette à une date (asOf AAAA-MM-JJ, défaut aujourd’hui) : total des actifs, total des dettes actives seulement, détail et actifs exclus.',
+      'Valeur nette à une date (asOf AAAA-MM-JJ, défaut aujourd’hui) : total des actifs, total des dettes (prêts actifs ou en défaut), détail et actifs exclus.',
     query: fromZod(netWorthQuerySchema)
   },
   'GET /api/tenants/:tenantId/patrimoine/net-worth/export': {
