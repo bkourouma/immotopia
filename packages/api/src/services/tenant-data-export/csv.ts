@@ -7,7 +7,7 @@
  * JSON et listes serialises en JSON.
  */
 
-import { FORMULA_START } from '../../lib/csv';
+import { neutralizeFormula } from '../../lib/formula-guard';
 
 export const CSV_BOM = '﻿';
 const SEPARATOR = ';';
@@ -29,21 +29,9 @@ export function formatValue(value: unknown): string {
   return JSON.stringify(value, (_key, inner) => (typeof inner === 'bigint' ? inner.toString() : inner));
 }
 
-/**
- * Neutralise une formule qu'un tableur executerait a l'ouverture : tout texte
- * qui commence — y compris apres des espaces — par `=`, `+`, `-`, `@`, une
- * tabulation, un retour chariot, ou leurs equivalents pleine chasse (`＝`,
- * `＋`, `－`, `＠`), est prefixe d'une apostrophe. Ne touche que les textes :
- * un montant (Decimal, nombre) reste un nombre.
- */
-
-function neutralizeFormula(text: string, original: unknown): string {
-  if (typeof original !== 'string') return text;
-  return FORMULA_START.test(text) ? `'${text}` : text;
-}
-
 export function csvCell(value: unknown): string {
-  const text = neutralizeFormula(formatValue(value), value);
+  // Seuls les textes d'origine sont neutralisés : un montant (Decimal, nombre) reste un nombre.
+  const text = typeof value === 'string' ? neutralizeFormula(value) : formatValue(value);
   return /[";\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

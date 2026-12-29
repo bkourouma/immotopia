@@ -2,6 +2,7 @@ import { escapeLike } from '../utils/like-escape';
 import crypto from 'crypto';
 import type { Prisma } from '@prisma/client';
 import { toCsvString } from '../lib/csv';
+import { restoreNeutralizedText } from '../lib/formula-guard';
 import { BadRequestError, ConflictError, NotFoundError } from '../middleware/error-middleware';
 import { t } from '../i18n';
 import { env } from '../config/env';
@@ -215,7 +216,8 @@ export async function importFromCsv(tenantId: string, listId: string, buffer: Bu
   }
 
   for (const row of records) {
-    const email = (row.email ?? '').trim().toLowerCase();
+    // Un fichier exporté par ImmoTopia porte l'apostrophe anti-formule : on la retire.
+    const email = restoreNeutralizedText((row.email ?? '').trim()).toLowerCase();
     if (!email) {
       result.rejected++;
       result.errorCount = (result.errorCount ?? 0) + 1;
@@ -239,7 +241,7 @@ export async function importFromCsv(tenantId: string, listId: string, buffer: Bu
 
     try {
       await prisma.newsletterSubscriber.create({
-        data: { tenantId, listId, email, name: row.name?.trim() || null, status: 'ACTIVE' }
+        data: { tenantId, listId, email, name: restoreNeutralizedText(row.name ?? '').trim() || null, status: 'ACTIVE' }
       });
       result.accepted++;
     } catch {
