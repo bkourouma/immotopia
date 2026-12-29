@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Prêts en défaut comptés dans la valeur nette — `fix/valeur-nette-prets-en-defaut` (2026-12-28)
+
+**Fait** — La règle du 16/12 (P5 de `docs/recette/patrimoine/ANOMALIES.md`, spec 023 FR-005) comptait les prêts `ACTIVE` et `DEFAULTED` dans le calcul, mais quatre chargements ne lisaient que `ACTIVE` : valeur nette et historique, dette restante par actif, détail des dettes de l'export, projection. Tous passent par `OUTSTANDING_LOAN_STATUSES` (`lib/patrimoine/assets/net-worth.ts`). La simulation propose aussi de rembourser une dette en défaut. Aide intégrée (fr/en/ar) et textes de l'assistant corrigés : ils disaient l'inverse. Aucune migration.
+
+**Reste** — PR à relire, non fusionnée, rien déployé, pas de recette navigateur, relecture de l'arabe. Classeur des fonctionnalités : quatre cellules corrigées ; d'autres branches ouvertes le modifient aussi, conflit binaire à prévoir (reprendre la base, réappliquer, `wiki:export`). Volontairement inchangés, faute de règle dans la spec : plan de trésorerie, rendement et ratios (R6), portail propriétaire, accès tiers, alerte d'échéance. Défauts voisins à traiter à part : un bien dont le seul prêt est en défaut se supprime sans blocage (`property-service.ts`), et le dossier PDF d'un bien omet ce prêt (`export/pdf.ts`).
+
+**Pièges** — Un test du calcul pur ne voit pas un filtre trop étroit dans le `where` : tester par le service.
+
 ## Réponses d'agence et de clients : trois excès de données — `fix/tenant-reponses-exces-donnees` (2026-12-28)
 
 **Fait** — Empilée sur la PR #308 (section suivante), dont elle ferme trois des défauts restants. (1) `PATCH /api/tenants/:tenantId` et les réponses plateforme (modification, suspension, activation, liste) rendent `TENANT_RECORD_SELECT`, sans clé de signature ni de cachet ; `responseSanitizer` les retirait déjà des réponses JSON, la fuite n'était donc pas ouverte. (2) `GET /api/tenants/:tenantId/clients` exige `PROPERTIES_CREATE`, `PROPERTIES_EDIT`, `CRM_DEALS_EDIT` ou `RENTAL_LEASES_EDIT` (`lib/rbac/tenant-clients-access.ts`) et rend id, compte, type, nom et e-mail ; le bloc `clients` de la fiche d'agence suit la même règle. (3) `GET /api/admin/tenants/:tenantId` : un délégué de plateforme reçoit l'identité, puis modules, abonnement et factures selon `PLATFORM_MODULES_VIEW`, `PLATFORM_SUBSCRIPTIONS_VIEW`, `PLATFORM_INVOICES_VIEW` ; jamais clients ni collaborateurs. Super-admin inchangé. `catalog.generated.json` de l'assistant régénéré (garde de `/clients`).

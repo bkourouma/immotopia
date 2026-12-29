@@ -512,7 +512,14 @@ describe('chargement borné', () => {
     const args = prismaMock.propertyLoan.findMany.mock.calls.slice(-1)[0][0];
     expect(args.take).toBe(2000);
     expect(args.orderBy).toEqual([{ createdAt: 'asc' }, { id: 'asc' }]);
-    expect(args.where).toEqual({ tenantId: TENANT_A, status: 'ACTIVE' });
+    expect(args.where).toEqual({ tenantId: TENANT_A, status: { in: ['ACTIVE', 'DEFAULTED'] } });
+  });
+
+  it('une dette en défaut est comptée au départ, comme dans la valeur nette ; une dette clôturée non', async () => {
+    seedLoan({ remainingCapital: 300_000, monthlyPayment: 10_000, status: 'DEFAULTED' });
+    seedLoan({ remainingCapital: 900_000, monthlyPayment: 10_000, status: 'CLOSED' });
+    const result = await runProjection(TENANT_A, base);
+    expect(result.base.points[0].debts).toBe(300_000);
   });
 
   it('une dette adossée à un actif archivé reste comptée, comme dans la valeur nette', async () => {
