@@ -161,7 +161,7 @@ async function fixInstallments(tenantId: string) {
     });
     for (const installment of fresh) {
       await prisma.$transaction(async tx => {
-        const movement = await inscrireEcheanceFactureeTx(tx, tenantId, installment);
+        const movement = await inscrireEcheanceFactureeTx(tx, tenantId, installment, installment.status);
         if (movement) debitsPosted += 1;
       });
     }

@@ -1,4 +1,4 @@
-import { neutralizeFormula } from '../copilot-artifact';
+import { neutralizeFormula } from '../formula-guard';
 import type { ExportCell, ExportTable } from './types';
 
 /**

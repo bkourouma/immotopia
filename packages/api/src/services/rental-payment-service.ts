@@ -785,7 +785,7 @@ export async function allocatePaymentTx(
       // être au compte du locataire, sans quoi le règlement crédite un compte
       // qui n'a jamais été débité (BUG-2026-09-30-058). Idempotent : clé
       // `(RENTAL_INSTALLMENT, id, INSTALLMENT)`.
-      await inscrireEcheanceFactureeTx(tx, tenantId, echeanceMiseAJour);
+      await inscrireEcheanceFactureeTx(tx, tenantId, echeanceMiseAJour, installment.status);
     }
 
     // Échéances dont il ne reste qu'un reliquat inférieur à 1 franc : soldées.
@@ -794,7 +794,7 @@ export async function allocatePaymentTx(
         where: { id: installment.id, tenant_id: tenantId },
         data: { status: RentalInstallmentStatus.PAID, paid_at: new Date() }
       });
-      await inscrireEcheanceFactureeTx(tx, tenantId, echeanceSoldee);
+      await inscrireEcheanceFactureeTx(tx, tenantId, echeanceSoldee, installment.status);
     }
 
     // Ce qui reste non affecté après cette opération est une avance reçue.
@@ -1040,7 +1040,7 @@ async function reverseInstallmentAllocations(
       }
     });
 
-    await inscrireEcheanceFactureeTx(tx, tenantId, echeanceMiseAJour);
+    await inscrireEcheanceFactureeTx(tx, tenantId, echeanceMiseAJour, installment.status);
   }
 }
 
