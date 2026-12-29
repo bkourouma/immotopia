@@ -17,13 +17,13 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
-## Exports CSV et Excel : injection de formules — `fix/injection-formules-exports` (2026-12-28)
+## Fiche d'agence : excès de données — `fix/tenant-detail-exces-donnees` (2026-12-28)
 
-**Fait** — Une seule règle (`lib/formula-guard.ts` côté API, copie identique `utils/formula-guard.ts` côté web, égalité et cas de test vérifiés) appliquée à tous les exports ; nombres signés, téléphones et tiret seul intacts. Relecture `security-auditor` faite, contournement par guillemet corrigé. Ni migration, ni route, ni texte d'écran.
+**Fait** — `GET /api/tenants/:tenantId` rendait à tout collaborateur l'abonnement, les factures (brouillons compris) et les collaborateurs. Nouveau `getTenantForCollaborator` (`select` explicite) : collaborateurs avec `USERS_VIEW`, abonnement et factures PLATFORM émises avec `TENANT_SETTINGS_VIEW`, bloc absent sinon. Super-admin inchangé (`getTenantById`). L'assistant ImmoCopilot appelle cette route (catalogue `call_read`) : il hérite du correctif. Classeur des fonctionnalités mis à jour.
 
-**Reste** — Relecture et fusion par l'utilisateur, rien déployé. `lib/ai/artifact-spreadsheet.ts` n'est pas touché : il est corrigé par `orch/2026-12-28-assistant-robuste`. Une fois les deux branches dans `main`, remplacer `artifact-formula-guard.ts` et `copilot-formula-guard.ts` par la règle commune (leur règle met une apostrophe devant les téléphones, pas celle-ci).
+**Reste** — fusion de la PR #308 ; rien déployé. Les défauts voisins (`/clients` sans permission, fiche de la route admin, réponses rendant une agence brute) sont traités par la PR #313, empilée dessus. Décision produit ouverte : `TENANT_AGENT` a `TENANT_SETTINGS_VIEW`, donc voit l'abonnement et les factures.
 
-**Pièges** — Un CSV à virgules ouvert par un Excel français est découpé sur « ; » : `neutralizeCommaCsvText` traite chaque morceau. L'inverse (fichier « ; » ouvert par un Excel anglais) n'est pas traité. Toute retouche de la règle se fait dans les deux copies.
+**Pièges** — `node_modules` du checkout principal périmé (zod 3) : `npm ci` dans le worktree. `fake-prisma` n'applique pas les filtres `where` imbriqués dans un `select`.
 
 ## Compte du locataire contre-passé à la suppression du bail — `fix/suppression-bail-compte-locataire` (2026-12-28)
 
@@ -40,6 +40,14 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 **Reste** — PR à fusionner par l'utilisateur, rien n'est déployé. Données existantes non corrigées : requête de constat en lecture seule dans la PR, à jouer par l'utilisateur. Hypothèse à valider : une part déjà versée devient un trop-perçu (solde négatif), imputé sur les parts suivantes. Défauts voisins non traités : une échéance émise hors campagne (passage quotidien en retard, paiement) n'est jamais ventilée ; `deleteLease` ne contre-passe pas le compte du locataire.
 
 **Pièges** — Les ventilations partent en cascade avec les échéances : contre-passer AVANT de supprimer. La branche `orch/2026-12-14-fin-de-bail` modifie les mêmes services : ses tests qui simulent Prisma devront déclarer `partnershipDistribution.findMany`. Disque C: plein le 28/12 (`ENOSPC` dans Jest) : `--cacheDirectory` vers D:.
+
+## Exports CSV et Excel : injection de formules — `fix/injection-formules-exports` (2026-12-28)
+
+**Fait** — Une seule règle (`lib/formula-guard.ts` côté API, copie identique `utils/formula-guard.ts` côté web, égalité et cas de test vérifiés) appliquée à tous les exports ; nombres signés, téléphones et tiret seul intacts. Relecture `security-auditor` faite, contournement par guillemet corrigé. Ni migration, ni route, ni texte d'écran.
+
+**Reste** — Relecture et fusion par l'utilisateur, rien déployé. `lib/ai/artifact-spreadsheet.ts` n'est pas touché : il est corrigé par `orch/2026-12-28-assistant-robuste`. Une fois les deux branches dans `main`, remplacer `artifact-formula-guard.ts` et `copilot-formula-guard.ts` par la règle commune (leur règle met une apostrophe devant les téléphones, pas celle-ci).
+
+**Pièges** — Un CSV à virgules ouvert par un Excel français est découpé sur « ; » : `neutralizeCommaCsvText` traite chaque morceau. L'inverse (fichier « ; » ouvert par un Excel anglais) n'est pas traité. Toute retouche de la règle se fait dans les deux copies.
 
 ## Deux fichiers de tests web instables — `fix/tests-web-instables` (2026-12-26)
 
