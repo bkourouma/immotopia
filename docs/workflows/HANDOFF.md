@@ -21,7 +21,7 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Fait** — Anomalie reproduite sur PostgreSQL : `appendThirdPartyMovementTx` lisait puis réécrivait le solde sans verrou, le second mouvement effaçait le premier du solde. Le compte se verrouille maintenant dans la fonction elle-même. Nouveau `lib/finance/ledger-locks.ts` : un seul verrou pour le grand livre, les associés et les reversements (`FOR NO KEY UPDATE`), et l'ordre commun paiement → bail → échéances → compte du locataire → comptes d'associés. Révision, renouvellement, résiliation, encaissement automatique, suppression des échéances et du bail suivent cet ordre ; elles finissaient en interblocage face à un règlement en cours. Test `integration/ledger-concurrence.test.ts` (11 cas, joué par `npm run test:isolation`). Branche empilée sur `fix/ventilation-associes-hors-campagne` (PR #314). Aucune migration.
 
-**Reste** — PR #315 (correctif : `8f61ae103`) à fusionner par l'utilisateur APRÈS la #314, rien n'est déployé. Soldes déjà faux : non corrigés, requête de constat en lecture seule dans la PR. PR #310 : `contrePasserEcheancesDuBailTx` devra commencer par `lockLeaseAndInstallmentsTx` puis `verrouillerCompteDuBailTx`. Défauts voisins non traités : `appendOwnerAccountTransactionTx` (copropriété) lit aussi le solde sans verrou ; la campagne de facturation impute les avances sans verrouiller les paiements.
+**Reste** — PR #315 (correctif : `8f61ae103`) à fusionner par l'utilisateur APRÈS la #314, rien n'est déployé. Soldes déjà faux : non corrigés, requête de constat en lecture seule dans la PR. Raccord avec la #310 fait à la fusion de `main` : `contrePasserEcheancesDuBailTx` verrouille bail, échéances et compte du locataire, sans jamais ouvrir de compte (donc pas `verrouillerCompteDuBailTx`, qui le crée). Défauts voisins non traités : `appendOwnerAccountTransactionTx` (copropriété) lit aussi le solde sans verrou ; la campagne de facturation impute les avances sans verrouiller les paiements.
 
 **Pièges** — Un test qui simule Prisma et écrit au grand livre doit déclarer `$queryRaw`. Pas de `FOR UPDATE` sur un compte de tiers : il bloquerait les lignes de journal qui le désignent (clé étrangère). `npx` coupe une ligne de commande trop longue sous Windows et Jest ne joue alors rien : appeler `node node_modules/jest/bin/jest.js`. `accounting-exports-controller.test.ts` peut échouer en passe groupée et réussir seule : effet d'ordre antérieur, vérifié sur le code d'origine.
 
@@ -32,6 +32,22 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 **Reste** — PR à fusionner par l'utilisateur APRÈS la #309, rien n'est déployé. Échéances déjà émises sans ventilation : non corrigées, requête de constat en lecture seule dans la PR. Défaut voisin : `appendThirdPartyMovementTx` lit puis réécrit le solde sans verrou, les comptes de locataires restent exposés à deux écritures simultanées.
 
 **Pièges** — `distributeInstallmentToPartnersTx` avale ses erreurs (campagne seulement) ; ailleurs, utiliser `distributeInstallmentToPartnersOrThrowTx` : une erreur SQL avalée condamne la transaction PostgreSQL sans que l'appelant le sache. Un test qui simule Prisma et ventile doit déclarer `$queryRaw`. `scripts/finance-e2e-lot4-associations.ts` se joue sur une base jetable (`initdb` dans un dossier temporaire ; port 56499 réservé par Windows, 15439 convient). Jest : 2 processus au plus sur ce poste, sinon mémoire épuisée.
+
+## Fiche d'agence : excès de données — `fix/tenant-detail-exces-donnees` (2026-12-28)
+
+**Fait** — `GET /api/tenants/:tenantId` rendait à tout collaborateur l'abonnement, les factures (brouillons compris) et les collaborateurs. Nouveau `getTenantForCollaborator` (`select` explicite) : collaborateurs avec `USERS_VIEW`, abonnement et factures PLATFORM émises avec `TENANT_SETTINGS_VIEW`, bloc absent sinon. Super-admin inchangé (`getTenantById`). L'assistant ImmoCopilot appelle cette route (catalogue `call_read`) : il hérite du correctif. Classeur des fonctionnalités mis à jour.
+
+**Reste** — fusion de la PR #308 ; rien déployé. Les défauts voisins (`/clients` sans permission, fiche de la route admin, réponses rendant une agence brute) sont traités par la PR #313, empilée dessus. Décision produit ouverte : `TENANT_AGENT` a `TENANT_SETTINGS_VIEW`, donc voit l'abonnement et les factures.
+
+**Pièges** — `node_modules` du checkout principal périmé (zod 3) : `npm ci` dans le worktree. `fake-prisma` n'applique pas les filtres `where` imbriqués dans un `select`.
+
+## Compte du locataire contre-passé à la suppression du bail — `fix/suppression-bail-compte-locataire` (2026-12-28)
+
+**Fait** — Anomalie confirmée par un test : `deleteLease` supprimait un bail à échéance facturée et impayée en laissant le locataire débiteur (et le 411 / 7083 / 7088 de la gestion directe). `contrePasserEcheancesDuBailTx` (`rental-installment-service.ts`), commune à `deleteLease` et `deleteAllInstallments`, contre-passe loyer, révisions, pénalités et part des associés dans la transaction, avant la suppression. Aucune migration. Branche empilée sur `fix/ventilation-associes-resiliation` (PR #309).
+
+**Reste** — Fusionner #309 d'abord, puis cette PR (par l'utilisateur) ; rien n'est déployé. Baux déjà supprimés non corrigés : requête de constat en lecture seule dans la PR, jamais jouée. Non vérifié sur PostgreSQL ni à l'écran.
+
+**Pièges** — La contre-passation doit précéder la suppression du bail : `syncDirectRenterMovementEntryTx` relit le bail, et le mouvement le référence. Frais de rejet de prélèvement : la ligne de remise (`onDelete: Restrict`) empêche déjà de supprimer le bail, qui répond 409. `orch/2026-12-14-fin-de-bail` n'ajoute que `assertLeaseWritable` en tête des deux fonctions.
 
 ## Part des associés contre-passée avec l'échéance — `fix/ventilation-associes-resiliation` (2026-12-28)
 

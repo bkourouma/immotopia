@@ -22,8 +22,7 @@ import { applyLeaseSearch } from '../lib/rental/lease-list-filters';
 import { generateLeaseNumber, isLeaseNumberCollision } from './rental-lease-number';
 import { toRentalDocumentDto } from './rental-document-service';
 import { repriceUnstartedInstallmentsTx } from '../lib/lease-lifecycle/service';
-import { lockLeaseAndInstallmentsTx } from '../lib/finance/ledger-locks';
-import { reversePartnerDistributionsTx } from '../lib/finance/partnerships';
+import { contrePasserEcheancesDuBailTx } from './rental-installment-service';
 import { cancelOpenRequestsForTarget } from '../lib/signature/cancel';
 import { assertNoLeaseOverlapTx } from '../lib/lease-lifecycle/period-overlap';
 import { env } from '../config/env';
@@ -1573,17 +1572,9 @@ export async function deleteLease(tenantId: string, leaseId: string, actorUserId
   // lots (D1) : recalcul dans la meme transaction.
   await prisma.$transaction(
     async tx => {
-      // Les échéances partent en cascade avec le bail, et leurs ventilations avec elles :
-      // ce que l'agence doit aux associés du bien se contre-passe avant.
-      await lockLeaseAndInstallmentsTx(tx, tenantId, leaseId);
-      const installments = await tx.rentalInstallment.findMany({
-        where: { tenant_id: tenantId, lease_id: leaseId },
-        select: { id: true }
-      });
-      await reversePartnerDistributionsTx(tx, tenantId, {
-        rentalInstallmentIds: installments.map(installment => installment.id),
-        reason: 'bail supprimé'
-      });
+      // Les échéances partent en cascade avec le bail : ce qu'elles ont inscrit au
+      // compte du locataire et à celui des associés du bien se contre-passe avant.
+      await contrePasserEcheancesDuBailTx(tx, tenantId, leaseId, 'bail supprimé');
       await tx.rentalLease.delete({
         where: {
           id: leaseId,
