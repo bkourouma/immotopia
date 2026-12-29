@@ -89,7 +89,10 @@ jobs:
       - run: npm run lint -w @immotopia/api
 
       # Blocking: the test suite must stay green.
-      - run: npm test -w @immotopia/api -- --forceExit
+      # ts-jest garde en memoire chaque fichier compile : sur un millier de suites, un
+      # processus depasse les 4 Go de NODE_OPTIONS et meurt. Au-dela de 2,5 Go, Jest
+      # le remplace entre deux fichiers.
+      - run: npm test -w @immotopia/api -- --forceExit --workerIdleMemoryLimit=2500MB
 
   # Isolation multi-tenant sur base reelle (npm run test:isolation). Le script
   # lit DATABASE_URL_TEST (sans elle il sort en code 0 sans rien tester), execute
