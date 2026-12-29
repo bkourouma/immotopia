@@ -3,7 +3,8 @@
  * Functions for generating reports in PDF, CSV, and Excel formats
  */
 
-import { toCsvString, FORMULA_START } from '../lib/csv';
+import { toCsvString } from '../lib/csv';
+import { neutralizeFormula } from '../lib/formula-guard';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import ExcelJS from 'exceljs';
 import { format } from 'date-fns';
@@ -914,18 +915,7 @@ const paymentStatusLabel = (value: string | null | undefined) => labelOf(PAYMENT
 const installmentStatusLabel = (value: string | null | undefined) => labelOf(INSTALLMENT_STATUS_LABELS, value);
 const leaseStatusLabel = (value: string | null | undefined) => labelOf(LEASE_STATUS_LABELS, value);
 
-/**
- * Cellule Excel : un texte que le tableur exécuterait comme une formule est
- * préfixé d'une apostrophe — même règle que `lib/csv.ts`. Nombres, chaînes
- * purement numériques et tiret isolé sont laissés intacts.
- */
-const NUMERIC_TEXT = /^[-+]?\d+([.,]\d+)?$/;
-function excelSafe<T>(value: T): T | string {
-  if (typeof value !== 'string') return value;
-  if (FORMULA_START.test(value) && value.trim() !== '-' && !NUMERIC_TEXT.test(value)) return `'${value}`;
-  return value;
-}
-
+/** Cellules Excel d’une ligne : règle commune anti-formule (`lib/formula-guard.ts`). */
 function excelSafeRow(row: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, excelSafe(value)]));
+  return Object.fromEntries(Object.entries(row).map(([key, value]) => [key, neutralizeFormula(value)]));
 }

@@ -284,7 +284,7 @@ export async function approvePaymentDeclaration(
 
             // L'échéance réglée est exigible : sa créance est portée au compte
             // (idempotent, voir BUG-2026-09-30-058).
-            await inscrireEcheanceFactureeTx(tx, tenantId, echeanceMiseAJour);
+            await inscrireEcheanceFactureeTx(tx, tenantId, echeanceMiseAJour, installment.status);
           }
         }
       }

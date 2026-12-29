@@ -1,5 +1,6 @@
 import { activeLocale } from '../i18n/format';
 import { t } from '../i18n/t';
+import { neutralizeCommaCsvText, neutralizeFormula } from './formula-guard';
 import {
   ANALYSIS_CHART_TYPES,
   ARTIFACT_MAX_CHART_POINTS,
@@ -383,14 +384,8 @@ export function compareCells(a: ArtifactCell, b: ArtifactCell, locale = activeLo
 
 // --- Export ------------------------------------------------------------------
 
-/**
- * Protection contre l'injection de formules (CSV et XLSX) : une cellule texte
- * qui commence par `=`, `+`, `-`, `@`, tabulation ou retour chariot est
- * préfixée d'une apostrophe, pour qu'un tableur ne l'évalue jamais.
- */
-export function neutralizeFormula(text: string): string {
-  return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-}
+/** Protection contre l'injection de formules : règle commune à tous les exports. */
+export { neutralizeFormula };
 
 /** Séparateur CSV usuel pour la locale, assorti au format des décimales. */
 export function csvSeparator(locale: string = activeLocale()): ';' | ',' {
@@ -405,7 +400,7 @@ function csvField(value: ArtifactCell, sep: string): string {
     text = String(value);
     if (sep === ';') text = text.replace('.', ',');
   } else {
-    text = neutralizeFormula(value);
+    text = sep === ',' ? neutralizeCommaCsvText(value) : neutralizeFormula(value);
   }
   return /["\r\n]/.test(text) || text.includes(sep) ? `"${text.replace(/"/g, '""')}"` : text;
 }
