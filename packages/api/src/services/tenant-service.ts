@@ -56,11 +56,13 @@ export async function getTenantPublicProfile(tenantId: string) {
 }
 
 /**
- * Fiche d'une agence vue par ses propres collaborateurs : identite, contact et
- * reglages. Liste explicite : `documentSignaturePath` / `documentStampPath`
- * (cles de stockage privees) et tout champ futur restent en dehors.
+ * Ligne `Tenant` telle qu'une reponse d'API peut la rendre : identite, contact
+ * et reglages, sans relation. Liste explicite : `documentSignaturePath` /
+ * `documentStampPath` (cles de stockage privees) et tout champ futur restent en
+ * dehors. `responseSanitizer` retire deja ces deux cles : second filet, pas une
+ * raison de les lire.
  */
-const TENANT_COLLABORATOR_SELECT = {
+const TENANT_RECORD_SELECT = {
   ...TENANT_PUBLIC_PROFILE_SELECT,
   isActive: true,
   createdAt: true,
@@ -71,21 +73,30 @@ const TENANT_COLLABORATOR_SELECT = {
   address: true,
   subdomain: true,
   customDomain: true,
-  lastActivityAt: true,
+  lastActivityAt: true
+} satisfies Prisma.TenantSelect;
+
+const TENANT_MODULES_SELECT = {
+  select: { id: true, moduleKey: true, enabled: true, enabledAt: true, expiresAt: true, disabledAt: true }
+} satisfies Prisma.Tenant$modulesArgs;
+
+/**
+ * Client de l'agence pour une liste de choix : de quoi l'identifier et le
+ * designer. Jamais `details` (JSON libre : telephone, origine, contact CRM), ni
+ * le statut fiscal, ni l'etat du portail.
+ */
+const TENANT_CLIENT_OPTION_SELECT = {
+  id: true,
+  userId: true,
+  clientType: true,
+  user: { select: { id: true, email: true, fullName: true } }
+} satisfies Prisma.TenantClientSelect;
+
+/** Fiche d'une agence vue par ses propres collaborateurs. */
+const TENANT_COLLABORATOR_SELECT = {
+  ...TENANT_RECORD_SELECT,
   // Memes lecteurs que GET /:tenantId/entitlements (tout collaborateur).
-  modules: {
-    select: { id: true, moduleKey: true, enabled: true, enabledAt: true, expiresAt: true, disabledAt: true }
-  },
-  // Memes lecteurs que GET /:tenantId/clients (tout collaborateur), sans `details`.
-  clients: {
-    select: {
-      id: true,
-      userId: true,
-      clientType: true,
-      createdAt: true,
-      user: { select: { id: true, email: true, fullName: true } }
-    }
-  }
+  modules: TENANT_MODULES_SELECT
 } satisfies Prisma.TenantSelect;
 
 /** Collaborateurs de l'agence : memes lecteurs que GET /:tenantId/users (USERS_VIEW). */
@@ -154,12 +165,13 @@ const TENANT_BILLING_SELECT = {
  */
 export async function getTenantForCollaborator(
   tenantId: string,
-  access: { canViewMembers: boolean; canViewBilling: boolean }
+  access: { canViewMembers: boolean; canViewBilling: boolean; canViewClients: boolean }
 ) {
   const tenant = await prisma.tenant.findUnique({
     where: { id: tenantId },
     select: {
       ...TENANT_COLLABORATOR_SELECT,
+      ...(access.canViewClients ? { clients: { select: TENANT_CLIENT_OPTION_SELECT } } : {}),
       ...(access.canViewMembers ? { memberships: TENANT_MEMBERS_SELECT } : {}),
       ...(access.canViewBilling ? { subscription: TENANT_BILLING_SELECT } : {})
     }
@@ -170,11 +182,73 @@ export async function getTenantForCollaborator(
   return tenant;
 }
 
+/** Abonnement vu par un delegue de plateforme : memes champs que sa route dediee, factures a part. */
+const PLATFORM_SUBSCRIPTION_SELECT = {
+  id: true,
+  tenantId: true,
+  planKey: true,
+  billingCycle: true,
+  status: true,
+  startAt: true,
+  currentPeriodStart: true,
+  currentPeriodEnd: true,
+  cancelAt: true,
+  canceledAt: true,
+  trialEndsAt: true,
+  pastDueAt: true,
+  graceDays: true,
+  quotaPolicy: true,
+  comboDiscountPercent: true,
+  nextBillingAt: true,
+  manualReadOnlyAt: true,
+  manualReadOnlyReason: true,
+  metadata: true,
+  createdAt: true,
+  updatedAt: true
+} satisfies Prisma.SubscriptionSelect;
+
+/**
+ * Dix dernieres factures, memes lecteurs et memes lignes que
+ * GET /api/admin/tenants/:tenantId/invoices : factures PLATFORM, brouillons et
+ * `notes` compris, jamais une facture de loyer de l'agence.
+ */
+const PLATFORM_INVOICES_ARGS = {
+  where: { kind: InvoiceKind.PLATFORM },
+  orderBy: { issueDate: 'desc' },
+  take: 10
+} satisfies Prisma.Subscription$invoicesArgs;
+
+/**
+ * Fiche d'une agence pour un delegue de plateforme (role PLATFORM, non
+ * super-admin) : identite, puis chaque bloc selon la permission de sa route
+ * dediee. Un bloc sans droit est ABSENT. Clients et collaborateurs n'y figurent
+ * jamais : leurs routes exigent d'appartenir a l'agence ou d'etre super-admin.
+ */
+export async function getTenantForPlatformDelegate(
+  tenantId: string,
+  access: { canViewModules: boolean; canViewSubscription: boolean; canViewInvoices: boolean }
+) {
+  const subscriptionSelect = {
+    ...(access.canViewSubscription ? PLATFORM_SUBSCRIPTION_SELECT : { id: true }),
+    ...(access.canViewInvoices ? { invoices: PLATFORM_INVOICES_ARGS } : {})
+  } satisfies Prisma.SubscriptionSelect;
+
+  return prisma.tenant.findUnique({
+    where: { id: tenantId },
+    select: {
+      ...TENANT_RECORD_SELECT,
+      ...(access.canViewModules ? { modules: TENANT_MODULES_SELECT } : {}),
+      ...(access.canViewSubscription || access.canViewInvoices ? { subscription: { select: subscriptionSelect } } : {})
+    }
+  });
+}
+
 /**
  * Fiche complete d'une agence (tous les clients, collaborateurs, abonnement et
  * factures, brouillons compris). RESERVEE au super-admin et aux usages internes
  * du serveur : une reponse destinee a un collaborateur passe par
- * `getTenantForCollaborator`.
+ * `getTenantForCollaborator`, a un delegue de plateforme par
+ * `getTenantForPlatformDelegate`.
  * @param tenantId - Tenant ID
  * @returns Tenant or null
  */
@@ -305,7 +379,8 @@ export async function updateTenant(tenantId: string, data: UpdateTenantRequest, 
         customDomain: data.customDomain,
         logoUrl: data.logoUrl,
         website: data.website
-      }
+      },
+      select: TENANT_RECORD_SELECT
     });
 
     if (actorUserId && isCriticalAudit) {
@@ -354,7 +429,8 @@ export async function suspendTenant(tenantId: string, actorUserId?: string) {
       data: {
         status: TenantStatus.SUSPENDED,
         isActive: false
-      }
+      },
+      select: TENANT_RECORD_SELECT
     });
 
     if (actorUserId) {
@@ -397,7 +473,8 @@ export async function activateTenant(tenantId: string, actorUserId?: string) {
       data: {
         status: TenantStatus.ACTIVE,
         isActive: true
-      }
+      },
+      select: TENANT_RECORD_SELECT
     });
 
     if (actorUserId) {
@@ -479,7 +556,8 @@ export async function listTenants(filters: TenantFilters = {}) {
       skip,
       take: limit,
       orderBy: { createdAt: 'desc' },
-      include: {
+      select: {
+        ...TENANT_RECORD_SELECT,
         subscription: {
           select: {
             planKey: true,
@@ -578,23 +656,13 @@ export async function getTenantStats(tenantId: string): Promise<TenantStats> {
 }
 
 /**
- * Get all clients for a tenant
- * @param tenantId - Tenant ID
- * @returns List of tenant clients
+ * Clients de l'agence, pour les listes de choix (proprietaire d'un bien, vendeur
+ * d'un mandat, co-locataire d'un bail).
  */
 export async function getTenantClients(tenantId: string) {
   return prisma.tenantClient.findMany({
     where: { tenantId },
-    include: {
-      user: {
-        select: {
-          id: true,
-          email: true,
-          fullName: true,
-          avatarUrl: true
-        }
-      }
-    },
+    select: TENANT_CLIENT_OPTION_SELECT,
     orderBy: { createdAt: 'desc' }
   });
 }
