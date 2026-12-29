@@ -9,7 +9,7 @@
  * tant que formule active.
  */
 import ExcelJS from 'exceljs';
-import { buildPatrimoineWorkbook, sanitizeXlsxText } from '../../src/lib/patrimoine/export/workbook';
+import { buildPatrimoineWorkbook, buildWorkbook } from '../../src/lib/patrimoine/export/workbook';
 import type { ExportProperty, PatrimoineExportData } from '../../src/lib/patrimoine/export/data';
 
 function buildProperty(overrides: Partial<ExportProperty> = {}): ExportProperty {
@@ -95,13 +95,28 @@ function buildData(overrides: Partial<PatrimoineExportData> = {}): PatrimoineExp
   };
 }
 
-describe('sanitizeXlsxText', () => {
-  it.each(['=CMD()', '+1', '-1', '@SUM(1)', '\ttab', '\rcr'])('prefixe une apostrophe devant %p', input => {
-    expect(sanitizeXlsxText(input)).toBe(`'${input}`);
-  });
-
-  it('laisse un texte ordinaire inchangé', () => {
-    expect(sanitizeXlsxText('Entretien climatisation')).toBe('Entretien climatisation');
+describe('buildWorkbook — règle anti-formule', () => {
+  it('neutralise en-têtes et textes, laisse textes ordinaires et nombres intacts', async () => {
+    const buffer = await buildWorkbook([
+      {
+        name: 'S',
+        columns: [
+          { header: '@SUM(1)', key: 'a' },
+          { header: 'Montant', key: 'n', money: true }
+        ],
+        rows: [
+          { a: '  =CMD()', n: -1500 },
+          { a: 'Entretien climatisation', n: 0 }
+        ]
+      }
+    ]);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer as any);
+    const sheet = workbook.getWorksheet('S')!;
+    expect(sheet.getCell('A1').value).toBe("'@SUM(1)");
+    expect(sheet.getCell('A2').value).toBe("'  =CMD()");
+    expect(sheet.getCell('A3').value).toBe('Entretien climatisation');
+    expect(sheet.getCell('B2').value).toBe(-1500);
   });
 });
 

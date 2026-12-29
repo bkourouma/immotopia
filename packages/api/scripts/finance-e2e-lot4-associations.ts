@@ -36,6 +36,9 @@
  *      facturation se déroule normalement.
  *   6. Réviser le loyer puis résilier le bail emporte la part des associés :
  *      l'agence ne leur doit rien pour un loyer qui n'est plus dû.
+ *   7. Une échéance émise hors de la campagne (passage en retard, règlements
+ *      simultanés sur deux biens de la même association) est ventilée une fois,
+ *      sans part perdue, et la campagne suivante n'y ajoute rien.
  *
  * Sécurité, identique aux lots précédents : refus en production, tenant
  * jetable au slug reconnaissable, nettoyage systématique, et jamais de
@@ -52,6 +55,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { prisma } from '../src/utils/database';
 import { runRentBilling } from '../src/lib/finance/billing-run';
 import { reviseRent, terminateLease } from '../src/lib/lease-lifecycle/service';
+import { markOverdueInstallments } from '../src/services/rental-installment-service';
+import { allocatePayment } from '../src/services/rental-payment-service';
 import {
   addPartnershipShareTx,
   attachPropertyToPartnershipTx,
@@ -107,6 +112,8 @@ async function nettoyer(tenantId: string): Promise<string | null> {
     const ecritures = await prisma.journalEntry.findMany({ where: { tenantId }, select: { id: true } });
 
     await prisma.partnershipDistribution.deleteMany({ where: { tenantId } });
+    await prisma.rentalPaymentAllocation.deleteMany({ where: { tenant_id: tenantId } });
+    await prisma.rentalPayment.deleteMany({ where: { tenant_id: tenantId } });
     await prisma.rentalInstallment.deleteMany({ where: { tenant_id: tenantId } });
     await prisma.rentalLease.deleteMany({ where: { tenant_id: tenantId } });
     await prisma.rentBillingRun.deleteMany({ where: { tenantId } });
@@ -284,7 +291,7 @@ async function main(): Promise<void> {
     }
 
     const bailPartage = await creerBail(`BAIL-ASSOC-${RUN_ID}`, bienPartage.id, locataire.id);
-    await creerBail(`BAIL-SOLO-${RUN_ID}`, bienSolo.id, clientSolo.id);
+    const bailSolo = await creerBail(`BAIL-SOLO-${RUN_ID}`, bienSolo.id, clientSolo.id);
 
     // -----------------------------------------------------------------------
     // L'association et ses deux associes
@@ -434,6 +441,91 @@ async function main(): Promise<void> {
     );
     const releveApres = await getPartnerStatement(tenant.id, partCamara.id);
     constater('une contre-ecriture ne passe pas pour un reversement', 0, releveApres.totalPaidOut);
+
+    // -----------------------------------------------------------------------
+    // Emises hors de la campagne : retard, puis reglements simultanes
+    // -----------------------------------------------------------------------
+    console.log('\nHors de la campagne');
+
+    const partParEcheance = 200_000;
+    // Le bail temoin s'arrete : la campagne suivante ne doit voir que les deux nouveaux baux.
+    await prisma.rentalLease.update({
+      where: { id: bailSolo, tenant_id: tenant.id },
+      data: { status: 'SUSPENDED' }
+    });
+    await prisma.$transaction(tx => attachPropertyToPartnershipTx(tx, tenant.id, bienSolo.id, association.id));
+    const baux = await Promise.all(
+      [bienPartage, bienSolo].map((bien, i) =>
+        creerBail(`BAIL-HC${i}-${RUN_ID}`, bien.id, [locataire, clientSolo][i].id)
+      )
+    );
+    /** Deux echeances en Brouillon, une par bail, comme apres « Generer les echeances ». */
+    const brouillons = (mois: number, echeance: Date) =>
+      Promise.all(
+        baux.map(leaseId =>
+          prisma.rentalInstallment.create({
+            data: {
+              tenant_id: tenant.id,
+              lease_id: leaseId,
+              period_year: PERIODE.annee,
+              period_month: mois,
+              due_date: echeance,
+              currency: 'XOF',
+              amount_rent: new Prisma.Decimal(LOYER)
+            }
+          })
+        )
+      );
+
+    await brouillons(PERIODE.mois, new Date(Date.UTC(2020, 0, 5)));
+    const passage = await markOverdueInstallments(tenant.id);
+    constater('le passage quotidien emet les deux echeances sans erreur', { updated: 2, errors: [] }, passage);
+    constater('il credite Camara', 2 * partParEcheance, await soldeDeCompte(partCamara.partnerAccountId));
+
+    const aVenir = await brouillons(PERIODE.mois + 1, new Date(Date.UTC(2099, 0, 5)));
+    const reglements = await Promise.all(
+      baux.map((leaseId, i) =>
+        prisma.rentalPayment.create({
+          data: {
+            tenant_id: tenant.id,
+            lease_id: leaseId,
+            renter_client_id: [locataire, clientSolo][i].id,
+            method: 'CASH',
+            amount: new Prisma.Decimal(LOYER),
+            currency: 'XOF',
+            idempotency_key: `e2e-hc-${i}-${RUN_ID}`,
+            status: 'SUCCESS',
+            succeeded_at: new Date()
+          }
+        })
+      )
+    );
+    await Promise.all(
+      reglements.map((reglement, i) =>
+        allocatePayment(tenant.id, reglement.id, { installmentIds: [aVenir[i].id] }, gestionnaire.id)
+      )
+    );
+    constater(
+      'deux reglements simultanes ne perdent aucune part de Camara',
+      4 * partParEcheance,
+      await soldeDeCompte(partCamara.partnerAccountId)
+    );
+
+    await runRentBilling(tenant.id, { periodYear: PERIODE.annee, periodMonth: PERIODE.mois + 1 }, gestionnaire.id);
+    constater(
+      "la campagne qui suit n'ajoute rien",
+      4 * partParEcheance,
+      await soldeDeCompte(partCamara.partnerAccountId)
+    );
+    const soldeDuGrandLivre = await prisma.thirdPartyMovement.aggregate({
+      where: { tenantId: tenant.id, accountId: partDiallo.partnerAccountId },
+      _sum: { debit: true, credit: true }
+    });
+    constater(
+      'le solde de Diallo est la somme de ses mouvements',
+      nombre(soldeDuGrandLivre._sum.debit) - nombre(soldeDuGrandLivre._sum.credit),
+      await soldeDeCompte(partDiallo.partnerAccountId)
+    );
   } catch (erreur) {
     console.error('\nLe parcours a echoue avant son terme.');
     console.error(erreur instanceof Error ? (erreur.stack ?? erreur.message) : String(erreur));

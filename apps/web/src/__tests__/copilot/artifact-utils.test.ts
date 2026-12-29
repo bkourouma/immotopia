@@ -153,7 +153,7 @@ describe('sanitizeArtifact', () => {
 
 describe('CSV', () => {
   it('préfixe d’une apostrophe les cellules texte qui ressemblent à une formule', () => {
-    for (const bad of ['=1+1', '+1', '-1', '@SUM(A1)', '\tx', '\rx']) {
+    for (const bad of ['=1+1', '+1+1', '-1+1', '@SUM(A1)', '\tx', '\rx']) {
       expect(neutralizeFormula(bad)).toBe(`'${bad}`);
     }
     expect(neutralizeFormula('Villa')).toBe('Villa');

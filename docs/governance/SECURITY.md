@@ -543,6 +543,16 @@ public : le régénérer dans WhatsApp (§13).
   simultané reçoit 409, et le job planifié ignore ce conflit.
 - **Import CSV.** Un fichier, 5 000 lignes au plus, 100 erreurs détaillées et un total.
 
+### Exports CSV et Excel : injection de formules
+
+Tout texte écrit dans un fichier de tableur passe par `neutralizeFormula`
+(`packages/api/src/lib/formula-guard.ts`, copie identique dans
+`apps/web/src/utils/formula-guard.ts` ; un test vérifie l'égalité). Une formule reçoit une
+apostrophe en tête ; les nombres signés, les téléphones et les valeurs numériques restent
+intacts. Un nouvel export passe par `lib/csv.ts` (API) ou `utils/table-export` (web), jamais
+par un échappement maison. Exception à ce jour : les fichiers produits côté API par l'assistant
+(`lib/ai/artifact-spreadsheet.ts`), corrigés à part.
+
 ### Dépôt de garantie : ajustement
 
 Un mouvement `ADJUSTMENT` modifie le montant détenu sans paiement ni écriture comptable. Règle

@@ -1,5 +1,6 @@
 import { feedback } from '../lib/feedback';
 import { t } from '../i18n/t';
+import { neutralizeCommaCsvText, neutralizeFormula } from './formula-guard';
 
 /**
  * CSV / Excel export helpers.
@@ -23,16 +24,17 @@ function downloadBlob(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
-/** Render one cell value for CSV, quoting and escaping as needed. */
+/** Render one cell value for CSV, neutralising, quoting and escaping as needed. */
 function toCsvCell(value: unknown): string {
   if (value === null || value === undefined) return '';
 
   if (typeof value === 'object') {
-    return `"${JSON.stringify(value).replace(/"/g, '""')}"`;
+    return `"${neutralizeCommaCsvText(JSON.stringify(value)).replace(/"/g, '""')}"`;
   }
 
-  const asString = String(value);
-  if (asString.includes(',') || asString.includes('"') || asString.includes('\n')) {
+  // Seuls les textes sont neutralisés : un nombre ou un booléen reste tel quel.
+  const asString = typeof value === 'string' ? neutralizeCommaCsvText(value) : String(value);
+  if (/[,"\r\n]/.test(asString)) {
     return `"${asString.replace(/"/g, '""')}"`;
   }
 
@@ -53,7 +55,7 @@ export function exportToCSV(data: any[], filename: string): void {
   const headers = Object.keys(data[0]);
 
   const csvContent = [
-    headers.join(','),
+    headers.map(toCsvCell).join(','),
     ...data.map(row => headers.map(header => toCsvCell(row[header])).join(','))
   ].join('\n');
 
@@ -65,8 +67,8 @@ export function exportToCSV(data: any[], filename: string): void {
 function toExcelCell(value: unknown): string | number | boolean | Date | null {
   if (value === null || value === undefined) return null;
   if (value instanceof Date) return value;
-  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'string') return value;
-  return JSON.stringify(value);
+  if (typeof value === 'number' || typeof value === 'boolean') return value;
+  return neutralizeFormula(typeof value === 'string' ? value : JSON.stringify(value));
 }
 
 /**
@@ -88,7 +90,7 @@ export async function exportToExcel(data: any[], filename: string, sheetName: st
 
   const headers = Object.keys(data[0]);
   worksheet.columns = headers.map(header => ({
-    header,
+    header: neutralizeFormula(header),
     key: header,
     width: Math.min(Math.max(header.length + 2, 12), 50)
   }));
