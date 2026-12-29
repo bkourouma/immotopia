@@ -14,7 +14,12 @@
 import express from 'express';
 import request from 'supertest';
 
-const mockPrisma: any = { tenant: { findUnique: jest.fn() } };
+const mockPrisma: any = {
+  tenant: { findUnique: jest.fn() },
+  // Lus par `permission-service` : collaborateur sans aucune permission.
+  user: { findUnique: jest.fn(async () => ({ globalRole: 'USER' })) },
+  membership: { findUnique: jest.fn(async () => null) }
+};
 
 jest.mock('../../src/utils/database', () => ({ prisma: mockPrisma }));
 

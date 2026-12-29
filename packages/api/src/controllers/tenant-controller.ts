@@ -1,7 +1,8 @@
-﻿import { Request, Response } from 'express';
+﻿import { NextFunction, Request, Response } from 'express';
 import {
   getTenantPublicProfile,
   getTenantById,
+  getTenantForCollaborator,
   getTenantBySlug,
   getTenantClients,
   getUserTenantMemberships,
@@ -22,6 +23,7 @@ import {
   ProvisionTenantRequest
 } from '../types/tenant-types';
 import { z } from 'zod';
+import { getUserPermissions } from '../services/permission-service';
 import { getTenantModules, updateTenantModules } from '../services/module-service';
 import { provisionTenant } from '../services/tenant-provisioning-service';
 import { IDEMPOTENCY_KEY_MAX_LENGTH } from '../utils/idempotency';
@@ -52,23 +54,34 @@ export const getTenantPublicProfileHandler = asyncHandler(async (req: Request, r
 });
 
 /**
- * Get tenant by ID
- * GET /api/tenants/:tenantId
+ * Fiche d'une agence. GET /api/tenants/:tenantId
+ * Super-admin : fiche complete. Collaborateur : identite de l'agence, plus les
+ * blocs que ses permissions lui ouvrent deja par leur route dediee
+ * (collaborateurs : USERS_VIEW ; abonnement et factures : TENANT_SETTINGS_VIEW).
+ *
+ * Fonction nommee plutot qu'`asyncHandler` (meme effet : l'erreur part a
+ * `errorHandler`) : le catalogue de la passerelle IA tire son resume du nom.
  */
-export async function getTenant(req: Request, res: Response): Promise<void> {
+export async function getTenant(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { tenantId } = req.params;
-    const tenant = await getTenantById(tenantId);
 
-    if (!tenant) {
-      res.status(404).json({ success: false, message: 'Tenant introuvable.' });
+    if (req.tenantContext?.isSuperAdmin) {
+      const tenant = await getTenantById(tenantId);
+      if (!tenant) throw new NotFoundError(t('Agence introuvable.'));
+      res.status(200).json({ success: true, data: tenant });
       return;
     }
 
+    if (!req.user?.userId) throw new UnauthorizedError();
+    const permissions = await getUserPermissions(req.user.userId, tenantId);
+    const tenant = await getTenantForCollaborator(tenantId, {
+      canViewMembers: permissions.includes('USERS_VIEW'),
+      canViewBilling: permissions.includes('TENANT_SETTINGS_VIEW')
+    });
     res.status(200).json({ success: true, data: tenant });
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Une erreur est survenue.';
-    res.status(400).json({ success: false, message: errorMessage });
+    next(error);
   }
 }
 

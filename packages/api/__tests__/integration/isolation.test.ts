@@ -227,6 +227,57 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
       expect(res.status).toBe(403);
     });
 
+    it('GET /api/tenants/:id : blocs selon les droits, jamais de facture en brouillon', async () => {
+      const agency = await createTestTenant('Agence-Fiche');
+      createdTenantIds.push(agency.id);
+      const now = new Date();
+      const subscription = await prisma.subscription.create({
+        data: {
+          tenantId: agency.id,
+          billingCycle: 'MONTHLY',
+          status: 'ACTIVE',
+          startAt: now,
+          currentPeriodStart: now,
+          currentPeriodEnd: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
+        }
+      });
+      const numbers = { DRAFT: `T-${randomUUID()}`, ISSUED: `T-${randomUUID()}` };
+      for (const status of ['DRAFT', 'ISSUED'] as const) {
+        await prisma.invoice.create({
+          data: {
+            tenantId: agency.id,
+            subscriptionId: subscription.id,
+            invoiceNumber: numbers[status],
+            issueDate: now,
+            dueDate: now,
+            amountTotal: 1000,
+            status
+          }
+        });
+      }
+      const url = `/api/tenants/${agency.id}`;
+      const suffix = randomUUID().slice(0, 8);
+      const plain = await createTenantMemberUser(agency, 'fiche-simple', `TEST_FICHE_SIMPLE_${suffix}`, []);
+      const manager = await createTenantMemberUser(agency, 'fiche-gerant', `TEST_FICHE_GERANT_${suffix}`, [
+        'USERS_VIEW',
+        'TENANT_SETTINGS_VIEW'
+      ]);
+
+      const limited = await request(app).get(url).set(authed(plain));
+      expect(limited.status).toBe(200);
+      expect(limited.body.data.id).toBe(agency.id);
+      expect(limited.body.data).not.toHaveProperty('memberships');
+      expect(limited.body.data).not.toHaveProperty('subscription');
+
+      const full = await request(app).get(url).set(authed(manager));
+      expect(full.status).toBe(200);
+      expect(full.body.data.memberships).toHaveLength(2);
+      const invoiceNumbers = full.body.data.subscription.invoices.map(
+        (i: { invoiceNumber: string }) => i.invoiceNumber
+      );
+      expect(invoiceNumbers).toEqual([numbers.ISSUED]);
+    });
+
     it('agence suspendue -> 403 TENANT_SUSPENDED', async () => {
       const suspended = await createTestTenant('Agence-Suspendue');
       createdTenantIds.push(suspended.id);
