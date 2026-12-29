@@ -1,7 +1,8 @@
 import type { CopilotArtifact } from '../types/copilot';
 import { t } from '../i18n/t';
 import { artifactScopeLabels, csvSeparator, exportableTable, safeFilename, withPeriodLabels } from './copilot-artifact';
-import { neutralizeFormulaCell, toGuardedCsv } from './copilot-formula-guard';
+import { toGuardedCsv } from './copilot-artifact-csv';
+import { neutralizeFormula } from './formula-guard';
 import { saveBlob } from './save-blob';
 
 /**
@@ -75,10 +76,10 @@ export async function downloadXlsx(artifact: CopilotArtifact, settings?: ExportL
   const workbook = new ExcelJS.Workbook();
   const options = { views: [{ rightToLeft: settings?.rtl ?? false }] };
   const sheet = workbook.addWorksheet(safeFilename(artifact.title, translate('Feuille1')).slice(0, 31), options);
-  sheet.addRow(data.columns.map(c => neutralizeFormulaCell(c.label)));
+  sheet.addRow(data.columns.map(c => neutralizeFormula(c.label)));
   sheet.getRow(1).font = { bold: true };
   for (const row of data.rows) {
-    sheet.addRow(data.columns.map(c => neutralizeFormulaCell(row[c.key] ?? null)));
+    sheet.addRow(data.columns.map(c => neutralizeFormula(row[c.key] ?? null)));
   }
   data.columns.forEach((c, i) => {
     sheet.getColumn(i + 1).width = Math.min(Math.max(c.label.length + 2, 12), 50);
@@ -86,7 +87,7 @@ export async function downloadXlsx(artifact: CopilotArtifact, settings?: ExportL
   const meta = provenanceRows(artifact, translate);
   if (meta.length) {
     const provenance = workbook.addWorksheet(translate('Provenance'), options);
-    for (const row of meta) provenance.addRow(row.map(neutralizeFormulaCell));
+    for (const row of meta) provenance.addRow(row.map(neutralizeFormula));
     provenance.getColumn(1).width = 25;
     provenance.getColumn(2).width = 70;
   }

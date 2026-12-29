@@ -1,6 +1,6 @@
 import { Readable } from 'stream';
 import { Workbook } from 'exceljs';
-import { neutralizeCommaCsvText, neutralizeFormulaCell } from '../../src/lib/ai/artifact-formula-guard';
+import { neutralizeCommaCsvText, neutralizeFormula as neutralizeFormulaCell } from '../../src/lib/formula-guard';
 import { buildArtifactCsv, buildArtifactXlsx } from '../../src/lib/ai/artifact-spreadsheet';
 import type { CopilotArtifact } from '../../src/lib/ai/contracts';
 import { runWithLanguage } from '../../src/i18n';
@@ -149,6 +149,14 @@ describe('règle anti-formule des exports serveur', () => {
   it('ne touche ni aux nombres ni aux vides', () => {
     expect(neutralizeFormulaCell(-5)).toBe(-5);
     expect(neutralizeFormulaCell(null)).toBeNull();
+  });
+
+  it.each([...DANGEROUS, ...COMMA_CASES.map(([value]) => value)])('ne neutralise pas deux fois %j', value => {
+    const once = neutralizeFormulaCell(value);
+    expect(neutralizeFormulaCell(once)).toBe(once);
+    const comma = neutralizeCommaCsvText(value);
+    expect(neutralizeCommaCsvText(comma)).toBe(comma);
+    expect(comma.startsWith("''")).toBe(false);
   });
 
   it('protège les en-têtes et les valeurs du CSV', () => {

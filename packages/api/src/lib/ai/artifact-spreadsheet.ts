@@ -7,13 +7,18 @@ import {
   artifactProvenanceLines,
   type ArtifactExportContext
 } from './artifact-pdf';
-import { neutralizeCommaCsvText, neutralizeFormulaCell, singleLineCell } from './artifact-formula-guard';
+import { neutralizeCommaCsvText, neutralizeFormula } from '../formula-guard';
 import type { ArtifactCell, CopilotArtifact } from './contracts';
+
+/** Une cellule CSV tient sur une ligne. À appliquer APRÈS la règle anti-formule, qui lit le texte d'origine. */
+function singleLineCell(text: string): string {
+  return text.replace(/\r\n|[\r\n\u0085\u2028\u2029]/g, ' ');
+}
 
 function csvValue(value: ArtifactCell, separator: string): string {
   if (typeof value === 'number') return separator === ';' ? String(value).replace('.', ',') : String(value);
   const text = String(value ?? '');
-  const guarded = separator === ',' ? neutralizeCommaCsvText(text) : neutralizeFormulaCell(text);
+  const guarded = separator === ',' ? neutralizeCommaCsvText(text) : neutralizeFormula(text);
   return '"' + singleLineCell(guarded).replace(/"/g, '""') + '"';
 }
 
@@ -47,7 +52,7 @@ const xmlSafe = (value: ArtifactCell): ArtifactCell =>
 
 /** Toute ligne de texte d'un classeur passe par la règle anti-formule ; les nombres restent des nombres. */
 function addSafeRow(sheet: Worksheet, values: ArtifactCell[]): Row {
-  return sheet.addRow(values.map(value => neutralizeFormulaCell(xmlSafe(value))));
+  return sheet.addRow(values.map(value => neutralizeFormula(xmlSafe(value))));
 }
 
 export async function buildArtifactXlsx(

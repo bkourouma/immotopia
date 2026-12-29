@@ -1,7 +1,9 @@
+import { Workbook } from 'exceljs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CopilotArtifact } from '../../types/copilot';
-import { downloadCsv } from '../../utils/copilot-artifact-export';
-import { neutralizeCommaCsvText, neutralizeFormulaCell, toGuardedCsv } from '../../utils/copilot-formula-guard';
+import { downloadCsv, downloadXlsx } from '../../utils/copilot-artifact-export';
+import { toGuardedCsv } from '../../utils/copilot-artifact-csv';
+import { neutralizeCommaCsvText, neutralizeFormula as neutralizeFormulaCell } from '../../utils/formula-guard';
 import { saveBlob } from '../../utils/save-blob';
 
 vi.mock('../../utils/save-blob', () => ({ saveBlob: vi.fn() }));
@@ -164,6 +166,48 @@ describe('règle anti-formule des exports navigateur', () => {
     // Le CSV navigateur ne met entre guillemets que les cellules qui en ont besoin.
     const written = /["\t;,]/.test(expected) ? `"${expected.replace(/"/g, '""')}"` : expected;
     expect(toGuardedCsv([{ key: 'a', label: value }], [{ a: value }], ',').split('\r\n')).toEqual([written, written]);
+  });
+
+  it.each([...DANGEROUS, ...COMMA_CASES.map(([value]) => value)])('ne neutralise pas deux fois %j', value => {
+    const once = neutralizeFormulaCell(value);
+    expect(neutralizeFormulaCell(once)).toBe(once);
+    const comma = neutralizeCommaCsvText(value);
+    expect(neutralizeCommaCsvText(comma)).toBe(comma);
+    expect(comma.startsWith("''")).toBe(false);
+  });
+
+  it("ne met qu'une apostrophe dans le classeur téléchargé", async () => {
+    const artifact: CopilotArtifact = {
+      kind: 'table',
+      id: 't',
+      title: 'T',
+      columns: [{ key: 'a', label: '=ENTETE' }],
+      rows: [{ a: '\n=1' }, { a: -5 }],
+      provenance: {
+        source: '@source',
+        href: '/tenant/x/rental',
+        period: '2026',
+        calculatedAt: '2026-12-28T00:00:00Z',
+        rules: ['=regle']
+      }
+    };
+    await downloadXlsx(artifact);
+    const blob = vi.mocked(saveBlob).mock.calls[0][0];
+    const data = await new Promise<ArrayBuffer>(resolve => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.readAsArrayBuffer(blob);
+    });
+    const workbook = new Workbook();
+    await workbook.xlsx.load(data);
+    const [sheet, provenance] = workbook.worksheets;
+    expect(sheet.getCell('A1').value).toBe("'=ENTETE");
+    expect(sheet.getCell('A2').value).toBe("'\n=1");
+    expect(sheet.getCell('A3').value).toBe(-5);
+    const texts: unknown[] = [];
+    provenance.eachRow(row => row.eachCell(cell => texts.push(cell.value)));
+    expect(texts).toContain("'@source");
+    expect(texts).toContain("'=regle");
   });
 
   it('protège en-têtes, valeurs et provenance du CSV téléchargé', async () => {
