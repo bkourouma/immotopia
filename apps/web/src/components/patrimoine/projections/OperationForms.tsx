@@ -195,7 +195,7 @@ const PrepayForm: React.FC<FormProps & { debts: DebtDto[] }> = props => {
         onChange={set('loanId')}
         placeholder={t('Choisir une dette')}
         error={err('loanId')}
-        options={debts.filter(d => d.status === 'ACTIVE').map(d => ({ value: d.id, label: d.lender }))}
+        options={debts.filter(d => d.status !== 'CLOSED').map(d => ({ value: d.id, label: d.lender }))}
       />
       <NumField
         id="op-amount"

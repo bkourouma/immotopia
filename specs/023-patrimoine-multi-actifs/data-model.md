@@ -141,7 +141,8 @@ chiffres).
 valeur courante d'un actif = dernière AssetValuation à la date de calcul,
   convertie en XOF (estimatedValue × exchangeRateToXof si la devise diffère)
 actifs      = somme des valeurs courantes des Asset ACTIVE (ou DISPOSED après la date)
-dettes      = somme des remainingCapital des PropertyLoan ACTIVE (adossés ou non), en XOF
+dettes      = somme des remainingCapital des PropertyLoan ACTIVE ou DEFAULTED (une dette en défaut reste due ;
+  adossés ou non), en XOF
 valeur nette = actifs - dettes
 ```
 
