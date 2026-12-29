@@ -84,9 +84,10 @@ router.post(
   uploadTenantLogoHandler
 );
 
-// Fiche complete d'une agence (membres, clients, abonnement) : reservee a ses
-// membres et au super-admin. Elle etait publique et renvoyait des `User`
-// complets, empreinte du mot de passe comprise.
+// Fiche d'une agence : reservee a ses collaborateurs et au super-admin. Le
+// controleur n'y joint les collaborateurs (USERS_VIEW), l'abonnement et les
+// factures (TENANT_SETTINGS_VIEW) que pour qui a deja droit a leur route
+// dediee ; seul le super-admin recoit la fiche complete.
 router.get('/:tenantId', authenticate, requireTenantAccess, requireTenantCollaborator, getTenant);
 
 // Fiche publique reduite (vitrine + contact) : ouverte a tout utilisateur

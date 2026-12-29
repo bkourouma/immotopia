@@ -25,6 +25,14 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Pièges** — Au déploiement, jouer `packages/api/scripts/provision-assistant-reader.sql` EN ADMINISTRATEUR juste après les migrations, et de nouveau après toute restauration : sinon les outils SQL répondent 503. Un `AI_MAX_TOOL_ROUNDS=12` posé à la main annule la nouvelle valeur (20). Un nouveau modèle Prisma doit être décrit ou exclu dans le registre, et ses libellés traduits en cinq langues (tests bloquants). Un libellé français à double sens (« Pièces », « Sortie ») prend la traduction de l'autre écran : choisir un texte distinct. Le rôle `immotopia_assistant_reader` est commun à toutes les bases d'un serveur PostgreSQL : jouer les suites d'isolation l'une après l'autre. Le JS critique du web n'a plus qu'environ 270 octets de marge.
 
+## Fiche d'agence : excès de données — `fix/tenant-detail-exces-donnees` (2026-12-28)
+
+**Fait** — `GET /api/tenants/:tenantId` rendait à tout collaborateur l'abonnement, les factures (brouillons compris) et les collaborateurs. Nouveau `getTenantForCollaborator` (`select` explicite) : collaborateurs avec `USERS_VIEW`, abonnement et factures PLATFORM émises avec `TENANT_SETTINGS_VIEW`, bloc absent sinon. Super-admin inchangé (`getTenantById`). L'assistant ImmoCopilot appelle cette route (catalogue `call_read`) : il hérite du correctif. Classeur des fonctionnalités mis à jour.
+
+**Reste** — fusion de la PR #308 ; rien déployé. Les défauts voisins (`/clients` sans permission, fiche de la route admin, réponses rendant une agence brute) sont traités par la PR #313, empilée dessus. Décision produit ouverte : `TENANT_AGENT` a `TENANT_SETTINGS_VIEW`, donc voit l'abonnement et les factures.
+
+**Pièges** — `node_modules` du checkout principal périmé (zod 3) : `npm ci` dans le worktree. `fake-prisma` n'applique pas les filtres `where` imbriqués dans un `select`.
+
 ## Compte du locataire contre-passé à la suppression du bail — `fix/suppression-bail-compte-locataire` (2026-12-28)
 
 **Fait** — Anomalie confirmée par un test : `deleteLease` supprimait un bail à échéance facturée et impayée en laissant le locataire débiteur (et le 411 / 7083 / 7088 de la gestion directe). `contrePasserEcheancesDuBailTx` (`rental-installment-service.ts`), commune à `deleteLease` et `deleteAllInstallments`, contre-passe loyer, révisions, pénalités et part des associés dans la transaction, avant la suppression. Aucune migration. Branche empilée sur `fix/ventilation-associes-resiliation` (PR #309).
