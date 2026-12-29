@@ -171,13 +171,13 @@ describe('tiret de remplissage', () => {
     expect(premiere).toBe(';;;');
 
     // Ligne 2 : la neutralisation des formules reste entière.
-    expect(seconde).toBe("'=1+1;'@SUM(A1);'+22501;'-1+2");
+    expect(seconde).toBe("'=1+1;'@SUM(A1);+22501;'-1+2");
   });
 
-  it('neutralise toujours « =1+1 », « +1 », « -1+2 », « @SUM », tabulation et retour chariot en tête', () => {
+  it('neutralise toujours « =1+1 », « +1+1 », « -1+2 », « @SUM », tabulation et retour chariot en tête', () => {
     const colonne: ExportTable['columns'] = [{ header: 'Valeur', numeric: false, integer: true }];
     const cellule = (texte: string) => typeCell(texte, texte);
-    for (const mauvais of ['=1+1', '+1', '-1+2', '@SUM(A1)']) {
+    for (const mauvais of ['=1+1', '+1+1', '-1+2', '@SUM(A1)']) {
       const table: ExportTable = { columns: colonne, rows: [[cellule(mauvais)]] };
       const champ = toCsvString(table, 'fr').slice(1).split('\r\n')[1];
       expect(champ.replace(/^"|"$/g, '').startsWith("'")).toBe(true);

@@ -174,8 +174,9 @@ export interface PartnershipDistributionRecord {
 /**
  * Ventile une échéance de loyer entre les associés du bien, s'il en a.
  *
- * Appelée par la campagne de facturation, dans **sa** transaction, juste après
- * la création de l'échéance et de son mouvement.
+ * Appelée à chaque émission d'une échéance, dans la transaction qui inscrit la
+ * créance du locataire : par la campagne de facturation, et par
+ * `inscrireEcheanceFactureeTx` pour une échéance qui sort du Brouillon autrement.
  *
  * **Ne fait rien** quand le bien n'appartient à aucune association, quand
  * l'association n'a aucun associé, ou quand la ventilation de cette échéance

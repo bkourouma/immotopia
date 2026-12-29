@@ -1,27 +1,21 @@
 /**
- * Protection contre l'injection de formules (CSV et Excel).
- *
- * Même logique que `packages/api/src/lib/csv.ts`, reprise côté web sans
- * importer le paquet API. Un texte venu d'un fichier utilisateur qui commence
- * par `=`, `+`, `-` ou `@` serait exécuté comme une formule par un tableur.
+ * Protection contre l'injection de formules à l'import et dans ses fichiers.
+ * La neutralisation suit la règle commune de `utils/formula-guard`.
  */
 
-const NOMBRE_PUR = /^[-+]?\d+([.,]\d+)?$/;
-const DEBUT_FORMULE = /^[\t\r]|^\s*[=+\-@＝＋－＠]/;
+import { isFormulaLike, neutralizeFormula } from '../../utils/formula-guard';
+
 const DEBUT_REFUSE = /^[\t\r]|^\s*[=@＝＠]/;
 
-/** Vrai si un tableur exécuterait ce texte comme une formule. */
+/** Vrai si un tableur exécuterait ce texte comme une formule (règle commune). */
 export function commenceParUneFormule(texte: string): boolean {
-  if (!DEBUT_FORMULE.test(texte)) return false;
-  if (texte.trim() === '-') return false;
-  return !NOMBRE_PUR.test(texte);
+  return isFormulaLike(texte);
 }
 
 /** Préfixe d'une apostrophe toute chaîne qui commence par une formule. */
 export function neutraliserFormule<T extends string | number | null | undefined>(valeur: T): T | string {
   if (valeur === null || valeur === undefined) return '';
-  if (typeof valeur !== 'string') return valeur;
-  return commenceParUneFormule(valeur) ? `'${valeur}` : valeur;
+  return neutralizeFormula(valeur);
 }
 
 /**
