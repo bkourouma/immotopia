@@ -17,17 +17,13 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
-## Alerte sur les corrections d'un comptage par photo — `feat/stock-alerte-corrections-whatsapp` (2026-12-28)
+## Fiche d'agence : excès de données — `fix/tenant-detail-exces-donnees` (2026-12-28)
 
-**État** — PR https://github.com/bkourouma/immotopia/pull/307 ouverte vers `main`, non fusionnée, rien déployé. Worktree `.claude/worktrees/alerte-corrections` (dépendances propres, `npm ci`, pas de jonction). Dernier commit de code : `941bd6c4d` ; classeur : `14bb59a91`.
+**Fait** — `GET /api/tenants/:tenantId` rendait à tout collaborateur l'abonnement, les factures (brouillons compris) et les collaborateurs. Nouveau `getTenantForCollaborator` (`select` explicite) : collaborateurs avec `USERS_VIEW`, abonnement et factures PLATFORM émises avec `TENANT_SETTINGS_VIEW`, bloc absent sinon. Super-admin inchangé (`getTenantById`). L'assistant ImmoCopilot appelle cette route (catalogue `call_read`) : il hérite du correctif. Classeur des fonctionnalités mis à jour.
 
-**Fait** — Spec 041, section W15. Quand le chef de chantier tape une quantité qui s'écarte du total proposé à partir de sa photo au-delà du seuil de l'agence (`StockSettings.fieldCorrectionAlertPercent`, 10 % par défaut, vide = coupé), une alerte `FIELD_COUNT_CORRECTED` naît au bureau, une par inventaire, sans rien en dire au chef (`engine/field-alert.ts`, appelée par `confirmTx`). `GET …/whatsapp/counts/:countId/captures` rend le seuil et, par ligne, la correction la plus forte de la chaîne d'additions. Écran de l'inventaire : lignes signalées en tête, pastille, bandeau, photo de la capture corrigée. Écran Contrôle : nature d'alerte et seuil. Deux migrations additives (`20261228090000_…_enum`, `20261228090100_…_reglage`). Classeur des fonctionnalités : six lignes.
+**Reste** — fusion de la PR #308 ; rien déployé. Les défauts voisins (`/clients` sans permission, fiche de la route admin, réponses rendant une agence brute) sont traités par la PR #313, empilée dessus. Décision produit ouverte : `TENANT_AGENT` a `TENANT_SETTINGS_VIEW`, donc voit l'abonnement et les factures.
 
-**Vérifié** — `typecheck` 0 erreur, ESLint, `check:architecture`, `wiki:check`, `help:check`, `i18n:check`, `prisma validate` ; 15 fichiers Jest et 5 fichiers Vitest du stock, un à la fois ; relecture `code-reviewer` (2 défauts importants corrigés) ; rendu dans l'atelier d'écrans (`/atelier`, données simulées).
-
-**Reste** — Recette sur une vraie base : rien n'a tourné sur PostgreSQL (migrations, point de reprise `SAVEPOINT`, parcours par le simulateur WhatsApp). À faire sur l'instance de démo (`npm run demo:sync -- <sha> --migrate`, puis `prisma generate` et relance de l'API). Décision du fondateur : seuil par défaut de 10 %, dans les deux sens, en pourcentage seul. Rendu en arabe et cartes mobiles non regardés. Une seule alerte par inventaire : une correction plus forte après acquittement ne relève rien (l'écran la signale).
-
-**Pièges** — Le 2026-12-28 l'instance de démo (8800 / 3300) était tenue par une autre session depuis 09:49 : ne pas la resynchroniser sans vérifier qui s'en sert (`Get-NetTCPConnection`, ligne de commande du processus). `preview_start` lit le `launch.json` du checkout principal, pas celui du worktree. `stock-whatsapp.test.tsx` (non modifié) dépasse ses délais de 40 s quand le poste est à 100 % (tests d'une autre session en parallèle) : 16/16 au calme. Après un commit, `git status` liste encore des fichiers « modifiés » sans différence de contenu (fins de ligne, `core.autocrlf`) : `git diff --quiet` fait foi.
+**Pièges** — `node_modules` du checkout principal périmé (zod 3) : `npm ci` dans le worktree. `fake-prisma` n'applique pas les filtres `where` imbriqués dans un `select`.
 
 ## Compte du locataire contre-passé à la suppression du bail — `fix/suppression-bail-compte-locataire` (2026-12-28)
 
@@ -44,6 +40,18 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 **Reste** — PR à fusionner par l'utilisateur, rien n'est déployé. Données existantes non corrigées : requête de constat en lecture seule dans la PR, à jouer par l'utilisateur. Hypothèse à valider : une part déjà versée devient un trop-perçu (solde négatif), imputé sur les parts suivantes. Défauts voisins non traités : une échéance émise hors campagne (passage quotidien en retard, paiement) n'est jamais ventilée ; `deleteLease` ne contre-passe pas le compte du locataire.
 
 **Pièges** — Les ventilations partent en cascade avec les échéances : contre-passer AVANT de supprimer. La branche `orch/2026-12-14-fin-de-bail` modifie les mêmes services : ses tests qui simulent Prisma devront déclarer `partnershipDistribution.findMany`. Disque C: plein le 28/12 (`ENOSPC` dans Jest) : `--cacheDirectory` vers D:.
+
+## Alerte sur les corrections d'un comptage par photo — `feat/stock-alerte-corrections-whatsapp` (2026-12-28)
+
+**État** — PR https://github.com/bkourouma/immotopia/pull/307 ouverte vers `main`, non fusionnée, rien déployé. Worktree `.claude/worktrees/alerte-corrections` (dépendances propres, `npm ci`, pas de jonction). Dernier commit de code : `941bd6c4d` ; classeur : `14bb59a91`.
+
+**Fait** — Spec 041, section W15. Quand le chef de chantier tape une quantité qui s'écarte du total proposé à partir de sa photo au-delà du seuil de l'agence (`StockSettings.fieldCorrectionAlertPercent`, 10 % par défaut, vide = coupé), une alerte `FIELD_COUNT_CORRECTED` naît au bureau, une par inventaire, sans rien en dire au chef (`engine/field-alert.ts`, appelée par `confirmTx`). `GET …/whatsapp/counts/:countId/captures` rend le seuil et, par ligne, la correction la plus forte de la chaîne d'additions. Écran de l'inventaire : lignes signalées en tête, pastille, bandeau, photo de la capture corrigée. Écran Contrôle : nature d'alerte et seuil. Deux migrations additives (`20261228090000_…_enum`, `20261228090100_…_reglage`). Classeur des fonctionnalités : six lignes.
+
+**Vérifié** — `typecheck` 0 erreur, ESLint, `check:architecture`, `wiki:check`, `help:check`, `i18n:check`, `prisma validate` ; 15 fichiers Jest et 5 fichiers Vitest du stock, un à la fois ; relecture `code-reviewer` (2 défauts importants corrigés) ; rendu dans l'atelier d'écrans (`/atelier`, données simulées).
+
+**Reste** — Recette sur une vraie base : rien n'a tourné sur PostgreSQL (migrations, point de reprise `SAVEPOINT`, parcours par le simulateur WhatsApp). À faire sur l'instance de démo (`npm run demo:sync -- <sha> --migrate`, puis `prisma generate` et relance de l'API). Décision du fondateur : seuil par défaut de 10 %, dans les deux sens, en pourcentage seul. Rendu en arabe et cartes mobiles non regardés. Une seule alerte par inventaire : une correction plus forte après acquittement ne relève rien (l'écran la signale).
+
+**Pièges** — Le 2026-12-28 l'instance de démo (8800 / 3300) était tenue par une autre session depuis 09:49 : ne pas la resynchroniser sans vérifier qui s'en sert (`Get-NetTCPConnection`, ligne de commande du processus). `preview_start` lit le `launch.json` du checkout principal, pas celui du worktree. `stock-whatsapp.test.tsx` (non modifié) dépasse ses délais de 40 s quand le poste est à 100 % (tests d'une autre session en parallèle) : 16/16 au calme. Après un commit, `git status` liste encore des fichiers « modifiés » sans différence de contenu (fins de ligne, `core.autocrlf`) : `git diff --quiet` fait foi.
 
 ## Deux fichiers de tests web instables — `fix/tests-web-instables` (2026-12-26)
 
