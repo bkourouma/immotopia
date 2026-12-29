@@ -36,7 +36,7 @@ const README_LINES = [
   '• Les dates sont au format international ISO 8601 (ex. 2026-09-29T16:00:00.000Z, heure UTC).',
   '• Les montants sont écrits en texte exact, avec un point décimal.',
   '• Les données structurées (listes, détails) sont écrites en JSON.',
-  '• Un texte commençant par =, +, - ou @ est précédé d’une apostrophe pour qu’un tableur ne l’exécute pas.',
+  '• Un texte commençant par =, +, - ou @ (hors nombres et numéros de téléphone) est précédé d’une apostrophe pour qu’un tableur ne l’exécute pas.',
   '',
   'Données non incluses :',
   '• Mots de passe, jetons de connexion, clés et identifiants de paiement : jamais exportés.',
