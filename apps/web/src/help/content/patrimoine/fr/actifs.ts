@@ -37,7 +37,7 @@ const entries: HelpEntry[] = [
     ],
     consequences: [
       "Rien de ce que vous lisez ici ne se modifie directement : pour changer un total, changez la valeur d'un actif ou une dette.",
-      'Une dette ajoutée ici réduit immédiatement la valeur nette si son statut est « Actif ».'
+      'Une dette ajoutée ici réduit immédiatement la valeur nette si son statut est « Actif » ou « Défaillant ».'
     ],
     faq: [
       {
@@ -87,10 +87,10 @@ const entries: HelpEntry[] = [
     kind: 'section',
     title: 'Total des dettes',
     summary:
-      "Somme du capital restant dû de vos dettes dont le statut est « Actif », qu'elles soient liées à un actif ou personnelles.",
+      "Somme du capital restant dû de vos dettes dont le statut est « Actif » ou « Défaillant », qu'elles soient liées à un actif ou personnelles.",
     howToRead: {
       notes: [
-        'Les dettes « Clôturé » ou « Défaillant » ne sont pas additionnées.',
+        'Une dette « Défaillant » reste due : elle est additionnée. Seules les dettes « Clôturé » ne le sont pas.',
         "Une dette liée à un actif qui n'est pas compté reste comptée : la dette existe toujours.",
         "Une dette en devise étrangère sans taux de change n'est pas comptée ; le bandeau jaune le signale."
       ]
@@ -276,7 +276,7 @@ const entries: HelpEntry[] = [
     summary:
       "Cette carte liste vos dettes. Sur l'écran Valeur nette, ce sont vos dettes personnelles ; sur la fiche d'un actif, ce sont les dettes adossées à cet actif.",
     purpose:
-      'Une dette réduit votre valeur nette tant que son statut est « Actif ». Tenir cette liste à jour garde la valeur nette juste.',
+      "Une dette réduit votre valeur nette tant qu'elle n'est pas « Clôturé ». Tenir cette liste à jour garde la valeur nette juste.",
     steps: [
       {
         title: 'Ajouter une dette',
@@ -301,7 +301,7 @@ const entries: HelpEntry[] = [
     faq: [
       {
         q: 'Une dette « Clôturé » compte-t-elle dans le total ?',
-        a: 'Non. Seules les dettes « Actif » sont additionnées dans le total des dettes.'
+        a: 'Non. Seules les dettes « Actif » ou « Défaillant » sont additionnées dans le total des dettes.'
       },
       {
         q: 'Pourquoi le capital restant dû est-il refusé ?',
@@ -350,7 +350,7 @@ const entries: HelpEntry[] = [
         {
           value: 'DEFAULTED',
           label: 'Défaillant',
-          description: 'Dette en impayé : non comptée dans le total des dettes.'
+          description: 'Dette en impayé : toujours due, comptée dans le total des dettes.'
         }
       ]
     },

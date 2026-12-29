@@ -24,7 +24,7 @@ function rules() {
   return [
     t('Chaque actif retenu utilise sa dernière valorisation à la date étudiée, convertie en XOF au taux enregistré.'),
     t(
-      'Les dettes correspondent au capital restant dû des prêts actuellement actifs. Les montants sans taux de change exploitable sont écartés.'
+      'Les dettes correspondent au capital restant dû des prêts actifs ou en défaut. Les montants sans taux de change exploitable sont écartés.'
     ),
     t('La valeur nette est égale au total des actifs moins le total des dettes.')
   ];
@@ -33,7 +33,7 @@ function rules() {
 export const patrimonyNetWorthTool: CopilotToolDefinition<typeof netWorthQuerySchema> = {
   name: 'patrimony_net_worth',
   description:
-    'Calcule la valeur des actifs, les dettes actives et la valeur nette en XOF selon la définition de l’écran Patrimoine. Indique la part peu fiable ou inconnue et les exclusions. Date de valorisation facultative, aujourd’hui par défaut. Pour une évolution mensuelle, utiliser patrimony_history.',
+    'Calcule la valeur des actifs, les dettes (prêts actifs ou en défaut) et la valeur nette en XOF selon la définition de l’écran Patrimoine. Indique la part peu fiable ou inconnue et les exclusions. Date de valorisation facultative, aujourd’hui par défaut. Pour une évolution mensuelle, utiliser patrimony_history.',
   inputSchema: netWorthQuerySchema,
   jsonSchema: { type: 'object', additionalProperties: false, properties: { asOf: dateProperty } },
   feature: 'PATRIMOINE',
@@ -80,7 +80,7 @@ export const patrimonyNetWorthTool: CopilotToolDefinition<typeof netWorthQuerySc
 export const patrimonyHistoryTool: CopilotToolDefinition<typeof netWorthHistorySchema> = {
   name: 'patrimony_history',
   description:
-    'Calcule l’évolution mensuelle des actifs, des dettes et de la valeur nette en XOF selon l’écran Patrimoine, sur 60 mois au plus. Dates from et to au format AAAA-MM-JJ, douze mois jusqu’à aujourd’hui par défaut. Les valorisations des actifs sont historiques, les dettes sont les prêts actuellement actifs.',
+    'Calcule l’évolution mensuelle des actifs, des dettes et de la valeur nette en XOF selon l’écran Patrimoine, sur 60 mois au plus. Dates from et to au format AAAA-MM-JJ, douze mois jusqu’à aujourd’hui par défaut. Les valorisations des actifs sont historiques, les dettes sont les prêts actuellement actifs ou en défaut.',
   inputSchema: netWorthHistorySchema,
   jsonSchema: { type: 'object', additionalProperties: false, properties: { from: dateProperty, to: dateProperty } },
   feature: 'PATRIMOINE',
