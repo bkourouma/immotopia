@@ -40,6 +40,7 @@ import {
 import { authenticate } from '../middleware/auth-middleware';
 import { requirePermission, requireAnyPermission } from '../middleware/rbac-middleware';
 import { requireTenantAccess, requireTenantCollaborator } from '../middleware/tenant-middleware';
+import { TENANT_CLIENTS_READ_PERMISSIONS } from '../lib/rbac/tenant-clients-access';
 import { getEntitlementsHandler } from '../controllers/subscription-v2-controller';
 import {
   createExtensionRequestHandler,
@@ -86,8 +87,9 @@ router.post(
 
 // Fiche d'une agence : reservee a ses collaborateurs et au super-admin. Le
 // controleur n'y joint les collaborateurs (USERS_VIEW), l'abonnement et les
-// factures (TENANT_SETTINGS_VIEW) que pour qui a deja droit a leur route
-// dediee ; seul le super-admin recoit la fiche complete.
+// factures (TENANT_SETTINGS_VIEW) et les clients (TENANT_CLIENTS_READ_PERMISSIONS)
+// que pour qui a deja droit a leur route dediee ; seul le super-admin recoit la
+// fiche complete.
 router.get('/:tenantId', authenticate, requireTenantAccess, requireTenantCollaborator, getTenant);
 
 // Fiche publique reduite (vitrine + contact) : ouverte a tout utilisateur
@@ -173,10 +175,16 @@ router.post(
 // L'auto-inscription (POST /:tenantId/register) est fermee : un compte client
 // est cree par l'agence (invitation, conversion de contact).
 
-// Client directory exposes e-mails and names: restricted to collaborators of
-// this tenant (used by the property form to pick an owner). Any authenticated
-// user could previously read any tenant's client list.
-router.get('/:tenantId/clients', authenticate, requireTenantAccess, requireTenantCollaborator, getTenantClientsHandler);
+// Annuaire des clients (noms et e-mails) : collaborateurs de l'agence qui ont le
+// droit d'ecriture d'un des ecrans ou l'on choisit un client.
+router.get(
+  '/:tenantId/clients',
+  authenticate,
+  requireTenantAccess,
+  requireTenantCollaborator,
+  requireAnyPermission(TENANT_CLIENTS_READ_PERMISSIONS),
+  getTenantClientsHandler
+);
 
 // Rattrapage idempotent des propriétaires : les contacts convertis au rôle
 // Propriétaire avant que la conversion ne crée leur TenantClient. Écriture,

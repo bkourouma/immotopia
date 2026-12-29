@@ -2,7 +2,8 @@
 /**
  * GET /api/tenants/:tenantId : chaque bloc n'est rendu qu'à qui y a déjà droit
  * par sa route dédiée (collaborateurs : USERS_VIEW ; abonnement et factures :
- * TENANT_SETTINGS_VIEW), les factures en brouillon restent au super-admin.
+ * TENANT_SETTINGS_VIEW ; clients : droits d'écriture des biens, ventes et baux),
+ * les factures en brouillon restent au super-admin.
  *
  * Pile réelle : routeur, `requireTenantAccess`, `requireTenantCollaborator`,
  * `permission-service`, contrôleur et service. Seules la session et la base
@@ -29,6 +30,7 @@ import { errorHandler } from '../../src/middleware/error-middleware';
 import { clearPermissionCache } from '../../src/services/permission-service';
 import { prisma } from '../../src/utils/database';
 import { matchesWhere } from '../helpers/fake-prisma';
+import { agency, joinAgency, read } from '../helpers/tenant-scope-fixtures';
 
 const db = prisma as any;
 
@@ -37,91 +39,7 @@ app.use(express.json());
 app.use('/api/tenants', tenantRoutes);
 app.use(errorHandler);
 
-/** Projection fidèle à Prisma, filtres des relations imbriquées compris. */
-function read(value: any, args: any): any {
-  if (value === null || value === undefined) return value;
-  if (Array.isArray(value)) {
-    let rows = value.filter(row => matchesWhere(row, args.where));
-    if (args.orderBy?.issueDate === 'desc') rows = rows.sort((a, b) => b.issueDate - a.issueDate);
-    if (args.take) rows = rows.slice(0, args.take);
-    return rows.map(row => read(row, { ...args, where: undefined, take: undefined }));
-  }
-  const relations = args?.select ?? args?.include;
-  if (!relations) return Object.fromEntries(Object.entries(value).filter(([key, v]) => !isRelation(key, v)));
-  const base = args.select ? {} : read(value, {});
-  for (const [key, wanted] of Object.entries(relations)) {
-    if (wanted)
-      base[key] =
-        wanted === true && !isRelation(key, value[key]) ? value[key] : read(value[key], wanted === true ? {} : wanted);
-  }
-  return base;
-}
-const JSON_COLUMNS = ['details', 'metadata'];
-const isRelation = (key: string, v: unknown) =>
-  !JSON_COLUMNS.includes(key) && typeof v === 'object' && v !== null && !(v instanceof Date);
-
-const person = (id: string) => ({
-  id,
-  email: `${id}@agence.test`,
-  fullName: `Nom ${id}`,
-  passwordHash: 'EMPREINTE',
-  lastLoginAt: new Date('2026-12-01')
-});
-
-const invoice = (id: string, status: string, day: number, extra: object = {}) => ({
-  id,
-  invoiceNumber: id,
-  kind: 'PLATFORM',
-  status,
-  issueDate: new Date(Date.UTC(2026, 10, day)),
-  amountTotal: '1000',
-  notes: 'NOTE-INTERNE',
-  ...extra
-});
-
-const agency = (id: string) => ({
-  id,
-  name: `Agence ${id}`,
-  slug: id,
-  type: 'AGENCY',
-  status: 'ACTIVE',
-  isActive: true,
-  legalName: `${id} SARL`,
-  contactEmail: `${id}@contact.test`,
-  contactPhone: '+2250102030405',
-  timeZone: 'Africa/Abidjan',
-  logoUrl: '/uploads/logos/x.png',
-  documentSignaturePath: 'branding/SIGNATURE',
-  documentStampPath: 'branding/CACHET',
-  modules: [{ id: 'mod1', moduleKey: 'MODULE_AGENCY', enabled: true, enabledBy: 'ACTIVEUR' }],
-  clients: [
-    { id: 'cl1', userId: 'client1', clientType: 'OWNER', details: { note: 'SECRET' }, user: person('client1') }
-  ],
-  memberships: [{ id: 'm1', userId: 'admin', status: 'ACTIVE', invitedBy: 'root', user: person('admin') }],
-  subscription: {
-    id: 'sub1',
-    status: 'ACTIVE',
-    billingCycle: 'MONTHLY',
-    comboDiscountPercent: '10',
-    nextBillingAt: new Date('2027-01-01'),
-    metadata: { interne: 'META-INTERNE' },
-    invoices: [
-      invoice('FA-BROUILLON', 'DRAFT', 28),
-      invoice('FA-LOYER', 'ISSUED', 27, { kind: 'RENTAL' }),
-      ...Array.from({ length: 12 }, (_, i) => invoice(`FA-${i + 1}`, i % 2 ? 'PAID' : 'ISSUED', i + 1))
-    ]
-  }
-});
-
-function join(userId: string, tenantId: string, permissions: string[]) {
-  db.membership.rows.push({ id: `m-${userId}`, userId, tenantId, status: 'ACTIVE' });
-  db.userRole.rows.push({
-    id: `r-${userId}`,
-    userId,
-    tenantId,
-    role: { scope: 'TENANT', tenantId: null, permissions: permissions.map(key => ({ permission: { key } })) }
-  });
-}
+const join = (userId: string, tenantId: string, permissions: string[]) => joinAgency(db, userId, tenantId, permissions);
 
 const get = (userId: string, tenantId = 'ag1') =>
   request(app).get(`/api/tenants/${tenantId}`).set('x-test-user', userId);
@@ -134,7 +52,7 @@ beforeEach(() => {
     read(db.tenant.rows.find((row: any) => matchesWhere(row, args.where)) ?? null, args)
   );
   db.tenant.findUnique.mockClear();
-  for (const id of ['simple', 'rh', 'compta', 'admin', 'voisin', 'locataire']) {
+  for (const id of ['simple', 'rh', 'compta', 'admin', 'voisin', 'locataire', 'redacteur']) {
     db.user.rows.push({ id, globalRole: 'USER', isActive: true });
   }
   db.user.rows.push({ id: 'root', globalRole: 'SUPER_ADMIN', isActive: true });
@@ -164,10 +82,27 @@ describe('GET /api/tenants/:tenantId : blocs selon les droits', () => {
     expect(res.text).not.toContain('admin@agence.test');
     expect(res.text).not.toContain('lastLoginAt');
     expect(res.text).not.toContain('FA-');
-    // Bloc clients : ouvert à tout collaborateur par GET /:tenantId/clients, réduit ici à l'identité.
-    expect(res.body.data.clients[0]).toMatchObject({ clientType: 'OWNER', user: { email: 'client1@agence.test' } });
-    expect(res.body.data.clients[0]).not.toHaveProperty('details');
+    expect(res.body.data).not.toHaveProperty('clients');
+    expect(res.text).not.toContain('client1@agence.test');
   });
+
+  it.each(['PROPERTIES_CREATE', 'PROPERTIES_EDIT', 'CRM_DEALS_EDIT', 'RENTAL_LEASES_EDIT'])(
+    '%s : les clients, réduits à leur identité',
+    async permission => {
+      join('redacteur', 'ag1', [permission]);
+      const res = await get('redacteur');
+      expect(res.body.data.clients).toEqual([
+        {
+          id: 'cl1',
+          userId: 'client1',
+          clientType: 'OWNER',
+          user: { id: 'client1', email: 'client1@agence.test', fullName: 'Nom client1' }
+        }
+      ]);
+      expect(res.body.data).not.toHaveProperty('memberships');
+      expect(res.body.data).not.toHaveProperty('subscription');
+    }
+  );
 
   it('USERS_VIEW seul : les collaborateurs, pas l’abonnement', async () => {
     const { data } = (await get('rh')).body;
