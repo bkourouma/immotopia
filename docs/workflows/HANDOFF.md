@@ -25,6 +25,14 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Pièges** — Un test du calcul pur ne voit pas un filtre trop étroit dans le `where` : tester par le service.
 
+## Fiche d'agence : excès de données — `fix/tenant-detail-exces-donnees` (2026-12-28)
+
+**Fait** — `GET /api/tenants/:tenantId` rendait à tout collaborateur l'abonnement, les factures (brouillons compris) et les collaborateurs. Nouveau `getTenantForCollaborator` (`select` explicite) : collaborateurs avec `USERS_VIEW`, abonnement et factures PLATFORM émises avec `TENANT_SETTINGS_VIEW`, bloc absent sinon. Super-admin inchangé (`getTenantById`). L'assistant ImmoCopilot appelle cette route (catalogue `call_read`) : il hérite du correctif. Classeur des fonctionnalités mis à jour.
+
+**Reste** — fusion de la PR #308 ; rien déployé. Les défauts voisins (`/clients` sans permission, fiche de la route admin, réponses rendant une agence brute) sont traités par la PR #313, empilée dessus. Décision produit ouverte : `TENANT_AGENT` a `TENANT_SETTINGS_VIEW`, donc voit l'abonnement et les factures.
+
+**Pièges** — `node_modules` du checkout principal périmé (zod 3) : `npm ci` dans le worktree. `fake-prisma` n'applique pas les filtres `where` imbriqués dans un `select`.
+
 ## Compte du locataire contre-passé à la suppression du bail — `fix/suppression-bail-compte-locataire` (2026-12-28)
 
 **Fait** — Anomalie confirmée par un test : `deleteLease` supprimait un bail à échéance facturée et impayée en laissant le locataire débiteur (et le 411 / 7083 / 7088 de la gestion directe). `contrePasserEcheancesDuBailTx` (`rental-installment-service.ts`), commune à `deleteLease` et `deleteAllInstallments`, contre-passe loyer, révisions, pénalités et part des associés dans la transaction, avant la suppression. Aucune migration. Branche empilée sur `fix/ventilation-associes-resiliation` (PR #309).
