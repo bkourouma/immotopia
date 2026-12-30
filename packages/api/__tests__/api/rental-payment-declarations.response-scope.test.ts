@@ -9,7 +9,10 @@ import request from 'supertest';
 
 jest.mock('../../src/utils/database', () => {
   const { createFakePrisma } = jest.requireActual('../helpers/fake-prisma');
-  return { prisma: createFakePrisma() };
+  const prisma = createFakePrisma();
+  // Aucun réglage enregistré : le service applique ses valeurs par défaut.
+  prisma.rentalDeclaredPaymentSettings = { findFirst: async () => null };
+  return { prisma };
 });
 
 import {
