@@ -35,7 +35,7 @@ const entries: HelpEntry[] = [
     ],
     consequences: [
       'Nothing you read here can be edited directly: to change a total, change the value of an asset or a debt.',
-      'A debt added here immediately reduces net worth if its status is "Active".'
+      'A debt added here immediately reduces net worth if its status is "Active" or "In default".'
     ],
     faq: [
       {
@@ -85,10 +85,10 @@ const entries: HelpEntry[] = [
     kind: 'section',
     title: 'Total debts',
     summary:
-      'Sum of the remaining principal of your debts whose status is "Active", whether linked to an asset or personal.',
+      'Sum of the remaining principal of your debts whose status is "Active" or "In default", whether linked to an asset or personal.',
     howToRead: {
       notes: [
-        'Debts that are "Closed" or "In default" are not added.',
+        'A debt "In default" is still owed: it is added. Only "Closed" debts are not.',
         'A debt linked to an asset that is not counted is still counted: the debt still exists.',
         'A debt in a foreign currency without an exchange rate is not counted; the yellow banner flags it.'
       ]
@@ -273,7 +273,7 @@ const entries: HelpEntry[] = [
     summary:
       'This card lists your debts. On the Net worth screen they are your personal debts; on an asset sheet they are the debts backed by that asset.',
     purpose:
-      'A debt reduces your net worth as long as its status is "Active". Keeping this list up to date keeps net worth accurate.',
+      'A debt reduces your net worth as long as it is not "Closed". Keeping this list up to date keeps net worth accurate.',
     steps: [
       {
         title: 'Add a debt',
@@ -297,7 +297,7 @@ const entries: HelpEntry[] = [
     faq: [
       {
         q: 'Does a "Closed" debt count in the total?',
-        a: 'No. Only "Active" debts are added to total debts.'
+        a: 'No. Only "Active" or "In default" debts are added to total debts.'
       },
       {
         q: 'Why is the remaining principal rejected?',
@@ -343,7 +343,7 @@ const entries: HelpEntry[] = [
       statuses: [
         { value: 'ACTIVE', label: 'Active', description: 'Ongoing debt: counted in total debts.' },
         { value: 'CLOSED', label: 'Closed', description: 'Debt paid off: not counted.' },
-        { value: 'DEFAULTED', label: 'In default', description: 'Debt in default: not counted in total debts.' }
+        { value: 'DEFAULTED', label: 'In default', description: 'Debt in default: still owed, counted in total debts.' }
       ]
     },
     consequences: ['Changing a filter or a search does not modify any debt: it only changes the list displayed.'],

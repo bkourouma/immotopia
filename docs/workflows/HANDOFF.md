@@ -19,11 +19,19 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 ## Plateforme et paiements : blocs selon les droits — `fix/plateforme-paiement-exces-donnees` (2026-12-29)
 
-**Fait** — Empilée sur la PR #313. `PLATFORM_TENANTS_VIEW` n'ouvre plus que l'identité d'une agence : `GET /api/admin/tenants`, `/:tenantId/stats` et `/:tenantId/activity` ne rendent modules et abonnement qu'avec `PLATFORM_MODULES_VIEW` et `PLATFORM_SUBSCRIPTIONS_VIEW` (bloc absent sinon ; filtres `plan`, `nearLimit`, `module` refusés en 403) ; `/:tenantId/subscription` ne rend les factures qu'avec `PLATFORM_INVOICES_VIEW`. Règle commune dans `services/platform-block-access.ts`, super-admin inchangé. Liste et fiche des paiements de loyer : `PAYMENT_READ_SELECT` (`lib/rental/payment-read-select.ts`), sans fiche locataire, notes du bail ni charge brute du prestataire, pour tous.
+**Fait** — `PLATFORM_TENANTS_VIEW` n'ouvre plus que l'identité d'une agence : `GET /api/admin/tenants`, `/:tenantId/stats` et `/:tenantId/activity` ne rendent modules et abonnement qu'avec `PLATFORM_MODULES_VIEW` et `PLATFORM_SUBSCRIPTIONS_VIEW` (bloc absent sinon ; filtres `plan`, `nearLimit`, `module` refusés en 403) ; `/:tenantId/subscription` ne rend les factures qu'avec `PLATFORM_INVOICES_VIEW`. Règle commune dans `services/platform-block-access.ts`, super-admin inchangé. Liste et fiche des paiements de loyer : `PAYMENT_READ_SELECT` (`lib/rental/payment-read-select.ts`), sans fiche locataire, notes du bail ni charge brute du prestataire, pour tous.
 
-**Reste** — relecture et fusion, après #313 ; rien déployé ; écrans non rejoués dans un navigateur. Préexistant, relevé par la revue de sécurité, non corrigé : les déclarations de paiement (`rental-payment-declaration-service.ts`, liste et détail) rendent `proof_file_url`, et le détail le bail et les `TenantClient` entiers ; `?plan=` et `?module=` de la liste des agences acceptent une chaîne libre et une erreur Prisma peut ressortir en 400 ; `/api/admin/statistics` rend des totaux d'abonnements avec `PLATFORM_TENANTS_VIEW` ; générateur de documents, décision produit (section suivante).
+**Reste** — fusion de la PR #317 ; rien déployé ; écrans non rejoués dans un navigateur. Préexistant, relevé par la revue de sécurité, non corrigé : les déclarations de paiement (`rental-payment-declaration-service.ts`, liste et détail) rendent `proof_file_url`, et le détail le bail et les `TenantClient` entiers ; `?plan=` et `?module=` de la liste des agences acceptent une chaîne libre et une erreur Prisma peut ressortir en 400 ; `/api/admin/statistics` rend des totaux d'abonnements avec `PLATFORM_TENANTS_VIEW` ; générateur de documents, décision produit (section suivante).
 
 **Pièges** — Preuve « rouge » en remettant l'ancien code sur le disque : committer avant, car un arrêt de l'application laisse l'ancien code en place.
+
+## Prêts en défaut comptés dans la valeur nette — `fix/valeur-nette-prets-en-defaut` (2026-12-28)
+
+**Fait** — La règle du 16/12 (P5 de `docs/recette/patrimoine/ANOMALIES.md`, spec 023 FR-005) comptait les prêts `ACTIVE` et `DEFAULTED` dans le calcul, mais quatre chargements ne lisaient que `ACTIVE` : valeur nette et historique, dette restante par actif, détail des dettes de l'export, projection. Tous passent par `OUTSTANDING_LOAN_STATUSES` (`lib/patrimoine/assets/net-worth.ts`). La simulation propose aussi de rembourser une dette en défaut. Aide intégrée (fr/en/ar) et textes de l'assistant corrigés : ils disaient l'inverse. Aucune migration.
+
+**Reste** — PR à relire, non fusionnée, rien déployé, pas de recette navigateur, relecture de l'arabe. Classeur des fonctionnalités : quatre cellules corrigées ; d'autres branches ouvertes le modifient aussi, conflit binaire à prévoir (reprendre la base, réappliquer, `wiki:export`). Volontairement inchangés, faute de règle dans la spec : plan de trésorerie, rendement et ratios (R6), portail propriétaire, accès tiers, alerte d'échéance. Défauts voisins à traiter à part : un bien dont le seul prêt est en défaut se supprime sans blocage (`property-service.ts`), et le dossier PDF d'un bien omet ce prêt (`export/pdf.ts`).
+
+**Pièges** — Un test du calcul pur ne voit pas un filtre trop étroit dans le `where` : tester par le service.
 
 ## Réponses d'agence et de clients : trois excès de données — `fix/tenant-reponses-exces-donnees` (2026-12-28)
 

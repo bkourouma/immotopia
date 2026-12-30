@@ -165,7 +165,7 @@ function buildAsset(asset: ProjectionAssetInput, value: number): SimAsset {
   };
 }
 
-/** Construit l'état de départ : actifs valorisés, dettes ACTIVE, avertissements de départ. */
+/** Construit l'état de départ : actifs valorisés, dettes encore dues, avertissements de départ. */
 export function buildState(input: ProjectionInput): ProjectionState {
   const state: ProjectionState = {
     assets: [],
