@@ -75,7 +75,9 @@ export interface TenantStats {
   collaboratorCount: number;
   activeCollaborators: number;
   disabledCollaborators: number;
-  enabledModules: string[];
+  /** Absent si l'appelant n'a pas PLATFORM_MODULES_VIEW. */
+  enabledModules?: string[];
+  /** Absent si l'appelant n'a pas PLATFORM_SUBSCRIPTIONS_VIEW ; `null` sans abonnement. */
   subscription?: {
     /** Deprecie : nul pour une agence creee avec des packs. */
     plan: string | null;

@@ -15,6 +15,8 @@ import crypto from 'crypto';
 import { t } from '../i18n';
 import { assertUploadMatchesDeclaredType } from '../utils/file-signature';
 import { selectNearLimitTenantIds } from './subscription-admin-extras-service';
+import { NO_PLATFORM_BLOCK, type PlatformBlockAccess } from './platform-block-access';
+import { PLATFORM_INVOICES_ARGS, PLATFORM_SUBSCRIPTION_SELECT } from '../lib/subscription/platform-selects';
 
 /** Champs d'une agence exposables sans authentification. */
 const PUBLIC_TENANT_SELECT = {
@@ -182,52 +184,13 @@ export async function getTenantForCollaborator(
   return tenant;
 }
 
-/** Abonnement vu par un delegue de plateforme : memes champs que sa route dediee, factures a part. */
-const PLATFORM_SUBSCRIPTION_SELECT = {
-  id: true,
-  tenantId: true,
-  planKey: true,
-  billingCycle: true,
-  status: true,
-  startAt: true,
-  currentPeriodStart: true,
-  currentPeriodEnd: true,
-  cancelAt: true,
-  canceledAt: true,
-  trialEndsAt: true,
-  pastDueAt: true,
-  graceDays: true,
-  quotaPolicy: true,
-  comboDiscountPercent: true,
-  nextBillingAt: true,
-  manualReadOnlyAt: true,
-  manualReadOnlyReason: true,
-  metadata: true,
-  createdAt: true,
-  updatedAt: true
-} satisfies Prisma.SubscriptionSelect;
-
-/**
- * Dix dernieres factures, memes lecteurs et memes lignes que
- * GET /api/admin/tenants/:tenantId/invoices : factures PLATFORM, brouillons et
- * `notes` compris, jamais une facture de loyer de l'agence.
- */
-const PLATFORM_INVOICES_ARGS = {
-  where: { kind: InvoiceKind.PLATFORM },
-  orderBy: { issueDate: 'desc' },
-  take: 10
-} satisfies Prisma.Subscription$invoicesArgs;
-
 /**
  * Fiche d'une agence pour un delegue de plateforme (role PLATFORM, non
  * super-admin) : identite, puis chaque bloc selon la permission de sa route
  * dediee. Un bloc sans droit est ABSENT. Clients et collaborateurs n'y figurent
  * jamais : leurs routes exigent d'appartenir a l'agence ou d'etre super-admin.
  */
-export async function getTenantForPlatformDelegate(
-  tenantId: string,
-  access: { canViewModules: boolean; canViewSubscription: boolean; canViewInvoices: boolean }
-) {
+export async function getTenantForPlatformDelegate(tenantId: string, access: PlatformBlockAccess) {
   const subscriptionSelect = {
     ...(access.canViewSubscription ? PLATFORM_SUBSCRIPTION_SELECT : { id: true }),
     ...(access.canViewInvoices ? { invoices: PLATFORM_INVOICES_ARGS } : {})
@@ -498,9 +461,12 @@ export async function activateTenant(tenantId: string, actorUserId?: string) {
 /**
  * List tenants with filtering and pagination
  * @param filters - Filter criteria
+ * @param access - Blocs ouverts a l'appelant ; un bloc sans droit est ABSENT. Les
+ *   filtres `plan`, `nearLimit` et `module` revelent le meme bloc : le controleur
+ *   les refuse a qui n'y a pas droit.
  * @returns List of tenants with pagination
  */
-export async function listTenants(filters: TenantFilters = {}) {
+export async function listTenants(filters: TenantFilters = {}, access: PlatformBlockAccess = NO_PLATFORM_BLOCK) {
   const page = filters.page || 1;
   const limit = filters.limit || 20;
   const skip = (page - 1) * limit;
@@ -558,18 +524,8 @@ export async function listTenants(filters: TenantFilters = {}) {
       orderBy: { createdAt: 'desc' },
       select: {
         ...TENANT_RECORD_SELECT,
-        subscription: {
-          select: {
-            planKey: true,
-            status: true
-          }
-        },
-        modules: {
-          where: { enabled: true },
-          select: {
-            moduleKey: true
-          }
-        }
+        ...(access.canViewSubscription ? { subscription: { select: { planKey: true, status: true } } } : {}),
+        ...(access.canViewModules ? { modules: { where: { enabled: true }, select: { moduleKey: true } } } : {})
       }
     }),
     prisma.tenant.count({ where })
@@ -589,9 +545,11 @@ export async function listTenants(filters: TenantFilters = {}) {
 /**
  * Get tenant statistics
  * @param tenantId - Tenant ID
+ * @param access - Blocs ouverts a l'appelant : `enabledModules` et `subscription`
+ *   sont ABSENTS (et non lus en base) sans le droit correspondant.
  * @returns Tenant statistics
  */
-export async function getTenantStats(tenantId: string): Promise<TenantStats> {
+export async function getTenantStats(tenantId: string, access: PlatformBlockAccess): Promise<TenantStats> {
   const [memberships, modules, subscription, lastLogin] = await Promise.all([
     // Get collaborator counts
     prisma.membership.groupBy({
@@ -600,24 +558,16 @@ export async function getTenantStats(tenantId: string): Promise<TenantStats> {
       _count: true
     }),
     // Get enabled modules
-    prisma.tenantModule.findMany({
-      where: {
-        tenantId,
-        enabled: true
-      },
-      select: {
-        moduleKey: true
-      }
-    }),
+    access.canViewModules
+      ? prisma.tenantModule.findMany({ where: { tenantId, enabled: true }, select: { moduleKey: true } })
+      : null,
     // Get subscription
-    prisma.subscription.findUnique({
-      where: { tenantId },
-      select: {
-        planKey: true,
-        status: true,
-        billingCycle: true
-      }
-    }),
+    access.canViewSubscription
+      ? prisma.subscription.findUnique({
+          where: { tenantId },
+          select: { planKey: true, status: true, billingCycle: true }
+        })
+      : null,
     // Get most recent login
     prisma.user.findFirst({
       where: {
@@ -643,14 +593,14 @@ export async function getTenantStats(tenantId: string): Promise<TenantStats> {
     collaboratorCount: totalCount,
     activeCollaborators: activeCount,
     disabledCollaborators: disabledCount,
-    enabledModules: modules.map(m => m.moduleKey),
-    subscription: subscription
+    ...(modules ? { enabledModules: modules.map(m => m.moduleKey) } : {}),
+    ...(access.canViewSubscription
       ? {
-          plan: subscription.planKey,
-          status: subscription.status,
-          billingCycle: subscription.billingCycle
+          subscription: subscription
+            ? { plan: subscription.planKey, status: subscription.status, billingCycle: subscription.billingCycle }
+            : null
         }
-      : null,
+      : {}),
     lastLoginAt: lastLogin?.lastLoginAt || null
   };
 }

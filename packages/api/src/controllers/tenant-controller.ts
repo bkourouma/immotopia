@@ -25,7 +25,7 @@ import {
 } from '../types/tenant-types';
 import { z } from 'zod';
 import { getUserPermissions } from '../services/permission-service';
-import { isSuperAdminUser } from '../services/tenant-admin-guard';
+import { getPlatformBlockAccess } from '../services/platform-block-access';
 import { TENANT_CLIENTS_READ_PERMISSIONS } from '../lib/rbac/tenant-clients-access';
 import { getTenantModules, updateTenantModules } from '../services/module-service';
 import { provisionTenant } from '../services/tenant-provisioning-service';
@@ -36,6 +36,7 @@ import {
   AppError,
   asyncHandler,
   BadRequestError,
+  ForbiddenError,
   NotFoundError,
   UnauthorizedError
 } from '../middleware/error-middleware';
@@ -416,7 +417,18 @@ export async function listTenantsHandler(req: Request, res: Response): Promise<v
       ...parsePagination(req.query, { defaultPage: 1, defaultLimit: 20 })
     };
 
-    const result = await listTenantsService(filters);
+    // Un filtre trahit ce qu'il trie : meme droit que le bloc correspondant.
+    const access = await getPlatformBlockAccess(req.user.userId);
+    if (
+      (filters.module && !access.canViewModules) ||
+      ((filters.plan || filters.nearLimit) && !access.canViewSubscription)
+    ) {
+      const refusal = new ForbiddenError(t("Vous n'avez pas accès à cette ressource."));
+      res.status(refusal.statusCode).json({ success: false, message: refusal.message });
+      return;
+    }
+
+    const result = await listTenantsService(filters, access);
 
     res.status(200).json({
       success: true,
@@ -432,20 +444,12 @@ export async function listTenantsHandler(req: Request, res: Response): Promise<v
 }
 
 /**
- * Fiche rendue a un compte de plateforme. Super-admin (role relu en base, jamais
- * cru depuis le jeton) : fiche complete. Delegue : les blocs que ses permissions
- * PLATFORM_* lui ouvrent deja par leur route dediee.
+ * Fiche rendue a un compte de plateforme. Super-admin : fiche complete. Delegue :
+ * les blocs que ses permissions PLATFORM_* lui ouvrent par leur route dediee.
  */
 async function readTenantForPlatformUser(tenantId: string, userId: string) {
-  if (await isSuperAdminUser(userId)) return getTenantById(tenantId);
-
-  // `fresh` : un super-admin retrograde garde sinon toutes les permissions en cache (5 min).
-  const permissions = await getUserPermissions(userId, undefined, { fresh: true });
-  return getTenantForPlatformDelegate(tenantId, {
-    canViewModules: permissions.includes('PLATFORM_MODULES_VIEW'),
-    canViewSubscription: permissions.includes('PLATFORM_SUBSCRIPTIONS_VIEW'),
-    canViewInvoices: permissions.includes('PLATFORM_INVOICES_VIEW')
-  });
+  const access = await getPlatformBlockAccess(userId);
+  return access.isSuperAdmin ? getTenantById(tenantId) : getTenantForPlatformDelegate(tenantId, access);
 }
 
 /**
@@ -489,7 +493,7 @@ export async function getTenantStatsHandler(req: Request, res: Response): Promis
     }
 
     const { tenantId } = req.params;
-    const stats = await getTenantStats(tenantId);
+    const stats = await getTenantStats(tenantId, await getPlatformBlockAccess(req.user.userId));
 
     res.status(200).json({
       success: true,
