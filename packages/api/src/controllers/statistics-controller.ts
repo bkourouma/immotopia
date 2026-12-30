@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { getPlatformBlockAccess } from '../services/platform-block-access';
 import { getGlobalStatistics, getTenantActivityStats } from '../services/statistics-service';
 
 /**
@@ -25,7 +26,7 @@ export async function getGlobalStatisticsHandler(req: Request, res: Response): P
 }
 
 /**
- * Get tenant activity statistics
+ * Get tenant activity statistics (modules et abonnement selon les droits de l'appelant)
  * GET /api/admin/tenants/:tenantId/activity
  */
 export async function getTenantActivityStatsHandler(req: Request, res: Response): Promise<void> {
@@ -36,7 +37,7 @@ export async function getTenantActivityStatsHandler(req: Request, res: Response)
     }
 
     const { tenantId } = req.params;
-    const statistics = await getTenantActivityStats(tenantId);
+    const statistics = await getTenantActivityStats(tenantId, await getPlatformBlockAccess(req.user.userId));
 
     res.status(200).json({
       success: true,

@@ -5,6 +5,7 @@ import { CreateSubscriptionRequest, UpdateSubscriptionRequest } from '../types/s
 import { ConflictError } from '../middleware/error-middleware';
 import { t } from '../i18n';
 import { BILLING_ANCHOR_METADATA_KEY, addBillingPeriod, withBillingAnchorDay } from '../lib/subscription';
+import { PLATFORM_INVOICES_ARGS, PLATFORM_SUBSCRIPTION_SELECT } from '../lib/subscription/platform-selects';
 import { logAuditEvent, recordAuditEvent, AuditActionKey } from './audit-service';
 
 /**
@@ -183,6 +184,20 @@ export async function getSubscriptionByTenantId(tenantId: string) {
         orderBy: { issueDate: 'desc' },
         take: 10 // Last 10 invoices
       }
+    }
+  });
+}
+
+/**
+ * Abonnement d'une agence pour un delegue de plateforme : ses factures ne sont
+ * jointes qu'avec PLATFORM_INVOICES_VIEW, et ABSENTES sinon.
+ */
+export async function getSubscriptionForPlatformDelegate(tenantId: string, access: { canViewInvoices: boolean }) {
+  return prisma.subscription.findUnique({
+    where: { tenantId },
+    select: {
+      ...PLATFORM_SUBSCRIPTION_SELECT,
+      ...(access.canViewInvoices ? { invoices: PLATFORM_INVOICES_ARGS } : {})
     }
   });
 }
