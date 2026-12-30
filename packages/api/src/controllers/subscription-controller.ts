@@ -3,8 +3,10 @@ import {
   createSubscription,
   updateSubscription,
   getSubscriptionByTenantId,
+  getSubscriptionForPlatformDelegate,
   cancelSubscription
 } from '../services/subscription-service';
+import { getPlatformBlockAccess } from '../services/platform-block-access';
 import {
   createInvoice,
   updateInvoice,
@@ -67,7 +69,10 @@ export async function getSubscriptionHandler(req: Request, res: Response): Promi
     }
 
     const { tenantId } = req.params;
-    const subscription = await getSubscriptionByTenantId(tenantId);
+    const access = await getPlatformBlockAccess(req.user.userId);
+    const subscription = access.isSuperAdmin
+      ? await getSubscriptionByTenantId(tenantId)
+      : await getSubscriptionForPlatformDelegate(tenantId, access);
 
     if (!subscription) {
       res.status(404).json({ success: false, message: 'Abonnement introuvable.' });

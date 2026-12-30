@@ -286,6 +286,7 @@ describe('Autres réponses de plateforme qui rendent une agence', () => {
   });
 
   it('liste des agences : sans clé privée, abonnement et modules résumés', async () => {
+    delegatePlatform(db, 'delegue', ['PLATFORM_SUBSCRIPTIONS_VIEW', 'PLATFORM_MODULES_VIEW']);
     const res = await call('get', '/api/admin/tenants', 'delegue');
     expect(res.status).toBe(200);
     expect(res.body.data.tenants).toHaveLength(2);
