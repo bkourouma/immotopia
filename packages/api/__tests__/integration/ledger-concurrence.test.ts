@@ -175,8 +175,14 @@ maybeDescribe('Comptes de tiers — concurrence sur base réelle', () => {
     });
   }
 
-  function paiement(bailId: string, clientId: string, amount: number, status: 'SUCCESS' | 'PENDING' = 'SUCCESS') {
-    return prisma.rentalPayment.create({
+  function paiement(
+    bailId: string | null,
+    clientId: string,
+    amount: number,
+    status: 'SUCCESS' | 'PENDING' = 'SUCCESS',
+    db: PrismaTransactionClient = prisma
+  ) {
+    return db.rentalPayment.create({
       data: {
         tenant_id: tenant.id,
         lease_id: bailId,
@@ -401,6 +407,83 @@ maybeDescribe('Comptes de tiers — concurrence sur base réelle', () => {
 
       expect(resultat).toEqual(L_UN_APRES_L_AUTRE);
       await attendreComptesJustes([compteId, ...associes]);
+    });
+  });
+
+  // Le contrôle « aucun paiement » se joue avant l'attente du verrou : il ne voit
+  // pas le règlement en cours. Sans second contrôle, la suppression emporte
+  // l'affectation en cascade et le paiement redevient affectable.
+  describe('suppression face à un règlement encore invisible', () => {
+    /** Rien n'a été supprimé ni contre-passé. */
+    async function attendreRienDeSupprime(bailId: string, echeanceId: string, comptes: string[]) {
+      const echeance = await prisma.rentalInstallment.findFirst({ where: { id: echeanceId, tenant_id: tenant.id } });
+      expect(echeance?.lease_id).toBe(bailId);
+      expect(
+        await prisma.thirdPartyMovement.count({
+          where: { tenantId: tenant.id, accountId: { in: comptes }, type: 'VOID' }
+        })
+      ).toBe(0);
+      await attendreComptesJustes(comptes);
+    }
+
+    it.each<[string, (bailId: string) => Promise<unknown>, string]>([
+      [
+        'des échéances',
+        bailId => deleteAllInstallments(tenant.id, bailId, user.id),
+        'ConflictError: Impossible de supprimer les échéances : certaines échéances ont des paiements alloués.'
+      ],
+      [
+        'du bail',
+        bailId => deleteLease(tenant.id, bailId, user.id),
+        'BadRequestError: Impossible de supprimer le bail : certaines échéances ont des paiements alloués.'
+      ]
+    ])('la suppression %s est refusée quand une échéance vient d’être réglée', async (_nom, supprimer, refus) => {
+      const { bailId, clientId, compteId, associes } = await nouveauBail();
+      const id = await echeanceEmise(bailId, 2);
+      // Encaissé hors bail, puis rattaché dans la transaction : seule l'affectation peut arrêter la suppression.
+      const regle = await paiement(null, clientId, 60_000);
+
+      const resultat = await pendantQue(
+        async tx => {
+          await tx.rentalPayment.update({ where: { id: regle.id, tenant_id: tenant.id }, data: { lease_id: bailId } });
+          await allocatePaymentTx(tx, tenant.id, regle.id, { installmentIds: [id] }, user.id);
+        },
+        () => supprimer(bailId)
+      );
+
+      expect(resultat).toEqual({ issues: ['ok', expect.stringContaining(refus)], aAttendu: true });
+      const affectations = await prisma.rentalPaymentAllocation.findMany({
+        where: { payment_id: regle.id, tenant_id: tenant.id }
+      });
+      expect(affectations.map(a => [a.installment_id, Number(a.amount)])).toEqual([[id, 60_000]]);
+      await attendreRienDeSupprime(bailId, id, [compteId, ...associes]);
+      expect((await lireCompte(compteId)).solde).toBe(LOYER - 60_000);
+    });
+
+    it('la suppression du bail est refusée quand un paiement non affecté vient d’y être enregistré', async () => {
+      const { bailId, clientId, compteId, associes } = await nouveauBail();
+      const id = await echeanceEmise(bailId, 2);
+      let paiementId = '';
+
+      // Même enchaînement que `createPayment` : le paiement, puis le compte du locataire.
+      const resultat = await pendantQue(
+        async tx => {
+          paiementId = (await paiement(bailId, clientId, 60_000, 'SUCCESS', tx)).id;
+        },
+        () => deleteLease(tenant.id, bailId, user.id),
+        tx => mouvement(tx, compteId, 1_000)
+      );
+
+      expect(resultat).toEqual({
+        issues: [
+          'ok',
+          expect.stringContaining('BadRequestError: Impossible de supprimer le bail : des paiements y sont')
+        ],
+        aAttendu: true
+      });
+      const enregistre = await prisma.rentalPayment.findFirst({ where: { id: paiementId, tenant_id: tenant.id } });
+      expect(enregistre?.lease_id).toBe(bailId);
+      await attendreRienDeSupprime(bailId, id, [compteId, ...associes]);
     });
   });
 });

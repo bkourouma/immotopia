@@ -1020,6 +1020,21 @@ export async function markOverdueInstallments(
   return result;
 }
 
+/** Refuse de supprimer des échéances dont l'une porte un règlement : l'affectation partirait en cascade. */
+async function refuserEcheancesReglees(db: PrismaTransactionClient, tenantId: string, leaseId: string): Promise<void> {
+  const reglee = await db.rentalInstallment.findFirst({
+    where: { tenant_id: tenantId, lease_id: leaseId, payments: { some: {} } },
+    select: { id: true }
+  });
+  if (reglee) {
+    throw new ConflictError(
+      t(
+        "Impossible de supprimer les échéances : certaines échéances ont des paiements alloués. Supprimez d'abord les paiements."
+      )
+    );
+  }
+}
+
 /**
  * Delete all installments for a lease
  * @param tenantId - Tenant ID
@@ -1068,23 +1083,7 @@ export async function deleteAllInstallments(tenantId: string, leaseId: string, a
   }
 
   // Check if any installments have payments allocated
-  const installmentsWithPayments = await prisma.rentalInstallment.findFirst({
-    where: {
-      tenant_id: tenantId,
-      lease_id: leaseId,
-      payments: {
-        some: {}
-      }
-    }
-  });
-
-  if (installmentsWithPayments) {
-    throw new ConflictError(
-      t(
-        "Impossible de supprimer les échéances : certaines échéances ont des paiements alloués. Supprimez d'abord les paiements."
-      )
-    );
-  }
+  await refuserEcheancesReglees(prisma, tenantId, leaseId);
 
   // Delete all installments (cascade will handle related items)
   //
@@ -1094,6 +1093,9 @@ export async function deleteAllInstallments(tenantId: string, leaseId: string, a
   // avec leurs échéances (cascade en base) : leurs mouvements aussi.
   await prisma.$transaction(
     async tx => {
+      // Un règlement a pu aboutir pendant l'attente du verrou : on revérifie.
+      await lockLeaseAndInstallmentsTx(tx, tenantId, leaseId);
+      await refuserEcheancesReglees(tx, tenantId, leaseId);
       await contrePasserEcheancesDuBailTx(tx, tenantId, leaseId, 'échéance supprimée');
 
       await tx.rentalInstallment.deleteMany({
