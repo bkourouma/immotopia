@@ -5,6 +5,8 @@ import type { CopilotToolContext, CopilotToolOutcome } from '../contracts';
 
 /** Plafonds des sorties d'outil envoyées au LLM (plan §4, lot D). */
 export const MAX_TOOL_ITEMS = 10;
+/** Lignes d'une page du tableau affiché à l'utilisateur ; le modèle n'en lit qu'un échantillon (`MAX_TOOL_ITEMS`). */
+export const MAX_DISPLAY_ROWS = 100;
 export const MAX_MODEL_RESULT_BYTES = 8 * 1024;
 
 /** Refuse l'exécution si la permission de l'outil manque (défense en profondeur). */
@@ -41,6 +43,44 @@ export function outcome(
 
 export function clampLimit(limit: number | undefined): number {
   return Math.min(Math.max(limit ?? MAX_TOOL_ITEMS, 1), MAX_TOOL_ITEMS);
+}
+
+/** Taille d'une page affichée à l'utilisateur : `MAX_DISPLAY_ROWS` par défaut et au maximum. */
+export function clampPageSize(limit: number | undefined): number {
+  return Math.min(Math.max(limit ?? MAX_DISPLAY_ROWS, 1), MAX_DISPLAY_ROWS);
+}
+
+/**
+ * Résultat destiné au modèle pour une page affichée : seules les
+ * `MAX_TOOL_ITEMS` premières lignes (moins si le plafond d'octets l'exige) lui
+ * sont transmises. `count` compte ces lignes, `displayed` celles que
+ * l'utilisateur voit ; une note le dit quand l'échantillon est partiel.
+ * `truncated` (fourni dans `fields`) reste « il y a des lignes après la page ».
+ */
+export function sampleResult<T>(
+  fields: Record<string, unknown>,
+  rows: readonly T[],
+  hint: string
+): { modelResult: Record<string, unknown>; items: T[] } {
+  const displayed = rows.length;
+  const items = rows.slice(0, MAX_TOOL_ITEMS);
+  for (;;) {
+    const modelResult = {
+      ...fields,
+      count: items.length,
+      displayed,
+      items,
+      ...(displayed > items.length
+        ? {
+            note: `Le tableau de ${displayed} lignes est déjà affiché à l'utilisateur : ne le réaffiche pas. items n'est qu'un échantillon ; ${hint}`
+          }
+        : {})
+    };
+    if (!items.length || Buffer.byteLength(JSON.stringify(modelResult), 'utf8') <= MAX_MODEL_RESULT_BYTES) {
+      return { modelResult, items };
+    }
+    items.pop();
+  }
 }
 
 /** Date `YYYY-MM-DD` (UTC) ou null. */

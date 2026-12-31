@@ -8,6 +8,7 @@ import { BadRequestError, ConflictError, NotFoundError, ValidationError } from '
 import { roundMoneyXof } from '../lib/finance/money';
 import {
   ASSET_DETAILS_VERSION,
+  OUTSTANDING_LOAN_STATUSES,
   computeNetWorth,
   computeNetWorthHistory,
   currentValueAt,
@@ -293,11 +294,11 @@ async function loadValuationsByKey(tenantId: string, assets: AssetRow[]) {
   return groupByKey(rows);
 }
 
-async function loadActiveLoansByKey(tenantId: string, assets: AssetRow[]) {
+async function loadOutstandingLoansByKey(tenantId: string, assets: AssetRow[]) {
   const filters = scopeFilters(assets);
   if (filters.length === 0) return new Map<string, LoanRow[]>();
   const rows = await prisma.propertyLoan.findMany({
-    where: { tenantId, status: 'ACTIVE', OR: filters },
+    where: { tenantId, status: { in: OUTSTANDING_LOAN_STATUSES }, OR: filters },
     select: LOAN_SELECT
   });
   return groupByKey(rows);
@@ -337,7 +338,7 @@ function figuresOf(asset: AssetRow, valuations: ValuationRow[], loans: LoanRow[]
 async function toAssetDtos(tenantId: string, assets: AssetRow[]): Promise<AssetDto[]> {
   const [valuations, loans] = await Promise.all([
     loadValuationsByKey(tenantId, assets),
-    loadActiveLoansByKey(tenantId, assets)
+    loadOutstandingLoansByKey(tenantId, assets)
   ]);
   return assets.map(asset =>
     toAssetDto(asset, figuresOf(asset, valuations.get(scopeKey(asset)) ?? [], loans.get(scopeKey(asset)) ?? []))
@@ -1264,7 +1265,7 @@ async function loadNetWorthLoans(tenantId: string, assets: NetWorthAssetRow[]): 
     assets.flatMap(a => (a.propertyId ? [[a.propertyId, a] as [string, NetWorthAssetRow]] : []))
   );
   const rows = await prisma.propertyLoan.findMany({
-    where: { tenantId, status: 'ACTIVE' },
+    where: { tenantId, status: { in: OUTSTANDING_LOAN_STATUSES } },
     select: LOAN_SELECT
   });
   const byId = new Map(assets.map(a => [a.id, a]));

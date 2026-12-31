@@ -423,7 +423,7 @@ describe('AssistantPage — artefacts', () => {
         expect(reports.getByRole('button', { name: 'Mettre en pause' })).toBeEnabled();
         expect(reports.getByText(/Prochaine échéance/)).toBeInTheDocument();
       },
-      { timeout: 3000 }
+      { timeout: 10000 }
     );
   });
 

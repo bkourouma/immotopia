@@ -223,7 +223,11 @@ export const listCoOwnersTool: CopilotToolDefinition<typeof plainSchema> = {
     assertToolPermission(ctx, 'SYNDIC_VIEW');
     const page = pageArgs(input);
     const search = contactSearch(input.q);
-    const activeLots = { isActive: true, lot: { syndicate: { tenantId: ctx.tenantId } } };
+    // Un lot d’une copropriété en liquidation ne fait plus un copropriétaire et n’est pas compté.
+    const activeLots = {
+      isActive: true,
+      lot: { syndicate: { tenantId: ctx.tenantId, status: { not: 'IN_LIQUIDATION' as const } } }
+    };
     const where = {
       tenantId: ctx.tenantId,
       OR: [

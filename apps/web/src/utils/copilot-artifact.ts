@@ -1,5 +1,6 @@
 import { activeLocale } from '../i18n/format';
 import { t } from '../i18n/t';
+import { neutralizeCommaCsvText, neutralizeFormula } from './formula-guard';
 import {
   ANALYSIS_CHART_TYPES,
   ARTIFACT_MAX_CHART_POINTS,
@@ -45,6 +46,9 @@ function cleanRows(raw: unknown, keys: string[], max: number): Record<string, Ar
 }
 
 const COLUMN_TYPES = ['text', 'number', 'currency', 'date'] as const;
+type CalendarPeriod = 'month' | 'year';
+const calendarPeriod = (value: unknown): CalendarPeriod | undefined =>
+  value === 'month' || value === 'year' ? value : undefined;
 
 function sanitizeScene(raw: unknown): ChartScene | undefined {
   if (!isRecord(raw) || !Array.isArray(raw.marks)) return;
@@ -141,6 +145,13 @@ function sanitizeProvenance(raw: unknown): ArtifactProvenance | undefined {
   };
 }
 
+function sanitizePage(raw: unknown): { total: number; offset: number } | undefined {
+  if (!isRecord(raw)) return;
+  const { total, offset } = raw;
+  const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+  return count(total) && count(offset) ? { total, offset } : undefined;
+}
+
 /**
  * Valide et borne un artefact reçu du flux. Renvoie `null` si l'objet est mal
  * formé (ignoré par l'appelant) ; tronque ce qui dépasse les limites de l'API.
@@ -229,10 +240,12 @@ export function sanitizeArtifact(raw: unknown): (CopilotArtifact & { canRefresh?
       const type = COLUMN_TYPES.find(x => x === c.type);
       const linkKey =
         typeof c.linkKey === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(c.linkKey) ? c.linkKey : undefined;
+      const period = calendarPeriod(c.period);
       columns.push({
         key,
         label: typeof c.label === 'string' && c.label ? c.label : key,
         ...(type ? { type } : {}),
+        ...(period ? { period } : {}),
         ...(linkKey ? { linkKey } : {})
       });
       if (columns.length >= maxColumns) break;
@@ -240,6 +253,7 @@ export function sanitizeArtifact(raw: unknown): (CopilotArtifact & { canRefresh?
     if (columns.length === 0) return null;
     const total = Array.isArray(raw.rows) ? raw.rows.length : 0;
     const provenance = sanitizeProvenance(raw.provenance);
+    const page = sanitizePage(raw.page);
     const [totals] = cleanRows(
       [raw.totals],
       columns.map(column => column.key),
@@ -257,6 +271,7 @@ export function sanitizeArtifact(raw: unknown): (CopilotArtifact & { canRefresh?
       ),
       truncated: raw.truncated === true || total > ARTIFACT_MAX_ROWS || undefined,
       ...(totals ? { totals } : {}),
+      ...(page ? { page } : {}),
       ...refresh,
       ...(provenance ? { provenance } : {})
     };
@@ -296,6 +311,8 @@ export function sanitizeArtifact(raw: unknown): (CopilotArtifact & { canRefresh?
       xKey,
       ...(str(raw.xLabel) ? { xLabel: str(raw.xLabel) } : {}),
       ...(groupKey ? { groupKey, groupLabel: str(raw.groupLabel) ?? groupKey } : {}),
+      ...(calendarPeriod(raw.xPeriod) ? { xPeriod: calendarPeriod(raw.xPeriod) } : {}),
+      ...(calendarPeriod(raw.groupPeriod) ? { groupPeriod: calendarPeriod(raw.groupPeriod) } : {}),
       ...(scene ? { scene } : {}),
       ...(notices.length ? { notices } : {}),
       series,
@@ -348,13 +365,57 @@ export function formatArtifactAmount(value: number, locale = activeLocale()): st
   }).format(value);
 }
 
+/** « janvier 2024 » ou « 2024 » ; la donnée reste la date, qui sert au tri. Autre valeur : telle quelle. */
+function calendarLabel(value: ArtifactCell, period: CalendarPeriod, locale: string): string {
+  const text = String(value ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}/.test(text)) return text;
+  return new Intl.DateTimeFormat(locale, {
+    year: 'numeric',
+    ...(period === 'month' ? { month: 'long' as const } : {}),
+    timeZone: 'UTC'
+  }).format(new Date(`${text.slice(0, 10)}T00:00:00Z`));
+}
+
+/** Graphique dont les abscisses et les séries issues d'une troncature sont en clair, dans le même ordre. */
+export function withPeriodLabels<T extends CopilotArtifact>(artifact: T, locale = activeLocale()): T {
+  if (artifact.kind === 'table') {
+    const periods = artifact.columns.filter(column => column.period);
+    if (!periods.length) return artifact;
+    const readable = (row: Record<string, ArtifactCell>) => {
+      const copy = { ...row };
+      for (const column of periods) {
+        if (row[column.key] != null) copy[column.key] = calendarLabel(row[column.key], column.period!, locale);
+      }
+      return copy;
+    };
+    return {
+      ...artifact,
+      rows: artifact.rows.map(readable),
+      ...(artifact.totals ? { totals: readable(artifact.totals) } : {})
+    };
+  }
+  if (artifact.kind !== 'chart') return artifact;
+  const { xKey, xPeriod, groupKey, groupPeriod } = artifact;
+  if (!xPeriod && !groupPeriod) return artifact;
+  return {
+    ...artifact,
+    data: artifact.data.map(row => ({
+      ...row,
+      ...(xPeriod ? { [xKey]: calendarLabel(row[xKey] ?? null, xPeriod, locale) } : {}),
+      ...(groupKey && groupPeriod ? { [groupKey]: calendarLabel(row[groupKey] ?? null, groupPeriod, locale) } : {})
+    }))
+  };
+}
+
 /** Cellule formatée pour l'écran (nombre, devise, date selon la langue active). */
 export function formatArtifactCell(
   value: ArtifactCell,
   type?: 'text' | 'number' | 'currency' | 'date',
-  locale = activeLocale()
+  locale = activeLocale(),
+  period?: CalendarPeriod
 ): string {
   if (value === null || value === undefined) return '';
+  if (period) return calendarLabel(value, period, locale);
   if ((type === 'number' || type === 'currency') && typeof value === 'number') {
     if (type === 'currency') return formatArtifactAmount(value, locale);
     return new Intl.NumberFormat(locale, { maximumFractionDigits: 6 }).format(value);
@@ -383,14 +444,8 @@ export function compareCells(a: ArtifactCell, b: ArtifactCell, locale = activeLo
 
 // --- Export ------------------------------------------------------------------
 
-/**
- * Protection contre l'injection de formules (CSV et XLSX) : une cellule texte
- * qui commence par `=`, `+`, `-`, `@`, tabulation ou retour chariot est
- * préfixée d'une apostrophe, pour qu'un tableur ne l'évalue jamais.
- */
-export function neutralizeFormula(text: string): string {
-  return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-}
+/** Protection contre l'injection de formules : règle commune à tous les exports. */
+export { neutralizeFormula };
 
 /** Séparateur CSV usuel pour la locale, assorti au format des décimales. */
 export function csvSeparator(locale: string = activeLocale()): ';' | ',' {
@@ -405,7 +460,7 @@ function csvField(value: ArtifactCell, sep: string): string {
     text = String(value);
     if (sep === ';') text = text.replace('.', ',');
   } else {
-    text = neutralizeFormula(value);
+    text = sep === ',' ? neutralizeCommaCsvText(value) : neutralizeFormula(value);
   }
   return /["\r\n]/.test(text) || text.includes(sep) ? `"${text.replace(/"/g, '""')}"` : text;
 }
@@ -429,8 +484,10 @@ export function chartXLabel(artifact: Extract<CopilotArtifact, { kind: 'chart' }
 /** Colonnes et lignes à exporter pour un tableau ou les données d'un graphique. */
 export function exportableTable(
   artifact: CopilotArtifact,
-  translate: typeof t = t
+  translate: typeof t = t,
+  locale?: string
 ): { columns: { key: string; label: string }[]; rows: Record<string, ArtifactCell>[] } | null {
+  artifact = withPeriodLabels(artifact, locale);
   if (artifact.kind === 'table') {
     return { columns: artifact.columns, rows: artifact.totals ? [...artifact.rows, artifact.totals] : artifact.rows };
   }

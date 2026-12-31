@@ -187,6 +187,6 @@ durée d'utilité` et `details.residualValueXof = coût d'acquisition × résidu
   suit `valeur courante − annuité × t`, plancher = résiduelle.
 - **Limiteur** : `POST /projections` et `POST /scenarios/:id/run` sont limités par utilisateur et par agence
   (429 au-delà de 30 appels par minute).
-- **Plafonds de chargement** : au plus 2 000 dettes actives chargées par calcul ; seuls les actifs actifs et
+- **Plafonds de chargement** : au plus 2 000 dettes actives ou en défaut chargées par calcul ; seuls les actifs actifs et
   ceux cités par une opération sont chargés.
 - **Messages de validation** en français pour les bornes courantes (horizon, montants, taux, nom).

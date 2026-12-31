@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { t } from '../../../i18n';
+import { NotFoundError } from '../../../middleware/error-middleware';
 import { prisma } from '../../../utils/database';
 import type { CopilotToolDefinition } from '../contracts';
 import {
@@ -111,8 +112,16 @@ export const listGeneralMeetingsTool: CopilotToolDefinition<typeof meetingsSchem
     assertToolPermission(ctx, 'SYNDIC_VIEW');
     const page = pageArgs(input);
     const q = searchTerm(input.q);
+    // Comme l’application, une copropriété en liquidation est introuvable.
+    const listed = { tenantId: ctx.tenantId, status: { not: 'IN_LIQUIDATION' as const } };
+    if (
+      input.syndicateId &&
+      !(await prisma.syndicate.findFirst({ where: { id: input.syndicateId, ...listed }, select: { id: true } }))
+    ) {
+      throw new NotFoundError(t('Copropriété introuvable ou inaccessible.'));
+    }
     const where = {
-      syndicate: { tenantId: ctx.tenantId, ...(input.syndicateId ? { id: input.syndicateId } : {}) },
+      syndicate: { ...listed, ...(input.syndicateId ? { id: input.syndicateId } : {}) },
       ...(input.status ? { status: input.status } : {}),
       ...(q ? { OR: [{ syndicate: { name: containsText(q) } }, { location: containsText(q) }] } : {})
     };

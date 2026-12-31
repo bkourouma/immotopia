@@ -1,5 +1,5 @@
 import { t } from '../../i18n';
-import type { AnalysisTable, ArtifactProvenance, BaseAnalysisQuery, CopilotArtifact } from './contracts';
+import type { AnalysisTable, ArtifactProvenance, CopilotArtifact, SourceAnalysisQuery } from './contracts';
 
 const valueLabels: Readonly<Record<string, string>> = {
   asOf: 'Date de référence',
@@ -44,7 +44,7 @@ const selectedLabels: Readonly<Record<string, string>> = {
   zone: 'Zone sélectionnée'
 };
 
-function analysisFilters(query: BaseAnalysisQuery): NonNullable<ArtifactProvenance['filters']> {
+function analysisFilters(query: SourceAnalysisQuery): NonNullable<ArtifactProvenance['filters']> {
   const filters: NonNullable<ArtifactProvenance['filters']> = [];
   for (const [key, value] of Object.entries(query)) {
     if (value == null || value === false || value === '') continue;
@@ -66,7 +66,7 @@ function analysisFilters(query: BaseAnalysisQuery): NonNullable<ArtifactProvenan
       filters.push({ label: t('Échéances non annulées') });
       break;
   }
-  if (query.tool === 'rental_installments_sql' || query.tool === 'rental_receipts_sql') {
+  if (query.tool === 'rental_installments_sql' || query.tool === 'rental_receipts_sql' || query.tool === 'query_data') {
     filters.push({ label: t('Filtres de la requête SQL') });
   }
   return filters;

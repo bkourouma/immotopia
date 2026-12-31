@@ -1,4 +1,4 @@
-﻿import { prisma } from '../utils/database';
+﻿import { prisma, type PrismaTransactionClient } from '../utils/database';
 import { logger } from '../utils/logger';
 import { logAuditEvent, recordAuditEvent } from './audit-service';
 import { diffForAudit } from '../lib/audit/changes';
@@ -22,8 +22,8 @@ import { applyLeaseSearch } from '../lib/rental/lease-list-filters';
 import { generateLeaseNumber, isLeaseNumberCollision } from './rental-lease-number';
 import { toRentalDocumentDto } from './rental-document-service';
 import { repriceUnstartedInstallmentsTx } from '../lib/lease-lifecycle/service';
-import { lockLeaseAndInstallmentsTx } from '../lib/finance/ledger-locks';
-import { reversePartnerDistributionsTx } from '../lib/finance/partnerships';
+import { contrePasserEcheancesDuBailTx } from './rental-installment-service';
+import { lockLeaseForDeletionTx } from '../lib/finance/ledger-locks';
 import { cancelOpenRequestsForTarget } from '../lib/signature/cancel';
 import { assertNoLeaseOverlapTx } from '../lib/lease-lifecycle/period-overlap';
 import { env } from '../config/env';
@@ -1489,27 +1489,14 @@ export async function listCoRenters(tenantId: string, leaseId: string) {
   return coRenters;
 }
 
-/**
- * Delete a lease
- * @param tenantId - Tenant ID
- * @param leaseId - Lease ID
- * @param actorUserId - User deleting the lease
- */
-export async function deleteLease(tenantId: string, leaseId: string, actorUserId: string): Promise<void> {
-  // Verify lease exists and belongs to tenant
-  const lease = await prisma.rentalLease.findFirst({
-    where: {
-      id: leaseId,
-      tenant_id: tenantId
-    }
-  });
-
-  if (!lease) {
-    throw new NotFoundError(t('Bail introuvable'));
-  }
-
+/** Refuse de supprimer un bail qui porte des paiements, des mouvements de dépôt ou une signature. */
+async function refuserBailAvecHistorique(
+  db: PrismaTransactionClient,
+  tenantId: string,
+  leaseId: string
+): Promise<void> {
   // Check if lease has installments with payments allocated
-  const installmentsWithPayments = await prisma.rentalInstallment.findFirst({
+  const installmentsWithPayments = await db.rentalInstallment.findFirst({
     where: {
       tenant_id: tenantId,
       lease_id: leaseId,
@@ -1529,7 +1516,7 @@ export async function deleteLease(tenantId: string, leaseId: string, actorUserId
   // bail (clé étrangère remise à vide), le dépôt de garantie et ses mouvements
   // partent en cascade, et la preuve d'un bail signé disparaîtrait de la fiche.
   // Dans ces cas on annule le bail (statut « Annulé »), on ne l'efface pas.
-  const paymentCount = await prisma.rentalPayment.count({ where: { tenant_id: tenantId, lease_id: leaseId } });
+  const paymentCount = await db.rentalPayment.count({ where: { tenant_id: tenantId, lease_id: leaseId } });
   if (paymentCount > 0) {
     throw new BadRequestError(
       t(
@@ -1537,7 +1524,7 @@ export async function deleteLease(tenantId: string, leaseId: string, actorUserId
       )
     );
   }
-  const depositMovementCount = await prisma.rentalDepositMovement.count({
+  const depositMovementCount = await db.rentalDepositMovement.count({
     where: { tenant_id: tenantId, deposit: { lease_id: leaseId } }
   });
   if (depositMovementCount > 0) {
@@ -1547,13 +1534,39 @@ export async function deleteLease(tenantId: string, leaseId: string, actorUserId
       )
     );
   }
-  if (lease.signed_at) {
+  const lease = await db.rentalLease.findFirst({
+    where: { id: leaseId, tenant_id: tenantId },
+    select: { signed_at: true }
+  });
+  if (lease?.signed_at) {
     throw new BadRequestError(
       t(
         'Impossible de supprimer le bail : il a été signé électroniquement. Annulez le bail plutôt que de le supprimer.'
       )
     );
   }
+}
+
+/**
+ * Delete a lease
+ * @param tenantId - Tenant ID
+ * @param leaseId - Lease ID
+ * @param actorUserId - User deleting the lease
+ */
+export async function deleteLease(tenantId: string, leaseId: string, actorUserId: string): Promise<void> {
+  // Verify lease exists and belongs to tenant
+  const lease = await prisma.rentalLease.findFirst({
+    where: {
+      id: leaseId,
+      tenant_id: tenantId
+    }
+  });
+
+  if (!lease) {
+    throw new NotFoundError(t('Bail introuvable'));
+  }
+
+  await refuserBailAvecHistorique(prisma, tenantId, leaseId);
 
   // Une demande de signature encore ouverte ne doit pas survivre à son bail.
   await cancelSignatureRequestsOfLease(tenantId, leaseId, actorUserId);
@@ -1573,17 +1586,12 @@ export async function deleteLease(tenantId: string, leaseId: string, actorUserId
   // lots (D1) : recalcul dans la meme transaction.
   await prisma.$transaction(
     async tx => {
-      // Les échéances partent en cascade avec le bail, et leurs ventilations avec elles :
-      // ce que l'agence doit aux associés du bien se contre-passe avant.
-      await lockLeaseAndInstallmentsTx(tx, tenantId, leaseId);
-      const installments = await tx.rentalInstallment.findMany({
-        where: { tenant_id: tenantId, lease_id: leaseId },
-        select: { id: true }
-      });
-      await reversePartnerDistributionsTx(tx, tenantId, {
-        rentalInstallmentIds: installments.map(installment => installment.id),
-        reason: 'bail supprimé'
-      });
+      // Un règlement a pu aboutir pendant l'attente du verrou : on revérifie.
+      await lockLeaseForDeletionTx(tx, tenantId, leaseId);
+      await refuserBailAvecHistorique(tx, tenantId, leaseId);
+      // Les échéances partent en cascade avec le bail : ce qu'elles ont inscrit au
+      // compte du locataire et à celui des associés du bien se contre-passe avant.
+      await contrePasserEcheancesDuBailTx(tx, tenantId, leaseId, 'bail supprimé');
       await tx.rentalLease.delete({
         where: {
           id: leaseId,

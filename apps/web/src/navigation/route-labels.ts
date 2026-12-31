@@ -168,6 +168,7 @@ function buildRouteLabels(): Record<string, string> {
     messages: t('Messagerie'),
     'roles-permissions': t('Rôles et permissions'),
     'ai-settings': t('Assistant IA'),
+    'ai-quality': t('Qualité de l’assistant'),
     'help-feedback': t("Avis sur l'aide"),
 
     // Administration d'agence

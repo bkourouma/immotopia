@@ -31,6 +31,7 @@ export interface ArtifactPanelProps {
   requireServerForData?: boolean;
   onSaveAnalysis?(artifactId: string): Promise<void>;
   onFollowUp?(artifact: CopilotArtifact, version: number): void;
+  onShowMore?(artifact: CopilotArtifact, from: number): void;
   onDownloadFile?(artifactId: string, format: ArtifactDownloadFormat, version?: number): Promise<void>;
   onReadVersion?(
     artifactId: string,
@@ -90,7 +91,13 @@ function ArtifactSource({ provenance }: { provenance: ArtifactProvenance }) {
   );
 }
 
-function ArtifactBody({ artifact }: { artifact: CopilotArtifact }): React.ReactElement {
+function ArtifactBody({
+  artifact,
+  onShowMore
+}: {
+  artifact: CopilotArtifact;
+  onShowMore?: ArtifactPanelProps['onShowMore'];
+}): React.ReactElement {
   const { t, locale } = useAssistantTranslation();
   switch (artifact.kind) {
     case 'document':
@@ -110,7 +117,7 @@ function ArtifactBody({ artifact }: { artifact: CopilotArtifact }): React.ReactE
         </article>
       );
     case 'table':
-      return <ArtifactTable artifact={artifact} />;
+      return <ArtifactTable artifact={artifact} onShowMore={onShowMore && (from => onShowMore(artifact, from))} />;
     case 'indicators':
       return (
         <dl
@@ -187,6 +194,7 @@ export const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
   onRefresh,
   onReadVersion,
   onFollowUp,
+  onShowMore,
   onEditVersion,
   onRewriteSection,
   onDownloadFile
@@ -367,7 +375,8 @@ export const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
       <header
         style={{ display: 'flex', alignItems: 'center', gap: 8, paddingBlockEnd: 'var(--space-2)', flexWrap: 'wrap' }}
       >
-        <div style={{ flex: 1, minWidth: 0 }}>
+        {/* Une ligne entière au titre : à côté de lui, les actions l'écrasaient jusqu'à une lettre par ligne. */}
+        <div style={{ flex: '1 1 100%', minWidth: 0 }}>
           {artifacts.length > 1 ? (
             <Select
               aria-label={t('Résultat affiché')}
@@ -565,7 +574,7 @@ export const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
         ) : versionPending ? (
           <Skeleton active aria-label={t('Chargement de la version')} />
         ) : (
-          <ArtifactBody artifact={artifact} />
+          <ArtifactBody artifact={artifact} onShowMore={onShowMore} />
         )}
       </div>
     </div>

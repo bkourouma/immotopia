@@ -1,6 +1,7 @@
 /** Listings opérations de l'assistant : fournisseurs et assemblées générales. */
 const mockPrisma = {
   supplier: { findMany: jest.fn(), count: jest.fn() },
+  syndicate: { findFirst: jest.fn() },
   generalMeeting: { findMany: jest.fn(), count: jest.fn() }
 };
 
@@ -9,7 +10,7 @@ jest.mock('../../src/utils/logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }
 }));
 
-import { ForbiddenError } from '../../src/middleware/error-middleware';
+import { ForbiddenError, NotFoundError } from '../../src/middleware/error-middleware';
 import type { CopilotToolContext } from '../../src/lib/ai/contracts';
 import { listGeneralMeetingsTool, listSuppliersTool } from '../../src/lib/ai/tools/list-operations';
 
@@ -119,7 +120,7 @@ describe('list_general_meetings', () => {
   it('liste sans q : syndicate.tenantId, pas de OR, total exact, artefact table', async () => {
     const out = await listGeneralMeetingsTool.execute(listGeneralMeetingsTool.inputSchema.parse({}), SYN);
     const args = mockPrisma.generalMeeting.findMany.mock.calls[0][0];
-    expect(args.where).toEqual({ syndicate: { tenantId: TENANT } });
+    expect(args.where).toEqual({ syndicate: { tenantId: TENANT, status: { not: 'IN_LIQUIDATION' } } });
     expect(args.where.OR).toBeUndefined();
     expect(mockPrisma.generalMeeting.count).toHaveBeenCalledWith({ where: args.where });
     expect(args.orderBy).toEqual([{ scheduledAt: 'desc' }, { id: 'asc' }]);
@@ -161,16 +162,16 @@ describe('list_general_meetings', () => {
     expect(mockPrisma.generalMeeting.findMany).not.toHaveBeenCalled();
   });
 
-  it('syndicateId d’une autre agence : le where impose syndicate.tenantId, résultat vide', async () => {
-    mockPrisma.generalMeeting.findMany.mockResolvedValue([]);
-    mockPrisma.generalMeeting.count.mockResolvedValue(0);
+  it('syndicateId d’une autre agence : introuvable, aucune assemblée lue', async () => {
+    mockPrisma.syndicate.findFirst.mockResolvedValue(null);
     const input = listGeneralMeetingsTool.inputSchema.parse({ syndicateId: OTHER_SYNDICATE });
-    const out = await listGeneralMeetingsTool.execute(input, SYN);
-    const where = mockPrisma.generalMeeting.findMany.mock.calls[0][0].where;
-    expect(where.syndicate).toEqual({ tenantId: TENANT, id: OTHER_SYNDICATE });
-    expect(mockPrisma.generalMeeting.count.mock.calls[0][0].where).toEqual(where);
-    expect(out.modelResult).toMatchObject({ total: 0, count: 0, items: [] });
-    expect(out.uiEvent).toBeUndefined();
+    await expect(listGeneralMeetingsTool.execute(input, SYN)).rejects.toBeInstanceOf(NotFoundError);
+    expect(mockPrisma.syndicate.findFirst.mock.calls[0][0].where).toEqual({
+      id: OTHER_SYNDICATE,
+      tenantId: TENANT,
+      status: { not: 'IN_LIQUIDATION' }
+    });
+    expect(mockPrisma.generalMeeting.findMany).not.toHaveBeenCalled();
   });
 
   it('rejette un syndicateId invalide', () => {

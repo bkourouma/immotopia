@@ -25,7 +25,7 @@ export type {
   ParseAssetDetailsResult
 } from './asset-classes';
 
-export { computeNetWorth, computeNetWorthHistory, currentValueAt, toXof } from './net-worth';
+export { OUTSTANDING_LOAN_STATUSES, computeNetWorth, computeNetWorthHistory, currentValueAt, toXof } from './net-worth';
 export type {
   NetWorthAssetExclusionReason,
   NetWorthAssetInput,

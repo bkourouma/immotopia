@@ -339,3 +339,71 @@ it('convertit neuf parts en barres horizontales et annonce le changement', async
     }
   });
 });
+
+describe('colonnes qui ne s’additionnent pas', () => {
+  const balances = (totals: 'AVERAGE_ONLY' | 'NEVER') => {
+    const dataset: typeof table = {
+      ...table,
+      columns: [
+        { key: 'owner', label: 'Propriétaire' },
+        { key: 'zone', label: 'Zone' },
+        { key: 'amount', label: 'Solde', type: 'number', totals }
+      ],
+      rows: [
+        { owner: 'A', zone: 'Nord', amount: 10 },
+        { owner: 'B', zone: 'Nord', amount: 30 },
+        { owner: 'C', zone: 'Sud', amount: 5 }
+      ]
+    };
+    return { ...ctx, analysisTables: new Map([[id, dataset]]) };
+  };
+  const chart = (totals: 'AVERAGE_ONLY' | 'NEVER', overrides: Record<string, unknown>) =>
+    chartAnalysisTool.execute({ ...input, dimension: 'owner', ...overrides }, balances(totals));
+  const refusal = { error: 'NOT_ADDITIVE' };
+
+  it('trace une ligne par point sans rien additionner', async () => {
+    for (const chartType of ['bar', 'funnel', 'heatmap'] as const) {
+      const result = await chart('NEVER', { chartType, ...(chartType === 'heatmap' ? { seriesBy: 'zone' } : {}) });
+      expect(result.uiEvent).toMatchObject({ type: 'artifact' });
+    }
+  });
+
+  it('refuse de réunir plusieurs lignes en une somme', async () => {
+    expect((await chart('NEVER', { dimension: 'zone' })).modelResult).toMatchObject(refusal);
+    expect((await chart('AVERAGE_ONLY', { dimension: 'zone' })).modelResult).toMatchObject(refusal);
+    expect((await chart('NEVER', { dimension: 'zone', aggregation: 'average' })).modelResult).toMatchObject(refusal);
+    expect((await chart('AVERAGE_ONLY', { dimension: 'zone', aggregation: 'average' })).uiEvent).toMatchObject({
+      artifact: { data: expect.arrayContaining([{ category: 'Nord', value0: 20 }]) }
+    });
+  });
+
+  it.each(['pie', 'donut', 'treemap', 'gauge'])('refuse %s, qui additionne ses valeurs', async chartType => {
+    expect((await chart('NEVER', { chartType })).modelResult).toMatchObject(refusal);
+  });
+
+  it('ne fabrique pas de catégorie « Autres »', async () => {
+    const result = await chart('NEVER', { limit: 2 });
+    expect(result.uiEvent).toMatchObject({ artifact: { data: [{ category: 'B' }, { category: 'A' }] } });
+    expect(JSON.stringify(result.uiEvent)).not.toContain('Autres');
+  });
+});
+
+it('ne dessine une colonne « within » que si chaque point additionné n’en a qu’une valeur', async () => {
+  const marked: typeof table = {
+    ...table,
+    columns: [
+      { key: 'period', label: 'Période' },
+      { key: 'kind', label: 'Type' },
+      { key: 'amount', label: 'Montant', type: 'currency', totals: 'NEVER', within: ['kind'] }
+    ],
+    rows: [
+      { period: '2025-10', kind: 'A', amount: 10, currency: 'XOF' },
+      { period: '2025-11', kind: 'B', amount: 20, currency: 'XOF' }
+    ]
+  };
+  const draw = (overrides: Record<string, unknown>) =>
+    chartAnalysisTool.execute({ ...input, ...overrides }, { ...ctx, analysisTables: new Map([[id, marked]]) });
+  expect((await draw({})).uiEvent).toMatchObject({ type: 'artifact' });
+  // Des parts additionnent les deux types.
+  expect((await draw({ chartType: 'pie' })).modelResult).toMatchObject({ error: 'NOT_ADDITIVE' });
+});

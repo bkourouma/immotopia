@@ -278,7 +278,7 @@ describe('échéances supprimées', () => {
     await deleteLease(TENANT, LEASE, 'gestionnaire');
 
     expect(store.partnershipDistribution).toHaveLength(0);
-    expect(soldes()).toMatchObject({ awa: 0, kofi: 0 });
+    expect(soldes()).toEqual({ locataire: 0, awa: 0, kofi: 0 });
   });
 });
 

@@ -19,7 +19,10 @@
  *     (scripts/i18n/catalog.mjs, `resolveStrings`) ;
  *   - les chaines d'un noeud precede d'un commentaire `// @i18n-keys [noms...]`
  *     : pour ce que la resolution ne voit pas (libelles declares dans un autre
- *     fichier, objets de donnees relus par `t(champ.libelle)`).
+ *     fichier, objets de donnees relus par `t(champ.libelle)`) ;
+ *   - les libelles (vues, colonnes, codes) et descriptions du registre de
+ *     donnees de l'assistant, lu en l'executant : beaucoup passent par des
+ *     fonctions d'aide des modules, invisibles a la lecture statique.
  *
  * Fusion NON DESTRUCTIVE : une traduction non vide n'est jamais supprimee par
  * un passage normal. Une cle non recensee mais traduite est GARDEE (cle
@@ -37,6 +40,7 @@
 import ts from 'typescript';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import {
   applyPlan,
@@ -49,10 +53,7 @@ import {
   validateOptions
 } from '../../../scripts/i18n/catalog.mjs';
 
-const options = parseOptions(
-  process.argv.slice(2),
-  path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-);
+const options = parseOptions(process.argv.slice(2), path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
 const optionError = validateOptions(options);
 if (optionError) {
   console.error(optionError);
@@ -141,11 +142,7 @@ for (const file of collectFiles(SRC)) {
 
   const visit = node => {
     // `throw new NotFoundError('Bail introuvable.')`
-    if (
-      ts.isNewExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      ERROR_CLASSES.has(node.expression.text)
-    ) {
+    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && ERROR_CLASSES.has(node.expression.text)) {
       recordArgument(sf, (node.arguments ?? [])[0]);
     }
 
@@ -185,6 +182,32 @@ for (const file of collectFiles(SRC)) {
   ts.forEachChild(sf, visit);
 
   for (const text of markedKeys(ts, sf)) record(text);
+}
+
+/** Charge `lib/ai/data-layer/registry.ts`, transpile a la volee (sans dependance). */
+function loadDataRegistry(file) {
+  const require = createRequire(import.meta.url);
+  require.extensions['.ts'] = (module, filename) => {
+    const { outputText } = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true }
+    });
+    module._compile(outputText, filename);
+  };
+  return require(file).dataRegistry;
+}
+
+// Absent des paquets jetables des tests (`--root=`).
+const registryFile = path.join(SRC, 'lib', 'ai', 'data-layer', 'registry.ts');
+if (fs.existsSync(registryFile)) {
+  for (const entity of loadDataRegistry(registryFile).entities) {
+    record(entity.label);
+    record(entity.description);
+    for (const column of entity.columns) {
+      record(column.label);
+      if (column.description) record(column.description);
+      for (const value of column.values ?? []) record(value.label);
+    }
+  }
 }
 
 const referenced = new Set([...keys].sort((a, b) => a.localeCompare(b, 'fr')));

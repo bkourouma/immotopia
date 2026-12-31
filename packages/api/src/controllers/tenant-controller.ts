@@ -1,7 +1,9 @@
-﻿import { Request, Response } from 'express';
+﻿import { NextFunction, Request, Response } from 'express';
 import {
   getTenantPublicProfile,
   getTenantById,
+  getTenantForCollaborator,
+  getTenantForPlatformDelegate,
   getTenantBySlug,
   getTenantClients,
   getUserTenantMemberships,
@@ -22,6 +24,9 @@ import {
   ProvisionTenantRequest
 } from '../types/tenant-types';
 import { z } from 'zod';
+import { getUserPermissions } from '../services/permission-service';
+import { getPlatformBlockAccess } from '../services/platform-block-access';
+import { TENANT_CLIENTS_READ_PERMISSIONS } from '../lib/rbac/tenant-clients-access';
 import { getTenantModules, updateTenantModules } from '../services/module-service';
 import { provisionTenant } from '../services/tenant-provisioning-service';
 import { IDEMPOTENCY_KEY_MAX_LENGTH } from '../utils/idempotency';
@@ -31,6 +36,7 @@ import {
   AppError,
   asyncHandler,
   BadRequestError,
+  ForbiddenError,
   NotFoundError,
   UnauthorizedError
 } from '../middleware/error-middleware';
@@ -52,23 +58,36 @@ export const getTenantPublicProfileHandler = asyncHandler(async (req: Request, r
 });
 
 /**
- * Get tenant by ID
- * GET /api/tenants/:tenantId
+ * Fiche d'une agence. GET /api/tenants/:tenantId
+ * Super-admin : fiche complete. Collaborateur : identite de l'agence, plus les
+ * blocs que ses permissions lui ouvrent deja par leur route dediee
+ * (collaborateurs : USERS_VIEW ; abonnement et factures : TENANT_SETTINGS_VIEW ;
+ * clients : TENANT_CLIENTS_READ_PERMISSIONS).
+ *
+ * Fonction nommee plutot qu'`asyncHandler` (meme effet : l'erreur part a
+ * `errorHandler`) : le catalogue de la passerelle IA tire son resume du nom.
  */
-export async function getTenant(req: Request, res: Response): Promise<void> {
+export async function getTenant(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { tenantId } = req.params;
-    const tenant = await getTenantById(tenantId);
 
-    if (!tenant) {
-      res.status(404).json({ success: false, message: 'Tenant introuvable.' });
+    if (req.tenantContext?.isSuperAdmin) {
+      const tenant = await getTenantById(tenantId);
+      if (!tenant) throw new NotFoundError(t('Agence introuvable.'));
+      res.status(200).json({ success: true, data: tenant });
       return;
     }
 
+    if (!req.user?.userId) throw new UnauthorizedError();
+    const permissions = await getUserPermissions(req.user.userId, tenantId);
+    const tenant = await getTenantForCollaborator(tenantId, {
+      canViewMembers: permissions.includes('USERS_VIEW'),
+      canViewBilling: permissions.includes('TENANT_SETTINGS_VIEW'),
+      canViewClients: TENANT_CLIENTS_READ_PERMISSIONS.some(key => permissions.includes(key))
+    });
     res.status(200).json({ success: true, data: tenant });
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Une erreur est survenue.';
-    res.status(400).json({ success: false, message: errorMessage });
+    next(error);
   }
 }
 
@@ -398,7 +417,18 @@ export async function listTenantsHandler(req: Request, res: Response): Promise<v
       ...parsePagination(req.query, { defaultPage: 1, defaultLimit: 20 })
     };
 
-    const result = await listTenantsService(filters);
+    // Un filtre trahit ce qu'il trie : meme droit que le bloc correspondant.
+    const access = await getPlatformBlockAccess(req.user.userId);
+    if (
+      (filters.module && !access.canViewModules) ||
+      ((filters.plan || filters.nearLimit) && !access.canViewSubscription)
+    ) {
+      const refusal = new ForbiddenError(t("Vous n'avez pas accès à cette ressource."));
+      res.status(refusal.statusCode).json({ success: false, message: refusal.message });
+      return;
+    }
+
+    const result = await listTenantsService(filters, access);
 
     res.status(200).json({
       success: true,
@@ -414,6 +444,15 @@ export async function listTenantsHandler(req: Request, res: Response): Promise<v
 }
 
 /**
+ * Fiche rendue a un compte de plateforme. Super-admin : fiche complete. Delegue :
+ * les blocs que ses permissions PLATFORM_* lui ouvrent par leur route dediee.
+ */
+async function readTenantForPlatformUser(tenantId: string, userId: string) {
+  const access = await getPlatformBlockAccess(userId);
+  return access.isSuperAdmin ? getTenantById(tenantId) : getTenantForPlatformDelegate(tenantId, access);
+}
+
+/**
  * Get tenant details (Platform Admin only)
  * GET /api/admin/tenants/:tenantId
  */
@@ -425,7 +464,7 @@ export async function getTenantDetailHandler(req: Request, res: Response): Promi
     }
 
     const { tenantId } = req.params;
-    const tenant = await getTenantById(tenantId);
+    const tenant = await readTenantForPlatformUser(tenantId, req.user.userId);
 
     if (!tenant) {
       res.status(404).json({ success: false, message: 'Tenant introuvable.' });
@@ -454,7 +493,7 @@ export async function getTenantStatsHandler(req: Request, res: Response): Promis
     }
 
     const { tenantId } = req.params;
-    const stats = await getTenantStats(tenantId);
+    const stats = await getTenantStats(tenantId, await getPlatformBlockAccess(req.user.userId));
 
     res.status(200).json({
       success: true,

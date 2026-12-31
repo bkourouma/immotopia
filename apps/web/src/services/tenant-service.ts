@@ -48,8 +48,9 @@ export interface TenantStats {
   activeCollaborators: number;
   disabledCollaborators: number;
   /** Codes bruts (`MODULE_AGENCY`, …) : passer par un libellé métier à l'affichage. */
-  enabledModules: TenantModuleKey[];
-  subscription: {
+  enabledModules?: TenantModuleKey[];
+  /** Absent, comme `enabledModules`, si l'appelant n'a pas le droit de le lire. */
+  subscription?: {
     /** `null` pour une agence créée avec des packs (planKey déprécié). */
     plan: TenantPlanKey | null;
     status: string;
@@ -281,20 +282,15 @@ export async function getTenantStats(tenantId: string): Promise<TenantStatsRespo
   return response.data;
 }
 
-// Client types
+/** Client de l'agence, tel que `GET /tenants/:id/clients` le rend pour une liste de choix. */
 export interface TenantClient {
   id: string;
   userId: string;
-  tenantId: string;
   clientType: 'OWNER' | 'RENTER' | 'BUYER' | 'CO_OWNER';
-  details?: Record<string, any>;
-  createdAt: string;
-  updatedAt: string;
   user: {
     id: string;
     email: string;
-    fullName: string;
-    avatarUrl?: string;
+    fullName: string | null;
   };
 }
 
@@ -303,7 +299,7 @@ export interface TenantClientsResponse {
   data: TenantClient[];
 }
 
-// Get all clients for a tenant
+// Clients de l'agence. Refusé (403) sans droit d'écriture sur un bien, une vente ou un bail.
 export async function getTenantClients(tenantId: string): Promise<TenantClientsResponse> {
   const response = await apiClient.get(`/tenants/${tenantId}/clients`);
   return response.data;

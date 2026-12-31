@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { t } from '../../i18n';
 import { ConflictError, NotFoundError } from '../../middleware/error-middleware';
 import { prisma } from '../../utils/database';
+import type { ScopePerimeter } from './access-scope';
 import { analysisSources, withoutSourceMarkers } from './artifact-sources';
 import { buildTurnHistory } from './conversation-history';
 import { fallbackConversationTitle } from './conversation-title';
@@ -85,24 +86,51 @@ function recentArtifactReferences(results: (Prisma.JsonValue | null)[]): Artifac
   return [...references.values()];
 }
 
+// Les outils de présentation ajoutés ici transforment uniquement des jeux déjà accessibles.
+// Leur disponibilité ne change donc pas le périmètre des fils enregistrés.
+// Les analyses du parc et des baux suivent les mêmes gardes de lecture que la recherche.
+// L’analyse de maintenance applique MAINTENANCE_ADMIN et le module CORE existants.
+const PRESENTATION_TOOLS = new Set([
+  'show_indicators',
+  'pivot_analysis',
+  'compose_report',
+  'property_portfolio',
+  'lease_portfolio',
+  'maintenance_overview',
+  'propose_follow_up'
+]);
+const readScopeTools = (toolNames: readonly string[]) => toolNames.filter(name => !PRESENTATION_TOOLS.has(name));
+
+/**
+ * Empreinte des droits et des outils, au format des fils antérieurs à la clé
+ * de périmètre. Elle sert à les reprendre et à détecter un changement de droits.
+ */
 export function assistantScope(permissions: Set<string>, toolNames: string[]): string {
-  // Les outils de présentation ajoutés ici transforment uniquement des jeux déjà accessibles.
-  // Leur disponibilité ne change donc pas le périmètre des fils enregistrés.
-  // Les analyses du parc et des baux suivent les mêmes gardes de lecture que la recherche.
-  // L’analyse de maintenance applique MAINTENANCE_ADMIN et le module CORE existants.
-  const additionalTools = new Set([
-    'show_indicators',
-    'pivot_analysis',
-    'compose_report',
-    'property_portfolio',
-    'lease_portfolio',
-    'maintenance_overview',
-    'propose_follow_up'
-  ]);
-  const readScope = toolNames.filter(name => !additionalTools.has(name));
   return createHash('sha256')
-    .update(JSON.stringify([[...permissions].sort(), readScope.sort()]))
+    .update(JSON.stringify([[...permissions].sort(), readScopeTools(toolNames).sort()]))
     .digest('hex');
+}
+
+const SCOPE_PREFIX = 's2:';
+
+/**
+ * Éléments du périmètre : chaque droit, outil de lecture et module lu, plus
+ * « tous les biens » quand l'agence n'est pas limitée aux siens. Chacun est
+ * condensé sur 8 caractères : la clé reste courte, et « ancien périmètre inclus
+ * dans l'actuel » se vérifie. Les vues lisibles découlent de ces éléments, leurs
+ * noms n'y entrent pas : en ajouter ou en renommer ne change pas la clé.
+ */
+function scopeElements(permissions: Set<string>, perimeter: ScopePerimeter): string {
+  const elements = [
+    ...[...permissions].map(name => `permission:${name}`),
+    ...readScopeTools(perimeter.readTools).map(name => `tool:${name}`),
+    ...perimeter.modules.map(name => `module:${name}`),
+    ...(perimeter.ownAssetsOnly ? [] : ['all-assets'])
+  ];
+  return elements
+    .map(element => createHash('sha256').update(element).digest('base64url').slice(0, 8))
+    .sort()
+    .join(',');
 }
 
 export async function resolveSavedAssistantScope(
@@ -110,8 +138,13 @@ export async function resolveSavedAssistantScope(
   permissions: Set<string>,
   toolNames: string[]
 ): Promise<string> {
-  const scopeKey = assistantScope(permissions, toolNames);
-  const beforeEntitySearch = toolNames.filter(
+  // Import différé : access-scope charge le registre des outils.
+  const { resolveScopePerimeter } = await import('./access-scope');
+  const perimeter = await resolveScopePerimeter(owner.tenantId, permissions, toolNames);
+  const elements = scopeElements(permissions, perimeter);
+  const scopeKey = SCOPE_PREFIX + elements;
+  const beforeDataLayer = toolNames.filter(name => name !== 'describe_data' && name !== 'query_data');
+  const beforeEntitySearch = beforeDataLayer.filter(
     name =>
       ![
         'search_syndicates',
@@ -153,34 +186,44 @@ export async function resolveSavedAssistantScope(
   const beforeBudget = beforeSiteAlert.filter(name => name !== 'syndicate_budget');
   const previousTools = beforeBudget.filter(name => name !== 'syndicate_charges');
   const originalTools = previousTools.filter(name => name !== 'syndicate_maintenance');
-  if (originalTools.length === toolNames.length) return scopeKey;
-
   // Migrate earlier threads without moving them to the top of the history.
-  // The migration only adds available tools. Losing access does not migrate a thread.
-  const earlierScopes = [
-    ...new Set(
-      [
-        beforeEntitySearch,
-        beforeSaleCommitments,
-        beforeSql,
-        beforeLogAndReservations,
-        beforePatrimonyAnalysis,
-        beforeMonthlyReview,
-        beforeOwnershipAnalysis,
-        beforeCommercialAnalysis,
-        beforeRentalAlerts,
-        beforeSiteAlert,
-        beforeBudget,
-        previousTools,
-        originalTools
-      ].map(tools => assistantScope(permissions, tools))
-    )
+  // A thread is resumed only when its perimeter is included in the current one:
+  // the perimeter widened, or stayed the same. Losing access never migrates it.
+  // Once resumed it carries the wider key, so a later reduction hides it.
+  const earlierTools = [
+    beforeDataLayer,
+    beforeEntitySearch,
+    beforeSaleCommitments,
+    beforeSql,
+    beforeLogAndReservations,
+    beforePatrimonyAnalysis,
+    beforeMonthlyReview,
+    beforeOwnershipAnalysis,
+    beforeCommercialAnalysis,
+    beforeRentalAlerts,
+    beforeSiteAlert,
+    beforeBudget,
+    previousTools,
+    originalTools
   ];
+  // Threads written before perimeter keys carry no subscription restriction:
+  // never resume them for an agency limited to its own assets.
+  const earlierScopes = perimeter.ownAssetsOnly
+    ? []
+    : [...new Set([toolNames, ...earlierTools].map(tools => assistantScope(permissions, tools)))];
   await prisma.$executeRaw`
     UPDATE assistant_conversations
     SET scope_key = ${scopeKey}
     WHERE tenant_id = ${owner.tenantId} AND owner_id = ${owner.ownerId}
-      AND scope_key <> ${scopeKey} AND scope_key IN (${Prisma.join(earlierScopes)})
+      AND scope_key <> ${scopeKey}
+      AND (
+        CASE
+          WHEN scope_key LIKE ${SCOPE_PREFIX + '%'}
+          THEN string_to_array(substr(scope_key, ${SCOPE_PREFIX.length + 1}::int), ',') <@ string_to_array(${elements}, ',')
+          ELSE FALSE
+        END
+        OR scope_key IN (${Prisma.join(earlierScopes.length ? earlierScopes : [''])})
+      )
   `;
   return scopeKey;
 }
@@ -218,6 +261,63 @@ export async function listConversations(owner: AssistantOwner, scopeKey: string,
   return { items: items.slice(0, 50), nextCursor: items.length > 50 ? items[49].id : undefined };
 }
 
+/**
+ * Volume des résultats renvoyés à l’écran par `getConversation`, en octets JSON.
+ * Du tour le plus récent au plus ancien, un résultat reste complet tant qu’il
+ * tient dans ce budget (le plus récent le reste toujours). Au-delà, ses grands
+ * tableaux sont réduits à leurs premières lignes et marqués `truncated` : la
+ * réponse vaut au plus le budget, plus ces aperçus. La base n’est pas modifiée :
+ * les routes d’artefact (versions, export, recalcul, partage) relisent tout.
+ */
+export const CONVERSATION_RESULTS_BUDGET = 5_000_000;
+const PREVIEW_ROWS = 20;
+// Borne les résultats complets présents en mémoire en même temps.
+const RESULT_BATCH = 10;
+
+function previewTable(table: AnalysisTable): AnalysisTable {
+  if (!Array.isArray(table.rows) || table.rows.length <= PREVIEW_ROWS) return table;
+  return { ...table, rows: table.rows.slice(0, PREVIEW_ROWS), truncated: true };
+}
+
+function previewResult(result: Prisma.JsonValue): Prisma.JsonValue {
+  if (!Array.isArray(result)) return result;
+  return (result as unknown as PersistedResult[]).map(event => {
+    if (event.type !== 'artifact') return event;
+    const { artifact } = event;
+    if (artifact.kind === 'table') return { ...event, artifact: previewTable(artifact) };
+    if (artifact.kind !== 'document') return event;
+    const blocks = artifact.blocks.map(block =>
+      block.kind === 'table' ? { ...block, table: previewTable(block.table) } : block
+    );
+    return { ...event, artifact: { ...artifact, blocks } };
+  }) as unknown as Prisma.JsonValue;
+}
+
+/** `turnIds` va du plus récent au plus ancien. Chaque lot est allégé avant de lire le suivant. */
+async function readDisplayResults(owner: AssistantOwner, conversationId: string, scopeKey: string, turnIds: string[]) {
+  const results = new Map<string, Prisma.JsonValue | null>();
+  let remaining = CONVERSATION_RESULTS_BUDGET;
+  let newest = true;
+  for (let start = 0; start < turnIds.length; start += RESULT_BATCH) {
+    const ids = turnIds.slice(start, start + RESULT_BATCH);
+    const rows = await prisma.assistantTurn.findMany({
+      where: { ...owner, conversationId, conversation: { scopeKey }, id: { in: ids } },
+      select: { id: true, result: true }
+    });
+    const batch = new Map(rows.map(row => [row.id, row.result]));
+    for (const id of ids) {
+      const result = batch.get(id) ?? null;
+      if (result === null) continue;
+      const size = Buffer.byteLength(JSON.stringify(result));
+      const whole = newest || size <= remaining;
+      newest = false;
+      if (whole) remaining -= size;
+      results.set(id, whole ? result : previewResult(result));
+    }
+  }
+  return results;
+}
+
 export async function getConversation(owner: AssistantOwner, id: string, scopeKey: string) {
   const conversation = await assertConversation(owner, id, scopeKey);
   const turns = await prisma.assistantTurn.findMany({
@@ -236,7 +336,6 @@ export async function getConversation(owner: AssistantOwner, id: string, scopeKe
         take: 1,
         select: { revision: true, helpful: true, comment: true }
       },
-      result: true,
       outcome: true,
       followUps: {
         where: owner,
@@ -246,10 +345,17 @@ export async function getConversation(owner: AssistantOwner, id: string, scopeKe
       attachments: { where: owner, select: fileReference, orderBy: { position: 'asc' } }
     }
   });
+  const results = await readDisplayResults(
+    owner,
+    id,
+    scopeKey,
+    turns.map(turn => turn.id)
+  );
   return {
     ...conversation,
     turns: turns.reverse().map(({ feedback, ...turn }) => ({
       ...turn,
+      result: results.get(turn.id) ?? null,
       feedback: feedback[0]?.revision === turn.responseRevision ? feedback[0] : null
     }))
   };

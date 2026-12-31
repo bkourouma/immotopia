@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { App as AntApp } from 'antd';
@@ -157,7 +157,13 @@ beforeEach(() => {
   scenarios = [];
   get.mockImplementation(async (url: string) => {
     if (url === `${BASE_URL}/assets`) return envelope(ASSETS);
-    if (url === `${BASE_URL}/debts`) return envelope([{ id: 'd1', lender: 'Banque du Sahel', status: 'ACTIVE' }]);
+    if (url === `${BASE_URL}/debts`) {
+      return envelope([
+        { id: 'd1', lender: 'Banque du Sahel', status: 'ACTIVE' },
+        { id: 'd2', lender: 'Prêteur en défaut', status: 'DEFAULTED' },
+        { id: 'd3', lender: 'Prêteur soldé', status: 'CLOSED' }
+      ]);
+    }
     if (url === `${BASE_URL}/scenarios`) return envelope(scenarios);
     throw new Error(`GET inattendu : ${url}`);
   });
@@ -418,6 +424,18 @@ describe('<ProjectionsPage>', () => {
     });
     expect(await screen.findByText(/Valeur nette à l'année 2 : \+5\s000\s000/)).toBeInTheDocument();
     expect(screen.getByText('Écart avec la base')).toBeInTheDocument();
+  });
+
+  it('propose de rembourser une dette en défaut (comptée dans la projection), pas une dette clôturée', async () => {
+    const user = userEvent.setup();
+    monter();
+    await screen.findByText('Tableau annuel');
+
+    await user.selectOptions(screen.getByLabelText("Type d'opération"), 'PREPAY_LOAN');
+    const dettes = within(screen.getByLabelText('Dette à rembourser'));
+    expect(await dettes.findByText('Prêteur en défaut')).toBeInTheDocument();
+    expect(dettes.getByText('Banque du Sahel')).toBeInTheDocument();
+    expect(dettes.queryByText('Prêteur soldé')).not.toBeInTheDocument();
   });
 
   it('prévient qu’une vente ne solde pas la dette adossée à l’actif choisi', async () => {
