@@ -11,7 +11,7 @@ import {
 } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import { appendThirdPartyMovementTx } from '../lib/finance/ledger';
-import { lockLeaseAndInstallmentsTx } from '../lib/finance/ledger-locks';
+import { LEDGER_TRANSACTION_OPTIONS, lockLeaseAndInstallmentsTx } from '../lib/finance/ledger-locks';
 import { syncDirectRentPaymentEntryTx } from '../lib/finance/rental-direct-ledger';
 import { roundMoney } from '../lib/finance/money';
 import { isWholeUnitCurrency, roundForCurrency } from '../lib/finance/currency-rounding';
@@ -835,8 +835,9 @@ export async function allocatePayment(
   actorUserId: string
 ): Promise<any> {
   try {
-    const { allocations, totalAllocated, payment, installments } = await prisma.$transaction(tx =>
-      allocatePaymentTx(tx, tenantId, paymentId, data, actorUserId)
+    const { allocations, totalAllocated, payment, installments } = await prisma.$transaction(
+      tx => allocatePaymentTx(tx, tenantId, paymentId, data, actorUserId),
+      LEDGER_TRANSACTION_OPTIONS
     );
 
     logger.info(`Payment ${paymentId} allocated to ${allocations.length} installments`);
@@ -1060,6 +1061,12 @@ async function defaireCollectesDepotTx(
     where: { payment_id: paymentId, tenant_id: tenantId, type: 'COLLECT' },
     select: { id: true, deposit_id: true, amount: true }
   });
+  if (collectes.length === 0) return;
+
+  // Après le paiement, avant de compter les sorties (`ledger-locks.ts`) : une restitution
+  // en cours, qui ne tient que le dépôt, resterait sinon invisible.
+  const depotIds = [...new Set(collectes.map(c => c.deposit_id))];
+  await tx.$queryRaw`SELECT id FROM rental_security_deposits WHERE id = ANY(${depotIds}::uuid[]) AND tenant_id = ${tenantId} ORDER BY id FOR UPDATE`;
 
   for (const collecte of collectes) {
     // Un dépôt déjà restitué ou retenu ne peut pas perdre sa collecte : son
@@ -1419,8 +1426,9 @@ export async function updatePaymentStatus(
   }
 
   try {
-    const updatedPayment = await prisma.$transaction(tx =>
-      updatePaymentStatusTx(tx, tenantId, paymentId, status, actorUserId, { strictTransitions: true })
+    const updatedPayment = await prisma.$transaction(
+      tx => updatePaymentStatusTx(tx, tenantId, paymentId, status, actorUserId, { strictTransitions: true }),
+      LEDGER_TRANSACTION_OPTIONS
     );
 
     logger.info(`Payment ${paymentId} status updated to ${status}`);

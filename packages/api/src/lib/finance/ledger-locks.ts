@@ -11,19 +11,24 @@
  * et PostgreSQL annule l'un des deux (40P01) :
  *
  * 1. le paiement (`rental_payments`) ;
- * 2. le bail (`rental_leases`) ;
- * 3. ses échéances (`rental_installments`), par identifiant ;
- * 4. le compte du locataire ;
- * 5. les comptes des associés, par identifiant.
+ * 2. le dépôt de garantie (`rental_security_deposits`) ;
+ * 3. le bail (`rental_leases`) ;
+ * 4. ses échéances (`rental_installments`), par identifiant ;
+ * 5. le compte du locataire ;
+ * 6. les comptes des associés, par identifiant.
  *
- * Exception connue : la campagne de facturation impute les avances
- * (`applyAdvancesTx`, `billing-run.ts`) en désignant des paiements alors qu'elle
- * tient déjà le compte du locataire.
+ * Écrire une affectation ou un dépôt de garantie verrouille aussi le paiement
+ * désigné (clé étrangère) : qui prend sur un paiement le verrouille d'avance.
+ * De même, créer un paiement verrouille son bail : une transaction qui crée un
+ * paiement puis l'affecte prend d'abord le bail et ses échéances.
  *
  * Reprendre un verrou déjà tenu par la transaction est sans effet : un appelant
  * qui écrit sur plusieurs comptes les verrouille d'avance, dans cet ordre.
  */
 import type { PrismaTransactionClient } from '../../utils/database';
+
+/** Délais d'une transaction qui peut attendre ces verrous : les 5 s par défaut de Prisma n'y suffisent pas toujours. */
+export const LEDGER_TRANSACTION_OPTIONS = { timeout: 30_000, maxWait: 10_000 };
 
 /**
  * Verrouille des comptes de tiers jusqu'à la fin de la transaction, par ordre
@@ -46,6 +51,27 @@ export async function lockThirdPartyAccountsTx(
     Array<{ id: string }>
   >`SELECT id FROM third_party_accounts WHERE id = ANY(${ids}::uuid[]) AND tenant_id = ${tenantId} ORDER BY id FOR NO KEY UPDATE`;
   return rows.length;
+}
+
+/**
+ * Verrouille les règlements encaissés d'un locataire, par ordre d'identifiant,
+ * avant d'en imputer le reliquat. Renvoie leurs identifiants : l'appelant n'impute
+ * QUE sur eux, et relit leur reliquat après ce verrou. Un règlement encaissé plus
+ * tard n'est pas tenu ; il reste une avance, disponible à l'échéance suivante.
+ *
+ * `FOR UPDATE`, comme `allocatePaymentTx`, et non `FOR NO KEY UPDATE` : il faut
+ * aussi attendre qui ne fait que désigner le paiement par une clé étrangère, tel
+ * l'encaissement d'un dépôt de garantie.
+ */
+export async function lockTenantPaymentsTx(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  tenantClientId: string
+): Promise<string[]> {
+  const rows = await tx.$queryRaw<
+    Array<{ id: string }>
+  >`SELECT id FROM rental_payments WHERE tenant_id = ${tenantId} AND renter_client_id = ${tenantClientId} AND status = 'SUCCESS' ORDER BY id FOR UPDATE`;
+  return rows.map(row => row.id);
 }
 
 /**
@@ -81,9 +107,12 @@ export async function lockLeaseAndInstallmentsTx(
 }
 
 /**
- * Verrouille un bail à supprimer, après ses échéances et avant tout compte.
+ * Verrouille un bail à supprimer, avec son dépôt et ses échéances, avant tout compte.
  *
- * `FOR UPDATE` attend aussi les écritures qui ne font que désigner le bail, donc
+ * Le dépôt d'abord, comme la fiche du bail (`updateLease`) : un mouvement en cours
+ * devient visible et la suppression se refuse, au lieu de l'emporter en cascade.
+ *
+ * Le `FOR UPDATE` final attend aussi les écritures qui ne font que désigner le bail, donc
  * un paiement en cours d'enregistrement : il devient visible, et la suppression
  * peut se refuser. Pris plus tard, par le `DELETE`, ce verrou s'interbloquerait
  * avec ce paiement, qui attend alors le compte du locataire.
@@ -93,6 +122,7 @@ export async function lockLeaseForDeletionTx(
   tenantId: string,
   leaseId: string
 ): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM rental_security_deposits WHERE lease_id = ${leaseId}::uuid AND tenant_id = ${tenantId} FOR UPDATE`;
   await lockLeaseAndInstallmentsTx(tx, tenantId, leaseId);
   await tx.$queryRaw`SELECT id FROM rental_leases WHERE id = ${leaseId}::uuid AND tenant_id = ${tenantId} FOR UPDATE`;
 }

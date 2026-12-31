@@ -138,6 +138,7 @@ const mockPrisma: Row = {
     findMany: jest.fn(async ({ where }: Row) => {
       const rows = store.payments.filter(
         p =>
+          where.id.in.includes(p.id) &&
           p.tenant_id === where.tenant_id &&
           p.renter_client_id === where.renter_client_id &&
           p.status === where.status &&
@@ -165,6 +166,16 @@ const mockPrisma: Row = {
       return created;
     })
   },
+
+  // Verrous (`ledger-locks.ts`) : seul celui des règlements rend des lignes utiles ici.
+  // La concurrence elle-même se prouve sur PostgreSQL (`integration/ledger-concurrence.test.ts`).
+  $queryRaw: jest.fn(async (sql: TemplateStringsArray, tenantId: string, clientId: string) =>
+    sql.join('?').includes('FROM rental_payments')
+      ? store.payments
+          .filter(p => p.tenant_id === tenantId && p.renter_client_id === clientId && p.status === 'SUCCESS')
+          .map(p => ({ id: p.id }))
+      : []
+  ),
 
   $transaction: jest.fn(async (callback: (tx: Row) => Promise<any>) => {
     // Copie profonde pour un vrai rollback : `structuredClone` preserve les

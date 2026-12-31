@@ -95,6 +95,7 @@ const mockPrisma: Row = {
   },
   rentalPayment: { findMany: jest.fn(async () => []) },
   rentalPaymentAllocation: { create: jest.fn() },
+  $queryRaw: jest.fn(async () => []),
   $transaction: jest.fn(async (callback: (tx: Row) => Promise<any>) => callback(mockPrisma))
 };
 
