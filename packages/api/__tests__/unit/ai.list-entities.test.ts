@@ -22,7 +22,7 @@ import {
   searchSyndicateLotsTool,
   searchSyndicatesTool
 } from '../../src/lib/ai/tools/search-entities';
-import { MAX_TOOL_ITEMS } from '../../src/lib/ai/tools/tool-utils';
+import { MAX_DISPLAY_ROWS, MAX_TOOL_ITEMS } from '../../src/lib/ai/tools/tool-utils';
 
 const TENANT = 'tenant-a';
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -116,7 +116,7 @@ describe.each(cases)('$label', ({ tool, permission, model, row, hrefPrefix, titl
     expect(countWhere).toEqual(findWhere);
     expect(JSON.stringify(findWhere)).toContain(TENANT);
     expect(JSON.stringify(countWhere)).toContain(TENANT);
-    expect(model.findMany.mock.calls[0][0]).toEqual(expect.objectContaining({ skip: 0, take: MAX_TOOL_ITEMS }));
+    expect(model.findMany.mock.calls[0][0]).toEqual(expect.objectContaining({ skip: 0, take: MAX_DISPLAY_ROWS }));
     expect(result.modelResult).toEqual(
       expect.objectContaining({ total: 25, count: 3, offset: 0, truncated: true, nextOffset: 3 })
     );
@@ -204,13 +204,15 @@ describe.each(cases)('$label', ({ tool, permission, model, row, hrefPrefix, titl
     );
   });
 
-  it('plafonne une page à MAX_TOOL_ITEMS', async () => {
-    expect(tool.inputSchema.safeParse({ limit: MAX_TOOL_ITEMS + 1 }).success).toBe(false);
-    model.findMany.mockResolvedValue(rows(MAX_TOOL_ITEMS + 5));
-    model.count.mockResolvedValue(100);
-    const result = await tool.execute({ limit: MAX_TOOL_ITEMS + 5 }, ctx([permission]));
-    expect(model.findMany.mock.calls[0][0].take).toBe(MAX_TOOL_ITEMS);
+  it('plafonne une page à MAX_DISPLAY_ROWS ; le modèle n’en lit que MAX_TOOL_ITEMS', async () => {
+    expect(tool.inputSchema.safeParse({ limit: MAX_DISPLAY_ROWS + 1 }).success).toBe(false);
+    model.findMany.mockResolvedValue(rows(MAX_DISPLAY_ROWS + 5));
+    model.count.mockResolvedValue(500);
+    const result = await tool.execute({ limit: MAX_DISPLAY_ROWS + 5 }, ctx([permission]));
+    expect(model.findMany.mock.calls[0][0].take).toBe(MAX_DISPLAY_ROWS);
     expect((result.modelResult as { items: unknown[] }).items).toHaveLength(MAX_TOOL_ITEMS);
+    expect(result.modelResult).toMatchObject({ displayed: MAX_DISPLAY_ROWS, nextOffset: MAX_DISPLAY_ROWS });
+    expect((result.uiEvent as { artifact: { rows: unknown[] } }).artifact.rows).toHaveLength(MAX_DISPLAY_ROWS);
   });
 });
 

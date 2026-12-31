@@ -111,19 +111,21 @@ export const ActivityTab: React.FC<{ tenantId: string }> = ({ tenantId }) => {
         </Card>
       )}
 
-      <Card title={t('Modules activés ({{value}})', { value: activity.modules.enabled })}>
-        <List
-          size="small"
-          dataSource={activity.modules.modules}
-          locale={{ emptyText: t('Aucun module activé') }}
-          renderItem={item => (
-            <List.Item>
-              <Text>{getModuleKeyLabelFr(item.key)}</Text>
-              <Text type="secondary">{formatDateTime(item.enabledAt)}</Text>
-            </List.Item>
-          )}
-        />
-      </Card>
+      {activity.modules && (
+        <Card title={t('Modules activés ({{value}})', { value: activity.modules.enabled })}>
+          <List
+            size="small"
+            dataSource={activity.modules.modules}
+            locale={{ emptyText: t('Aucun module activé') }}
+            renderItem={item => (
+              <List.Item>
+                <Text>{getModuleKeyLabelFr(item.key)}</Text>
+                <Text type="secondary">{formatDateTime(item.enabledAt)}</Text>
+              </List.Item>
+            )}
+          />
+        </Card>
+      )}
     </div>
   );
 };

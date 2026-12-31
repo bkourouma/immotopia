@@ -467,7 +467,8 @@ const entries: HelpEntry[] = [
       notes: [
         'A banner reminds you that keys are set in the server configuration, never in this screen. The screen shows no key: it only says « Key configured » or « Key missing ».',
         'At the bottom: where the setting comes from (« Database » once saved here, otherwise « Environment variables ») and the last change (name of the person, date).',
-        'This screen sets no credits, no price and no usage quota.'
+        'This screen sets no credits, no price and no usage quota.',
+        'The "Assistant quality" screen ("Administration" menu) shows where the assistant does not answer.'
       ]
     },
     steps: [
@@ -503,6 +504,10 @@ const entries: HelpEntry[] = [
       {
         q: "Where can I see the assistant's consumption or credits?",
         a: 'Not in this screen: it handles neither credits nor billing of the assistant.'
+      },
+      {
+        q: 'Where can I see the questions left unanswered?',
+        a: 'In "Assistant quality". It shows counts only: neither questions nor answers.'
       }
     ],
     permissions: {
@@ -512,7 +517,8 @@ const entries: HelpEntry[] = [
     related: [
       { label: 'Provider', helpId: 'administration.pilotage.ia.fournisseur' },
       { label: 'Model', helpId: 'administration.pilotage.ia.modele' },
-      { label: 'Anthropic options', helpId: 'administration.pilotage.ia.options-anthropic' }
+      { label: 'Anthropic options', helpId: 'administration.pilotage.ia.options-anthropic' },
+      { label: 'Assistant quality', helpId: 'administration.pilotage.ia.qualite' }
     ],
     keywords: [
       'ai',
@@ -525,6 +531,39 @@ const entries: HelpEntry[] = [
       'model',
       'key'
     ]
+  },
+  {
+    id: 'administration.pilotage.ia.qualite',
+    kind: 'section',
+    title: 'Assistant quality',
+    summary:
+      'This screen counts, for the whole platform, conversation turns (one question and its answer) by outcome, per day, per agency and per tool. It shows where the assistant does not answer, without reading the conversations.',
+    purpose: 'Spot the agencies and tools for which the assistant fails, then follow the effect of fixes.',
+    howToRead: {
+      notes: [
+        'No conversation text is shown: no question, answer or comment.',
+        'Period in UTC: the last 30 days by default, 92 days at most.',
+        '"No answer" groups partial answers, tool failures, step limits reached, refusals and errors. Requests for details and interrupted answers are counted separately.',
+        '"Tool failure": every tool called failed. "Details requested": the answer ends with a question and shows no result.',
+        '"% answered" covers classified turns only; turns older than the classification are "Unclassified".',
+        '"By agency" lists at most the 100 most active agencies; "By tool", at most 20 tools with a failure or a refusal. A warning reports a cut list or a volume too large to be counted in full.'
+      ]
+    },
+    steps: [
+      { title: 'Open the screen', detail: '"Administration" menu, "Assistant quality" entry.' },
+      { title: 'Choose the period', detail: '"Period (UTC)" field.' },
+      { title: 'Read the counters then the details', detail: 'Top cards, daily curve, tables by agency and by tool.' }
+    ],
+    consequences: ['Read-only screen: nothing is changed.'],
+    faq: [
+      {
+        q: 'Can I read the question that failed?',
+        a: "No. Only counts are shown, to keep the agencies' data confidential."
+      }
+    ],
+    permissions: { roles: ['Platform super-administrator'] },
+    related: [{ label: 'AI assistant (ImmoCopilot)', helpId: 'administration.pilotage.ia' }],
+    keywords: ['quality', 'no answer', 'assistant', 'immocopilot', 'failure', 'feedback', 'monitoring']
   },
   {
     id: 'administration.pilotage.ia.fournisseur',

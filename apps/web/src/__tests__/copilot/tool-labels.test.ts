@@ -21,7 +21,9 @@ const TOOLS: CopilotToolName[] = [
   'list_co_owners',
   'list_users',
   'list_suppliers',
-  'list_general_meetings'
+  'list_general_meetings',
+  'describe_data',
+  'query_data'
 ];
 
 describe('copilotToolLabel', () => {
@@ -29,6 +31,11 @@ describe('copilotToolLabel', () => {
     const label = copilotToolLabel(tool);
     expect(label.length).toBeGreaterThan(3);
     expect(label).not.toContain('_');
+  });
+
+  it('nomme la couche de données', () => {
+    expect(copilotToolLabel('describe_data')).toBe('Description des données');
+    expect(copilotToolLabel('query_data')).toBe('Interrogation des données');
   });
 
   it('dit que la passerelle consulte seulement', () => {

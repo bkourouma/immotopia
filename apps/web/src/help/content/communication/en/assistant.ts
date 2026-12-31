@@ -9,11 +9,16 @@ const entries: HelpEntry[] = [
     summary:
       "The assistant is a conversation in which you ask questions in everyday language about your agency's data. It searches and presents results, and can prepare certain actions that you approve before they are carried out.",
     purpose:
-      'It saves you from going through the menus: finding a property or a lease, listing documents, preparing a rent receipt or an account statement. What it can do depends on what is enabled for your agency: the welcome sentence announces the subjects covered.\n\nIt acts with your own rights: data you cannot view stays closed to it.',
+      'It saves you from going through the menus: finding a property or a lease, getting a list or a total, listing documents, preparing a rent receipt or an account statement. You can ask it free-form questions about all the data your role lets you view. What it can do depends on what is enabled for your agency: the welcome sentence announces the subjects covered.\n\nIt acts with your own rights: data you cannot view stays closed to it.',
     howToRead: {
       notes: [
         'Answers are written by an artificial intelligence: check important figures on the screen concerned.',
-        'An answer may come with cards (properties, leases, documents) and a "Results" button that opens the "Results and documents" panel.'
+        'An answer may come with cards (properties, leases, documents) and a "Results" button that opens the "Results and documents" panel.',
+        'It answers first: when it can, it does not ask you for details and states what it assumed (for example all co-ownerships, or the current year).',
+        'A cut list is announced with the total number of rows: ask for the next ones or add a filter.',
+        'Amounts in different currencies are not added together: it gives one total per currency.',
+        'When a request takes too long to process, the answer is partial and it says so.',
+        "It does not see passwords, private messaging, identity documents, or data outside your rights or your agency's modules."
       ]
     },
     steps: [
@@ -28,7 +33,8 @@ const entries: HelpEntry[] = [
     consequences: [
       'Asking a question changes nothing.',
       'When the assistant proposes to create or change something, a card shows you the changes. Nothing is saved until you click "Approve and run". The assistant deletes nothing.',
-      'Leaving the page stops the answer in progress, and the conversation is not reopened when you come back.'
+      'Leaving the page stops the answer in progress. Conversations are kept in your private history.',
+      "If your rights or your agency's modules are reduced, the conversations that used them are no longer offered in the history."
     ],
     faq: [
       {
@@ -45,7 +51,11 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Can I find my conversation later?',
-        a: 'No. It disappears when you leave the page: copy what you need, or download the results.'
+        a: 'Yes. It appears in "Conversation history", visible only to you: you can reopen it with its results, or delete it.'
+      },
+      {
+        q: 'Do owners, tenants and co-owners have this assistant in their portal?',
+        a: 'No. It is reserved for agency staff: the portals are not concerned.'
       }
     ],
     permissions: {
@@ -75,7 +85,7 @@ const entries: HelpEntry[] = [
     summary:
       'Write as you would speak to a colleague. When the assistant proposes an action, you check it on a card before approving it.',
     purpose:
-      'Examples of requests: "Show me the available properties", "Find a lease by number", "Generate a rent receipt". The more precise the request (lease number, property name), the more accurate the answer.',
+      'Examples of requests: "Show me the available properties", "Which rents are unpaid?", "Generate a rent receipt". You do not have to specify everything: the assistant answers with an assumption that it states. A lease number or a property name narrows the answer.',
     steps: [
       { title: 'Word your request', detail: 'You can chain questions in the same conversation.' },
       {
@@ -128,20 +138,28 @@ const entries: HelpEntry[] = [
     howToRead: {
       notes: [
         'If there are several results, the "Displayed result" list lets you switch between them; the last one received is shown by default.',
-        'A table that is too long is cut: the message "Result truncated: only the first rows are shown" says so.'
+        'A table that is too long is cut: the message "Result truncated: only the first rows are shown" says so.',
+        'Export limits: Excel and CSV, 1,000 rows at most; PDF, 100 pages at most. A PDF or PowerPoint may show only the first rows, and says so. Beyond the limits, the content is cut or the export refused: add filters.',
+        'Not everything can be added up: a balance, a rate, an average or a unit price has no correct total. The assistant then refuses that total, including in a pivot table or a chart, and suggests another calculation.',
+        'A pivot table, a chart or indicators are not calculated from a cut result: add filters first.',
+        'When a table shows only some of the rows, the "Show more rows" button asks for the next ones.',
+        'Amounts with different frequencies, directions or natures are not added together: the assistant offers the comparable amount, for example the equivalent monthly rent or the signed amount.',
+        'There is no "Total" line on a limited list, or on a list that mixes cancelled or pending rows.',
+        'In answers to your free-form questions, texts longer than 200 characters are cut, and the result says so.',
+        "If the owners' accounts could not be updated in time, the result says so: check the amounts on the screen concerned."
       ]
     },
     steps: [
       { title: 'Open the panel', detail: 'Click "Results" in the header if the panel is closed.' },
       {
         title: 'Download',
-        detail: '"Download" button: a table as CSV or Excel, a chart as an image or CSV data, a text as a file.'
+        detail: '"Download" button: depending on the result, CSV, Excel, image, Markdown, PDF or PowerPoint.'
       },
       { title: 'Close', detail: '"Close panel" closes it; the "Results" button reopens it.' }
     ],
     consequences: [
       'The panel changes nothing: it presents data and downloads it to your device.',
-      'Results disappear with the conversation ("New conversation" or leaving the page): download what you want to keep.'
+      'Results stay attached to their conversation: reopen it from the history, or download what you want to keep.'
     ],
     related: [{ label: 'Assistant overview', helpId: 'communication.assistant.page' }],
     keywords: ['results', 'table', 'chart', 'download', 'excel', 'csv', 'export']
