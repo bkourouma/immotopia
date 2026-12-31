@@ -1,10 +1,21 @@
 /**
- * Suppression d'un bien : un pret ACTIF refuse la suppression (409), car le
- * pret disparaitrait en cascade avec le bien et la dette avec lui (valeur
- * nette). Sans pret actif, la suppression suit son cours. Prisma est simule.
+ * Suppression d'un bien : un pret encore du (ACTIF ou EN DEFAUT) refuse la
+ * suppression (409), car le pret disparaitrait en cascade avec le bien et la
+ * dette avec lui (valeur nette, spec 023 FR-005). Sans pret du, la suppression
+ * suit son cours. Prisma est simule : le comptage applique le filtre de statut
+ * recu, donc un filtre trop etroit laisse passer le pret, comme en base.
  */
 
-const propertyLoanCount = jest.fn();
+interface LoanCountArgs {
+  where: { tenantId: string; propertyId: string; status: string | { in: string[] } };
+}
+
+/** Statuts des prets que porte le bien simule. */
+let loanStatuses: string[] = [];
+const propertyLoanCount = jest.fn(async ({ where: { status } }: LoanCountArgs) => {
+  const accepted = typeof status === 'string' ? [status] : status.in;
+  return loanStatuses.filter(loanStatus => accepted.includes(loanStatus)).length;
+});
 const txDelete = jest.fn(async () => undefined);
 const txClient = {
   property: {
@@ -39,7 +50,7 @@ jest.mock('../../src/utils/database', () => ({
     saleAgreement: { count: jest.fn(async () => 0) },
     propertyVisit: { count: jest.fn(async () => 0) },
     propertyDocument: { count: jest.fn(async () => 0) },
-    propertyLoan: { count: (...a: unknown[]) => propertyLoanCount(...a) },
+    propertyLoan: { count: (args: LoanCountArgs) => propertyLoanCount(args) },
     membership: { findFirst: jest.fn(async () => null) },
     $transaction: (callback: (tx: any) => any) => callback(txClient)
   }
@@ -69,23 +80,43 @@ jest.mock('../../src/services/personal-space/free-tier', () => ({
 
 import { deleteProperty } from '../../src/services/property-service';
 import { ConflictError } from '../../src/middleware/error-middleware';
+import { runWithLanguage } from '../../src/i18n';
+
+const REFUSAL = {
+  fr: 'Ce bien porte un prêt actif ou en défaut : soldez-le ou supprimez-le avant de supprimer le bien.',
+  en: 'This property carries a loan that is active or in default: close or delete the loan before deleting the property.',
+  ar: 'هذا العقار يحمل قرضًا نشطًا أو متعثّرًا: قم بتسديده أو حذفه قبل حذف العقار.'
+};
 
 beforeEach(() => {
   jest.clearAllMocks();
+  loanStatuses = [];
 });
 
-describe('deleteProperty — pret actif', () => {
-  it('refuse (409) quand le bien porte un pret ACTIF, sans rien supprimer', async () => {
-    propertyLoanCount.mockResolvedValue(1);
-    await expect(deleteProperty('bien-1', 'tenant-A', 'user-1')).rejects.toBeInstanceOf(ConflictError);
-    expect(propertyLoanCount).toHaveBeenCalledWith({
-      where: { tenantId: 'tenant-A', propertyId: 'bien-1', status: 'ACTIVE' }
-    });
-    expect(txDelete).not.toHaveBeenCalled();
+describe('deleteProperty — pret encore du', () => {
+  it.each(['ACTIVE', 'DEFAULTED'])(
+    'refuse (409) quand le seul pret du bien est %s, sans rien supprimer',
+    async status => {
+      loanStatuses = [status];
+      const refusal = deleteProperty('bien-1', 'tenant-A', 'user-1');
+      await expect(refusal).rejects.toBeInstanceOf(ConflictError);
+      await expect(refusal).rejects.toMatchObject({ statusCode: 409, message: REFUSAL.fr });
+      expect(propertyLoanCount).toHaveBeenCalledWith({
+        where: expect.objectContaining({ tenantId: 'tenant-A', propertyId: 'bien-1' })
+      });
+      expect(txDelete).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(['en', 'ar'] as const)('traduit le refus (%s)', async language => {
+    loanStatuses = ['DEFAULTED'];
+    await expect(runWithLanguage(language, () => deleteProperty('bien-1', 'tenant-A', 'user-1'))).rejects.toMatchObject(
+      { message: REFUSAL[language] }
+    );
   });
 
-  it('supprime quand aucun pret actif ne porte sur le bien', async () => {
-    propertyLoanCount.mockResolvedValue(0);
+  it.each([[[]], [['CLOSED']]])('supprime quand aucun pret du ne porte sur le bien (%j)', async statuses => {
+    loanStatuses = statuses;
     await deleteProperty('bien-1', 'tenant-A', 'user-1');
     expect(txDelete).toHaveBeenCalledWith({ where: { id: 'bien-1' } });
   });

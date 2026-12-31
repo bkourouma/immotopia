@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Prêts en défaut : suppression d'un bien et dossier PDF — `fix/prets-en-defaut-suppression-dossier` (2026-12-31)
+
+**Fait** — Deux oublis reproduits par des tests puis corrigés avec `OUTSTANDING_LOAN_STATUSES` : `deleteProperty` refuse (409) un bien dont le seul prêt est en défaut (message traduit fr/en/ar) ; le PDF patrimoine liste les prêts actifs ou défaillants avec leur statut sous « Emprunts en cours » (avant : « Emprunts actifs »). Aide intégrée et quatre lignes du classeur à jour. Aucune migration.
+
+**Reste** — Branche poussée sans PR : la session superviseur l'assemble avec `main` (qui contient la PR #316). `main` y est fusionné jusqu'à `99438daa1` seulement (la PR #312, dont elle part, est fusionnée depuis) ; rien n'est déployé. Non vérifié sur PostgreSQL ni à l'écran ; arabe à relire. Biens déjà supprimés avec un prêt en défaut : non recherchés. Décisions métier non prises : ratios et rendement, plan de trésorerie, portail propriétaire, accès tiers et alerte d'échéance ne lisent que les prêts actifs.
+
+**Pièges** — Le classeur se fusionne à la main : reprendre celui de `main`, réappliquer les cellules, `npm run wiki:export`. Ses cellules sont des `inlineStr` à entités numériques (`&#234;`), sans `sharedStrings.xml`.
+
 ## Prêts en défaut comptés dans la valeur nette — `fix/valeur-nette-prets-en-defaut` (2026-12-28)
 
 **Fait** — La règle du 16/12 (P5 de `docs/recette/patrimoine/ANOMALIES.md`, spec 023 FR-005) comptait les prêts `ACTIVE` et `DEFAULTED` dans le calcul, mais quatre chargements ne lisaient que `ACTIVE` : valeur nette et historique, dette restante par actif, détail des dettes de l'export, projection. Tous passent par `OUTSTANDING_LOAN_STATUSES` (`lib/patrimoine/assets/net-worth.ts`). La simulation propose aussi de rembourser une dette en défaut. Aide intégrée (fr/en/ar) et textes de l'assistant corrigés : ils disaient l'inverse. Aucune migration.
