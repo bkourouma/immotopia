@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Prêts en défaut : suppression d'un bien et dossier PDF — `fix/prets-en-defaut-suppression-dossier` (2026-12-31)
+
+**Fait** — Deux oublis reproduits par des tests puis corrigés avec `OUTSTANDING_LOAN_STATUSES` : `deleteProperty` refuse (409) un bien dont le seul prêt est en défaut (message traduit fr/en/ar) ; le PDF patrimoine liste les prêts actifs ou défaillants avec leur statut sous « Emprunts en cours » (avant : « Emprunts actifs »). Aide intégrée et quatre lignes du classeur à jour. Aucune migration.
+
+**Reste** — PR ouverte, à jour de la PR #316, fusion autorisée par Baba dès CI verte ; rien n'est déployé. Non vérifié sur PostgreSQL ni à l'écran ; arabe à relire. Biens déjà supprimés avec un prêt en défaut : non recherchés. Décisions métier non prises : ratios et rendement, plan de trésorerie, portail propriétaire, accès tiers et alerte d'échéance ne lisent que les prêts actifs.
+
+**Pièges** — Le classeur se fusionne à la main : reprendre celui de `main`, réappliquer les cellules, `npm run wiki:export`. Ses cellules sont des `inlineStr` à entités numériques (`&#234;`), sans `sharedStrings.xml`.
+
 ## ImmoCopilot robuste : questions libres sur toutes les données (`orch/2026-12-28-assistant-robuste`) — 2026-12-28
 
 **Fait** — L'assistant répond d'abord, annonce ce qu'il coupe et répond aux questions libres par `describe_data`, `query_data` et `find_records` : registre `packages/api/src/lib/ai/data-layer/` (239 vues du schéma `assistant_read`, 83 modèles exclus avec motif), moteur `data-layer/query/` (SQL du modèle analysé puis reconstruit à paramètres liés), règle des totaux (`README.md` du registre), écran super-admin « Qualité de l'assistant », banc d'évaluation de 192 questions, textes en cinq langues, aide et classeur. Une seule migration : `20261228120000_assistant_read_data_layer`.

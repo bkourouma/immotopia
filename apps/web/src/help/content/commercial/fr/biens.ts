@@ -41,7 +41,7 @@ const entries: HelpEntry[] = [
       }
     ],
     consequences: [
-      "La suppression est irréversible. Elle est refusée notamment si le bien a : un bail en cours ou à venir, ou un historique de baux clos à conserver ; des échéances de loyer impayées ; un mandat de gestion actif ; plusieurs propriétaires en indivision (supprimez d'abord les parts) ; un rattachement à un lot de copropriété ou de site ; des tickets de maintenance ; un mandat ou un compromis de vente ; des visites planifiées ; des documents (supprimez-les avant) ; un prêt actif ; ou une affaire non perdue, quelle que soit son étape. Le message de refus liste les motifs.",
+      "La suppression est irréversible. Elle est refusée notamment si le bien a : un bail en cours ou à venir, ou un historique de baux clos à conserver ; des échéances de loyer impayées ; un mandat de gestion actif ; plusieurs propriétaires en indivision (supprimez d'abord les parts) ; un rattachement à un lot de copropriété ou de site ; des tickets de maintenance ; un mandat ou un compromis de vente ; des visites planifiées ; des documents (supprimez-les avant) ; un prêt actif ou en défaut ; ou une affaire non perdue, quelle que soit son étape. Le message de refus liste les motifs.",
       "Quand la suppression est refusée, l'écran propose « Archiver ce bien » : le bien sort alors de la liste sans que ses données soient effacées.",
       "« Diffuser en newsletter » ouvre la préparation d'une campagne de newsletter pour le bien choisi."
     ],
