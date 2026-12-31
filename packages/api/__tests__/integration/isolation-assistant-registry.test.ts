@@ -165,6 +165,9 @@ maybeDescribe('Assistant : etancheite de tout le registre', () => {
       return agencyFieldOf(child) || agencyPathOf(child.name)?.[0] !== back.name;
     });
     expect(open.length).toBeGreaterThan(20);
+    // Une seconde de plus a chaque ligne : deux lignes plantees a la meme milliseconde seraient departagees par
+    // leur identifiant, et la « derniere » pourrait etre celle plantee pour une autre colonne du meme parent.
+    let instant = Date.now() - 86_400_000;
     /** Rend la ligne plus recente que toute autre, et son champ different de ce que la vue montre deja. */
     const newest = (
       { orderBy, field }: DataChildLatest,
@@ -172,12 +175,12 @@ maybeDescribe('Assistant : etancheite de tout le registre', () => {
       seen: string
     ) => {
       const values: Row = child.name === 'AssetValuation' ? { propertyId: null } : {};
-      for (const name of orderBy)
-        if (fieldNamed(child, name).type === 'DateTime') values[name] = new Date(Date.now() - 86_400_000);
+      const date = new Date((instant += 1_000));
+      for (const name of orderBy) if (fieldNamed(child, name).type === 'DateTime') values[name] = date;
       const { kind, type } = fieldNamed(child, field);
       if (kind === 'enum') values[field] = enumValues(type).find(code => !seen.includes(code));
       // La date rendue n'est pas toujours celle qui ordonne : un inventaire se classe par sa validation.
-      else if (type === 'DateTime') values[field] = new Date(Date.now() - 86_400_000);
+      else if (type === 'DateTime') values[field] = date;
       return values;
     };
     /** Ajoute a chaque total une ligne qui y repond en tout point, de l'agence donnee. */
