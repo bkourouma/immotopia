@@ -17,6 +17,29 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Solde d'un compte de lot faux après deux mouvements simultanés — `fix/verrou-solde-compte-lot` (2026-12-31)
+
+**Fait** — Anomalie reproduite sur PostgreSQL : une pénalité, une remise, un ajustement ou un rapprochement qui croise un autre mouvement du même lot effaçait l'un des deux du solde (`owner_accounts.balance`). Deux règlements, ou un règlement et un appel, étaient déjà protégés par le verrou du lot (`lockLotTx`). Le compte se verrouille maintenant dans `appendOwnerAccountTransactionTx` (`lockLotAccountTx`, `lib/finance/ledger-locks.ts`). Test `integration/owner-account-concurrence.test.ts` (10 cas, joué par `npm run test:isolation`). Branche empilée sur `fix/verrou-solde-compte-tiers` (PR #315). Aucune migration.
+
+**Reste** — PR ouverte, à fusionner après la #315 (accord de Baba du 31/12). Rien n'est déployé. Soldes déjà faux : non corrigés, requête de constat à mettre dans la PR (ci-dessous). Défauts voisins lus, non reproduits : (1) interblocage possible entre un appel sur plusieurs lots dont l'avance émet une quittance (il tient le compteur `syndic_receipt_sequences`, puis demande le lot suivant ou les fonds) et un règlement simultané ; (2) `deleteSyndicateLotByTenant` peut effacer en cascade un ajustement au crédit validé pendant la suppression du lot.
+
+```sql
+SELECT s.tenant_id, s.name AS copropriete, l.lot_number AS lot, a.id AS compte,
+       a.balance AS solde_affiche, COALESCE(m.somme, 0) AS somme_mouvements,
+       a.balance - COALESCE(m.somme, 0) AS ecart, COALESCE(m.nombre, 0) AS mouvements
+FROM owner_accounts a
+JOIN syndicates s ON s.id = a.syndicate_id
+JOIN syndicate_lots l ON l.id = a.lot_id
+LEFT JOIN (
+  SELECT account_id, SUM(COALESCE(debit, 0) - COALESCE(credit, 0)) AS somme, COUNT(*) AS nombre
+  FROM owner_account_transactions GROUP BY account_id
+) m ON m.account_id = a.id
+WHERE a.balance <> COALESCE(m.somme, 0)
+ORDER BY s.tenant_id, s.name, ABS(a.balance - COALESCE(m.somme, 0)) DESC;
+```
+
+**Pièges** — L'`upsert` de `ensureOwnerAccountForLotTx` (`update: {}`) ne verrouille PAS la ligne d'un compte existant. Un test qui simule Prisma et écrit au compte d'un lot doit déclarer `$queryRaw` ; `createFakePrisma` rend `[]` pour toute requête brute autre que le compteur de quittances. PostgreSQL qui refuse de démarrer avec « error code 1455 » : mémoire virtuelle du poste épuisée.
+
 ## Prêts en défaut : suppression d'un bien et dossier PDF — `fix/prets-en-defaut-suppression-dossier` (2026-12-31)
 
 **Fait** — Deux oublis reproduits par des tests puis corrigés avec `OUTSTANDING_LOAN_STATUSES` : `deleteProperty` refuse (409) un bien dont le seul prêt est en défaut (message traduit fr/en/ar) ; le PDF patrimoine liste les prêts actifs ou défaillants avec leur statut sous « Emprunts en cours » (avant : « Emprunts actifs »). Aide intégrée et quatre lignes du classeur à jour. Aucune migration.

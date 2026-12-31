@@ -116,6 +116,8 @@ jest.mock('@prisma/client', () => {
     // Verrou consultatif du rapprochement (lib/finance/cash.ts, meme idiome) :
     // no-op, ce magasin en memoire ne parle pas a un vrai Postgres.
     $executeRaw: jest.fn(async () => undefined),
+    // Verrou du compte de lot (lib/finance/ledger-locks.ts).
+    $queryRaw: jest.fn(async () => []),
     crmContactRole: {
       findFirst: jest.fn(async () => null),
       create: jest.fn(async (args: Row) => args.data),
@@ -337,6 +339,19 @@ describe('Caracterisation - grand livre du compte de lot', () => {
   });
 
   describe('Sens et enchainement du solde courant', () => {
+    it('verrouille le compte avant de lire son solde', async () => {
+      seedOwnerAccount(1000);
+
+      await ajuster('CREDIT', 100, 'Ajustement');
+
+      const [requete, compte] = mockPrisma.$queryRaw.mock.calls[0];
+      expect(requete.join('?')).toBe('SELECT id FROM owner_accounts WHERE id = ?::uuid FOR NO KEY UPDATE');
+      expect(compte).toBe('acc-seed');
+      expect(mockPrisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        mockPrisma.ownerAccount.findUnique.mock.invocationCallOrder[0]
+      );
+    });
+
     it('un debit AUGMENTE le solde du compte de lot', async () => {
       seedOwnerAccount(0);
 
