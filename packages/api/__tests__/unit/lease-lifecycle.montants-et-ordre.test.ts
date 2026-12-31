@@ -46,6 +46,8 @@ function inPeriod(row: Row, where: Row): boolean {
 const leaseUpdate = jest.fn(async (_args: Row) => ({}));
 
 const mockPrisma: Row = {
+  // Verrous de ligne (`SELECT … FOR UPDATE`) : sans effet sur un magasin à un seul fil.
+  $queryRaw: jest.fn(async () => []),
   rentalLease: {
     findFirst: jest.fn(async () => ({ ...LEASE })),
     update: leaseUpdate

@@ -16,6 +16,8 @@ const store = { created: [] as Row[], revisions: [] as Row[], seq: 0, leaseEvent
 let LEASE: Row;
 
 const mockPrisma: Row = {
+  // Verrous de ligne (`SELECT … FOR UPDATE`) : sans effet sur un magasin à un seul fil.
+  $queryRaw: jest.fn(async () => []),
   rentalLease: {
     findFirst: jest.fn(async () => ({ ...LEASE })),
     update: jest.fn(async ({ data }: Row) => ({
@@ -61,7 +63,7 @@ jest.mock('../../src/services/audit-service', () => ({ logAuditEvent: jest.fn(),
 jest.mock('../../src/services/lot-registry-service', () => ({ syncLotActivationsTx: jest.fn() }));
 jest.mock('../../src/services/rental-installment-service', () => ({
   annulerPieceTx: jest.fn(),
-  compteLocataireDuBailTx: jest.fn(async () => null),
+  verrouillerCompteDuBailTx: jest.fn(async () => null),
   recalculateInstallmentStatuses: jest.fn(async () => undefined)
 }));
 jest.mock('../../src/lib/finance/ledger', () => ({ appendThirdPartyMovementTx: jest.fn() }));

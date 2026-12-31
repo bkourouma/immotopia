@@ -33,6 +33,8 @@ jest.mock('@prisma/client', () => {
   const findUserById = (id?: string | null) => (id ? (store.users.find(u => u.id === id) ?? null) : null);
 
   const client: Row = {
+    // Verrous de ligne (`SELECT … FOR UPDATE`) : sans effet sur un magasin à un seul fil.
+    $queryRaw: jest.fn(async () => []),
     thirdPartyAccount: {
       findFirst: jest.fn(async (args: Row) => {
         const where = args.where ?? {};
@@ -345,6 +347,28 @@ describe('appendThirdPartyMovementTx', () => {
     expect(store.movements).toHaveLength(1);
     // Le rejeu ne touche pas au solde une seconde fois.
     expect(store.accounts[0].balance).toBe(15000);
+  });
+
+  it('verrouille le compte, dans son agence, avant de lire son solde', async () => {
+    const account = seedAccount('tc-verrou', 0);
+
+    await appendThirdPartyMovementTx(mockPrisma, {
+      accountId: account.id,
+      tenantId: TENANT_ID,
+      type: 'INSTALLMENT' as any,
+      billed: 1000,
+      label: 'Loyer',
+      sourceType: 'RENTAL_INSTALLMENT',
+      sourceId: 'inst-verrou'
+    });
+
+    const [sql, ids, tenantId] = mockPrisma.$queryRaw.mock.calls[0];
+    expect(sql.join('?')).toMatch(/FROM third_party_accounts .*tenant_id = \? ORDER BY id FOR NO KEY UPDATE/);
+    expect(ids).toEqual([account.id]);
+    expect(tenantId).toBe(TENANT_ID);
+    const [verrou] = mockPrisma.$queryRaw.mock.invocationCallOrder;
+    expect(verrou).toBeLessThan(mockPrisma.thirdPartyAccount.findFirst.mock.invocationCallOrder[0]);
+    expect(verrou).toBeLessThan(mockPrisma.thirdPartyMovement.findUnique.mock.invocationCallOrder[0]);
   });
 
   it('renvoie null quand le compte est introuvable', async () => {

@@ -76,6 +76,8 @@ jest.mock('@prisma/client', () => {
     });
 
   const client: Row = {
+    // Verrous de ligne (`SELECT … FOR UPDATE`) : sans effet sur un magasin à un seul fil.
+    $queryRaw: jest.fn(async () => []),
     chartOfAccount: {
       findMany: jest.fn(async (args: Row) => store.accounts.filter(a => matches(a, args.where)).map(a => ({ ...a }))),
       findFirst: jest.fn(async (args: Row) => {

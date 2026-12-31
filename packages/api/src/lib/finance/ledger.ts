@@ -12,6 +12,7 @@
  */
 
 import type { PrismaTransactionClient } from '../../utils/database';
+import { lockThirdPartyAccountsTx } from './ledger-locks';
 import { roundMoney } from './money';
 import { syncDirectRenterMovementEntryTx } from './rental-direct-ledger';
 
@@ -181,12 +182,15 @@ function toMovementRecord(row: any): ThirdPartyMovementRecord {
  * Les tests unitaires ne pouvaient pas le voir : ils simulent Prisma par un
  * magasin en memoire, qui n'a pas cette semantique d'annulation.
  *
- * La fenetre de concurrence subsiste donc, mais elle est benigne : deux
- * ecritures reellement simultanees du meme triplet leveront `P2002`, la
- * transaction sera annulee, et l'appelant rejouera. C'est le comportement
- * correct — mieux vaut un rejeu qu'un solde faux.
+ * **Le compte se verrouille avant toute lecture** (`ledger-locks.ts`). Le solde
+ * se lit puis se reecrit : sans verrou, deux mouvements simultanes partaient du
+ * meme solde et le second effacait le premier. Le verrou precede aussi la
+ * recherche du triplet : la meme piece envoyee deux fois en meme temps sur le
+ * meme compte est retrouvee au second passage, au lieu de lever `P2002`.
  */
 export const appendThirdPartyMovementTx: AppendThirdPartyMovementTx = async (tx, params) => {
+  await lockThirdPartyAccountsTx(tx, params.tenantId, [params.accountId]);
+
   const account = await tx.thirdPartyAccount.findFirst({
     where: { id: params.accountId, tenantId: params.tenantId },
     select: { id: true, balance: true, kind: true }
