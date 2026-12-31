@@ -200,6 +200,7 @@ describe('GET /ai/status', () => {
     'call_read',
     'chart_analysis',
     'compose_report',
+    'find_records',
     'list_capabilities',
     'list_datasets',
     'list_property_documents',

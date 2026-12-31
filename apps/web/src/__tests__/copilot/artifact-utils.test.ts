@@ -11,6 +11,21 @@ import {
 } from '../../utils/copilot-artifact';
 
 describe('sanitizeArtifact', () => {
+  it('garde les 100 lignes et la pagination d’une liste, et rejette une pagination invalide', () => {
+    const list = {
+      kind: 'table',
+      id: 't',
+      title: 'Contacts',
+      columns: [{ key: 'name', label: 'Nom' }],
+      rows: Array.from({ length: 100 }, (_, i) => ({ name: `C${i}` }))
+    };
+    const clean = sanitizeArtifact({ ...list, page: { total: 245, offset: 100 } });
+    expect(clean).toMatchObject({ page: { total: 245, offset: 100 } });
+    expect(clean?.kind === 'table' && clean.rows).toHaveLength(100);
+    for (const page of [{ total: -1, offset: 0 }, { total: 2.5, offset: 0 }, { total: '3', offset: 0 }, { total: 3 }]) {
+      expect(sanitizeArtifact({ ...list, page })).not.toHaveProperty('page');
+    }
+  });
   it('conserve les liens de provenance locatifs filtrés et rejette les paramètres libres', () => {
     const provenance = {
       source: 'Paiements locatifs',
@@ -109,11 +124,11 @@ describe('sanitizeArtifact', () => {
 
   it('tronque aux limites de l’API et nettoie les cellules', () => {
     const columns = Array.from({ length: 30 }, (_, i) => ({ key: `c${i}`, label: `C${i}` }));
-    const rows = Array.from({ length: 600 }, (_, i) => ({ c0: i, c1: { x: 1 } as unknown as string }));
+    const rows = Array.from({ length: 1100 }, (_, i) => ({ c0: i, c1: { x: 1 } as unknown as string }));
     const table = sanitizeArtifact({ kind: 'table', id: 't', title: 'T', columns, rows });
     if (table?.kind !== 'table') throw new Error('table attendue');
     expect(table.columns).toHaveLength(20);
-    expect(table.rows).toHaveLength(500);
+    expect(table.rows).toHaveLength(1000);
     expect(table.truncated).toBe(true);
     expect(table.rows[0].c1).toBeNull();
 
@@ -138,7 +153,7 @@ describe('sanitizeArtifact', () => {
 
 describe('CSV', () => {
   it('préfixe d’une apostrophe les cellules texte qui ressemblent à une formule', () => {
-    for (const bad of ['=1+1', '+1', '-1', '@SUM(A1)', '\tx', '\rx']) {
+    for (const bad of ['=1+1', '+1+1', '-1+1', '@SUM(A1)', '\tx', '\rx']) {
       expect(neutralizeFormula(bad)).toBe(`'${bad}`);
     }
     expect(neutralizeFormula('Villa')).toBe('Villa');

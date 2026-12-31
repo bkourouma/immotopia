@@ -85,6 +85,9 @@ const mockPrisma: Row = {
     })
   },
 
+  // Verrou des comptes d'associés : sans effet sur un magasin à un seul fil.
+  $queryRaw: jest.fn(async () => []),
+
   partnershipDistribution: {
     create: jest.fn(async ({ data }: Row) => {
       const created = { id: nextId('vent'), createdAt: new Date(Date.now() + store.seq), ...data };

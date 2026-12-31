@@ -566,3 +566,20 @@ describe('ArtifactPanel — cellules du tableau', () => {
     return waitFor(() => expect(screen.getByText('Month name')).toBeInTheDocument());
   });
 });
+
+describe('ArtifactPanel — titre et suite', () => {
+  it('donne au titre sa propre ligne : les actions passent dessous', () => {
+    renderPanel([table], table.id);
+    const heading = screen.getByRole('heading', { name: table.title });
+    expect(heading.parentElement).toHaveStyle({ flex: '1 1 100%' });
+  });
+
+  it('transmet le résultat et la ligne suivante au bouton « Afficher la suite »', () => {
+    const onShowMore = vi.fn();
+    const paged = { ...table, page: { total: 500, offset: 0 } } as CopilotArtifact;
+    renderPanel([paged], paged.id, { onShowMore });
+    fireEvent.click(screen.getByRole('button', { name: 'Afficher la suite' }));
+    const rows = (paged as Extract<CopilotArtifact, { kind: 'table' }>).rows.length;
+    expect(onShowMore).toHaveBeenCalledWith(paged, rows + 1);
+  });
+});

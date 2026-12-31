@@ -14,6 +14,7 @@ import { appendThirdPartyMovementTx } from '../lib/finance/ledger';
 import { syncDirectRentPaymentEntryTx } from '../lib/finance/rental-direct-ledger';
 import { roundMoney } from '../lib/finance/money';
 import { isWholeUnitCurrency, roundForCurrency } from '../lib/finance/currency-rounding';
+import { PAYMENT_READ_SELECT } from '../lib/rental/payment-read-select';
 import { voidReceiptsOfPaymentTx } from '../lib/rental/payment-receipt-void';
 import { hasForbiddenDecimals } from '../lib/rental/payment-schemas';
 import { assertTreasuryAccountUsableTx } from '../lib/treasury/accounts';
@@ -784,7 +785,7 @@ export async function allocatePaymentTx(
       // être au compte du locataire, sans quoi le règlement crédite un compte
       // qui n'a jamais été débité (BUG-2026-09-30-058). Idempotent : clé
       // `(RENTAL_INSTALLMENT, id, INSTALLMENT)`.
-      await inscrireEcheanceFactureeTx(tx, tenantId, echeanceMiseAJour);
+      await inscrireEcheanceFactureeTx(tx, tenantId, echeanceMiseAJour, installment.status);
     }
 
     // Échéances dont il ne reste qu'un reliquat inférieur à 1 franc : soldées.
@@ -793,7 +794,7 @@ export async function allocatePaymentTx(
         where: { id: installment.id, tenant_id: tenantId },
         data: { status: RentalInstallmentStatus.PAID, paid_at: new Date() }
       });
-      await inscrireEcheanceFactureeTx(tx, tenantId, echeanceSoldee);
+      await inscrireEcheanceFactureeTx(tx, tenantId, echeanceSoldee, installment.status);
     }
 
     // Ce qui reste non affecté après cette opération est une avance reçue.
@@ -1039,7 +1040,7 @@ async function reverseInstallmentAllocations(
       }
     });
 
-    await inscrireEcheanceFactureeTx(tx, tenantId, echeanceMiseAJour);
+    await inscrireEcheanceFactureeTx(tx, tenantId, echeanceMiseAJour, installment.status);
   }
 }
 
@@ -1437,31 +1438,7 @@ export async function getPaymentById(tenantId: string, paymentId: string): Promi
         id: paymentId,
         tenant_id: tenantId
       },
-      include: {
-        allocations: {
-          include: {
-            installment: true
-          }
-        },
-        depositMovements: {
-          select: { id: true, amount: true, type: true, created_at: true }
-        },
-        lease: {
-          include: {
-            property: true,
-            primaryRenter: {
-              include: { user: { select: { fullName: true, email: true } } }
-            }
-          }
-        },
-        renterClient: {
-          include: { user: { select: { fullName: true, email: true } } }
-        },
-        // Lot 7 : paiement en ligne éventuellement adossé, mappé en
-        // `OnlineCheckoutSummary` par le contrôleur (voir
-        // `toOnlineCheckoutSummaryDto`, `lib/payment-gateway/checkout.ts`).
-        onlineCheckout: true
-      }
+      select: PAYMENT_READ_SELECT
     });
 
     return payment;
@@ -1522,33 +1499,7 @@ export async function listPayments(
     const [payments, total] = await Promise.all([
       prisma.rentalPayment.findMany({
         where,
-        include: {
-          allocations: {
-            include: {
-              installment: true
-            }
-          },
-          depositMovements: {
-            select: { id: true, amount: true }
-          },
-          lease: {
-            include: {
-              property: true,
-              // Repli d'affichage pour les paiements sans locataire enregistré.
-              primaryRenter: {
-                include: { user: { select: { fullName: true, email: true } } }
-              }
-            }
-          },
-          // `renterClient: true` ne ramenait que la ligne du client, sans le
-          // compte : la liste avait un identifiant mais aucun nom a afficher.
-          renterClient: {
-            include: {
-              user: { select: { fullName: true, email: true } }
-            }
-          },
-          onlineCheckout: true
-        },
+        select: PAYMENT_READ_SELECT,
         orderBy: { created_at: 'desc' },
         skip,
         take: limit

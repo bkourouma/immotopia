@@ -11,27 +11,17 @@ import {
   workProgramStatusLabel
 } from './labels';
 import type { PatrimoineExportData } from './data';
+import { neutralizeFormula } from '../../formula-guard';
 
 /**
  * Classeur Excel de l'export patrimoine — lot P3.
  *
  * Style repris de `lib/accounting-exports/service.ts` (`toXlsx`) : en-têtes
  * gras, volet figé sur la première ligne, colonnes de montant en `#,##0`.
- * Étendu ici de deux façons que `toXlsx` ne couvrait pas : des colonnes de
- * vraies dates Excel (`numFmt 'dd/mm/yyyy'`, pas une chaîne formatée), et la
- * neutralisation d'une éventuelle injection de formule sur chaque cellule
- * texte — `toXlsx` n'a jamais eu à s'en soucier, ses données venant toutes de
- * calculs internes, jamais d'un libellé de dépense ou de programme de travaux
- * saisi librement par un utilisateur.
+ * Étendu ici avec des colonnes de vraies dates Excel (`numFmt 'dd/mm/yyyy'`,
+ * pas une chaîne formatée). En-têtes et cellules texte passent par la règle
+ * anti-formule commune (`lib/formula-guard.ts`).
  */
-
-/** Un texte qui commencerait par l'un de ces caractères serait lu comme une formule par Excel/LibreOffice. */
-const FORMULA_INJECTION_PATTERN = /^[=+\-@\t\r]/;
-
-/** Préfixe d'une apostrophe — convention qu'Excel lit comme « ceci est du texte » — tout texte à risque. */
-export function sanitizeXlsxText(value: string): string {
-  return FORMULA_INJECTION_PATTERN.test(value) ? `'${value}` : value;
-}
 
 export type XlsxCellValue = string | number | Date | null;
 
@@ -57,7 +47,7 @@ export async function buildWorkbook(sheets: XlsxSheetSpec[]): Promise<Buffer> {
   for (const sheet of sheets) {
     const worksheet = workbook.addWorksheet(sheet.name.slice(0, 31));
     worksheet.columns = sheet.columns.map(column => ({
-      header: column.header,
+      header: neutralizeFormula(column.header),
       key: column.key,
       width: column.width ?? Math.min(60, Math.max(12, column.header.length + 2))
     }));
@@ -68,7 +58,7 @@ export async function buildWorkbook(sheets: XlsxSheetSpec[]): Promise<Buffer> {
       const values: Record<string, XlsxCellValue> = {};
       for (const column of sheet.columns) {
         const raw = row[column.key] ?? null;
-        values[column.key] = typeof raw === 'string' ? sanitizeXlsxText(raw) : raw;
+        values[column.key] = neutralizeFormula(raw);
       }
       worksheet.addRow(values);
     }

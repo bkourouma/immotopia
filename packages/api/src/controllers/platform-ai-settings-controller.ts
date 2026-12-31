@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { assistantUsageCsv, assistantUsageReport, usageReportQuery } from '../lib/ai/provider-usage-report';
+import { assistantQualityReport, qualityReportQuery } from '../lib/ai/quality-report';
 import { t } from '../i18n';
 import type { LlmToolSpec, LlmTurnResult } from '../lib/ai/contracts';
 import { getLlmProvider } from '../lib/ai/providers';
@@ -123,6 +124,11 @@ export const exportAiUsageHandler = asyncHandler(async (req, res) => {
     .attachment(`immotopia-usage-ia-${data.from}-${data.to}.csv`)
     .type('text/csv; charset=utf-8')
     .send(assistantUsageCsv(data));
+});
+
+export const getAiQualityHandler = asyncHandler(async (req, res) => {
+  const data = await assistantQualityReport(qualityReportQuery.parse(req.query));
+  res.set('Cache-Control', 'private, no-store').json({ success: true, data });
 });
 
 export const listAssistantFeedbackHandler = asyncHandler(async (req, res) => {

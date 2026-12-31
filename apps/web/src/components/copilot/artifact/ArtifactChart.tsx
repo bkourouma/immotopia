@@ -23,7 +23,7 @@ import {
 import { useAssistantTranslation } from '../../../i18n/useAssistantTranslation';
 import { useLanguage } from '../../../i18n/useLanguage';
 import type { ChartScene, CopilotArtifact } from '../../../types/copilot';
-import { chartXLabel, formatArtifactCell } from '../../../utils/copilot-artifact';
+import { chartXLabel, formatArtifactCell, withPeriodLabels } from '../../../utils/copilot-artifact';
 
 const chartFontFamily = 'Arial, sans-serif';
 
@@ -150,9 +150,10 @@ function SceneFigure({ scene, rtl }: { scene: ChartScene; rtl: boolean }) {
   );
 }
 
-export const ArtifactChart: React.FC<{ artifact: ChartArtifact }> = ({ artifact }) => {
+export const ArtifactChart: React.FC<{ artifact: ChartArtifact }> = ({ artifact: source }) => {
   const { rtl: interfaceRtl } = useLanguage();
   const { t, selected, locale } = useAssistantTranslation();
+  const artifact = useMemo(() => withPeriodLabels(source, locale), [source, locale]);
   const rtl = selected ? selected === 'ar' : interfaceRtl;
   const direction = rtl ? 'rtl' : 'ltr';
   const colors = useMemo(() => PALETTE_TOKENS.map(([name, fallback]) => cssVar(name, fallback)), []);

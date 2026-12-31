@@ -27,6 +27,8 @@ const APP_LEVEL_TESTS = [
   '<rootDir>/__tests__/integration/isolation.test.ts',
   '<rootDir>/__tests__/integration/isolation-syndic-lot.test.ts',
   '<rootDir>/__tests__/integration/isolation-tenant-roles.test.ts',
+  // Compare les vues de l'assistant aux services et contrôleurs de finance, de syndic et des biens.
+  '<rootDir>/__tests__/integration/assistant-amounts.test.ts',
   '<rootDir>/__tests__/integration/patrimoine.property-asset.integration.test.ts',
   // Importe `createProperty` (services/property-service), donc property-template-service et ses erreurs TS anciennes.
   '<rootDir>/__tests__/integration/personal-space.integration.test.ts',

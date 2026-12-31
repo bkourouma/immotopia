@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs';
 import { toCsvString } from '../csv';
+import { neutralizeFormula } from '../formula-guard';
 import { MandantFundsNature } from '@prisma/client';
 import { prisma } from '../../utils/database';
 import { t } from '../../i18n';
@@ -236,8 +237,8 @@ export async function toXlsx(tables: Table[]): Promise<Buffer> {
   workbook.creator = 'ImmoTopia';
   for (const table of tables) {
     const sheet = workbook.addWorksheet(table.sheet.slice(0, 31));
-    sheet.addRow(table.headers).font = { bold: true };
-    for (const row of table.rows) sheet.addRow(row);
+    sheet.addRow(table.headers.map(h => neutralizeFormula(h))).font = { bold: true };
+    for (const row of table.rows) sheet.addRow(row.map(cell => neutralizeFormula(cell)));
     table.headers.forEach((header, index) => {
       const column = sheet.getColumn(index + 1);
       column.width = Math.min(60, Math.max(12, header.length + 2));

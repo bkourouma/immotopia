@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { escapeLike } from '../../../utils/like-escape';
 import type { AnalysisTable, CopilotToolContext } from '../contracts';
-import { clampLimit, MAX_TOOL_ITEMS, outcome } from './tool-utils';
+import { clampPageSize, MAX_DISPLAY_ROWS, outcome, sampleResult } from './tool-utils';
 
 /**
  * Socle des outils de LISTING de l'assistant : recherche textuelle FACULTATIVE
@@ -14,9 +14,9 @@ import { clampLimit, MAX_TOOL_ITEMS, outcome } from './tool-utils';
 /** Texte de recherche facultatif ; la chaîne vide équivaut à l'absence de filtre. */
 export const optionalSearchText = z.string().trim().max(100).optional();
 export const offsetField = z.number().int().min(0).max(100_000).optional();
-export const limitField = z.number().int().min(1).max(MAX_TOOL_ITEMS).optional();
+export const limitField = z.number().int().min(1).max(MAX_DISPLAY_ROWS).optional();
 
-/** Champs d'entrée communs : `q` facultatif, `limit` (≤ MAX_TOOL_ITEMS) et `offset`. */
+/** Champs d'entrée communs : `q` facultatif, `limit` (≤ MAX_DISPLAY_ROWS) et `offset`. */
 export const listFields = { q: optionalSearchText, limit: limitField, offset: offsetField };
 
 /** Propriétés JSON Schema correspondantes (aucun `minLength`, aucun `required`). */
@@ -26,7 +26,12 @@ export const listJsonProperties = {
     maxLength: 100,
     description: 'Recherche textuelle FACULTATIVE. Omets-la (ou laisse-la vide) pour lister toute la collection.'
   },
-  limit: { type: 'integer', minimum: 1, maximum: MAX_TOOL_ITEMS },
+  limit: {
+    type: 'integer',
+    minimum: 1,
+    maximum: MAX_DISPLAY_ROWS,
+    description: `Lignes affichées à l’utilisateur par page (${MAX_DISPLAY_ROWS} par défaut et au maximum).`
+  },
   offset: {
     type: 'integer',
     minimum: 0,
@@ -50,7 +55,7 @@ export const searchTerm = (q: string | undefined): string | undefined => {
 export const tenantPath = (ctx: CopilotToolContext) => '/tenant/' + encodeURIComponent(ctx.tenantId);
 
 export interface ListPageArgs {
-  /** Nombre de lignes demandées (≤ MAX_TOOL_ITEMS). */
+  /** Nombre de lignes demandées (≤ MAX_DISPLAY_ROWS). */
   limit: number;
   /** Lignes à sauter. */
   offset: number;
@@ -58,16 +63,17 @@ export interface ListPageArgs {
 
 /** Paramètres de page bornés (à passer à `take`/`skip` de Prisma). */
 export function pageArgs(input: { limit?: number; offset?: number }): ListPageArgs {
-  return { limit: clampLimit(input.limit), offset: Math.max(input.offset ?? 0, 0) };
+  return { limit: clampPageSize(input.limit), offset: Math.max(input.offset ?? 0, 0) };
 }
 
 export type ListRecord = Record<string, string | number | null> & { id: string; href?: string };
 
 /**
- * Résultat d'un listing : `items` (page courante), `total` exact de la
- * collection filtrée, `truncated` (il reste des lignes après cette page) et
- * `nextOffset`. Un artefact table avec liens vers les fiches est émis si la
- * page n'est pas vide.
+ * Résultat d'un listing. L'utilisateur voit toute la page dans un artefact
+ * table (liens vers les fiches, total exact dans `page`) ; le modèle n'en lit
+ * qu'un échantillon (`sampleResult`). `truncated` : il reste des lignes après
+ * cette page, à lire avec `offset` = `nextOffset`. Pas d'artefact si la page
+ * est vide.
  */
 export function displayPage(
   title: string,
@@ -75,19 +81,28 @@ export function displayPage(
   records: ListRecord[],
   page: ListPageArgs & { total: number }
 ) {
-  const items = records.slice(0, page.limit);
-  const truncated = page.offset + items.length < page.total;
+  const rows = records.slice(0, page.limit);
+  const truncated = page.offset + rows.length < page.total;
+  const { modelResult } = sampleResult(
+    { total: page.total, offset: page.offset, truncated, nextOffset: truncated ? page.offset + rows.length : null },
+    rows,
+    'offset permet de lire d’autres lignes.'
+  );
   return outcome(
-    {
-      total: page.total,
-      count: items.length,
-      offset: page.offset,
-      truncated,
-      nextOffset: truncated ? page.offset + items.length : null,
-      items
-    },
-    items.length
-      ? { type: 'artifact', artifact: { id: randomUUID(), kind: 'table', title, columns, rows: items, truncated } }
+    modelResult,
+    rows.length
+      ? {
+          type: 'artifact',
+          artifact: {
+            id: randomUUID(),
+            kind: 'table',
+            title,
+            columns,
+            rows,
+            truncated,
+            page: { total: page.total, offset: page.offset }
+          }
+        }
       : undefined
   );
 }

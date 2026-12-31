@@ -20,6 +20,17 @@ jest.mock('../../src/services/subscription-admin-extras-service', () => ({
   selectNearLimitTenantIds: (...a: unknown[]) => selectNearLimitTenantIds(...a)
 }));
 
+// Super-admin : tous les blocs, donc tous les filtres (droits : `api/admin-tenants.block-scope.test.ts`).
+jest.mock('../../src/services/platform-block-access', () => ({
+  ...jest.requireActual('../../src/services/platform-block-access'),
+  getPlatformBlockAccess: jest.fn(async () => ({
+    isSuperAdmin: true,
+    canViewModules: true,
+    canViewSubscription: true,
+    canViewInvoices: true
+  }))
+}));
+
 import express from 'express';
 import request from 'supertest';
 import { listTenants } from '../../src/services/tenant-service';

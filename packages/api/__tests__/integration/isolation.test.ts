@@ -227,6 +227,57 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
       expect(res.status).toBe(403);
     });
 
+    it('GET /api/tenants/:id : blocs selon les droits, jamais de facture en brouillon', async () => {
+      const agency = await createTestTenant('Agence-Fiche');
+      createdTenantIds.push(agency.id);
+      const now = new Date();
+      const subscription = await prisma.subscription.create({
+        data: {
+          tenantId: agency.id,
+          billingCycle: 'MONTHLY',
+          status: 'ACTIVE',
+          startAt: now,
+          currentPeriodStart: now,
+          currentPeriodEnd: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
+        }
+      });
+      const numbers = { DRAFT: `T-${randomUUID()}`, ISSUED: `T-${randomUUID()}` };
+      for (const status of ['DRAFT', 'ISSUED'] as const) {
+        await prisma.invoice.create({
+          data: {
+            tenantId: agency.id,
+            subscriptionId: subscription.id,
+            invoiceNumber: numbers[status],
+            issueDate: now,
+            dueDate: now,
+            amountTotal: 1000,
+            status
+          }
+        });
+      }
+      const url = `/api/tenants/${agency.id}`;
+      const suffix = randomUUID().slice(0, 8);
+      const plain = await createTenantMemberUser(agency, 'fiche-simple', `TEST_FICHE_SIMPLE_${suffix}`, []);
+      const manager = await createTenantMemberUser(agency, 'fiche-gerant', `TEST_FICHE_GERANT_${suffix}`, [
+        'USERS_VIEW',
+        'TENANT_SETTINGS_VIEW'
+      ]);
+
+      const limited = await request(app).get(url).set(authed(plain));
+      expect(limited.status).toBe(200);
+      expect(limited.body.data.id).toBe(agency.id);
+      expect(limited.body.data).not.toHaveProperty('memberships');
+      expect(limited.body.data).not.toHaveProperty('subscription');
+
+      const full = await request(app).get(url).set(authed(manager));
+      expect(full.status).toBe(200);
+      expect(full.body.data.memberships).toHaveLength(2);
+      const invoiceNumbers = full.body.data.subscription.invoices.map(
+        (i: { invoiceNumber: string }) => i.invoiceNumber
+      );
+      expect(invoiceNumbers).toEqual([numbers.ISSUED]);
+    });
+
     it('agence suspendue -> 403 TENANT_SUSPENDED', async () => {
       const suspended = await createTestTenant('Agence-Suspendue');
       createdTenantIds.push(suspended.id);
@@ -747,7 +798,9 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
           permissions,
           available.body.data.tools.filter(
             (name: string) =>
-              name !== 'list_datasets' && !calls.some(call => call.name === name) && !LISTING_TOOLS.includes(name)
+              !['list_datasets', 'describe_data', 'query_data'].includes(name) &&
+              !calls.some(call => call.name === name) &&
+              !LISTING_TOOLS.includes(name)
           )
         );
         const previous = await prisma.assistantConversation.create({
@@ -939,7 +992,8 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
         const calls = mockProviderRequests.slice(firstProviderRequest).map(({ messages }) => JSON.stringify(messages));
         for (const run of runs) {
           const history = calls.filter(call => call.includes(run.question));
-          expect(history).toHaveLength((run.deep ? deepLimit : standardLimit) + 1);
+          // Le budget dépassé déclenche un dernier appel sans outil ; le script redemande un outil, donc MAX_ROUNDS reste attendu.
+          expect(history).toHaveLength((run.deep ? deepLimit : standardLimit) + 2);
           expect(history.at(-1)).toContain(run.propertyId);
           const other = participants.find(participant => participant.tenantId !== run.tenantId)!;
           expect(history.at(-1)).not.toContain(other.propertyId);
@@ -2484,6 +2538,8 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
                 'sale_commitments',
                 'rental_due_comparison',
                 'rental_monthly_review',
+                'describe_data',
+                'query_data',
                 ...LISTING_TOOLS
               ].includes(name)
           )
@@ -2578,6 +2634,12 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
           IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'immotopia_assistant_reader') THEN
             CREATE ROLE immotopia_assistant_reader LOGIN NOINHERIT PASSWORD 'assistant-reader-fixture';
           END IF;
+        END $$
+      `;
+      // Comme scripts/provision-assistant-reader.sql : sans ce retrait, la lecture reste fermée.
+      await prisma.$executeRaw`
+        DO $$ BEGIN
+          EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
         END $$
       `;
       await prisma.$executeRaw`GRANT USAGE ON SCHEMA assistant_read TO immotopia_assistant_reader`;

@@ -79,3 +79,10 @@ it.each(ASSISTANT_LANGUAGES)('livre une fiche localisée en %s en conservant les
     granularities: ['month']
   });
 });
+
+it('offre la dimension Copropriété aux trois jeux syndic, et à eux seuls', () => {
+  const withBuilding = Object.entries(datasetCatalog)
+    .filter(([, entry]) => 'syndicate' in entry.dimensions)
+    .map(([name]) => name);
+  expect(withBuilding.sort()).toEqual(['syndicate_budget', 'syndicate_charges', 'syndicate_maintenance']);
+});
