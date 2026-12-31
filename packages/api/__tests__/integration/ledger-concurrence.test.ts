@@ -24,12 +24,15 @@ import { randomUUID } from 'crypto';
 
 import { RentalInstallmentStatus } from '@prisma/client';
 import { prisma, type PrismaTransactionClient } from '../../src/utils/database';
+import { rentalCollector } from '../../src/lib/direct-debit/collectors/rental';
 import { runRentBilling } from '../../src/lib/finance/billing-run';
 import { appendThirdPartyMovementTx, getOrCreateTenantAccountTx } from '../../src/lib/finance/ledger';
+import { lockLeaseAndInstallmentsTx, lockLeaseForDeletionTx } from '../../src/lib/finance/ledger-locks';
 import { repriceUnstartedInstallmentsTx, terminateLease } from '../../src/lib/lease-lifecycle/service';
-import { retirerAvanceDuDepotTx } from '../../src/services/rental-deposit-service';
+import { createDepositMovement, retirerAvanceDuDepotTx } from '../../src/services/rental-deposit-service';
 import { deleteAllInstallments, inscrireEcheanceFactureeTx } from '../../src/services/rental-installment-service';
 import { deleteLease } from '../../src/services/rental-lease-service';
+import { approvePaymentDeclaration } from '../../src/services/rental-payment-declaration-service';
 import { allocatePaymentTx, updatePaymentStatusTx } from '../../src/services/rental-payment-service';
 import {
   cleanupTenants,
@@ -642,6 +645,195 @@ maybeDescribe('Comptes de tiers — concurrence sur base réelle', () => {
       const enregistre = await prisma.rentalPayment.findFirst({ where: { id: paiementId, tenant_id: tenant.id } });
       expect(enregistre?.lease_id).toBe(bailId);
       await attendreRienDeSupprime(bailId, id, [compteId, ...associes]);
+    });
+  });
+
+  describe('dépôt de garantie', () => {
+    const DEPOT = 60_000;
+
+    const nouveauDepot = (bailId: string) =>
+      prisma.rentalSecurityDeposit.create({
+        data: { tenant_id: tenant.id, lease_id: bailId, currency: 'XOF', target_amount: DEPOT }
+      });
+
+    /** Le vrai service, celui de l'écran. */
+    const mouvementDepot = (depotId: string, type: 'COLLECT' | 'REFUND', paymentId: string) =>
+      createDepositMovement(tenant.id, depotId, type, DEPOT, paymentId, undefined, undefined, user.id);
+
+    it('refuse d’encaisser un règlement qu’une affectation non validée vient de prendre', async () => {
+      const { bailId, clientId, compteId, associes } = await nouveauBail();
+      const id = await echeanceEmise(bailId, -1);
+      const regle = await paiement(bailId, clientId, DEPOT);
+      const depot = await nouveauDepot(bailId);
+
+      const resultat = await pendantQue(
+        tx => allocatePaymentTx(tx, tenant.id, regle.id, { installmentIds: [id] }, user.id),
+        () => mouvementDepot(depot.id, 'COLLECT', regle.id)
+      );
+
+      expect(resultat).toEqual({
+        issues: ['ok', expect.stringContaining("ConflictError: Ce paiement n'est plus assez disponible")],
+        aAttendu: true
+      });
+      expect(await prisma.rentalDepositMovement.count({ where: { deposit_id: depot.id, tenant_id: tenant.id } })).toBe(
+        0
+      );
+      await attendreComptesJustes([compteId, ...associes]);
+    });
+
+    it('la restitution attend l’annulation du règlement qui a financé le dépôt, sans interblocage', async () => {
+      const { bailId, clientId } = await nouveauBail();
+      const regle = await paiement(bailId, clientId, DEPOT);
+      const depot = await nouveauDepot(bailId);
+      await mouvementDepot(depot.id, 'COLLECT', regle.id);
+
+      // L'annulation tient le paiement, puis défait la collecte et met le dépôt à jour.
+      const resultat = await pendantQue(
+        tx => tx.$queryRaw`SELECT id FROM rental_payments WHERE id = ${regle.id}::uuid FOR UPDATE`,
+        () => mouvementDepot(depot.id, 'REFUND', regle.id),
+        tx => updatePaymentStatusTx(tx, tenant.id, regle.id, 'CANCELED')
+      );
+
+      expect(resultat).toEqual({
+        issues: ['ok', expect.stringMatching(/^(BadRequest|Conflict)Error: /)],
+        aAttendu: true
+      });
+      const relu = await prisma.rentalSecurityDeposit.findFirstOrThrow({
+        where: { id: depot.id, tenant_id: tenant.id }
+      });
+      expect([Number(relu.collected_amount), Number(relu.refunded_amount)]).toEqual([0, 0]);
+    });
+
+    it('l’annulation du règlement est refusée quand son dépôt vient d’être restitué', async () => {
+      const { bailId, clientId } = await nouveauBail();
+      const regle = await paiement(bailId, clientId, DEPOT);
+      const depot = await nouveauDepot(bailId);
+      await mouvementDepot(depot.id, 'COLLECT', regle.id);
+
+      // Restitution sans paiement désigné, comme à l'écran : seul le dépôt est verrouillé.
+      const resultat = await pendantQue(
+        async tx => {
+          await tx.$queryRaw`SELECT id FROM rental_security_deposits WHERE id = ${depot.id}::uuid FOR UPDATE`;
+          await tx.rentalDepositMovement.create({
+            data: { tenant_id: tenant.id, deposit_id: depot.id, type: 'REFUND', currency: 'XOF', amount: DEPOT }
+          });
+        },
+        () => prisma.$transaction(tx => updatePaymentStatusTx(tx, tenant.id, regle.id, 'CANCELED'))
+      );
+
+      expect(resultat).toEqual({ issues: ['ok', expect.stringMatching(/^ConflictError: /)], aAttendu: true });
+      const relu = await prisma.rentalPayment.findFirstOrThrow({ where: { id: regle.id, tenant_id: tenant.id } });
+      expect(relu.status).toBe('SUCCESS');
+    });
+
+    it('la suppression du bail est refusée quand un dépôt vient d’être encaissé', async () => {
+      const { bailId, clientId } = await nouveauBail();
+      // Règlement sans bail : seul le mouvement de dépôt peut arrêter la suppression.
+      const regle = await paiement(null, clientId, DEPOT);
+      const depot = await nouveauDepot(bailId);
+
+      const resultat = await pendantQue(
+        async tx => {
+          await tx.$queryRaw`SELECT id FROM rental_security_deposits WHERE id = ${depot.id}::uuid FOR UPDATE`;
+          await tx.rentalDepositMovement.create({
+            data: {
+              tenant_id: tenant.id,
+              deposit_id: depot.id,
+              type: 'COLLECT',
+              currency: 'XOF',
+              amount: DEPOT,
+              payment_id: regle.id
+            }
+          });
+        },
+        () => deleteLease(tenant.id, bailId, user.id)
+      );
+
+      expect(resultat).toEqual({ issues: ['ok', expect.stringMatching(/^BadRequestError: /)], aAttendu: true });
+      expect(await prisma.rentalDepositMovement.count({ where: { deposit_id: depot.id, tenant_id: tenant.id } })).toBe(
+        1
+      );
+    });
+
+    it('la suppression du bail attend une modification de son dépôt, sans interblocage', async () => {
+      const { bailId } = await nouveauBail();
+      await nouveauDepot(bailId);
+
+      // Fiche du bail (`updateLease`) : le dépôt suit le montant du bail, puis le bail.
+      const resultat = await pendantQue(
+        tx =>
+          tx.rentalSecurityDeposit.updateMany({
+            where: { lease_id: bailId, tenant_id: tenant.id },
+            data: { target_amount: 70_000 }
+          }),
+        () => deleteLease(tenant.id, bailId, user.id),
+        tx => tx.rentalLease.update({ where: { id: bailId, tenant_id: tenant.id }, data: { notes: 'Dépôt relevé' } })
+      );
+
+      expect(resultat).toEqual(L_UN_APRES_L_AUTRE);
+    });
+  });
+
+  // Ces règlements naissent dans la transaction qui verrouille ensuite l'échéance : créés
+  // avant ce verrou, ils tenaient le bail (clé étrangère) face à une suppression en cours.
+  describe('règlement créé pendant la suppression du bail', () => {
+    /** Les verrous de la suppression, puis la suppression elle-même. */
+    const supprimerPendant = (bailId: string, autre: () => Promise<unknown>) =>
+      pendantQue(
+        tx => lockLeaseAndInstallmentsTx(tx, tenant.id, bailId),
+        autre,
+        async tx => {
+          await lockLeaseForDeletionTx(tx, tenant.id, bailId);
+          await tx.rentalLease.delete({ where: { id: bailId, tenant_id: tenant.id } });
+        }
+      );
+
+    it('la déclaration approuvée attend, puis constate que le bail n’existe plus', async () => {
+      const { bailId, clientId } = await nouveauBail();
+      const declaration = await prisma.rentalPaymentDeclaration.create({
+        data: {
+          tenant_id: tenant.id,
+          lease_id: bailId,
+          installment_id: await echeanceEmise(bailId, 2),
+          declared_by: clientId,
+          payment_method: 'CASH',
+          amount: LOYER,
+          payment_date: new Date()
+        }
+      });
+
+      const resultat = await supprimerPendant(bailId, () =>
+        approvePaymentDeclaration(tenant.id, declaration.id, user.id)
+      );
+
+      expect(resultat).toEqual({ issues: ['ok', expect.stringMatching(/^ConflictError: /)], aAttendu: true });
+      expect(await prisma.rentalPayment.count({ where: { tenant_id: tenant.id, renter_client_id: clientId } })).toBe(0);
+    });
+
+    it('le prélèvement constaté attend, puis constate que le bail n’existe plus', async () => {
+      const { bailId, clientId } = await nouveauBail();
+      const ligne = {
+        id: randomUUID(),
+        leaseId: bailId,
+        installmentId: await echeanceEmise(bailId, 2),
+        amount: LOYER,
+        reference: 'PRLV-TEST',
+        treasuryAccountId: null
+      } as unknown as Parameters<typeof rentalCollector.settleTx>[2];
+
+      const resultat = await supprimerPendant(bailId, () =>
+        prisma.$transaction(tx =>
+          rentalCollector.settleTx(
+            tx as unknown as Parameters<typeof rentalCollector.settleTx>[0],
+            { tenantId: tenant.id, actorUserId: user.id, now: new Date() },
+            ligne,
+            new Date()
+          )
+        )
+      );
+
+      expect(resultat).toEqual({ issues: ['ok', expect.stringMatching(/^NotFoundError: /)], aAttendu: true });
+      expect(await prisma.rentalPayment.count({ where: { tenant_id: tenant.id, renter_client_id: clientId } })).toBe(0);
     });
   });
 });

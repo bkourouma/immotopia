@@ -30,7 +30,9 @@ const locksAcquired: number[] = [];
 
 function makeTx(release: { fn: (() => void) | null }): Row {
   return {
-    $queryRaw: jest.fn(async () => {
+    $queryRaw: jest.fn(async (sql: TemplateStringsArray) => {
+      // Le paiement se verrouille aussi, avant : seul le verrou du dépôt est simulé.
+      if (!sql.join('?').includes('FROM rental_security_deposits')) return;
       let done!: () => void;
       const mine = new Promise<void>(resolve => (done = resolve));
       const previous = lockChain;

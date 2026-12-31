@@ -42,7 +42,7 @@ import { Decimal } from '@prisma/client/runtime/library';
 import { prisma } from '../../utils/database';
 import type { PrismaTransactionClient } from '../../utils/database';
 import { appendThirdPartyMovementTx, getOrCreateTenantAccountTx } from './ledger';
-import { lockLeaseAndInstallmentsTx, lockTenantPaymentsTx } from './ledger-locks';
+import { LEDGER_TRANSACTION_OPTIONS, lockLeaseAndInstallmentsTx, lockTenantPaymentsTx } from './ledger-locks';
 import { distributeInstallmentToPartnersTx } from './partnerships';
 import { buildInstallmentForPeriod } from './installment-builder';
 import type { LeaseForInstallmentBuilding } from './installment-builder';
@@ -335,7 +335,7 @@ async function emettreEcheanceGeneree(
       }
     }
     return { installmentId: existing.id, amount };
-  });
+  }, LEDGER_TRANSACTION_OPTIONS);
 }
 
 /** Sous-ensemble de l'échéance nécessaire à l'imputation d'avance. */
@@ -634,7 +634,7 @@ export const runRentBilling: RunRentBilling = async (tenantId, params, actorUser
           });
 
           return installment.id;
-        });
+        }, LEDGER_TRANSACTION_OPTIONS);
       } catch (error) {
         if (isUniqueConstraintViolation(error)) {
           // Générée en Brouillon par « Générer les échéances » : la campagne

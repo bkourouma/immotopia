@@ -7,6 +7,7 @@ import { allocatePaymentTx, updatePaymentStatusTx } from '../../../services/rent
 import type { PrismaTransactionClient } from '../../../utils/database';
 import { logger } from '../../../utils/logger';
 import { appendThirdPartyMovementTx } from '../../finance/ledger';
+import { lockLeaseAndInstallmentsTx } from '../../finance/ledger-locks';
 import { roundMoney } from '../../finance/money';
 import { ensurePaymentReceipt, ReceiptNotEligibleError } from '../../rental/payment-receipt';
 import { voidReceiptsOfPaymentTx } from '../../rental/payment-receipt-void';
@@ -82,6 +83,8 @@ async function settleTx(
   settledAt: Date
 ): ReturnType<DirectDebitCollector['settleTx']> {
   const { leaseId, installmentId } = requireRentalLine(line);
+  // Avant de créer le paiement, qui désigne le bail : une suppression du bail l'attendrait (`ledger-locks.ts`).
+  await lockLeaseAndInstallmentsTx(extended(tx), ctx.tenantId, leaseId);
   const lease = await tx.rentalLease.findFirst({
     where: { id: leaseId, tenant_id: ctx.tenantId },
     select: { id: true, currency: true, primary_renter_client_id: true }

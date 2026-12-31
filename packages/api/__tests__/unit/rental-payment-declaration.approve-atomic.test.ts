@@ -10,6 +10,7 @@ const declUpdate = jest.fn();
 const paymentCreate = jest.fn();
 
 const tx: any = {
+  $queryRaw: async () => [],
   rentalPaymentDeclaration: {
     updateMany: (...a: any[]) => declUpdateMany(...a),
     update: (...a: any[]) => declUpdate(...a)
