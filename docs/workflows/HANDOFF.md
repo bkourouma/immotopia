@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Avance de locataire prise deux fois par la campagne de facturation — `fix/verrou-avances-campagne` (2026-12-31)
+
+**Fait** — Reproduit sur PostgreSQL : la campagne lisait les règlements du locataire sans verrou, en tenant déjà son compte. (1) Interblocage avec une affectation simultanée. (2) Double usage d'une même avance avec l'encaissement d'un dépôt de garantie ; imputation d'un règlement en cours d'annulation (antérieur au grand livre) ; Brouillon réglé en ligne puis payé une seconde fois. Avec `allocatePaymentTx`, la double imputation ne se produit PAS : le compte sérialise les deux gestes ou PostgreSQL en annule un. Correctif : `lockTenantPaymentsTx` (`lib/finance/ledger-locks.ts`) verrouille les règlements encaissés en tête de transaction, la campagne n'impute que sur eux ; l'échéance en Brouillon se lit sous verrou. Cinq cas ajoutés à `integration/ledger-concurrence.test.ts`. Branche empilée sur `fix/verrou-solde-compte-tiers` (PR #315). Aucune migration.
+
+**Reste** — Pas de PR ouverte : assemblage après la #315 par la session superviseur. Données existantes non corrigées : requête de constat en lecture seule à joindre à la PR. Défaut voisin NON corrigé : `assertDepositMovementAllowedTx` (`rental-deposit-service.ts`) lit le disponible du paiement sans le verrouiller ; si la campagne ou une affectation passe d'abord, le dépôt peut reprendre le même argent (constaté à la lecture, non reproduit).
+
+**Pièges** — `FOR UPDATE` obligatoire sur les paiements : `FOR NO KEY UPDATE` ne ferait pas attendre un dépôt, qui ne tient le paiement que par sa clé étrangère. Un test qui simule Prisma et lance la campagne doit déclarer `$queryRaw`. Port 15439 partagé par plusieurs sessions : vérifier `show data_directory` avant d'écrire dans une base jetable.
+
 ## Solde d'un compte de tiers faux après deux mouvements simultanés — `fix/verrou-solde-compte-tiers` (2026-12-28)
 
 **Fait** — Anomalie reproduite sur PostgreSQL : `appendThirdPartyMovementTx` lisait puis réécrivait le solde sans verrou, le second mouvement effaçait le premier du solde. Le compte se verrouille maintenant dans la fonction elle-même. Nouveau `lib/finance/ledger-locks.ts` : un seul verrou pour le grand livre, les associés et les reversements (`FOR NO KEY UPDATE`), et l'ordre commun paiement → bail → échéances → compte du locataire → comptes d'associés. Révision, renouvellement, résiliation, encaissement automatique, suppression des échéances et du bail suivent cet ordre ; elles finissaient en interblocage face à un règlement en cours. Test `integration/ledger-concurrence.test.ts` (11 cas, joué par `npm run test:isolation`). Branche empilée sur `fix/ventilation-associes-hors-campagne` (PR #314). Aucune migration.

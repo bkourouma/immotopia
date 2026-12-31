@@ -8,10 +8,12 @@
  *   le second efface le premier du solde ;
  * - une révision, une résiliation ou une suppression d'échéances qui croise un
  *   règlement ou une émission l'attend, au lieu de finir en interblocage
- *   (ordre commun : voir `lib/finance/ledger-locks.ts`).
+ *   (ordre commun : voir `lib/finance/ledger-locks.ts`) ;
+ * - la campagne de facturation n'impute jamais une avance qu'un autre geste est
+ *   en train de prendre (affectation, dépôt de garantie, annulation).
  *
  * Les entrelacements sont FORCÉS (`pendantQue`), pas laissés au hasard : sans le
- * verrou, chaque test échoue à tous les coups.
+ * verrou, chaque test échoue à tous les coups (sauf mention contraire).
  *
  * Base : DÉDIÉE aux tests, via `DATABASE_URL_TEST` (env.example), comme
  * `stock-concurrence.test.ts` : absente, ou exécution hors du lanceur
@@ -22,8 +24,10 @@ import { randomUUID } from 'crypto';
 
 import { RentalInstallmentStatus } from '@prisma/client';
 import { prisma, type PrismaTransactionClient } from '../../src/utils/database';
+import { runRentBilling } from '../../src/lib/finance/billing-run';
 import { appendThirdPartyMovementTx, getOrCreateTenantAccountTx } from '../../src/lib/finance/ledger';
 import { repriceUnstartedInstallmentsTx, terminateLease } from '../../src/lib/lease-lifecycle/service';
+import { retirerAvanceDuDepotTx } from '../../src/services/rental-deposit-service';
 import { deleteAllInstallments, inscrireEcheanceFactureeTx } from '../../src/services/rental-installment-service';
 import { deleteLease } from '../../src/services/rental-lease-service';
 import { allocatePaymentTx, updatePaymentStatusTx } from '../../src/services/rental-payment-service';
@@ -400,6 +404,160 @@ maybeDescribe('Comptes de tiers — concurrence sur base réelle', () => {
       );
 
       expect(resultat).toEqual(L_UN_APRES_L_AUTRE);
+      await attendreComptesJustes([compteId, ...associes]);
+    });
+  });
+
+  describe('avances imputées par la campagne de facturation', () => {
+    const AVANCE = 60_000;
+    const periode = { periodYear: new Date().getUTCFullYear(), periodMonth: new Date().getUTCMonth() + 1 };
+    const echeanceDuMois = (bailId: string) => ({
+      tenant_id: tenant.id,
+      lease_id: bailId,
+      period_year: periode.periodYear,
+      period_month: periode.periodMonth
+    });
+
+    /** Un bail seul actif de l'agence : la campagne ne facture que lui. */
+    async function bailAFacturer() {
+      const bail = await nouveauBail();
+      await prisma.rentalLease.updateMany({
+        where: { tenant_id: tenant.id, id: { not: bail.bailId } },
+        data: { status: 'SUSPENDED' }
+      });
+      return bail;
+    }
+
+    /** Avance encaissée et portée au compte, comme à la saisie d'un règlement. */
+    async function avanceEncaissee(bailId: string, clientId: string, montant = AVANCE) {
+      const regle = await paiement(bailId, clientId, montant, 'PENDING');
+      await prisma.$transaction(tx => updatePaymentStatusTx(tx, tenant.id, regle.id, 'SUCCESS'));
+      return regle.id;
+    }
+
+    /** Une émission en échec est isolée dans `summary.failed` : la relever, un interblocage passerait inaperçu. */
+    async function campagne() {
+      const { summary } = await runRentBilling(tenant.id, periode, user.id);
+      if (summary?.failed?.length) throw new Error(JSON.stringify(summary.failed));
+    }
+
+    /** Ce qui a été pris sur un règlement : loyers et dépôt de garantie. */
+    async function pris(paymentId: string) {
+      const ou = { payment_id: paymentId, tenant_id: tenant.id };
+      const [affectations, depots] = await Promise.all([
+        prisma.rentalPaymentAllocation.findMany({ where: ou }),
+        prisma.rentalDepositMovement.findMany({ where: ou })
+      ]);
+      return [...affectations, ...depots].reduce((total, l) => total + Number(l.amount), 0);
+    }
+
+    const verrouPaiement = (tx: PrismaTransactionClient, id: string) =>
+      tx.$queryRaw`SELECT id FROM rental_payments WHERE id = ${id}::uuid AND tenant_id = ${tenant.id} FOR UPDATE`;
+
+    it('attend une affectation qui commence, sans interblocage ni double imputation', async () => {
+      const { bailId, clientId, compteId, associes } = await bailAFacturer();
+      const ancienne = await echeanceEmise(bailId, -1);
+      const avance = await avanceEncaissee(bailId, clientId);
+
+      // L'affectation tient le paiement, pas encore le compte.
+      const resultat = await pendantQue(
+        tx => verrouPaiement(tx, avance),
+        campagne,
+        tx => allocatePaymentTx(tx, tenant.id, avance, { installmentIds: [ancienne] }, user.id)
+      );
+
+      expect(resultat).toEqual(L_UN_APRES_L_AUTRE);
+      expect(await pris(avance)).toBe(AVANCE);
+      await attendreComptesJustes([compteId, ...associes]);
+    });
+
+    // Vrai aussi sans le verrou des règlements : l'affectation tient déjà le compte, la campagne l'y attend.
+    it('n’impute que le reliquat laissé par une affectation déjà écrite, non validée', async () => {
+      const { bailId, clientId, compteId, associes } = await bailAFacturer();
+      const ancienne = await echeanceEmise(bailId, -1);
+      const avance = await avanceEncaissee(bailId, clientId);
+
+      const resultat = await pendantQue(
+        tx =>
+          allocatePaymentTx(
+            tx,
+            tenant.id,
+            avance,
+            { installmentIds: [ancienne], amounts: { [ancienne]: 45_000 } },
+            user.id
+          ),
+        campagne
+      );
+
+      expect(resultat).toEqual(L_UN_APRES_L_AUTRE);
+      expect(await pris(avance)).toBe(AVANCE);
+      const duMois = await prisma.rentalInstallment.findFirstOrThrow({ where: echeanceDuMois(bailId) });
+      expect(Number(duMois.amount_paid)).toBe(15_000);
+      await attendreComptesJustes([compteId, ...associes]);
+    });
+
+    it('n’impute pas une avance en train de devenir un dépôt de garantie', async () => {
+      const { bailId, clientId, compteId, associes } = await bailAFacturer();
+      const avance = await avanceEncaissee(bailId, clientId);
+      const depot = await prisma.rentalSecurityDeposit.create({
+        data: { tenant_id: tenant.id, lease_id: bailId, currency: 'XOF', target_amount: AVANCE }
+      });
+
+      // Mêmes écritures, dans le même ordre, que l'encaissement d'un dépôt (`createDepositMovement`).
+      const resultat = await pendantQue(
+        tx =>
+          tx.rentalDepositMovement.create({
+            data: {
+              tenant_id: tenant.id,
+              deposit_id: depot.id,
+              type: 'COLLECT',
+              currency: 'XOF',
+              amount: AVANCE,
+              payment_id: avance
+            }
+          }),
+        campagne,
+        tx => retirerAvanceDuDepotTx(tx, tenant.id, avance)
+      );
+
+      expect(resultat).toEqual(L_UN_APRES_L_AUTRE);
+      expect(await pris(avance)).toBe(AVANCE);
+      await attendreComptesJustes([compteId, ...associes]);
+    });
+
+    it('n’impute pas un règlement en cours d’annulation', async () => {
+      const { bailId, clientId } = await bailAFacturer();
+      // Encaissé avant le grand livre : l'annuler n'écrit rien au compte, dont le verrou ne protège pas.
+      const ancien = await paiement(bailId, clientId, AVANCE);
+
+      const resultat = await pendantQue(tx => updatePaymentStatusTx(tx, tenant.id, ancien.id, 'CANCELED'), campagne);
+
+      expect(resultat).toEqual(L_UN_APRES_L_AUTRE);
+      expect(await pris(ancien.id)).toBe(0);
+      const duMois = await prisma.rentalInstallment.findFirstOrThrow({ where: echeanceDuMois(bailId) });
+      expect(Number(duMois.amount_paid)).toBe(0);
+    });
+
+    it('ne reprend pas une échéance en Brouillon qu’un paiement en ligne est en train de solder', async () => {
+      const { bailId, clientId, compteId, associes } = await bailAFacturer();
+      const brouillon = await prisma.rentalInstallment.create({
+        data: { ...echeanceDuMois(bailId), due_date: new Date(), status: 'DRAFT', currency: 'XOF', amount_rent: LOYER }
+      });
+      const avance = await avanceEncaissee(bailId, clientId);
+      const enLigne = await paiement(bailId, clientId, LOYER, 'PENDING');
+
+      const resultat = await pendantQue(
+        tx => updatePaymentStatusTx(tx, tenant.id, enLigne.id, 'SUCCESS'),
+        campagne,
+        tx => allocatePaymentTx(tx, tenant.id, enLigne.id, { installmentIds: [brouillon.id] }, user.id)
+      );
+
+      expect(resultat).toEqual(L_UN_APRES_L_AUTRE);
+      expect(await pris(avance)).toBe(0);
+      const soldee = await prisma.rentalInstallment.findFirstOrThrow({
+        where: { id: brouillon.id, tenant_id: tenant.id }
+      });
+      expect({ statut: soldee.status, regle: Number(soldee.amount_paid) }).toEqual({ statut: 'PAID', regle: LOYER });
       await attendreComptesJustes([compteId, ...associes]);
     });
   });

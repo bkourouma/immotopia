@@ -16,9 +16,10 @@
  * 4. le compte du locataire ;
  * 5. les comptes des associés, par identifiant.
  *
- * Exception connue : la campagne de facturation impute les avances
- * (`applyAdvancesTx`, `billing-run.ts`) en désignant des paiements alors qu'elle
- * tient déjà le compte du locataire.
+ * Écrire une affectation ou un dépôt de garantie verrouille aussi le paiement
+ * désigné (clé étrangère) : qui prend sur un paiement doit le verrouiller d'avance.
+ * Reste à faire : l'encaissement d'un dépôt (`assertDepositMovementAllowedTx`,
+ * `rental-deposit-service.ts`) lit encore le disponible du paiement sans verrou.
  *
  * Reprendre un verrou déjà tenu par la transaction est sans effet : un appelant
  * qui écrit sur plusieurs comptes les verrouille d'avance, dans cet ordre.
@@ -46,6 +47,27 @@ export async function lockThirdPartyAccountsTx(
     Array<{ id: string }>
   >`SELECT id FROM third_party_accounts WHERE id = ANY(${ids}::uuid[]) AND tenant_id = ${tenantId} ORDER BY id FOR NO KEY UPDATE`;
   return rows.length;
+}
+
+/**
+ * Verrouille les règlements encaissés d'un locataire, par ordre d'identifiant,
+ * avant d'en imputer le reliquat. Renvoie leurs identifiants : l'appelant n'impute
+ * QUE sur eux, et relit leur reliquat après ce verrou. Un règlement encaissé plus
+ * tard n'est pas tenu ; il reste une avance, disponible à l'échéance suivante.
+ *
+ * `FOR UPDATE`, comme `allocatePaymentTx`, et non `FOR NO KEY UPDATE` : il faut
+ * aussi attendre qui ne fait que désigner le paiement par une clé étrangère, tel
+ * l'encaissement d'un dépôt de garantie.
+ */
+export async function lockTenantPaymentsTx(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  tenantClientId: string
+): Promise<string[]> {
+  const rows = await tx.$queryRaw<
+    Array<{ id: string }>
+  >`SELECT id FROM rental_payments WHERE tenant_id = ${tenantId} AND renter_client_id = ${tenantClientId} AND status = 'SUCCESS' ORDER BY id FOR UPDATE`;
+  return rows.map(row => row.id);
 }
 
 /**
