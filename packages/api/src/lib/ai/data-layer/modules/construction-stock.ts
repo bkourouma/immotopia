@@ -183,7 +183,8 @@ const ALERT_KINDS = [
   { code: 'RECEIPT_UNVALUED', label: 'Réception sans prix connu' },
   { code: 'CASH_MATERIAL_PURCHASE', label: 'Achat de matériaux en espèces' },
   { code: 'COUNT_SELF_VALIDATED', label: 'Inventaire validé par son compteur' },
-  { code: 'FIELD_COUNT_CLOSED', label: 'Inventaire de chantier clos par WhatsApp' }
+  { code: 'FIELD_COUNT_CLOSED', label: 'Inventaire de chantier clos par WhatsApp' },
+  { code: 'FIELD_COUNT_CORRECTED', label: 'Comptage par photo corrigé au-delà du seuil' }
 ];
 const ALERT_SEVERITIES = [
   { code: 'INFO', label: 'Information' },
