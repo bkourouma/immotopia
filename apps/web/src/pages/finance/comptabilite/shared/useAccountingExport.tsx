@@ -4,6 +4,7 @@ import { DownloadOutlined } from '@ant-design/icons';
 import { downloadAccountingExport } from '../../../../services/accounting-exports-service';
 import type { AccountingExportParams, AccountingReport } from '../../../../services/accounting-exports-service';
 import { t } from '../../../../i18n/t';
+import { describeDownloadError } from '../../../../utils/download-error';
 
 export type ExportFormat = 'xlsx' | 'csv';
 
@@ -38,8 +39,8 @@ export function useAccountingExport(tenantId: string | undefined) {
         const { blob, filename } = await downloadAccountingExport(tenantId, report, format, params, fallbackName);
         telecharger(blob, filename);
       } catch (err: unknown) {
-        const detail = (err as { response?: { data?: { message?: string } } } | null)?.response?.data?.message;
-        message.error(detail || t('Le téléchargement a échoué.'));
+        // Le corps de l'erreur arrive en `Blob` : `describeDownloadError` sait le lire.
+        message.error(await describeDownloadError(err));
       } finally {
         setExportEnCours(null);
       }

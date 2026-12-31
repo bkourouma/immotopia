@@ -51,8 +51,11 @@ export type CopilotToolName =
   | 'list_renters'
   | 'list_co_owners'
   | 'list_users'
+  | 'find_records'
   | 'list_suppliers'
-  | 'list_general_meetings';
+  | 'list_general_meetings'
+  | 'describe_data'
+  | 'query_data';
 
 export type RentalAlertRule = { propertyId?: string; days: number } & (
   { kind: 'lease_expiry' | 'declaration_pending' } | { kind: 'overdue_rent'; minimumAmount: number; currency: string }
@@ -417,11 +420,19 @@ export type CopilotArtifact = { canRefresh?: boolean } & (
       kind: 'table';
       id: string;
       title: string;
-      columns: { key: string; label: string; linkKey?: string; type?: 'text' | 'number' | 'currency' | 'date' }[];
+      columns: {
+        key: string;
+        label: string;
+        linkKey?: string;
+        type?: 'text' | 'number' | 'currency' | 'date';
+        period?: 'month' | 'year';
+      }[];
       provenance?: ArtifactProvenance;
       rows: Record<string, ArtifactCell>[];
       totals?: Record<string, ArtifactCell>;
       truncated?: boolean;
+      /** Listes paginées : total exact de la collection et nombre de lignes avant cette page. */
+      page?: { total: number; offset: number };
     }
   | { kind: 'markdown'; id: string; title: string; content: string }
   | {
@@ -433,6 +444,9 @@ export type CopilotArtifact = { canRefresh?: boolean } & (
       xKey: string;
       /** Libellé de l'axe des abscisses, si le serveur en fournit un ; sinon la clé rendue lisible. */
       xLabel?: string;
+      /** Abscisses (ou séries) issues d'une troncature au mois ou à l'année. */
+      xPeriod?: 'month' | 'year';
+      groupPeriod?: 'month' | 'year';
       groupKey?: string;
       groupLabel?: string;
       scene?: ChartScene;
@@ -443,7 +457,8 @@ export type CopilotArtifact = { canRefresh?: boolean } & (
 );
 
 /** Limites de l'API ; le front les réapplique à l'affichage (défensif). */
-export const ARTIFACT_MAX_ROWS = 500;
+/** Lignes d'un tableau (`query_data` en rend jusqu'à 1 000). */
+export const ARTIFACT_MAX_ROWS = 1000;
 export const ARTIFACT_MAX_COLUMNS = 20;
 export const ARTIFACT_MAX_PIVOT_COLUMNS = 50;
 export const ARTIFACT_MAX_MARKDOWN_CHARS = 20000;

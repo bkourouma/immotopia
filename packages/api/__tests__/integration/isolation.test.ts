@@ -798,7 +798,9 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
           permissions,
           available.body.data.tools.filter(
             (name: string) =>
-              name !== 'list_datasets' && !calls.some(call => call.name === name) && !LISTING_TOOLS.includes(name)
+              !['list_datasets', 'describe_data', 'query_data'].includes(name) &&
+              !calls.some(call => call.name === name) &&
+              !LISTING_TOOLS.includes(name)
           )
         );
         const previous = await prisma.assistantConversation.create({
@@ -990,7 +992,8 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
         const calls = mockProviderRequests.slice(firstProviderRequest).map(({ messages }) => JSON.stringify(messages));
         for (const run of runs) {
           const history = calls.filter(call => call.includes(run.question));
-          expect(history).toHaveLength((run.deep ? deepLimit : standardLimit) + 1);
+          // Le budget dépassé déclenche un dernier appel sans outil ; le script redemande un outil, donc MAX_ROUNDS reste attendu.
+          expect(history).toHaveLength((run.deep ? deepLimit : standardLimit) + 2);
           expect(history.at(-1)).toContain(run.propertyId);
           const other = participants.find(participant => participant.tenantId !== run.tenantId)!;
           expect(history.at(-1)).not.toContain(other.propertyId);
@@ -2535,6 +2538,8 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
                 'sale_commitments',
                 'rental_due_comparison',
                 'rental_monthly_review',
+                'describe_data',
+                'query_data',
                 ...LISTING_TOOLS
               ].includes(name)
           )
@@ -2629,6 +2634,12 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
           IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'immotopia_assistant_reader') THEN
             CREATE ROLE immotopia_assistant_reader LOGIN NOINHERIT PASSWORD 'assistant-reader-fixture';
           END IF;
+        END $$
+      `;
+      // Comme scripts/provision-assistant-reader.sql : sans ce retrait, la lecture reste fermée.
+      await prisma.$executeRaw`
+        DO $$ BEGIN
+          EXECUTE format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
         END $$
       `;
       await prisma.$executeRaw`GRANT USAGE ON SCHEMA assistant_read TO immotopia_assistant_reader`;

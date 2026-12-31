@@ -194,7 +194,9 @@ describe('vocabulaire du contrôle du stock (spec §4)', () => {
   // anti-fraude d'un courrier de changement de coordonnées) : leur vocabulaire
   // (« vol », « vandalisme »...) est légitime et hors du module stock.
   // On teste la clé française, pas la valeur.
+  // « Vol » : nature d'un sinistre d'assurance dans les vues de l'assistant, comme à l'écran des assurances.
   const DOCUMENT_GENERATOR_ALLOWED_KEYS = new Set([
+    'Vol',
     'Ajouter un avertissement contre la fraude (confirmer par téléphone)',
     'Informe un locataire ou un propriétaire d\u2019un changement de coordonnées, de compte de paiement ou de gestionnaire, avec la date d\u2019effet, une période de transition et un avertissement contre la fraude.',
     'Vandalisme, effraction, vol',

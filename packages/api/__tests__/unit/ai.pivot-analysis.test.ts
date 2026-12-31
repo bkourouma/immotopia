@@ -129,3 +129,41 @@ it('répète toutes les dimensions sur les pages et conserve le total numérique
   expect(sheet.getCell('C6').value).toBe(6);
   expect(sheet.getCell('D6').value).toBeNull();
 });
+
+it('refuse de sommer ou de moyenner une colonne qui ne le supporte pas', async () => {
+  const marked = (totals: 'AVERAGE_ONLY' | 'NEVER'): AnalysisTable => ({
+    ...source,
+    columns: source.columns.map(column => (column.key === 'amount' ? { ...column, totals } : column))
+  });
+  const pivot = (dataset: AnalysisTable, operation: string) =>
+    run({ rows: ['currency'], columns: [], values: [{ key: 'amount', operation }] }, dataset);
+  const refusal = { error: 'NOT_ADDITIVE', message: expect.stringContaining('« Montant »') };
+  expect((await pivot(marked('NEVER'), 'sum')).modelResult).toEqual(refusal);
+  expect((await pivot(marked('NEVER'), 'average')).modelResult).toEqual(refusal);
+  expect((await pivot(marked('AVERAGE_ONLY'), 'sum')).modelResult).toEqual(refusal);
+  const average = tableFrom(await pivot(marked('AVERAGE_ONLY'), 'average'));
+  expect(average.columns.at(-1)?.totals).toBe('AVERAGE_ONLY');
+  for (const operation of ['min', 'max', 'count']) tableFrom(await pivot(marked('NEVER'), operation));
+  expect(tableFrom(await pivot(source, 'average')).columns.at(-1)?.totals).toBe('AVERAGE_ONLY');
+  expect(tableFrom(await pivot(source, 'sum')).columns.at(-1)?.totals).toBeUndefined();
+});
+
+it('n’additionne une colonne « within » que si la colonne citée est constante ou en axe', async () => {
+  const marked: AnalysisTable = {
+    ...source,
+    columns: source.columns.map(column =>
+      column.key === 'amount' ? { ...column, totals: 'NEVER' as const, within: ['zone'] } : column
+    )
+  };
+  const filters = [{ key: 'currency', op: 'in', value: ['XOF'] }];
+  const values = [{ key: 'amount', operation: 'sum' }];
+  const mixed = await run({ rows: ['period'], columns: [], filters, values }, marked);
+  expect(mixed.modelResult).toMatchObject({ error: 'NOT_ADDITIVE' });
+  // En lignes : chaque somme reste dans sa zone, et la ligne « Total » ne les mélange pas.
+  const byZone = tableFrom(await run({ rows: ['zone'], columns: [], filters, values }, marked));
+  expect(byZone.columns.at(-1)).toMatchObject({ totals: 'NEVER', within: ['zone'] });
+  expect(byZone.totals).toMatchObject({ pivot_0: null });
+  // En colonnes : chaque colonne du croisement a son total.
+  const across = tableFrom(await run({ rows: ['period'], columns: ['zone'], filters, values }, marked));
+  expect(Object.values(across.totals ?? {})).toContain(16);
+});

@@ -23,35 +23,25 @@ jest.mock('../../src/lib/accounting-exports/sync-scheduler', () => ({
 }));
 
 const getJournalPage = jest.fn();
-jest.mock(
-  '../../src/lib/accounting-exports/queries/journal',
-  () => ({
-    getJournalPage: (...a: any[]) => getJournalPage(...a),
-    journalPageTable: () => ({ sheet: 'Journal', headers: ['A'], rows: [['x']], money: [] })
-  }),
-  { virtual: true }
-);
+jest.mock('../../src/lib/accounting-exports/queries/journal', () => ({
+  getJournalPage: (...a: any[]) => getJournalPage(...a),
+  journalPageTable: () => ({ sheet: 'Journal', headers: ['A'], rows: [['x']], money: [] })
+}));
 
 const listAccounts = jest.fn();
 const getLedgerSummary = jest.fn();
 const getAccountLedger = jest.fn();
-jest.mock(
-  '../../src/lib/accounting-exports/queries/ledger',
-  () => ({
-    listAccounts: (...a: any[]) => listAccounts(...a),
-    getLedgerSummary: (...a: any[]) => getLedgerSummary(...a),
-    getAccountLedger: (...a: any[]) => getAccountLedger(...a),
-    accountLedgerTable: () => ({ sheet: 'Compte', headers: ['A'], rows: [['x']], money: [] })
-  }),
-  { virtual: true }
-);
+jest.mock('../../src/lib/accounting-exports/queries/ledger', () => ({
+  listAccounts: (...a: any[]) => listAccounts(...a),
+  getLedgerSummary: (...a: any[]) => getLedgerSummary(...a),
+  getAccountLedger: (...a: any[]) => getAccountLedger(...a),
+  accountLedgerTable: () => ({ sheet: 'Compte', headers: ['A'], rows: [['x']], money: [] })
+}));
 
 const getTrialBalanceData = jest.fn();
-jest.mock(
-  '../../src/lib/accounting-exports/queries/balance',
-  () => ({ getTrialBalanceData: (...a: any[]) => getTrialBalanceData(...a) }),
-  { virtual: true }
-);
+jest.mock('../../src/lib/accounting-exports/queries/balance', () => ({
+  getTrialBalanceData: (...a: any[]) => getTrialBalanceData(...a)
+}));
 
 const getMandantOwnersPage = jest.fn();
 const getMandantOwnerLedger = jest.fn();

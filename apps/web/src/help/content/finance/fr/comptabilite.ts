@@ -153,7 +153,8 @@ const entries: HelpEntry[] = [
     consequences: [
       "L'export reprend la période et les filtres de l'écran, sur toutes les pages. Un seul format se télécharge à la fois.",
       "Si le téléchargement échoue, le message « Le téléchargement a échoué. » s'affiche : relancez l'export.",
-      'Actualiser les écritures ne supprime ni ne modifie rien : le calcul peut être relancé sans risque.'
+      'Actualiser les écritures ne supprime ni ne modifie rien : le calcul peut être relancé sans risque.',
+      "Si la mise à jour des écritures échoue, aucun fichier n'est produit : attendez une minute, puis relancez l'export ou actualisez les écritures."
     ],
     faq: [
       {
