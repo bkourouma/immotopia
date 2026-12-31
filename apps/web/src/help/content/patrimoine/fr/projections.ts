@@ -37,7 +37,7 @@ const entries: HelpEntry[] = [
     consequences: [
       "Ce sont des hypothèses indicatives, pas une prévision. Un bandeau le rappelle en haut de l'écran.",
       'Vos revenus ne sont pas pris en compte : les mensualités de vos dettes sont supposées payées par vos revenus, donc la valeur nette augmente du capital remboursé.',
-      'Seuls les actifs au statut « Actif » qui ont une valeur et les dettes au statut « Actif » entrent dans le calcul. Un actif sans valeur est signalé et laissé de côté.',
+      'Seuls les actifs au statut « Actif » qui ont une valeur et les dettes au statut « Actif » ou « Défaillant » entrent dans le calcul. Un actif sans valeur est signalé et laissé de côté.',
       'Les simulations ne modifient ni vos actifs, ni vos dettes. Seuls les scénarios que vous enregistrez sont conservés.'
     ],
     faq: [
@@ -255,7 +255,7 @@ const entries: HelpEntry[] = [
         "Vente d'un actif : actifs au statut « Actif », valorisés, hors « Comptes et mobile money ». Sans prix de vente, c'est la valeur projetée de l'actif cette année-là ; les frais en pourcentage sont retirés. L'argent va dans la trésorerie simulée. Une dette liée à l'actif n'est pas soldée par la vente.",
         "Achat d'un actif : classe, nom, prix, année, croissance facultative. Le prix sort de la trésorerie ; l'actif vaut son prix, puis croît.",
         'Nouvel emprunt : montant, taux annuel, durée en années (1 à 30). Le montant entre dans la trésorerie, la dette est remboursée par mensualités constantes.',
-        'Remboursement anticipé : une dette « Actif », un montant qui ne dépasse pas le capital restant dû projeté à cette année-là. Il sort de la trésorerie.',
+        'Remboursement anticipé : une dette « Actif » ou « Défaillant », un montant qui ne dépasse pas le capital restant dû projeté à cette année-là. Il sort de la trésorerie.',
         "Épargne mensuelle : montant par mois, de l'année de départ à l'année de fin (par défaut, l'horizon). Chaque année ajoute 12 versements à la trésorerie, sans intérêt l'année du versement.",
         "Au plus 50 opérations. Dans une même année, la croissance et les échéances passent d'abord, puis l'épargne, puis les autres opérations dans l'ordre de la liste."
       ]

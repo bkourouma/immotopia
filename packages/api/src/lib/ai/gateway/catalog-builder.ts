@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { requireTenantAccess } from '../../../middleware/tenant-middleware';
+import { CATALOG_DESCRIPTIONS } from './catalog-descriptions';
+import type { QueryParam } from './descriptions/types';
 import { isDestructive, isSensitivePath } from './path-rules';
 import type { DiscoveredRoute } from './route-walker';
 
@@ -30,6 +32,8 @@ export interface CatalogEntry {
   /** Premier segment après `:tenantId` (« finance », « rental », « crm »…) ; `agence` pour la racine. */
   module: string;
   summary: string;
+  /** Paramètres de requête lus par la route (lectures décrites seulement). */
+  query?: Array<Omit<QueryParam, 'zod'>>;
   /** Permissions TOUTES exigées par la chaîne (lues sur les gardes qui les exposent), sinon null. */
   permissions: string[] | null;
   /** Groupes « au moins une de » exigés par la chaîne, sinon null. */
@@ -122,6 +126,17 @@ export const COMMUNICATION_PERMISSION_FLOOR: ReadonlyMap<string, readonly string
   ['email-notifications', ['COMMUNICATION_VIEW']]
 ]);
 
+/** Résumé français et paramètres de requête d'une LECTURE décrite ; les écritures gardent le résumé déduit. */
+function describe(id: string, path: string, handler: unknown): Pick<CatalogEntry, 'summary' | 'query'> {
+  const description = id.startsWith('GET ') ? CATALOG_DESCRIPTIONS[id] : undefined;
+  if (!description) return { summary: summaryOf(path, handler) };
+  if (description.query.length === 0) return { summary: description.summary };
+  return {
+    summary: description.summary,
+    query: description.query.map(({ name, type, values }) => (values ? { name, type, values } : { name, type }))
+  };
+}
+
 function permissionsOf(route: DiscoveredRoute): Pick<CatalogEntry, 'permissions' | 'anyOfPermissions'> {
   const all = new Set<string>(COMMUNICATION_PERMISSION_FLOOR.get(moduleOf(route.path)) ?? []);
   const anyOf: string[][] = [];
@@ -171,7 +186,7 @@ export function buildCatalog(routes: DiscoveredRoute[]): BuiltCatalog {
       path: route.path,
       pathParams: pathParamsOf(route.path),
       module: moduleOf(route.path),
-      summary: summaryOf(route.path, handler),
+      ...describe(id, route.path, handler),
       ...permissions,
       sensitive: isSensitivePath(route.path)
     });

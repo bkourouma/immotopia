@@ -110,11 +110,15 @@ export const datasetCatalog = {
     granularities: ['month']
   },
   maintenance_overview: maintenance,
-  syndicate_maintenance: { ...maintenance, title: 'Suivi des tickets de maintenance' },
+  syndicate_maintenance: {
+    ...maintenance,
+    title: 'Suivi des tickets de maintenance',
+    dimensions: { syndicate: 'Copropriété', ...maintenance.dimensions }
+  },
   syndicate_charges: {
     title: 'Appels de charges',
     grain: 'Un lot et une devise pour les échéances de la période.',
-    dimensions: { lot: 'Lot', currency: 'Devise' },
+    dimensions: { syndicate: 'Copropriété', lot: 'Lot', currency: 'Devise' },
     measures: {
       count: ['Nombre d’appels', 'count', 'Appels dont la date d’échéance est dans la période.'],
       called: ['Montant appelé', 'currency', 'Montants appelés pour le lot.'],
@@ -129,6 +133,7 @@ export const datasetCatalog = {
     title: 'Écarts budgétaires de copropriété',
     grain: 'Un poste budgétaire par budget et devise.',
     dimensions: {
+      syndicate: 'Copropriété',
       budget: 'Budget',
       status: 'Statut',
       category: 'Catégorie',

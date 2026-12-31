@@ -6,7 +6,7 @@ import { AppError, ForbiddenError } from '../../middleware/error-middleware';
 import type {
   AnalysisQuery,
   AnalysisTable,
-  BaseAnalysisQuery,
+  SourceAnalysisQuery,
   CopilotArtifact,
   CopilotToolContext,
   CopilotToolDefinition
@@ -28,6 +28,7 @@ import { reservedPropertiesTool } from './tools/reserved-properties';
 import { saleCommitmentsTool } from './tools/sale-commitments';
 import { rentalReceiptsSqlTool, rentalInstallmentsSqlTool } from './tools/rental-sql';
 import { rentalDueComparisonTool } from './tools/rental-monthly-review';
+import { queryDataTool } from './tools/query-data';
 
 const querySchema = z.discriminatedUnion('tool', [
   z.object({ tool: z.literal('rental_arrears'), month: z.string().regex(monthPattern) }).strict(),
@@ -55,10 +56,11 @@ const querySchema = z.discriminatedUnion('tool', [
   reservedPropertiesTool.inputSchema.extend({ tool: z.literal('reserved_sale_properties') }),
   saleCommitmentsTool.inputSchema.extend({ tool: z.literal('sale_commitments') }),
   rentalReceiptsSqlTool.inputSchema.extend({ tool: z.literal('rental_receipts_sql') }),
-  rentalInstallmentsSqlTool.inputSchema.extend({ tool: z.literal('rental_installments_sql') })
+  rentalInstallmentsSqlTool.inputSchema.extend({ tool: z.literal('rental_installments_sql') }),
+  queryDataTool.inputSchema.extend({ tool: z.literal('query_data') })
 ]);
 
-const analysisTools: Record<BaseAnalysisQuery['tool'], CopilotToolDefinition> = {
+const analysisTools: Record<SourceAnalysisQuery['tool'], CopilotToolDefinition> = {
   rental_arrears: rentalArrearsTool,
   rental_receipts: rentalReceiptsTool,
   rental_due_comparison: rentalDueComparisonTool,
@@ -80,7 +82,8 @@ const analysisTools: Record<BaseAnalysisQuery['tool'], CopilotToolDefinition> = 
   reserved_sale_properties: reservedPropertiesTool,
   sale_commitments: saleCommitmentsTool,
   rental_receipts_sql: rentalReceiptsSqlTool,
-  rental_installments_sql: rentalInstallmentsSqlTool
+  rental_installments_sql: rentalInstallmentsSqlTool,
+  query_data: queryDataTool
 };
 
 export function canReplayArtifact(artifact: CopilotArtifact): boolean {
@@ -116,15 +119,20 @@ export async function replayArtifact(
     permissions: scope.permissions,
     requestId: randomUUID(),
     signal: AbortSignal.timeout(30_000),
-    seenLeaseIds: new Set()
+    seenLeaseIds: new Set(),
+    // Un rejeu = une seule attente de synchronisation, quel que soit le nombre de blocs.
+    ownerSyncShare: {}
   };
   const calculations = new Map<string, Promise<AnalysisTable>>();
 
   const unavailable = () => new AppError(t('Cette analyse ne peut pas être recalculée.'), 422);
   const canRead = (query: AnalysisQuery) =>
     allowed.has(query.tool) && (query.tool !== 'pivot_analysis' || allowed.has(query.source.tool));
-  function read(query: BaseAnalysisQuery): Promise<AnalysisTable> {
-    const { tool, ...input } = querySchema.parse(query);
+  function read(query: SourceAnalysisQuery): Promise<AnalysisTable> {
+    // Partage : le titre et l'explication rédigés dans le fil de l'expéditeur ne sont pas repris.
+    const { tool, ...input } = querySchema.parse(
+      shared && query.tool === 'query_data' ? { ...query, title: t('Données partagées'), explanation: '' } : query
+    );
     if (!allowed.has(tool)) throw new ForbiddenError();
     const key = JSON.stringify([tool, input]);
     const existing = calculations.get(key);

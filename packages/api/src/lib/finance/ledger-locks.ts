@@ -79,3 +79,20 @@ export async function lockLeaseAndInstallmentsTx(
   await tx.$queryRaw`SELECT id FROM rental_leases WHERE id = ${leaseId}::uuid AND tenant_id = ${tenantId} FOR NO KEY UPDATE`;
   await tx.$queryRaw`SELECT id FROM rental_installments WHERE lease_id = ${leaseId}::uuid AND tenant_id = ${tenantId} ORDER BY id FOR UPDATE`;
 }
+
+/**
+ * Verrouille un bail à supprimer, après ses échéances et avant tout compte.
+ *
+ * `FOR UPDATE` attend aussi les écritures qui ne font que désigner le bail, donc
+ * un paiement en cours d'enregistrement : il devient visible, et la suppression
+ * peut se refuser. Pris plus tard, par le `DELETE`, ce verrou s'interbloquerait
+ * avec ce paiement, qui attend alors le compte du locataire.
+ */
+export async function lockLeaseForDeletionTx(
+  tx: PrismaTransactionClient,
+  tenantId: string,
+  leaseId: string
+): Promise<void> {
+  await lockLeaseAndInstallmentsTx(tx, tenantId, leaseId);
+  await tx.$queryRaw`SELECT id FROM rental_leases WHERE id = ${leaseId}::uuid AND tenant_id = ${tenantId} FOR UPDATE`;
+}

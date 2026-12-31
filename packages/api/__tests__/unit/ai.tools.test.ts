@@ -121,6 +121,7 @@ describe('registre', () => {
     expect(ALL_TOOLS.map(t => t.name).sort()).toEqual(
       [
         'call_read',
+        'find_records',
         'list_capabilities',
         'list_lease_documents',
         'list_property_documents',
@@ -168,6 +169,8 @@ describe('registre', () => {
         'reserved_sale_properties',
         'sale_commitments',
         'propose_follow_up',
+        'describe_data',
+        'query_data',
         'prepare_budget_alert',
         'prepare_lease_expiry_alert',
         'prepare_declaration_alert',
@@ -208,6 +211,7 @@ describe('registre', () => {
     ['maintenance_log', 'PROPERTIES_VIEW'],
     ['reserved_sale_properties', 'PROPERTIES_VIEW'],
     ['sale_commitments', 'CRM_DEALS_VIEW'],
+    ['find_records', 'PROPERTIES_VIEW'],
     ['list_capabilities', 'PROPERTIES_VIEW'],
     ['call_read', 'PROPERTIES_VIEW'],
     ['plan_write', 'PROPERTIES_VIEW']
@@ -239,6 +243,8 @@ describe('registre', () => {
       'call_read',
       'chart_analysis',
       'compose_report',
+      'describe_data',
+      'find_records',
       'list_capabilities',
       'list_property_documents',
       'maintenance_log',
@@ -246,6 +252,7 @@ describe('registre', () => {
       'plan_write',
       'property_portfolio',
       'propose_follow_up',
+      'query_data',
       'reserved_sale_properties',
       'search_properties',
       'show_artifact',
@@ -260,6 +267,8 @@ describe('registre', () => {
       'call_read',
       'chart_analysis',
       'compose_report',
+      'describe_data',
+      'find_records',
       'list_capabilities',
       'list_contacts',
       'list_owners',
@@ -272,6 +281,7 @@ describe('registre', () => {
       'plan_write',
       'property_portfolio',
       'propose_follow_up',
+      'query_data',
       'search_properties',
       'show_artifact',
       'show_indicators'
@@ -281,7 +291,9 @@ describe('registre', () => {
 
   it('expose des spécifications neutres avec additionalProperties:false', () => {
     const specs = toLlmToolSpecs(toolsForUser(new Set(ALL_PERMS)));
-    expect(specs).toHaveLength(ALL_TOOLS.length);
+    // Les deux anciens outils SQL ne sont plus proposés au modèle quand query_data l'est.
+    expect(specs).toHaveLength(ALL_TOOLS.length - 2);
+    expect(specs.map(spec => spec.name)).not.toContain('rental_receipts_sql');
     for (const spec of specs) expect(spec.inputSchema.additionalProperties).toBe(false);
   });
 
@@ -389,7 +401,7 @@ describe('search_properties', () => {
     expect(mockListProperties).toHaveBeenCalledWith(
       TENANT,
       USER,
-      expect.objectContaining({ city: 'Cocody', page: 1, limit: 10 })
+      expect.objectContaining({ city: 'Cocody', page: 1, limit: 100 })
     );
   });
 
@@ -431,7 +443,10 @@ describe('search_properties', () => {
     mockListProperties.mockResolvedValue({ properties: rows, total: 10 });
     const result = await tool('search_properties').execute({}, ctx());
     expect(Buffer.byteLength(JSON.stringify(result.modelResult))).toBeLessThanOrEqual(MAX_MODEL_RESULT_BYTES);
-    expect(result.modelResult.truncated).toBe(true);
+    // Rien après la page : seul l'échantillon lu par le modèle est réduit, et il le dit.
+    expect(result.modelResult).toMatchObject({ truncated: false, displayed: 10 });
+    expect(result.modelResult.count).toBeLessThan(10);
+    expect(result.modelResult.note).toEqual(expect.any(String));
   });
 });
 
@@ -483,7 +498,7 @@ describe('search_leases', () => {
     });
     const result = await tool('search_leases').execute({ leaseNumber: '', renterName: '', limit: 2 }, ctx());
     expect(mockListLeases).toHaveBeenCalledWith(TENANT, expect.objectContaining({ search: '' }), { page: 1, limit: 2 });
-    expect(result.modelResult).toMatchObject({ total: 5, count: 2, offset: 0, truncated: true, nextOffset: null });
+    expect(result.modelResult).toMatchObject({ total: 5, count: 2, offset: 0, truncated: true, nextPage: 2 });
   });
 
   it('total exact et truncated=false quand toute la liste tient dans la page', async () => {

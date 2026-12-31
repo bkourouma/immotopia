@@ -62,8 +62,9 @@ export interface AdminInvoice {
 
 export interface TenantActivity {
   memberships: { total: number; active: number; disabled: number };
-  modules: { enabled: number; modules: Array<{ key: string; enabledAt: string }> };
-  subscription: {
+  /** `modules` et `subscription` sont absents si l'appelant n'a pas le droit de les lire. */
+  modules?: { enabled: number; modules: Array<{ key: string; enabledAt: string }> };
+  subscription?: {
     /** `null` pour une agence créée avec des packs (planKey déprécié, BUG-2026-09-28-002). */
     plan: SubscriptionPlanKey | null;
     status: SubscriptionStatus;

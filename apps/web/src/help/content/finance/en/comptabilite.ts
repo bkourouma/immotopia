@@ -157,7 +157,8 @@ const entries: HelpEntry[] = [
     consequences: [
       'The export uses the period and filters of the screen, over all pages. Only one format downloads at a time.',
       'If the download fails, the message “The download failed.” is shown: start the export again.',
-      'Refreshing the entries deletes and changes nothing: the calculation can safely be restarted.'
+      'Refreshing the entries deletes and changes nothing: the calculation can safely be restarted.',
+      'If updating the entries fails, no file is produced: wait a minute, then start the export again or refresh the entries.'
     ],
     faq: [
       {

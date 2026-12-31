@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { t } from '../../i18n';
 import { BadRequestError } from '../../middleware/error-middleware';
 import { prisma } from '../../utils/database';
+import { neutralizeFormula } from '../formula-guard';
 import { usageModes, usageProviders } from './provider-usage';
 
 export const usageReportQuery = z
@@ -136,8 +137,7 @@ export function assistantUsageCsv(report: Awaited<ReturnType<typeof assistantUsa
   ]);
   const csvCell = (value: string | number | null) => {
     if (typeof value === 'number') return String(value);
-    const field = value ?? '';
-    const safe = /^[\s\uFEFF]*[=+\-@]/u.test(field) ? "'" + field : field;
+    const safe = neutralizeFormula(value ?? '');
     return '"' + safe.replace(/"/g, '""') + '"';
   };
   return '\uFEFF' + [header, ...rows].map(row => row.map(csvCell).join(';')).join('\r\n');

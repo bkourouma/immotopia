@@ -16,6 +16,7 @@ jest.mock('../../src/utils/database', () => ({ prisma: mockPrisma }));
 
 import { PDFDocument, PDFPage } from 'pdf-lib';
 import { runWithLanguage } from '../../src/i18n';
+import * as pdfArabic from '../../src/lib/documents/pdf-arabic';
 import { buildPatrimoinePdf } from '../../src/lib/patrimoine/export/pdf';
 import type { ExportProperty, PatrimoineExportData } from '../../src/lib/patrimoine/export/data';
 
@@ -269,5 +270,48 @@ describe('buildPatrimoinePdf — texte dessiné (BUG-2026-09-30-034)', () => {
     expect(texts).toContain('5 400 000,00 XOF');
     expect(texts).toContain('PROP-20260930-8BD8-0009 — Villa Riviera Palmeraie (PRO)');
     expect(texts.filter(t => t.endsWith('...'))).toEqual([]);
+  });
+
+  const [activeLoan] = buildProperty().loans;
+  const defaultedLoan = { ...activeLoan, lender: 'Banque Défaut', status: 'DEFAULTED' };
+  const closedLoan = { ...activeLoan, lender: 'Banque Close', status: 'CLOSED' };
+  const propertyExport = (loans: ExportProperty['loans']) =>
+    buildData({ scope: 'PROPERTY', overview: null, properties: [buildProperty({ loans })] });
+
+  it('liste un prêt en défaut avec son statut, au lieu de « Aucun » (spec 023 FR-005)', async () => {
+    const texts = await drawnTexts(propertyExport([defaultedLoan]));
+    expect(texts).toContain('Banque Défaut — 32 000 000,00 XOF (Défaillant)');
+    expect(texts).toContain('Emprunts en cours :');
+    expect(texts.some(t => t.startsWith('Emprunts') && t.endsWith('Aucun'))).toBe(false);
+  });
+
+  it('liste ensemble les prêts actifs et en défaut, sans les prêts clôturés', async () => {
+    const texts = await drawnTexts(propertyExport([activeLoan, defaultedLoan, closedLoan]));
+    expect(texts).toContain('Banque Atlantique — 32 000 000,00 XOF (Actif)');
+    expect(texts).toContain('Banque Défaut — 32 000 000,00 XOF (Défaillant)');
+    expect(texts.some(t => t.includes('Banque Close'))).toBe(false);
+  });
+
+  it('écrit « Aucun » quand tous les prêts sont clôturés', async () => {
+    const texts = await drawnTexts(propertyExport([closedLoan]));
+    expect(texts).toContain('Emprunts en cours : Aucun');
+  });
+
+  it('traduit la rubrique et le statut en anglais', async () => {
+    const texts = await runWithLanguage('en', () => drawnTexts(propertyExport([defaultedLoan])));
+    expect(texts).toContain('Outstanding loans :');
+    expect(texts).toContain('Banque Défaut — 32 000 000,00 XOF (In default)');
+  });
+
+  it('liste un prêt en défaut avec son statut dans le PDF arabe', async () => {
+    const spy = jest.spyOn(pdfArabic, 'drawArabicText');
+    try {
+      await runWithLanguage('ar', () => buildPatrimoinePdf(TENANT_ID, propertyExport([defaultedLoan])));
+      const texts = spy.mock.calls.map(([, , value]) => value);
+      expect(texts).toContain('القروض القائمة :');
+      expect(texts).toContain('Banque Défaut — متعثّر');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

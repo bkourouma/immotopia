@@ -1164,12 +1164,21 @@ describe('MeetingLiveConsole : discussion de la visio', () => {
   });
 
   it("le gestionnaire écrit pendant la séance ; le texte est conservé si l'envoi échoue", async () => {
-    api.getMeetingDiscussion.mockResolvedValue(discussionView());
+    // L'API garde l'état : la relecture périodique ne doit pas effacer le message envoyé.
+    const messages = [chatMessage()];
+    api.getMeetingDiscussion.mockImplementation(async () => discussionView({ messages: [...messages] }));
     api.postMeetingDiscussionMessage
       .mockRejectedValueOnce({ response: { data: { error: "L'assemblée n'est pas en cours" } } })
-      .mockResolvedValueOnce(
-        chatMessage({ id: 'd9', authorKind: 'MANAGER', authorName: 'Syndic Dupont', body: 'Le vote va souvrir' })
-      );
+      .mockImplementationOnce(async () => {
+        const sent = chatMessage({
+          id: 'd9',
+          authorKind: 'MANAGER',
+          authorName: 'Syndic Dupont',
+          body: 'Le vote va souvrir'
+        });
+        messages.push(sent);
+        return sent;
+      });
     mount();
     const input = (await screen.findByLabelText('Votre message')) as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: 'Le vote va souvrir' } });

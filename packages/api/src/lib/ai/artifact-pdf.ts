@@ -6,6 +6,7 @@ import { embedChineseUnicodeFonts, embedUnicodeFamily, embedUnicodeFonts, TextFa
 import { chartExportData } from './artifact-chart-data';
 import { chartHeight, drawArtifactChart, drawChartScene } from './artifact-chart-pdf';
 import type { ArtifactCell, ArtifactProvenance, CopilotArtifact } from './contracts';
+import { calendarLabel } from './calendar-label';
 
 const margin = 42;
 const pageSize: [number, number] = [842, 595];
@@ -14,6 +15,9 @@ const ink = rgb(0.1, 0.15, 0.22);
 const blue = rgb(0.13, 0.25, 0.41);
 const pale = rgb(0.94, 0.96, 0.98);
 const lineHeight = 13;
+const maxPages = 100;
+// Pages gardées après un tableau pour les mentions, les notes et la provenance.
+const trailingPages = 3;
 
 function formatExportDate(date: Date): string {
   if (!Number.isFinite(date.getTime())) return '—';
@@ -41,6 +45,10 @@ export function artifactExportContextLines(context: ArtifactExportContext): stri
     ...(recipient ? [`${t('Exporté pour')} — ${recipient}`] : [])
   ];
 }
+
+/** Annoncé quand un PDF ou un PowerPoint ne peut pas contenir toutes les lignes. */
+export const exportLimitedMessage =
+  'Export limité aux {{shown}} premières lignes sur {{total}}. L’export Excel contient toutes les lignes.';
 
 type ExportSection =
   | { kind: 'text'; text: string }
@@ -92,7 +100,7 @@ export function artifactExportSections(artifact: CopilotArtifact): ExportSection
           ...(artifact.dimensionColumns ? { dimensionColumns: artifact.dimensionColumns } : {}),
           ...(artifact.totals ? { hasTotals: true } : {}),
           rows: (artifact.totals ? [...artifact.rows, artifact.totals] : artifact.rows).map(row =>
-            artifact.columns.map(column => row[column.key] ?? null)
+            artifact.columns.map(column => calendarLabel(row[column.key] ?? null, column.period))
           ),
           provenance: artifact.provenance
         }
@@ -107,8 +115,8 @@ export function artifactExportSections(artifact: CopilotArtifact): ExportSection
             ...artifact.series.map(series => series.label)
           ],
           rows: artifact.data.map(row => [
-            row[artifact.xKey] ?? null,
-            ...(artifact.groupKey ? [row[artifact.groupKey] ?? null] : []),
+            calendarLabel(row[artifact.xKey] ?? null, artifact.xPeriod),
+            ...(artifact.groupKey ? [calendarLabel(row[artifact.groupKey] ?? null, artifact.groupPeriod)] : []),
             ...artifact.series.map(series => row[series.key] ?? null)
           ]),
           ...(artifact.notices?.length ? { notes: artifact.notices } : {}),
@@ -194,7 +202,8 @@ export async function buildArtifactPdf(
       '万亿千兆',
       t('Les données sont présentées en barres pour faciliter leur lecture.'),
       t('Aucune valeur numérique à tracer.'),
-      t('Résultat tronqué : seules les premières lignes sont affichées.')
+      t('Résultat tronqué : seules les premières lignes sont affichées.'),
+      t(exportLimitedMessage)
     );
     const characters = [...new Set([...text, ...systemText.join('')].filter(char => chineseCharacter.test(char)))].join(
       ''
@@ -223,7 +232,8 @@ export async function buildArtifactPdf(
 
   function reserve(height: number) {
     if (y - height >= margin) return false;
-    if (pdf.getPageCount() >= 100) throw new AppError(t('Ce résultat est trop volumineux pour un export PDF.'), 413);
+    if (pdf.getPageCount() >= maxPages)
+      throw new AppError(t('Ce résultat est trop volumineux pour un export PDF.'), 413);
     page = pdf.addPage(pageSize);
     y = pageSize[1] - margin;
     return true;
@@ -246,15 +256,77 @@ export async function buildArtifactPdf(
     }
   }
 
-  function grid({ headers, rows, dimensionColumns, hasTotals }: Extract<ExportSection, { kind: 'grid' }>) {
-    for (const columns of artifactColumnGroups(headers.length, dimensionColumns)) {
+  /**
+   * Dessine un tableau. S'il dépasse la part de pages disponible, seules les
+   * premières lignes sont dessinées (la ligne des totaux reste) et leur nombre
+   * est renvoyé, pour l'annoncer dans le document.
+   */
+  function grid(
+    { headers, rows, dimensionColumns, hasTotals }: Extract<ExportSection, { kind: 'grid' }>,
+    remainingGrids: number
+  ): { shown: number; total: number } {
+    const total = hasTotals && rows.length ? rows.length - 1 : rows.length;
+    const groups = artifactColumnGroups(headers.length, dimensionColumns).map(columns => {
       const cellWidth = width / columns.length;
       const wrap = (values: ArtifactCell[], face: TextFace) =>
         columns.map(index => wrapArabicText(face, String(values[index] ?? '—'), 9, cellWidth - 12));
       const header = wrap(headers, bold).map(lines =>
         lines.length > 4 ? [...lines.slice(0, 3), withPdfEllipsis(bold, lines[3], 9, cellWidth - 12)] : lines
       );
-      const height = (cells: string[][]) => Math.max(...cells.map(cell => cell.length)) * lineHeight + 8;
+      const cache: string[][][] = [];
+      const cells = (index: number) =>
+        (cache[index] ??= wrap(rows[index], hasTotals && index === total ? bold : regular));
+      return { cellWidth, header, cells };
+    });
+    const lineCount = (cells: string[][]) => Math.max(...cells.map(cell => cell.length));
+    const height = (cells: string[][]) => lineCount(cells) * lineHeight + 8;
+
+    /** Nombre de pages du document si le tableau s'arrêtait après `count` lignes. */
+    function pagesFor(count: number, limit: number): number {
+      let pages = pdf.getPageCount();
+      let top = y;
+      const fits = (needed: number) => {
+        if (top - needed >= margin) return false;
+        pages += 1;
+        top = pageSize[1] - margin;
+        return true;
+      };
+      for (const { header, cells } of groups) {
+        const headerHeight = height(header);
+        fits(headerHeight + lineHeight + 8);
+        top -= headerHeight;
+        for (let index = 0; index < count + (rows.length - total); index++) {
+          let remaining = lineCount(cells(index < count ? index : total));
+          while (remaining > 0) {
+            if (fits(lineHeight + 8)) top -= headerHeight;
+            const taken = Math.min(remaining, Math.max(1, Math.floor((top - margin - 8) / lineHeight)));
+            top -= taken * lineHeight + 8;
+            remaining -= taken;
+          }
+          if (pages > limit) return pages;
+        }
+        top -= 14;
+      }
+      return pages;
+    }
+
+    const used = pdf.getPageCount();
+    const limit = used + Math.floor((maxPages - trailingPages - used) / remainingGrids);
+    let shown = total;
+    if (pagesFor(total, limit) > limit) {
+      let low = 0;
+      let high = total - 1;
+      while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        if (pagesFor(middle, limit) > limit) high = middle - 1;
+        else low = middle;
+      }
+      shown = low;
+    }
+
+    const indexes = Array.from({ length: shown }, (_, index) => index);
+    if (rows.length > total) indexes.push(total);
+    for (const { cellWidth, header, cells } of groups) {
       function draw(cells: string[][], face: TextFace, background: boolean) {
         const rowHeight = height(cells);
         if (background) page.drawRectangle({ x: margin, y: y - rowHeight, width, height: rowHeight, color: pale });
@@ -267,11 +339,10 @@ export async function buildArtifactPdf(
       }
       reserve(height(header) + lineHeight + 8);
       draw(header, bold, true);
-      for (const [index, values] of rows.entries()) {
-        const total = !!hasTotals && index === rows.length - 1;
-        const face = total ? bold : regular;
-        const cells = wrap(values, face);
-        let row = cells;
+      for (const index of indexes) {
+        const isTotal = !!hasTotals && index === total;
+        const face = isTotal ? bold : regular;
+        let row = cells(index);
         // Conserver les cellules longues en continuant sur la page suivante.
         while (row.some(lines => lines.length)) {
           if (reserve(lineHeight + 8)) draw(header, bold, true);
@@ -279,13 +350,14 @@ export async function buildArtifactPdf(
           draw(
             row.map(lines => lines.slice(0, available)),
             face,
-            total
+            isTotal
           );
           row = row.map(lines => lines.slice(available));
         }
       }
       y -= 14;
     }
+    return { shown, total };
   }
 
   paragraph(artifact.title, bold, 21);
@@ -306,6 +378,7 @@ export async function buildArtifactPdf(
       y -= chartHeight;
     } else paragraph(t('Aucune valeur numérique à tracer.'), regular, 10);
   }
+  let remainingGrids = sections.filter(section => section.kind === 'grid').length;
   for (const section of sections) {
     if (section.kind === 'text') {
       for (const line of section.text.split(/\r?\n/)) {
@@ -318,7 +391,8 @@ export async function buildArtifactPdf(
       }
     } else {
       if (section.title) paragraph(section.title, bold, 13);
-      grid(section);
+      const { shown, total } = grid(section, remainingGrids--);
+      if (shown < total) paragraph(t(exportLimitedMessage, { shown, total }), bold, 9);
       if (section.truncated) paragraph(t('Résultat tronqué : seules les premières lignes sont affichées.'), bold, 9);
       for (const note of section.notes ?? []) paragraph(note, bold, 9);
       if (section.provenance)

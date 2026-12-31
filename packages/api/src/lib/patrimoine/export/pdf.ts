@@ -9,6 +9,7 @@ import {
 } from '../../documents/pdf-arabic';
 import { money } from '../../finance/statement-pdf';
 import { currentLanguage, t, type Language } from '../../../i18n';
+import { OUTSTANDING_LOAN_STATUSES } from '../assets';
 import { determineExportCurrency, type ExportProperty, type PatrimoineExportData } from './data';
 import { documentStateLabel, documentTypeLabel, loanStatusLabel, workProgramStatusLabel } from './labels';
 
@@ -253,12 +254,15 @@ function drawPropertyBlock(w: Writer, property: ExportProperty) {
       : '-'
   );
 
-  const activeLoans = property.loans.filter(loan => loan.status === 'ACTIVE');
-  if (activeLoans.length === 0) {
-    line(w, `${t('Emprunts actifs', undefined, w.language)} : ${t('Aucun', undefined, w.language)}`);
+  // Une dette en défaut reste due (spec 023 FR-005) : elle figure ici avec son statut.
+  const outstandingLoans = property.loans.filter(loan =>
+    OUTSTANDING_LOAN_STATUSES.some(outstanding => outstanding === loan.status)
+  );
+  if (outstandingLoans.length === 0) {
+    line(w, `${t('Emprunts en cours', undefined, w.language)} : ${t('Aucun', undefined, w.language)}`);
   } else {
-    line(w, `${t('Emprunts actifs', undefined, w.language)} :`);
-    for (const loan of activeLoans) {
+    line(w, `${t('Emprunts en cours', undefined, w.language)} :`);
+    for (const loan of outstandingLoans) {
       if (w.arabic)
         labeledValue(
           w,
