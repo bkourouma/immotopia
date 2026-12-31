@@ -2058,6 +2058,7 @@
   "Achat de matériaux en espèces": "现金购买材料",
   "Inventaire validé par son compteur": "由盘点人自行确认的盘点",
   "Inventaire de chantier clos par WhatsApp": "通过 WhatsApp 结束的工地盘点",
+  "Comptage par photo corrigé au-delà du seuil": "照片清点的修正超过阈值",
   "Traitée": "已处理",
   "Seuil": "阈值",
   "Seuils d’alerte du stock": "库存预警阈值",
