@@ -19,11 +19,34 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 ## Même argent pris deux fois : un seul ordre de verrous pour les paiements — `fix/verrou-avances-campagne` (2026-12-31)
 
-**Fait** — Reproduit sur PostgreSQL, rouge puis vert : la campagne de facturation, l'encaissement d'un dépôt de garantie et l'annulation d'un règlement lisaient un montant ou un état qu'une autre transaction était en train de changer (même avance pour un loyer et un dépôt, règlement annulé imputé, Brouillon réglé deux fois, dépôt restitué sans encaissement, mouvement de dépôt emporté par la suppression du bail) ou finissaient en interblocage. Ordre commun, en tête de `lib/finance/ledger-locks.ts` : paiement → dépôt → bail → échéances → compte du locataire → comptes d'associés. L'approbation d'une déclaration et le constat d'un prélèvement prennent le bail et ses échéances AVANT de créer le paiement. Délais portés à 30 s (`LEDGER_TRANSACTION_OPTIONS`). Avec `allocatePaymentTx` face à la campagne, la double imputation ne s'est PAS reproduite : attente ou interblocage. 26 cas dans `integration/ledger-concurrence.test.ts`. Suite de la PR #315, fusionnée. Aucune migration.
+**Fait** — Reproduit sur PostgreSQL, rouge puis vert : la campagne de facturation, l'encaissement d'un dépôt de garantie et l'annulation d'un règlement lisaient un montant ou un état qu'une autre transaction était en train de changer (même avance pour un loyer et un dépôt, règlement annulé imputé, Brouillon réglé deux fois, dépôt restitué sans encaissement, mouvement de dépôt emporté par la suppression du bail) ou finissaient en interblocage. Ordre commun, en tête de `lib/finance/ledger-locks.ts` : paiement → dépôt → bail → échéances → compte du locataire → comptes d'associés. L'approbation d'une déclaration et le constat d'un prélèvement prennent le bail et ses échéances AVANT de créer le paiement. Délais portés à 30 s (`LEDGER_TRANSACTION_OPTIONS`). Avec `allocatePaymentTx` face à la campagne, la double imputation ne s'est PAS reproduite : attente ou interblocage. 26 cas dans `integration/ledger-concurrence.test.ts`. Suite des PR #315 et #321, fusionnées ; contient aussi le test `isolation-assistant-registry` rendu déterministe (`4b58285c3`). Aucune migration.
 
 **Reste** — PR #322 (`ed463838e`) à fusionner par la session superviseur, rien n'est déployé. Données existantes non corrigées : requête de constat en lecture seule dans la PR. Vus à la lecture, non traités : le rejet tardif d'un prélèvement (`direct-debit/returns/lines.ts`) prend le compte avant l'échéance quand le règlement n'a pas été affecté ; une déclaration déposée pendant la suppression du bail peut finir en interblocage (rien d'écrit à tort) ; `installmentId` d'un mouvement de dépôt n'est contrôlé que sur l'agence, pas sur le bail.
 
 **Pièges** — `FOR UPDATE` obligatoire sur les paiements et les dépôts : `FOR NO KEY UPDATE` n'attend pas qui ne les désigne que par une clé étrangère. Le dépôt se prend avant le bail (`updateLease` le fait déjà) : l'inverse crée un cycle. Un test qui simule Prisma et lance la campagne doit déclarer `$queryRaw`. Ports de base jetable partagés entre sessions (15439, 15447) : port libre au hasard, utilisateur propre, `show data_directory` avant d'écrire.
+
+## Solde d'un compte de lot faux après deux mouvements simultanés — `fix/verrou-solde-compte-lot` (2026-12-31)
+
+**Fait** — Anomalie reproduite sur PostgreSQL : une pénalité, une remise, un ajustement ou un rapprochement qui croise un autre mouvement du même lot effaçait l'un des deux du solde (`owner_accounts.balance`). Deux règlements, ou un règlement et un appel, étaient déjà protégés par le verrou du lot (`lockLotTx`). Le compte se verrouille maintenant dans `appendOwnerAccountTransactionTx` (`lockLotAccountTx`, `lib/finance/ledger-locks.ts`). Test `integration/owner-account-concurrence.test.ts` (10 cas, joué par `npm run test:isolation`). Aucune migration.
+
+**Reste** — PR #321 fusionnée le 31/12. Rien n'est déployé. Soldes déjà faux : non corrigés, requête de constat à mettre dans la PR (ci-dessous). Défauts voisins lus, non reproduits : (1) interblocage possible entre un appel sur plusieurs lots dont l'avance émet une quittance (il tient le compteur `syndic_receipt_sequences`, puis demande le lot suivant ou les fonds) et un règlement simultané ; (2) `deleteSyndicateLotByTenant` peut effacer en cascade un ajustement au crédit validé pendant la suppression du lot.
+
+```sql
+SELECT s.tenant_id, s.name AS copropriete, l.lot_number AS lot, a.id AS compte,
+       a.balance AS solde_affiche, COALESCE(m.somme, 0) AS somme_mouvements,
+       a.balance - COALESCE(m.somme, 0) AS ecart, COALESCE(m.nombre, 0) AS mouvements
+FROM owner_accounts a
+JOIN syndicates s ON s.id = a.syndicate_id
+JOIN syndicate_lots l ON l.id = a.lot_id
+LEFT JOIN (
+  SELECT account_id, SUM(COALESCE(debit, 0) - COALESCE(credit, 0)) AS somme, COUNT(*) AS nombre
+  FROM owner_account_transactions GROUP BY account_id
+) m ON m.account_id = a.id
+WHERE a.balance <> COALESCE(m.somme, 0)
+ORDER BY s.tenant_id, s.name, ABS(a.balance - COALESCE(m.somme, 0)) DESC;
+```
+
+**Pièges** — L'`upsert` de `ensureOwnerAccountForLotTx` (`update: {}`) ne verrouille PAS la ligne d'un compte existant. Un test qui simule Prisma et écrit au compte d'un lot doit déclarer `$queryRaw` ; `createFakePrisma` rend `[]` pour toute requête brute autre que le compteur de quittances. PostgreSQL qui refuse de démarrer avec « error code 1455 » : mémoire virtuelle du poste épuisée.
 
 ## Prêts en défaut : suppression d'un bien et dossier PDF — `fix/prets-en-defaut-suppression-dossier` (2026-12-31)
 
@@ -79,7 +102,7 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Fait** — Anomalie reproduite sur PostgreSQL : `appendThirdPartyMovementTx` lisait puis réécrivait le solde sans verrou, le second mouvement effaçait le premier du solde. Le compte se verrouille maintenant dans la fonction elle-même. Nouveau `lib/finance/ledger-locks.ts` : un seul verrou pour le grand livre, les associés et les reversements (`FOR NO KEY UPDATE`), et l'ordre commun paiement → bail → échéances → compte du locataire → comptes d'associés. Révision, renouvellement, résiliation, encaissement automatique, suppression des échéances et du bail suivent cet ordre ; elles finissaient en interblocage face à un règlement en cours. Les suppressions des échéances et du bail revérifient sous verrou qu'aucun règlement n'est arrivé pendant l'attente (31/12) : sans cela l'affectation partait en cascade et le paiement redevenait affectable. Test `integration/ledger-concurrence.test.ts` (14 cas, joué par `npm run test:isolation`). Aucune migration.
 
-**Reste** — PR #315 fusionnée le 31/12, rien n'est déployé. Soldes déjà faux : non corrigés, requête de constat en lecture seule dans la PR. Raccord avec la #310 fait à la fusion de `main` : `contrePasserEcheancesDuBailTx` verrouille bail, échéances et compte du locataire, sans jamais ouvrir de compte (donc pas `verrouillerCompteDuBailTx`, qui le crée). Défauts voisins non traités : `appendOwnerAccountTransactionTx` (copropriété) lit aussi le solde sans verrou. Avances de la campagne et interblocages de `deleteLease` : traités par la PR #322. `deleteLease` annule les demandes de signature avant sa transaction : un refus sous verrou les laisse annulées.
+**Reste** — PR #315 fusionnée le 31/12, rien n'est déployé. Soldes déjà faux : non corrigés, requête de constat en lecture seule dans la PR. Raccord avec la #310 fait à la fusion de `main` : `contrePasserEcheancesDuBailTx` verrouille bail, échéances et compte du locataire, sans jamais ouvrir de compte (donc pas `verrouillerCompteDuBailTx`, qui le crée). `appendOwnerAccountTransactionTx` (copropriété) : traité par la PR #321. Avances de la campagne et interblocages de `deleteLease` : traités par la PR #322. `deleteLease` annule les demandes de signature avant sa transaction : un refus sous verrou les laisse annulées.
 
 **Pièges** — Un test qui simule Prisma et écrit au grand livre doit déclarer `$queryRaw`. Pas de `FOR UPDATE` sur un compte de tiers : il bloquerait les lignes de journal qui le désignent (clé étrangère). `npx` coupe une ligne de commande trop longue sous Windows et Jest ne joue alors rien : appeler `node node_modules/jest/bin/jest.js`. `accounting-exports-controller.test.ts` peut échouer en passe groupée et réussir seule : effet d'ordre antérieur, vérifié sur le code d'origine.
 

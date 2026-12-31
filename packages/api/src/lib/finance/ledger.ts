@@ -12,7 +12,7 @@
  */
 
 import type { PrismaTransactionClient } from '../../utils/database';
-import { lockThirdPartyAccountsTx } from './ledger-locks';
+import { lockLotAccountTx, lockThirdPartyAccountsTx } from './ledger-locks';
 import { roundMoney } from './money';
 import { syncDirectRenterMovementEntryTx } from './rental-direct-ledger';
 
@@ -69,6 +69,10 @@ export function computeBalanceAfterMovement(
  * - renvoie `null` si le compte est introuvable (recharge par id, pas
  *   reutilise depuis l'appelant, au cas ou il aurait disparu entre-temps) ;
  * - un montant nul laisse `debit`/`credit` a `undefined` plutot qu'a 0.
+ *
+ * Le compte se verrouille avant la lecture du solde (`ledger-locks.ts`), pour
+ * tous les appelants : sans cela, deux mouvements simultanes partaient du meme
+ * solde et le second effacait le premier.
  */
 export async function appendOwnerAccountTransactionTx(
   tx: OwnerAccountTxClient,
@@ -86,6 +90,8 @@ export async function appendOwnerAccountTransactionTx(
   if (!supportsOwnerAccount(tx)) {
     return null;
   }
+
+  await lockLotAccountTx(tx, params.accountId);
 
   const account = await tx.ownerAccount.findUnique({
     where: { id: params.accountId },

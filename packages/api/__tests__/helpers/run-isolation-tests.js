@@ -79,7 +79,10 @@ const groups = [
     name: 'concurrence du stock',
     files: ['stock-concurrence.test.ts', 'stock-cloture-concurrence.test.ts', 'stock-alertes-concurrence.test.ts']
   },
-  { name: 'concurrence du grand livre des comptes de tiers', files: ['ledger-concurrence.test.ts'] },
+  {
+    name: 'concurrence du grand livre (comptes de tiers, comptes de lots)',
+    files: ['ledger-concurrence.test.ts', 'owner-account-concurrence.test.ts']
+  },
   {
     name: 'inventaire WhatsApp',
     files: ['stock-whatsapp-inventaire.test.ts', 'stock-whatsapp-quota-concurrence.test.ts']

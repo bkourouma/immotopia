@@ -75,6 +75,23 @@ export async function lockTenantPaymentsTx(
 }
 
 /**
+ * Verrouille un compte de lot (copropriété) jusqu'à la fin de la transaction.
+ * `appendOwnerAccountTransactionTx` (`ledger.ts`) le fait avant de lire le solde :
+ * les pénalités, les remises, les ajustements au crédit et le rapprochement ne
+ * prennent pas le verrou consultatif du lot (`lockLotTx`, `syndics/charge-allocation.ts`)
+ * qui sérialise les règlements, les appels de charges et les ajustements au débit.
+ *
+ * **Ordre en copropriété** : le lot (`lockLotTx`), le verrou du rapprochement
+ * (`owner-account-ledger:`), le compte du lot, puis les fonds (`lockFundsTx`). Ne
+ * jamais demander un lot en tenant son compte. Qui écrit sur plusieurs lots les
+ * parcourt par identifiant (`compareLotIdsForLocking`) ; s'il crédite des fonds
+ * entre deux lots, il les verrouille tous d'avance (validation d'une déclaration).
+ */
+export async function lockLotAccountTx(tx: PrismaTransactionClient, accountId: string): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM owner_accounts WHERE id = ${accountId}::uuid FOR NO KEY UPDATE`;
+}
+
+/**
  * Verrouille un bail puis toutes ses échéances, avant de les lire pour les
  * recalculer, les annuler, les supprimer ou les régler. Même verrou et même ordre
  * sur les échéances que l'affectation d'un règlement (`allocatePaymentTx`) : un
