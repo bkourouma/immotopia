@@ -593,7 +593,6 @@ export interface RentalPaymentDeclaration {
   payment_method: RentalPaymentMethod;
   mobile_operator?: string | null;
   reference?: string | null;
-  proof_file_url?: string | null;
   status: PaymentDeclarationStatus;
   reviewed_by?: string | null;
   reviewed_at?: string | null;

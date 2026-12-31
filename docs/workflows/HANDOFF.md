@@ -17,11 +17,21 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Déclarations de paiement : preuve et fiches retirées — `fix/declarations-paiement-exces-donnees` (2026-12-30)
+
+**Fait** — PR #319, à la suite de #317. `GET .../rental/payment-declarations` et `/:declarationId` (`RENTAL_PAYMENTS_VIEW`) lisent un `select` explicite (`lib/rental/declared-payment/declaration-read-select.ts`) : plus de `proof_file_url`, plus de bail ni de `TenantClient` entiers. L'écran affiche le bouton de preuve sur `view.hasProof`. Vaut pour tous les rôles.
+
+**Reste** — relecture et fusion de #319 ; #319 non déployée ; écran non rejoué dans un navigateur.
+
+**Déploiement** — Le staging sert `e61b2b289` (PR #308 à #314 et #317) depuis le 30/12 à 16:02 UTC, exécution GitHub 52785247197, demandée par Baba : ni migration ni variable nouvelle. Contrôlé par la session qui l'a lancé : `/health` et `/` en 200, chunk d'entrée changé ; aucun écran connecté rejoué. Production non touchée.
+
+**Pièges** — Une nouvelle colonne de `RentalPaymentDeclaration` n'apparaît plus d'elle-même dans ces réponses : l'ajouter au `select` si un écran en a besoin.
+
 ## Plateforme et paiements : blocs selon les droits — `fix/plateforme-paiement-exces-donnees` (2026-12-29)
 
 **Fait** — `PLATFORM_TENANTS_VIEW` n'ouvre plus que l'identité d'une agence : `GET /api/admin/tenants`, `/:tenantId/stats` et `/:tenantId/activity` ne rendent modules et abonnement qu'avec `PLATFORM_MODULES_VIEW` et `PLATFORM_SUBSCRIPTIONS_VIEW` (bloc absent sinon ; filtres `plan`, `nearLimit`, `module` refusés en 403) ; `/:tenantId/subscription` ne rend les factures qu'avec `PLATFORM_INVOICES_VIEW`. Règle commune dans `services/platform-block-access.ts`, super-admin inchangé. Liste et fiche des paiements de loyer : `PAYMENT_READ_SELECT` (`lib/rental/payment-read-select.ts`), sans fiche locataire, notes du bail ni charge brute du prestataire, pour tous.
 
-**Reste** — fusion de la PR #317 ; rien déployé ; écrans non rejoués dans un navigateur. Préexistant, relevé par la revue de sécurité, non corrigé : les déclarations de paiement (`rental-payment-declaration-service.ts`, liste et détail) rendent `proof_file_url`, et le détail le bail et les `TenantClient` entiers ; `?plan=` et `?module=` de la liste des agences acceptent une chaîne libre et une erreur Prisma peut ressortir en 400 ; `/api/admin/statistics` rend des totaux d'abonnements avec `PLATFORM_TENANTS_VIEW` ; générateur de documents, décision produit (section suivante).
+**Reste** — #317 fusionnée dans `main` le 30/12 (`e61b2b289`), en staging depuis le même jour ; écrans non rejoués dans un navigateur. Préexistant, relevé par la revue de sécurité, non corrigé : `?plan=` et `?module=` de la liste des agences acceptent une chaîne libre et une erreur Prisma peut ressortir en 400 ; `/api/admin/statistics` rend des totaux d'abonnements avec `PLATFORM_TENANTS_VIEW` ; générateur de documents, décision produit (section suivante).
 
 **Pièges** — Preuve « rouge » en remettant l'ancien code sur le disque : committer avant, car un arrêt de l'application laisse l'ancien code en place.
 
