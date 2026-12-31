@@ -21,15 +21,25 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 
 **Fait** — L'assistant répond d'abord, annonce ce qu'il coupe et répond aux questions libres par `describe_data`, `query_data` et `find_records` : registre `packages/api/src/lib/ai/data-layer/` (239 vues du schéma `assistant_read`, 83 modèles exclus avec motif), moteur `data-layer/query/` (SQL du modèle analysé puis reconstruit à paramètres liés), règle des totaux (`README.md` du registre), écran super-admin « Qualité de l'assistant », banc d'évaluation de 192 questions, textes en cinq langues, aide et classeur. Une seule migration : `20261228120000_assistant_read_data_layer`.
 
-**Reste** — Fusion par l'utilisateur ; hypothèses H1 à H13 à confirmer (liste dans la PR) ; évaluation avec un vrai modèle, qui coûte de l'argent et n'a PAS été lancée. Les tableaux des outils anciens (arriérés, soldes) ne portent pas encore la nature de leurs colonnes.
+**Reste** — Fusion de la PR #316 autorisée par Baba le 31/12 dès CI verte ; hypothèses H1 à H13 à confirmer (liste dans la PR) ; évaluation avec un vrai modèle, qui coûte de l'argent et n'a PAS été lancée. Les tableaux des outils anciens (arriérés, soldes) ne portent pas encore la nature de leurs colonnes.
 
 **Pièges** — Au déploiement, jouer `packages/api/scripts/provision-assistant-reader.sql` EN ADMINISTRATEUR juste après les migrations, et de nouveau après toute restauration : sinon les outils SQL répondent 503. Un `AI_MAX_TOOL_ROUNDS=12` posé à la main annule la nouvelle valeur (20). Un nouveau modèle Prisma doit être décrit ou exclu dans le registre, et ses libellés traduits en cinq langues (tests bloquants). Un libellé français à double sens (« Pièces », « Sortie ») prend la traduction de l'autre écran : choisir un texte distinct. Le rôle `immotopia_assistant_reader` est commun à toutes les bases d'un serveur PostgreSQL : jouer les suites d'isolation l'une après l'autre. Le JS critique du web n'a plus qu'environ 270 octets de marge.
+
+## Déclarations de paiement : preuve et fiches retirées — `fix/declarations-paiement-exces-donnees` (2026-12-30)
+
+**Fait** — PR #319, à la suite de #317. `GET .../rental/payment-declarations` et `/:declarationId` (`RENTAL_PAYMENTS_VIEW`) lisent un `select` explicite (`lib/rental/declared-payment/declaration-read-select.ts`) : plus de `proof_file_url`, plus de bail ni de `TenantClient` entiers. L'écran affiche le bouton de preuve sur `view.hasProof`. Vaut pour tous les rôles.
+
+**Reste** — PR #319 fusionnée le 31/12 (`f9fbe74fa`) ; écran non rejoué dans un navigateur.
+
+**Déploiement** — Le staging sert `e61b2b289` (PR #308 à #314 et #317) depuis le 30/12 à 16:02 UTC, exécution GitHub 52785247197, demandée par Baba : ni migration ni variable nouvelle. Contrôlé par la session qui l'a lancé : `/health` et `/` en 200, chunk d'entrée changé ; aucun écran connecté rejoué. Production non touchée.
+
+**Pièges** — Une nouvelle colonne de `RentalPaymentDeclaration` n'apparaît plus d'elle-même dans ces réponses : l'ajouter au `select` si un écran en a besoin.
 
 ## Plateforme et paiements : blocs selon les droits — `fix/plateforme-paiement-exces-donnees` (2026-12-29)
 
 **Fait** — `PLATFORM_TENANTS_VIEW` n'ouvre plus que l'identité d'une agence : `GET /api/admin/tenants`, `/:tenantId/stats` et `/:tenantId/activity` ne rendent modules et abonnement qu'avec `PLATFORM_MODULES_VIEW` et `PLATFORM_SUBSCRIPTIONS_VIEW` (bloc absent sinon ; filtres `plan`, `nearLimit`, `module` refusés en 403) ; `/:tenantId/subscription` ne rend les factures qu'avec `PLATFORM_INVOICES_VIEW`. Règle commune dans `services/platform-block-access.ts`, super-admin inchangé. Liste et fiche des paiements de loyer : `PAYMENT_READ_SELECT` (`lib/rental/payment-read-select.ts`), sans fiche locataire, notes du bail ni charge brute du prestataire, pour tous.
 
-**Reste** — PR #317 fusionnée le 30/12 ; rien déployé ; écrans non rejoués dans un navigateur. Préexistant, relevé par la revue de sécurité, non corrigé : les déclarations de paiement (`rental-payment-declaration-service.ts`, liste et détail) rendent `proof_file_url`, et le détail le bail et les `TenantClient` entiers ; `?plan=` et `?module=` de la liste des agences acceptent une chaîne libre et une erreur Prisma peut ressortir en 400 ; `/api/admin/statistics` rend des totaux d'abonnements avec `PLATFORM_TENANTS_VIEW` ; générateur de documents, décision produit (section suivante).
+**Reste** — #317 fusionnée dans `main` le 30/12 (`e61b2b289`), en staging depuis le même jour ; écrans non rejoués dans un navigateur. Préexistant, relevé par la revue de sécurité, non corrigé : `?plan=` et `?module=` de la liste des agences acceptent une chaîne libre et une erreur Prisma peut ressortir en 400 ; `/api/admin/statistics` rend des totaux d'abonnements avec `PLATFORM_TENANTS_VIEW` ; générateur de documents, décision produit (section suivante).
 
 **Pièges** — Preuve « rouge » en remettant l'ancien code sur le disque : committer avant, car un arrêt de l'application laisse l'ancien code en place.
 

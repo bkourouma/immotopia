@@ -110,7 +110,7 @@ describe('PaymentDeclarationsList — preuve de paiement', () => {
           amount: 150000,
           payment_method: 'MOBILE_MONEY',
           status: 'PENDING',
-          proof_file_url: '/uploads/portal/payments/agence-1/preuve.jpg',
+          view: { id: 'decl-1', hasProof: true },
           lease: { lease_number: 'BAIL-1', property: { title: 'Villa Cocody' } },
           declarer: { user: { fullName: 'Awa Konan' } }
         }

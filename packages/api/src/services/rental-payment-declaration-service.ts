@@ -18,6 +18,10 @@ import { logAuditEvent } from './audit-service';
 import { AuditActionKey } from '../types/audit-types';
 import { loadDeclarationDtos } from '../lib/rental/declared-payment/declaration-dto';
 import {
+  DECLARATION_DETAIL_SELECT,
+  DECLARATION_LIST_SELECT
+} from '../lib/rental/declared-payment/declaration-read-select';
+import {
   RENTAL_MAX_DECLARATION_AMOUNT,
   type RentalDeclarationRejectReason
 } from '../lib/rental/declared-payment/types';
@@ -857,50 +861,7 @@ export async function getPaymentDeclarations(
     const [declarations, total] = await Promise.all([
       prisma.rentalPaymentDeclaration.findMany({
         where,
-        include: {
-          lease: {
-            select: {
-              id: true,
-              lease_number: true,
-              property: {
-                select: {
-                  id: true,
-                  // Le titre d'abord : c'est lui que les autres ecrans du
-                  // module affichent, l'adresse n'est qu'un repli.
-                  title: true,
-                  address: true,
-                  internalReference: true
-                }
-              }
-            }
-          },
-          installment: {
-            select: {
-              id: true,
-              period_year: true,
-              period_month: true,
-              due_date: true
-            }
-          },
-          declarer: {
-            select: {
-              id: true,
-              user: {
-                select: {
-                  fullName: true,
-                  email: true
-                }
-              }
-            }
-          },
-          reviewer: {
-            select: {
-              id: true,
-              fullName: true,
-              email: true
-            }
-          }
-        },
+        select: DECLARATION_LIST_SELECT,
         // Les plus anciennes en attente d'abord ; sinon les plus récentes.
         orderBy: {
           created_at: where.status === PaymentDeclarationStatus.PENDING ? 'asc' : 'desc'
@@ -952,64 +913,7 @@ export async function getPaymentDeclarationById(tenantId: string, declarationId:
         id: declarationId,
         tenant_id: tenantId
       },
-      include: {
-        lease: {
-          include: {
-            property: {
-              select: {
-                id: true,
-                address: true
-              }
-            },
-            primaryRenter: {
-              include: {
-                user: {
-                  select: {
-                    fullName: true,
-                    email: true
-                  }
-                }
-              }
-            }
-          }
-        },
-        installment: {
-          select: {
-            id: true,
-            period_year: true,
-            period_month: true,
-            due_date: true,
-            amount_rent: true,
-            amount_service: true,
-            amount_other_fees: true,
-            penalty_amount: true,
-            amount_paid: true,
-            status: true
-          }
-        },
-        declarer: {
-          include: {
-            user: {
-              select: {
-                // `User` ne porte pas de telephone : il vit sur `CrmContact`
-                // (`phone_primary`) et sur `TenantClient`. Le selectionner ici
-                // faisait lever Prisma a l'execution, et la valeur n'etait lue
-                // nulle part. Une des 103 erreurs de type preexistantes, qui
-                // etait aussi une panne en attente.
-                fullName: true,
-                email: true
-              }
-            }
-          }
-        },
-        reviewer: {
-          select: {
-            id: true,
-            fullName: true,
-            email: true
-          }
-        }
-      }
+      select: DECLARATION_DETAIL_SELECT
     });
 
     if (!declaration) {

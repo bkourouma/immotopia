@@ -376,7 +376,7 @@ export const PaymentDeclarationsList: React.FC<PaymentDeclarationsListProps> = (
           <Button type="link" size="small" onClick={() => setDrawerId(record.view?.id ?? record.id)}>
             {t('Détail')}
           </Button>
-          {record.proof_file_url && (
+          {record.view?.hasProof && (
             <Button
               type="text"
               icon={<FileImageOutlined />}
