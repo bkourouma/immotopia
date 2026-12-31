@@ -8,11 +8,12 @@ import { roundMoney } from '../finance/money';
 import { buildInstallmentForPeriod } from '../finance/installment-builder';
 import { calculatePeriodEnd, listBillingPeriods } from '../rental/installment-periods';
 import { appendThirdPartyMovementTx } from '../finance/ledger';
+import { lockLeaseAndInstallmentsTx } from '../finance/ledger-locks';
 import { adjustPartnerDistributionsTx, reversePartnerDistributionsTx } from '../finance/partnerships';
 import {
   annulerPieceTx,
-  compteLocataireDuBailTx,
-  recalculateInstallmentStatuses
+  recalculateInstallmentStatuses,
+  verrouillerCompteDuBailTx
 } from '../../services/rental-installment-service';
 import { syncLotActivationsTx } from '../../services/lot-registry-service';
 import { logger } from '../../utils/logger';
@@ -291,6 +292,8 @@ async function reprice(
   }
 ) {
   const { tenantId, leaseId, eventId, from, rent, charges, lease } = params;
+  // Bail, échéances, compte du locataire, puis associés (`ledger-locks.ts`).
+  await lockLeaseAndInstallmentsTx(tx, tenantId, leaseId);
   const targets = await tx.rentalInstallment.findMany({
     where: {
       tenant_id: tenantId,
@@ -313,7 +316,7 @@ async function reprice(
   });
   if (!targets.length) return 0;
 
-  const account = await compteLocataireDuBailTx(tx, tenantId, leaseId);
+  const account = await verrouillerCompteDuBailTx(tx, tenantId, leaseId);
   // Toutes les révisions du bail (celle-ci comprise, déjà écrite) : chaque
   // période prend le loyer EFFECTIF à sa date, et non le montant de la seule
   // révision en cours. Sinon, A (1/12 à 120 000) puis B (1/11 à 115 000) ferait
@@ -468,13 +471,13 @@ async function adjustInstallmentAmountsTx(
     data: { amount: new Prisma.Decimal(charges) }
   });
   if (inst.status === RentalInstallmentStatus.DRAFT) return true;
+  const account = await verrouillerCompteDuBailTx(tx, tenantId, leaseId);
   await adjustPartnerDistributionsTx(tx, tenantId, {
     rentalInstallmentId: inst.id,
     ...distributableAmounts(inst, rent, charges),
     reason,
     label: 'Prorata recalculé'
   });
-  const account = await compteLocataireDuBailTx(tx, tenantId, leaseId);
   if (!account) return true;
   const diff = roundMoney(rent + charges + Number(inst.amount_other_fees) + Number(inst.penalty_amount) - before);
   if (diff === 0) return true;
@@ -699,6 +702,8 @@ export async function renewLease(tenantId: string, leaseId: string, body: unknow
       endDate: newEnd,
       excludeLeaseId: leaseId
     });
+    // Avant de lire l'échéance à compléter : un règlement en cours sur elle finit d'abord.
+    await lockLeaseAndInstallmentsTx(tx, tenantId, leaseId);
     const updatedLease = await tx.rentalLease.update({
       where: { id: leaseId, tenant_id: tenantId },
       data: {
@@ -974,6 +979,8 @@ export async function terminateLease(tenantId: string, leaseId: string, body: un
   }
 
   const event = await prisma.$transaction(async tx => {
+    // Bail, échéances, compte du locataire, puis associés (`ledger-locks.ts`).
+    await lockLeaseAndInstallmentsTx(tx, tenantId, leaseId);
     // Non réglées : annulées, et leur facturation contre-passée au compte du
     // locataire (ajustements de révision compris, voir `soldePieceTx`).
     const toCancel = await tx.rentalInstallment.findMany({
@@ -986,7 +993,7 @@ export async function terminateLease(tenantId: string, leaseId: string, body: un
       },
       select: { id: true, status: true, period_year: true, period_month: true }
     });
-    const account = await compteLocataireDuBailTx(tx, tenantId, leaseId);
+    const account = await verrouillerCompteDuBailTx(tx, tenantId, leaseId);
     for (const inst of toCancel) {
       if (inst.status !== RentalInstallmentStatus.DRAFT && account) {
         await annulerPieceTx(tx, {

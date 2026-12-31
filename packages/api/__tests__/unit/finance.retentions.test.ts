@@ -130,6 +130,8 @@ function withContract(row: Row): Row {
 }
 
 const mockPrisma: Row = {
+  // Verrous de ligne (`SELECT … FOR UPDATE`) : sans effet sur un magasin à un seul fil.
+  $queryRaw: jest.fn(async () => []),
   thirdPartyAccount: {
     create: jest.fn(async ({ data }: Row) => {
       const created = { id: nextId('compte-tiers'), balance: 0, currency: 'XOF', ...data };

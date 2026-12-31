@@ -11,6 +11,7 @@ import {
 } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import { appendThirdPartyMovementTx } from '../lib/finance/ledger';
+import { lockLeaseAndInstallmentsTx } from '../lib/finance/ledger-locks';
 import { syncDirectRentPaymentEntryTx } from '../lib/finance/rental-direct-ledger';
 import { roundMoney } from '../lib/finance/money';
 import { isWholeUnitCurrency, roundForCurrency } from '../lib/finance/currency-rounding';
@@ -1318,6 +1319,11 @@ export async function updatePaymentStatusTx(
       // encore aucune échéance.
       const dejaAffecte = await totalAffecteTx(tx, tenantId, paymentId);
       const reliquat = roundMoney(Number(payment.amount ?? 0) - dejaAffecte);
+      if (reliquat > 0 && payment.lease_id) {
+        // Les règlements automatiques (paiement en ligne, prélèvement) affectent ensuite ce paiement
+        // dans la même transaction : ses échéances se verrouillent avant le compte (`ledger-locks.ts`).
+        await lockLeaseAndInstallmentsTx(tx, tenantId, payment.lease_id);
+      }
       const accountId = reliquat > 0 ? await compteId() : null;
 
       if (accountId) {

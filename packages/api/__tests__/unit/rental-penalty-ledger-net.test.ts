@@ -33,6 +33,8 @@ const TENANT = 'tenant-1';
 const PEN = 'pen-1';
 
 const fakeTx: any = {
+  // Verrous de ligne (`SELECT … FOR UPDATE`) : sans effet sur un magasin à un seul fil.
+  $queryRaw: jest.fn(async () => []),
   thirdPartyAccount: {
     findUnique: jest.fn(async () => ({ id: 'acc-1', label: 'Loc', balance: store.balance })),
     findFirst: jest.fn(async () => ({ id: 'acc-1', balance: store.balance, kind: 'TENANT' })),

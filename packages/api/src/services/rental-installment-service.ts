@@ -5,6 +5,7 @@ import { RentalInstallmentStatus, RentalLeaseStatus, ThirdPartyMovementType } fr
 import { buildInstallmentForPeriod } from '../lib/finance/installment-builder';
 import { appendThirdPartyMovementTx, getOrCreateTenantAccountTx } from '../lib/finance/ledger';
 import { roundMoney } from '../lib/finance/money';
+import { lockLeaseAndInstallmentsTx, lockThirdPartyAccountsTx } from '../lib/finance/ledger-locks';
 import { distributeInstallmentToPartnersOrThrowTx, reversePartnerDistributionsTx } from '../lib/finance/partnerships';
 import type { FinanceSourceType } from '../lib/finance/types';
 import { computeInstallmentStatus, startOfDay, type InstallmentForStatus } from '../lib/finance/installment-status';
@@ -142,6 +143,18 @@ export async function compteLocataireDuBailTx(
     tenantClientId: bail.primary_renter_client_id,
     bienEnAssociation: bail.property?.partnershipId ? bail.property_id : null
   };
+}
+
+/**
+ * Même compte, verrouillé : à appeler avant d'écrire sur les comptes des associés
+ * du bien, pour respecter l'ordre commun (`lib/finance/ledger-locks.ts`).
+ */
+export async function verrouillerCompteDuBailTx(tx: PrismaTransactionClient, tenantId: string, leaseId: string) {
+  const compte = await compteLocataireDuBailTx(tx, tenantId, leaseId);
+  if (compte) {
+    await lockThirdPartyAccountsTx(tx, tenantId, [compte.accountId]);
+  }
+  return compte;
 }
 
 /**
@@ -297,6 +310,9 @@ export async function remettrePenaliteTx(
  * Les frais de rejet de prélèvement (`DIRECT_DEBIT_REJECT_FEE`) ne sont pas
  * repris ici : leur pièce est la ligne de remise, dont les clés étrangères
  * (`onDelete: Restrict`) interdisent de supprimer l'échéance comme le bail.
+ *
+ * Verrouille d'abord le bail, ses échéances puis le compte du locataire, et les
+ * comptes des associés ensuite (ordre commun, `lib/finance/ledger-locks.ts`).
  */
 export async function contrePasserEcheancesDuBailTx(
   tx: PrismaTransactionClient,
@@ -304,6 +320,7 @@ export async function contrePasserEcheancesDuBailTx(
   leaseId: string,
   motif: string
 ): Promise<void> {
+  await lockLeaseAndInstallmentsTx(tx, tenantId, leaseId);
   const echeances = await tx.rentalInstallment.findMany({
     where: { tenant_id: tenantId, lease_id: leaseId },
     select: {
@@ -317,11 +334,6 @@ export async function contrePasserEcheancesDuBailTx(
     return;
   }
 
-  await reversePartnerDistributionsTx(tx, tenantId, {
-    rentalInstallmentIds: echeances.map(echeance => echeance.id),
-    reason: motif
-  });
-
   // Compte cherché, jamais ouvert : sans compte, rien n'a été facturé. En créer un
   // vide pour un bail en brouillon empêcherait ensuite de retirer le locataire.
   const bail = await tx.rentalLease.findFirst({
@@ -334,6 +346,15 @@ export async function contrePasserEcheancesDuBailTx(
         select: { id: true }
       })
     : null;
+  if (compte) {
+    await lockThirdPartyAccountsTx(tx, tenantId, [compte.id]);
+  }
+
+  await reversePartnerDistributionsTx(tx, tenantId, {
+    rentalInstallmentIds: echeances.map(echeance => echeance.id),
+    reason: motif
+  });
+
   if (!compte) {
     return;
   }
@@ -999,6 +1020,21 @@ export async function markOverdueInstallments(
   return result;
 }
 
+/** Refuse de supprimer des échéances dont l'une porte un règlement : l'affectation partirait en cascade. */
+async function refuserEcheancesReglees(db: PrismaTransactionClient, tenantId: string, leaseId: string): Promise<void> {
+  const reglee = await db.rentalInstallment.findFirst({
+    where: { tenant_id: tenantId, lease_id: leaseId, payments: { some: {} } },
+    select: { id: true }
+  });
+  if (reglee) {
+    throw new ConflictError(
+      t(
+        "Impossible de supprimer les échéances : certaines échéances ont des paiements alloués. Supprimez d'abord les paiements."
+      )
+    );
+  }
+}
+
 /**
  * Delete all installments for a lease
  * @param tenantId - Tenant ID
@@ -1047,23 +1083,7 @@ export async function deleteAllInstallments(tenantId: string, leaseId: string, a
   }
 
   // Check if any installments have payments allocated
-  const installmentsWithPayments = await prisma.rentalInstallment.findFirst({
-    where: {
-      tenant_id: tenantId,
-      lease_id: leaseId,
-      payments: {
-        some: {}
-      }
-    }
-  });
-
-  if (installmentsWithPayments) {
-    throw new ConflictError(
-      t(
-        "Impossible de supprimer les échéances : certaines échéances ont des paiements alloués. Supprimez d'abord les paiements."
-      )
-    );
-  }
+  await refuserEcheancesReglees(prisma, tenantId, leaseId);
 
   // Delete all installments (cascade will handle related items)
   //
@@ -1073,6 +1093,9 @@ export async function deleteAllInstallments(tenantId: string, leaseId: string, a
   // avec leurs échéances (cascade en base) : leurs mouvements aussi.
   await prisma.$transaction(
     async tx => {
+      // Un règlement a pu aboutir pendant l'attente du verrou : on revérifie.
+      await lockLeaseAndInstallmentsTx(tx, tenantId, leaseId);
+      await refuserEcheancesReglees(tx, tenantId, leaseId);
       await contrePasserEcheancesDuBailTx(tx, tenantId, leaseId, 'échéance supprimée');
 
       await tx.rentalInstallment.deleteMany({

@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Prêts en défaut : suppression d'un bien et dossier PDF — `fix/prets-en-defaut-suppression-dossier` (2026-12-31)
+
+**Fait** — Deux oublis reproduits par des tests puis corrigés avec `OUTSTANDING_LOAN_STATUSES` : `deleteProperty` refuse (409) un bien dont le seul prêt est en défaut (message traduit fr/en/ar) ; le PDF patrimoine liste les prêts actifs ou défaillants avec leur statut sous « Emprunts en cours » (avant : « Emprunts actifs »). Aide intégrée et quatre lignes du classeur à jour. Aucune migration.
+
+**Reste** — PR ouverte, à jour de la PR #316, fusion autorisée par Baba dès CI verte ; rien n'est déployé. Non vérifié sur PostgreSQL ni à l'écran ; arabe à relire. Biens déjà supprimés avec un prêt en défaut : non recherchés. Décisions métier non prises : ratios et rendement, plan de trésorerie, portail propriétaire, accès tiers et alerte d'échéance ne lisent que les prêts actifs.
+
+**Pièges** — Le classeur se fusionne à la main : reprendre celui de `main`, réappliquer les cellules, `npm run wiki:export`. Ses cellules sont des `inlineStr` à entités numériques (`&#234;`), sans `sharedStrings.xml`.
+
 ## ImmoCopilot robuste : questions libres sur toutes les données (`orch/2026-12-28-assistant-robuste`) — 2026-12-28
 
 **Fait** — L'assistant répond d'abord, annonce ce qu'il coupe et répond aux questions libres par `describe_data`, `query_data` et `find_records` : registre `packages/api/src/lib/ai/data-layer/` (239 vues du schéma `assistant_read`, 83 modèles exclus avec motif), moteur `data-layer/query/` (SQL du modèle analysé puis reconstruit à paramètres liés), règle des totaux (`README.md` du registre), écran super-admin « Qualité de l'assistant », banc d'évaluation de 192 questions, textes en cinq langues, aide et classeur. Une seule migration : `20261228120000_assistant_read_data_layer`.
@@ -58,6 +66,14 @@ Modèle de section : voir le bloc « Modèle de section » plus bas.
 **Reste** — fusion de la PR #313 (base `main`, #308 déjà fusionnée) ; rien déployé ; écrans non rejoués dans un navigateur. Défauts préexistants relevés par la relecture de sécurité, non corrigés : le générateur de documents (`document-generator/entities/tenantClient` et `owner`) liste les clients à qui n'a pas les droits ci-dessus (décision produit : le comptable en a un usage légitime). Les autres sont traités par la branche de la section précédente.
 
 **Pièges** — `npm ci` peut échouer sur le téléchargement des moteurs Prisma (ECONNRESET) et laisser `node_modules` vide : Node retombe alors en silence sur celui du checkout principal (zod 3). Contournement : `npm ci --ignore-scripts`, copie des moteurs depuis un worktree au même `package-lock.json`, puis `prisma generate`. Une branche qui touche aussi `catalog.generated.json` se règle par `npm run ai:catalog`, pas à la main.
+
+## Solde d'un compte de tiers faux après deux mouvements simultanés — `fix/verrou-solde-compte-tiers` (2026-12-28)
+
+**Fait** — Anomalie reproduite sur PostgreSQL : `appendThirdPartyMovementTx` lisait puis réécrivait le solde sans verrou, le second mouvement effaçait le premier du solde. Le compte se verrouille maintenant dans la fonction elle-même. Nouveau `lib/finance/ledger-locks.ts` : un seul verrou pour le grand livre, les associés et les reversements (`FOR NO KEY UPDATE`), et l'ordre commun paiement → bail → échéances → compte du locataire → comptes d'associés. Révision, renouvellement, résiliation, encaissement automatique, suppression des échéances et du bail suivent cet ordre ; elles finissaient en interblocage face à un règlement en cours. Les suppressions des échéances et du bail revérifient sous verrou qu'aucun règlement n'est arrivé pendant l'attente (31/12) : sans cela l'affectation partait en cascade et le paiement redevenait affectable. Test `integration/ledger-concurrence.test.ts` (14 cas, joué par `npm run test:isolation`). Aucune migration.
+
+**Reste** — PR #315 (correctif : `8f61ae103`) à fusionner par l'utilisateur (la #314 est dans `main`), rien n'est déployé. Soldes déjà faux : non corrigés, requête de constat en lecture seule dans la PR. Raccord avec la #310 fait à la fusion de `main` : `contrePasserEcheancesDuBailTx` verrouille bail, échéances et compte du locataire, sans jamais ouvrir de compte (donc pas `verrouillerCompteDuBailTx`, qui le crée). Défauts voisins non traités : `appendOwnerAccountTransactionTx` (copropriété) lit aussi le solde sans verrou ; la campagne de facturation impute les avances sans verrouiller les paiements. Interblocage encore possible, à la lecture et non reproduit : `deleteLease` face à une déclaration approuvée ou un prélèvement encaissé, qui créent le paiement avant de verrouiller l'échéance (PostgreSQL annule l'un des deux, aucun montant faussé). `deleteLease` annule les demandes de signature avant sa transaction : un refus sous verrou les laisse annulées.
+
+**Pièges** — Un test qui simule Prisma et écrit au grand livre doit déclarer `$queryRaw`. Pas de `FOR UPDATE` sur un compte de tiers : il bloquerait les lignes de journal qui le désignent (clé étrangère). `npx` coupe une ligne de commande trop longue sous Windows et Jest ne joue alors rien : appeler `node node_modules/jest/bin/jest.js`. `accounting-exports-controller.test.ts` peut échouer en passe groupée et réussir seule : effet d'ordre antérieur, vérifié sur le code d'origine.
 
 ## Part des associés inscrite à toute émission d'échéance — `fix/ventilation-associes-hors-campagne` (2026-12-28)
 

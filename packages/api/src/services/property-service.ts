@@ -13,6 +13,7 @@ import { generatePropertyReference } from '../utils/property-reference-generator
 import { validatePropertyData } from './property-template-service';
 import { CreatePropertyRequest, UpdatePropertyRequest, PropertyDetail } from '../types/property-types';
 import { createPropertySchema, updatePropertySchema } from '../lib/properties/schemas';
+import { OUTSTANDING_LOAN_STATUSES } from '../lib/patrimoine/assets';
 import { BadRequestError, NotFoundError, ConflictError } from '../middleware/error-middleware';
 import { PROPERTY_DOCUMENT_SELECT } from './property-document-service';
 import { assertThirdPartyAllowedForTenant, isThirdPartyOwnershipInput } from './own-assets-barrier-service';
@@ -1389,14 +1390,16 @@ export async function deleteProperty(
     );
   }
 
-  // La suppression du bien emporte ses prets en cascade : une dette active ne
-  // doit pas disparaitre en silence (patrimoine, valeur nette).
+  // La suppression du bien emporte ses prets en cascade : une dette encore due,
+  // meme en defaut, ne doit pas disparaitre en silence (patrimoine, valeur nette).
   if (property.tenantId) {
-    const activeLoans = await prisma.propertyLoan.count({
-      where: { tenantId: property.tenantId, propertyId, status: 'ACTIVE' }
+    const outstandingLoans = await prisma.propertyLoan.count({
+      where: { tenantId: property.tenantId, propertyId, status: { in: OUTSTANDING_LOAN_STATUSES } }
     });
-    if (activeLoans > 0) {
-      throw new ConflictError('Ce bien porte un prêt actif : soldez-le ou supprimez-le avant de supprimer le bien.');
+    if (outstandingLoans > 0) {
+      throw new ConflictError(
+        t('Ce bien porte un prêt actif ou en défaut : soldez-le ou supprimez-le avant de supprimer le bien.')
+      );
     }
   }
 

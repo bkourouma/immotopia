@@ -84,6 +84,8 @@ function model(name: string) {
 
 const mockPrisma: Row = Object.fromEntries(MODELS.map(name => [name, model(name)]));
 let mockEnTransaction = false;
+// Verrous (`ledger-locks.ts`) : sans objet sur un magasin en mémoire.
+mockPrisma.$queryRaw = jest.fn(async () => []);
 mockPrisma.$transaction = jest.fn(async (callback: (tx: Row) => Promise<any>) => {
   mockEnTransaction = true;
   const snapshot = Object.fromEntries(MODELS.map(name => [name, store[name].map(row => ({ ...row }))]));

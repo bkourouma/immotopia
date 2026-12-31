@@ -1,13 +1,13 @@
 /**
  * Audit lot B : `createOwnerPayout` et `voidOwnerPayout` verrouillent la ligne
- * du compte de tiers (`SELECT … FOR UPDATE`) AVANT toute lecture du solde ou
+ * du compte de tiers (`SELECT … FOR NO KEY UPDATE`) AVANT toute lecture du solde ou
  * toute écriture de mouvement.
  */
 const calls: string[] = [];
 const queryRaw = jest.fn(async (strings: TemplateStringsArray) => {
   calls.push('lock');
   const sql = strings.join(' ');
-  expect(sql).toMatch(/FOR UPDATE/);
+  expect(sql).toMatch(/FOR NO KEY UPDATE/);
   expect(sql).toMatch(/third_party_accounts/);
   expect(sql).toMatch(/tenant_id/);
   return [{ id: 'acc-1' }];
