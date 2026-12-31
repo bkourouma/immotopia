@@ -371,8 +371,10 @@ describe('numerotation', () => {
     expect(await next(M1, 'QUITTANCE', 2026)).toBe('Q-2026-000001');
     expect(await next('AGENCY', 'QUITTANCE', 2027)).toBe('Q-2027-000001');
 
-    const sql = (mockPrisma.$queryRaw.mock.calls[0][0] as string[]).join('?');
-    expect(sql).toMatch(/INSERT INTO syndic_receipt_sequences/);
+    // Les verrous de ligne passent aussi par `$queryRaw` : on cherche le compteur.
+    const sql = mockPrisma.$queryRaw.mock.calls
+      .map(call => (call[0] as string[]).join('?'))
+      .find(requete => /INSERT INTO syndic_receipt_sequences/.test(requete));
     expect(sql).toMatch(/ON CONFLICT \(tenant_id, issuer_key, kind, year\) DO UPDATE/);
     expect(sql).toMatch(/RETURNING last_value/);
   });
