@@ -1268,14 +1268,14 @@ consomme pas le budget commun.
 | `POST /ai/actions/reject`  | utilisateur et agence | 30 par minute (compteur propre, jetons invalides compris) |
 
 Une IA qui chaîne des écritures reste bornée : au plus 3 plans d'écriture par requête de chat (donc
-au plus 3 cartes d'accord à lire), 12 appels d'outils en mode standard ou 30 en mode approfondi, 20 requêtes de
+au plus 3 cartes d'accord à lire), 20 appels d'outils en mode standard ou 30 en mode approfondi, 20 requêtes de
 chat par minute, et chaque plan ne s'exécute que par une confirmation humaine, limitée à 10 par
 minute. L'appel loopback de la confirmation traverse en plus les limiteurs de la route appelée
 (IP de l'utilisateur transmise par `X-Forwarded-For`).
 
 Autres plafonds : 20 messages de 4 000 caractères et 24 000 au total par
-requête. Le mode standard limite les tours à `AI_MAX_TOOL_ROUNDS` (12 par défaut),
-et le mode approfondi à 30. `AI_REQUEST_TIMEOUT_MS` fixe le délai par appel standard.
+requête. Le mode standard limite les tours à `AI_MAX_TOOL_ROUNDS` (20 par défaut, 20 au plus)
+et les appels d'outils à 20 ; le mode approfondi à 30 et 30. `AI_REQUEST_TIMEOUT_MS` fixe le délai par appel standard.
 
 **Audit** (`AuditLog`, clés de `types/audit-types.ts`) : `AI_CHAT_TURN` (sans
 texte : fournisseur, issue, nombre de tours et d'outils ; son `entityId` est le
@@ -1291,6 +1291,35 @@ de compression ne doit pas mettre le flux en tampon) et `X-Accel-Buffering: no` 
 la fermeture de la connexion annule l'appel au fournisseur. Côté web : rendu
 Markdown maison en éléments React, sans lien, image ni HTML, jamais
 `dangerouslySetInnerHTML`.
+
+**Lecture SQL de l'assistant** (`lib/ai/data-layer/`, `lib/ai/assistant-sql-reader.ts`).
+Fermée tant que `AI_ASSISTANT_SQL_URL` est absente.
+
+- **Un rôle, des vues, rien d'autre.** Le rôle `immotopia_assistant_reader` ne lit que les vues du
+  schéma `assistant_read`, générées d'un registre déclaratif. Chaque vue filtre l'agence sur la variable
+  de session `immotopia.assistant_tenant`, posée par le serveur dans la transaction ; vide, elle ne rend
+  aucune ligne. Chaque jointure et chaque total d'enfants filtrent aussi l'agence, et les vues sont en
+  `security_barrier`.
+- **Contrôle à chaque lecture.** Avant la requête, le lecteur vérifie que le rôle n'est ni
+  superutilisateur, ni membre d'un autre rôle, n'écrit nulle part, ne lit rien hors des vues du registre et
+  ne peut pas créer de table temporaire. Sinon : 503, rien n'est lu. Transaction en lecture seule, 2 s au plus.
+- **`TEMPORARY` retiré à `PUBLIC`.** PostgreSQL donne ce droit à tous ; le script de provisionnement le
+  retire et le laisse en leur nom aux rôles de la base qui l'avaient. Une restauration le rouvre et perd les
+  droits du rôle : la lecture reste alors fermée jusqu'au rejeu du script
+  ([RUNBOOK.md](../workflows/RUNBOOK.md)).
+- **Permissions.** Chaque vue porte le module d'abonnement et les permissions de la route qui montre déjà
+  ces données ; certaines lignes (patrimoine personnel, caisses, tickets, stocks en comptage) exigent une
+  permission de plus et restent invisibles sans elle. L'appelant doit vérifier `canReadEntity` pour chaque
+  vue citée : la base ne connaît que l'agence et les lignes réservées.
+- **Ce qui n'y entre pas.** Secrets, jetons, mots de passe, chemins et liens de fichiers, pièces d'identité,
+  numéros d'encaissement et données JSON brutes sont refusés par `check-registry.ts` et
+  `protected-fields.ts`. La référence bancaire d'un compte de trésorerie est lisible avec la permission de
+  l'écran (décision du 2026-11-30, plus haut). Tout modèle Prisma est exposé ou exclu avec
+  un motif, sinon la suite échoue.
+- **Requête.** Le texte SQL ne doit jamais pouvoir appeler `set_config` : la variable d'agence en dépend. Le
+  lecteur n'analyse pas la requête ; cette garde revient au moteur qui la compose.
+- **Preuves.** `isolation-assistant-registry.test.ts` éprouve toutes les vues avec le rôle réel sur deux
+  agences remplies ; `isolation-assistant-views.test.ts` éprouve les règles et le lecteur.
 
 **Limites connues.** L'usage unique des jetons et l'idempotence des quittances
 sont atomiques entre instances (verrous consultatifs PostgreSQL). Les

@@ -1,13 +1,8 @@
 import type { CopilotArtifact } from '../types/copilot';
 import { t } from '../i18n/t';
-import {
-  artifactScopeLabels,
-  csvSeparator,
-  exportableTable,
-  neutralizeFormula,
-  safeFilename,
-  toCsv
-} from './copilot-artifact';
+import { artifactScopeLabels, csvSeparator, exportableTable, safeFilename, withPeriodLabels } from './copilot-artifact';
+import { toGuardedCsv } from './copilot-artifact-csv';
+import { neutralizeFormula } from './formula-guard';
 import { saveBlob } from './save-blob';
 
 /**
@@ -28,6 +23,12 @@ function provenanceRows(artifact: CopilotArtifact, translate: typeof t): string[
   if (artifact.kind === 'markdown' || artifact.kind === 'document') return [];
   const notices =
     artifact.kind === 'chart' ? (artifact.notices ?? []).map(notice => [translate('Information'), notice]) : [];
+  if (artifact.kind === 'table' && artifact.truncated) {
+    notices.push([
+      translate('Information'),
+      translate('Résultat tronqué : seules les premières lignes sont affichées.')
+    ]);
+  }
   const provenance = artifact.provenance;
   if (!provenance) return notices;
   return [
@@ -46,15 +47,15 @@ function provenanceRows(artifact: CopilotArtifact, translate: typeof t): string[
 
 export function downloadCsv(artifact: CopilotArtifact, settings?: ExportLocale): void {
   const translate = settings?.t ?? t;
-  const data = exportableTable(artifact, translate);
+  const data = exportableTable(artifact, translate, settings?.locale);
   if (!data) return;
   const meta = provenanceRows(artifact, translate);
   const separator = csvSeparator(settings?.locale);
-  const main = toCsv(data.columns, data.rows, separator);
+  const main = toGuardedCsv(data.columns, data.rows, separator);
   const csv = meta.length
     ? main +
       '\r\n\r\n' +
-      toCsv(
+      toGuardedCsv(
         [
           { key: 'key', label: translate('Provenance') },
           { key: 'value', label: translate('Valeur') }
@@ -69,7 +70,7 @@ export function downloadCsv(artifact: CopilotArtifact, settings?: ExportLocale):
 
 export async function downloadXlsx(artifact: CopilotArtifact, settings?: ExportLocale): Promise<void> {
   const translate = settings?.t ?? t;
-  const data = exportableTable(artifact, translate);
+  const data = exportableTable(artifact, translate, settings?.locale);
   if (!data) return;
   const ExcelJS = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
@@ -78,12 +79,7 @@ export async function downloadXlsx(artifact: CopilotArtifact, settings?: ExportL
   sheet.addRow(data.columns.map(c => neutralizeFormula(c.label)));
   sheet.getRow(1).font = { bold: true };
   for (const row of data.rows) {
-    sheet.addRow(
-      data.columns.map(c => {
-        const v = row[c.key] ?? null;
-        return typeof v === 'string' ? neutralizeFormula(v) : v;
-      })
-    );
+    sheet.addRow(data.columns.map(c => neutralizeFormula(row[c.key] ?? null)));
   }
   data.columns.forEach((c, i) => {
     sheet.getColumn(i + 1).width = Math.min(Math.max(c.label.length + 2, 12), 50);
@@ -108,8 +104,11 @@ export function downloadMarkdown(artifact: CopilotArtifact, settings?: ExportLoc
           `# ${artifact.title}`,
           ...artifact.blocks.flatMap(block => {
             if (block.kind === 'text') return [block.content];
-            const { table } = block;
-            const code = toCsv(table.columns, table.rows, csvSeparator(settings?.locale)).replace(/```/g, '` ` `');
+            const table = withPeriodLabels(block.table, settings?.locale);
+            const code = toGuardedCsv(table.columns, table.rows, csvSeparator(settings?.locale)).replace(
+              /```/g,
+              '` ` `'
+            );
             return [
               `## ${table.title}`,
               '```csv\n' + code + '\n```',

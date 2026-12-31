@@ -3,6 +3,7 @@ import { t, t as applicationTranslation } from '../../i18n/t';
 import type { CopilotToolName } from '../../types/copilot';
 import { humanizeFieldName } from '../../utils/copilot-artifact';
 import { statusLabel } from '../primitives/StatusTag';
+import { maintenanceCodeLabel } from './copilot-maintenance-labels';
 
 /**
  * Libellés des énumérations affichées par les cartes du copilote. Mêmes textes
@@ -110,7 +111,10 @@ export function copilotToolLabel(tool: CopilotToolName): string {
     list_co_owners: t('Liste des copropriétaires'),
     list_users: t('Liste des utilisateurs de l’agence'),
     list_suppliers: t('Liste des fournisseurs'),
-    list_general_meetings: t('Liste des assemblées générales')
+    list_general_meetings: t('Liste des assemblées générales'),
+    find_records: t('Recherche par nom ou référence'),
+    describe_data: t('Description des données'),
+    query_data: t('Interrogation des données')
   };
   return labels[tool];
 }
@@ -122,11 +126,11 @@ const ENUM_CODE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/;
  * paiement…), réutilisant les textes des écrans. `null` si le texte n'est pas EXACTEMENT
  * un code connu : un nom, une référence ou une phrase ne sont jamais traduits.
  */
-export function knownEnumLabel(value: string, translate: typeof t = t): string | null {
+export function knownEnumLabel(value: string, translate: typeof t = t, column?: string): string | null {
   if (!ENUM_CODE.test(value)) return null;
   const type = propertyTypeLabel(value, translate);
   if (type !== value) return type;
-  return statusLabel(value, translate);
+  return maintenanceCodeLabel(value, translate, column) ?? statusLabel(value, translate);
 }
 
 /**

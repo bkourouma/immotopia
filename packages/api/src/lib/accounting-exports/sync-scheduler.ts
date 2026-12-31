@@ -1,3 +1,5 @@
+import { t } from '../../i18n';
+import { AppError } from '../../middleware/error-middleware';
 import { logger } from '../../utils/logger';
 import { syncAllOwnerAccounts } from '../owner-account/service';
 import type { SyncMeta } from './types';
@@ -37,6 +39,19 @@ function stateOf(tenantId: string): TenantSyncState {
 }
 
 const isFresh = (at: number | null) => at !== null && Date.now() - at < SYNC_FRESHNESS_MS;
+
+/**
+ * Erreur rendue à qui attend la synchronisation. Jamais l'erreur d'origine :
+ * une erreur de base deviendrait un 409 ou un 404 sans rapport avec la demande.
+ * La cause est journalisée dans `start`.
+ */
+const syncFailure = () =>
+  new AppError(t('La synchronisation des comptes propriétaires a échoué. Réessayez dans une minute.'), 503);
+
+const succeeded = (run: Promise<void>) =>
+  run.catch(() => {
+    throw syncFailure();
+  });
 
 /** Lance une synchronisation. La promesse renvoyée rejette en cas d'échec ; l'état est tenu à jour dans les deux cas. */
 function start(tenantId: string, state: TenantSyncState): Promise<void> {
@@ -80,13 +95,19 @@ export function requestBackgroundSync(tenantId: string): SyncMeta {
   return getSyncState(tenantId);
 }
 
-/** Exports : rejoint la synchronisation en cours, ou en lance une si l'état n'est pas frais ; rejette en cas d'échec. */
+/**
+ * Exports : rejoint la synchronisation en cours, ou en lance une si l'état n'est pas frais ; rejette (503) en cas
+ * d'échec. Tant que le dernier essai est un échec récent, aucun nouvel essai et rejet immédiat, même après un
+ * succès de moins d'une minute : une actualisation a échoué, les écritures peuvent être incomplètes. Des appels
+ * répétés ne relancent donc pas une synchronisation longue. `forceSync` reste le moyen de réessayer.
+ */
 export async function awaitFreshSync(tenantId: string): Promise<SyncMeta> {
   const state = stateOf(tenantId);
   if (state.running) {
-    await state.running;
-  } else if (!isFresh(state.lastSuccessAt)) {
-    await start(tenantId, state);
+    await succeeded(state.running);
+  } else if (state.status === 'error' || !isFresh(state.lastSuccessAt)) {
+    if (state.status === 'error' && isFresh(state.lastFailureAt)) throw syncFailure();
+    await succeeded(start(tenantId, state));
   }
   return getSyncState(tenantId);
 }
@@ -94,7 +115,7 @@ export async function awaitFreshSync(tenantId: string): Promise<SyncMeta> {
 /** Actualisation demandée : rejoint la synchronisation en cours, sinon en lance une quelle que soit la fraîcheur. */
 export async function forceSync(tenantId: string): Promise<SyncMeta> {
   const state = stateOf(tenantId);
-  await (state.running ?? start(tenantId, state));
+  await succeeded(state.running ?? start(tenantId, state));
   return getSyncState(tenantId);
 }
 

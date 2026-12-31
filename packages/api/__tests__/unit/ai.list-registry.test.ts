@@ -27,7 +27,7 @@ import { ForbiddenError } from '../../src/middleware/error-middleware';
 import type { CopilotToolContext, CopilotToolDefinition } from '../../src/lib/ai/contracts';
 import { buildSystemPrompt } from '../../src/lib/ai/system-prompt';
 import { ALL_TOOLS, toolsForUser, type ToolFeature } from '../../src/lib/ai/tools/registry';
-import { MAX_TOOL_ITEMS } from '../../src/lib/ai/tools/tool-utils';
+import { MAX_DISPLAY_ROWS } from '../../src/lib/ai/tools/tool-utils';
 
 const NEW_TOOLS = [
   'list_contacts',
@@ -90,7 +90,7 @@ describe('registre des outils de listing', () => {
     };
     expect(JSON.stringify(json)).not.toContain('minLength');
     expect(json.required ?? []).not.toContain('q');
-    expect(json.properties.limit?.maximum).toBe(MAX_TOOL_ITEMS);
+    expect(json.properties.limit?.maximum).toBe(MAX_DISPLAY_ROWS);
   });
 
   it.each(LISTING)('%s : description sans minimum de caractères', name => {

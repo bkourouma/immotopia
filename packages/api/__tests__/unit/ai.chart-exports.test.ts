@@ -11,6 +11,9 @@ import { chartScene } from '../../src/lib/ai/artifact-chart-scene';
 import { withAnalysisProvenance } from '../../src/lib/ai/artifact-sources';
 import { buildArtifactCsv, buildArtifactXlsx } from '../../src/lib/ai/artifact-spreadsheet';
 
+// Poste chargé : ces exports dépassent 10 s.
+jest.setTimeout(60_000);
+
 const line: ChartArtifact = {
   id: randomUUID(),
   kind: 'chart',

@@ -9,11 +9,16 @@ const entries: HelpEntry[] = [
     summary:
       "L'assistant est une conversation dans laquelle vous posez vos questions en langage courant sur les données de votre agence. Il cherche et présente des résultats, et peut préparer certaines actions que vous validez avant qu'elles soient faites.",
     purpose:
-      "Il vous évite de parcourir les menus : retrouver un bien ou un bail, lister des documents, préparer une quittance de loyer ou un relevé de compte. Ce qu'il sait faire dépend de ce qui est activé pour votre agence : la phrase d'accueil annonce les sujets couverts.\n\nIl agit avec vos propres droits : une donnée que vous ne pouvez pas consulter lui reste fermée.",
+      "Il vous évite de parcourir les menus : retrouver un bien ou un bail, obtenir une liste ou un total, lister des documents, préparer une quittance de loyer ou un relevé de compte. Vous pouvez lui poser des questions libres sur toutes les données que votre rôle permet de consulter. Ce qu'il sait faire dépend de ce qui est activé pour votre agence : la phrase d'accueil annonce les sujets couverts.\n\nIl agit avec vos propres droits : une donnée que vous ne pouvez pas consulter lui reste fermée.",
     howToRead: {
       notes: [
         "Les réponses sont rédigées par une intelligence artificielle : vérifiez les chiffres importants dans l'écran concerné.",
-        "Une réponse peut s'accompagner de cartes (biens, baux, documents) et d'un bouton « Résultats » qui ouvre le panneau « Résultats et documents »."
+        "Une réponse peut s'accompagner de cartes (biens, baux, documents) et d'un bouton « Résultats » qui ouvre le panneau « Résultats et documents ».",
+        "Il répond d'abord : quand il le peut, il ne vous demande pas de précision et annonce ce qu'il a retenu (par exemple toutes les copropriétés, ou l'année en cours).",
+        'Une liste coupée est annoncée avec le nombre total de lignes : demandez la suite ou ajoutez un filtre.',
+        'Les montants de devises différentes ne sont pas additionnés : il donne un total par devise.',
+        'Quand la demande est trop longue à traiter, la réponse est partielle et il le dit.',
+        "Il ne voit ni les mots de passe, ni la messagerie privée, ni les pièces d'identité, ni les données hors de vos droits ou des modules de votre agence."
       ]
     },
     steps: [
@@ -28,7 +33,8 @@ const entries: HelpEntry[] = [
     consequences: [
       'Poser une question ne modifie rien.',
       "Quand l'assistant propose de créer ou de modifier quelque chose, une carte vous montre les changements. Rien n'est enregistré avant que vous cliquiez sur « Approuver et exécuter ». L'assistant ne supprime rien.",
-      "Quitter la page arrête la réponse en cours, et la conversation n'est pas rouverte à votre retour."
+      'Quitter la page arrête la réponse en cours. Les conversations sont gardées dans votre historique privé.',
+      "Si vos droits ou les modules de votre agence sont réduits, les conversations qui les utilisaient ne sont plus proposées dans l'historique."
     ],
     faq: [
       {
@@ -45,7 +51,11 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Puis-je retrouver ma conversation plus tard ?',
-        a: 'Non. Elle disparaît quand vous quittez la page : copiez ce dont vous avez besoin, ou téléchargez les résultats.'
+        a: 'Oui. Elle figure dans « Historique des conversations », visible de vous seul : vous pouvez la rouvrir avec ses résultats, ou la supprimer.'
+      },
+      {
+        q: 'Les propriétaires, locataires et copropriétaires ont-ils cet assistant dans leur portail ?',
+        a: "Non. Il est réservé aux collaborateurs de l'agence : les portails ne sont pas concernés."
       }
     ],
     permissions: {
@@ -75,7 +85,7 @@ const entries: HelpEntry[] = [
     summary:
       "Écrivez comme vous parleriez à un collègue. Quand l'assistant propose une action, vous la vérifiez sur une carte avant de l'approuver.",
     purpose:
-      'Exemples de demandes : « Montre-moi les biens disponibles », « Cherche un bail par numéro », « Génère une quittance de loyer ». Plus la demande est précise (numéro de bail, nom du bien), plus la réponse est juste.',
+      "Exemples de demandes : « Montre-moi les biens disponibles », « Quels loyers sont impayés ? », « Génère une quittance de loyer ». Vous n'avez pas à tout préciser : l'assistant répond avec une hypothèse qu'il annonce. Un numéro de bail ou un nom de bien resserre la réponse.",
     steps: [
       { title: 'Formulez la demande', detail: 'Vous pouvez enchaîner les questions dans la même conversation.' },
       {
@@ -128,21 +138,28 @@ const entries: HelpEntry[] = [
     howToRead: {
       notes: [
         "S'il y a plusieurs résultats, la liste « Résultat affiché » permet de passer de l'un à l'autre ; le dernier reçu est affiché par défaut.",
-        "Un tableau trop long est coupé : le message « Résultat tronqué : seules les premières lignes sont affichées » l'indique."
+        "Un tableau trop long est coupé : le message « Résultat tronqué : seules les premières lignes sont affichées » l'indique.",
+        "Limites des exports : Excel et CSV, 1 000 lignes au plus ; PDF, 100 pages au plus. Un PDF ou un PowerPoint peut ne montrer que les premières lignes, et le dit. Au-delà des limites, le contenu est coupé ou l'export refusé : ajoutez des filtres.",
+        "Tout ne s'additionne pas : un solde, un taux, une moyenne ou un prix unitaire n'a pas de total juste. L'assistant refuse alors ce total, y compris dans un tableau croisé ou un graphique, et propose un autre calcul.",
+        "Un tableau croisé, un graphique ou des indicateurs ne se calculent pas sur un résultat coupé : ajoutez d'abord des filtres.",
+        "Quand un tableau n'affiche qu'une partie des lignes, le bouton « Afficher la suite » demande les suivantes.",
+        "Des montants de périodicités, de sens ou de natures différentes ne s'additionnent pas entre eux : l'assistant propose le montant comparable, par exemple le loyer mensuel équivalent ou le montant signé.",
+        "Il n'y a pas de ligne « Total » sur une liste limitée, ni sur une liste qui mêle des lignes annulées ou en attente.",
+        'Dans les réponses à vos questions libres, les textes de plus de 200 caractères sont coupés, et le résultat le signale.',
+        "Si les comptes des propriétaires n'ont pas pu être mis à jour à temps, le résultat l'indique : vérifiez alors les montants dans l'écran concerné."
       ]
     },
     steps: [
       { title: 'Ouvrez le panneau', detail: "Cliquez sur « Résultats » dans l'en-tête si le panneau est fermé." },
       {
         title: 'Téléchargez',
-        detail:
-          'Bouton « Télécharger » : un tableau en CSV ou Excel, un graphique en image ou en données CSV, un texte en fichier.'
+        detail: 'Bouton « Télécharger » : selon le résultat, CSV, Excel, image, Markdown, PDF ou PowerPoint.'
       },
       { title: 'Fermez', detail: '« Fermer le panneau » le referme ; le bouton « Résultats » le rouvre.' }
     ],
     consequences: [
       'Le panneau ne modifie rien : il présente des données et les télécharge sur votre appareil.',
-      'Les résultats disparaissent avec la conversation (« Nouvelle conversation » ou départ de la page) : téléchargez ce que vous voulez garder.'
+      "Les résultats restent attachés à leur conversation : rouvrez-la depuis l'historique, ou téléchargez ce que vous voulez garder."
     ],
     related: [{ label: "Vue d'ensemble de l'assistant", helpId: 'communication.assistant.page' }],
     keywords: ['résultats', 'tableau', 'graphique', 'télécharger', 'excel', 'csv', 'export']

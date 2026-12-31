@@ -83,8 +83,11 @@ export type CopilotToolName =
   | 'list_property_documents'
   | 'propose_rental_document'
   | 'show_artifact'
+  | 'find_records'
   | 'list_capabilities'
   | 'list_datasets'
+  | 'describe_data'
+  | 'query_data'
   | 'call_read'
   | 'plan_write'
   | 'propose_follow_up'
@@ -441,10 +444,10 @@ type MaintenanceQueryFilters = {
 };
 
 export type BaseAnalysisQuery =
-  | { tool: 'syndicate_budget'; syndicateId: string; fiscalYear: number; budgetId?: string; status?: BudgetStatus }
+  | { tool: 'syndicate_budget'; syndicateId?: string; fiscalYear: number; budgetId?: string; status?: BudgetStatus }
   | {
       tool: 'syndicate_charges';
-      syndicateId: string;
+      syndicateId?: string;
       lotId?: string;
       year: number;
       month?: string;
@@ -452,7 +455,7 @@ export type BaseAnalysisQuery =
     }
   | { tool: 'rental_arrears' | 'rental_receipts' | 'rental_due_comparison'; month: string }
   | (MaintenanceQueryFilters &
-      ({ tool: 'maintenance_overview' } | { tool: 'syndicate_maintenance'; syndicateId: string }))
+      ({ tool: 'maintenance_overview' } | { tool: 'syndicate_maintenance'; syndicateId?: string }))
   | { tool: 'property_portfolio'; groupBy: 'propertyType' | 'zone'; propertyType?: PropertyType; zone?: string }
   | { tool: 'lease_portfolio'; start: string; end: string; propertyId?: string; onlyEnding?: boolean }
   | { tool: 'crm_pipeline'; assignedToUserId?: string; stages?: Exclude<CrmDealStage, 'WON' | 'LOST'>[] }
@@ -483,7 +486,12 @@ export type BaseAnalysisQuery =
   | { tool: 'sale_commitments'; programId?: string; signedFrom?: string; signedTo?: string; onlyOverdue?: boolean }
   | { tool: 'rental_receipts_sql' | 'rental_installments_sql'; sql: string };
 
-export type AnalysisQuery = BaseAnalysisQuery | { tool: 'pivot_analysis'; source: BaseAnalysisQuery; input: unknown };
+/** Requête de la couche de données. Hors `BaseAnalysisQuery` : ce n'est pas un jeu du catalogue des analyses. */
+export type DataQuery = { tool: 'query_data'; sql: string; title: string; explanation: string };
+export type SourceAnalysisQuery = BaseAnalysisQuery | DataQuery;
+
+export type AnalysisQuery =
+  SourceAnalysisQuery | { tool: 'pivot_analysis'; source: SourceAnalysisQuery; input: unknown };
 
 export interface ArtifactProvenance {
   scope?: 'agency' | 'shared' | 'attachment';
@@ -518,13 +526,26 @@ export type CopilotArtifact =
       kind: 'table';
       id: string;
       title: string;
-      columns: { key: string; label: string; linkKey?: string; type?: 'text' | 'number' | 'currency' | 'date' }[];
+      columns: {
+        key: string;
+        label: string;
+        linkKey?: string;
+        type?: 'text' | 'number' | 'currency' | 'date';
+        /** Posé par `query_data` sur un regroupement : voir `calendarLabel`. */
+        period?: 'month' | 'year';
+        /** Posé par `query_data` : voir `CompiledColumn.totals`. Absent (dont les tableaux anciens) : additionnable. */
+        totals?: 'AVERAGE_ONLY' | 'NEVER';
+        /** Avec `NEVER` : la colonne se totalise tant que ces colonnes du tableau ne varient pas. */
+        within?: string[];
+      }[];
       provenance?: ArtifactProvenance;
       rows: Record<string, ArtifactCell>[];
       totals?: Record<string, ArtifactCell>;
       dimensionColumns?: number;
       truncated?: boolean;
       query?: AnalysisQuery;
+      /** Listes paginées : total exact de la collection et nombre de lignes avant cette page. */
+      page?: { total: number; offset: number };
     }
   | { kind: 'markdown'; id: string; title: string; content: string }
   | {
@@ -536,6 +557,9 @@ export type CopilotArtifact =
       chartType: AnalysisChartType;
       xKey: string;
       xLabel?: string;
+      /** Abscisses (ou séries) issues d'une troncature au mois ou à l'année. */
+      xPeriod?: 'month' | 'year';
+      groupPeriod?: 'month' | 'year';
       groupKey?: string;
       groupLabel?: string;
       scene?: ChartScene;
@@ -722,6 +746,8 @@ export interface CopilotToolContext {
    * Mutable, propre à la requête.
    */
   seenLeaseIds: Set<string>;
+  /** Rejeu seulement : une attente de synchronisation propriétaires partagée (`owner-sync.ts`). */
+  ownerSyncShare?: { pending?: Promise<string | undefined> };
   analysisTables?: Map<string, Extract<CopilotArtifact, { kind: 'table' }>>;
   /**
    * En-têtes qui rejouent l'authentification de l'utilisateur du chat pour la
@@ -746,6 +772,8 @@ export interface CopilotToolDefinition<S extends z.ZodTypeAny = z.ZodTypeAny> {
   inputSchema: S;
   jsonSchema: Record<string, unknown>;
   requiredPermission: string;
+  /** Remplace `requiredPermission` : une seule de ces permissions suffit (outils de la couche de données). */
+  anyOfPermissions?: readonly string[];
   /** Permissions supplémentaires, toutes exigées (ex. voir le document généré pour le télécharger). */
   additionalPermissions?: readonly string[];
   feature: 'CORE' | 'RENTAL' | 'SYNDIC' | 'CONSTRUCTION' | 'CRM' | 'SALES' | 'PATRIMOINE';

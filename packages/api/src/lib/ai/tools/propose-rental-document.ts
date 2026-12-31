@@ -233,7 +233,11 @@ export const proposeRentalDocumentTool: CopilotToolDefinition<typeof inputSchema
     required: ['docType', 'leaseId'],
     properties: {
       docType: { type: 'string', enum: ['RENT_RECEIPT', 'RENT_STATEMENT'] },
-      leaseId: { type: 'string', format: 'uuid', description: "Identifiant d'un bail, obtenu par search_leases." },
+      leaseId: {
+        type: 'string',
+        format: 'uuid',
+        description: "Identifiant d'un bail, obtenu par search_leases ou find_records."
+      },
       period: { type: 'string', pattern: '^\\d{4}-(0[1-9]|1[0-2])$', description: 'Quittance : mois AAAA-MM.' },
       startDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Relevé : début AAAA-MM-JJ.' },
       endDate: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'Relevé : fin AAAA-MM-JJ.' }
@@ -252,7 +256,7 @@ export const proposeRentalDocumentTool: CopilotToolDefinition<typeof inputSchema
     if (!ctx.seenLeaseIds.has(input.leaseId)) {
       return notPossible(
         'lease_not_seen',
-        "Ce bail n'a pas été identifié dans cette conversation : appelle d'abord search_leases (ou list_lease_documents) pour le retrouver, puis réessaie avec l'identifiant renvoyé."
+        "Ce bail n'a pas été identifié dans cette conversation : appelle d'abord search_leases, find_records (ou list_lease_documents) pour le retrouver, puis réessaie avec l'identifiant renvoyé."
       );
     }
     return input.docType === 'RENT_RECEIPT' ? proposeReceipt(input, ctx) : proposeStatement(input, ctx);
