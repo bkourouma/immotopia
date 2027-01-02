@@ -1,14 +1,24 @@
-import { ASSISTANT_LANGUAGES, runWithAssistantLanguage } from '../../src/i18n';
+import { ASSISTANT_LANGUAGES, mergeCatalogs, runWithAssistantLanguage } from '../../src/i18n';
 import ar from '../../src/i18n/locales/ar.json';
 import en from '../../src/i18n/locales/en.json';
-import es from '../../src/i18n/locales/es-assistant.json';
+import es from '../../src/i18n/locales/es.json';
+import esAssistant from '../../src/i18n/locales/es-assistant.json';
 import hi from '../../src/i18n/locales/hi-assistant.json';
-import zh from '../../src/i18n/locales/zh-assistant.json';
+import zh from '../../src/i18n/locales/zh.json';
+import zhAssistant from '../../src/i18n/locales/zh-assistant.json';
+import wo from '../../src/i18n/locales/wo.json';
 import { datasetCatalog } from '../../src/lib/ai/dataset-catalog';
 import { withDatasetCatalog } from '../../src/lib/ai/tools/list-datasets';
 import { ALL_TOOLS } from '../../src/lib/ai/tools/registry';
 
-const catalogs: Record<string, Record<string, string>> = { en, ar, es, hi, zh };
+const catalogs: Record<string, Record<string, string>> = {
+  en,
+  ar,
+  es: mergeCatalogs(es, esAssistant),
+  hi,
+  wo,
+  zh: mergeCatalogs(zh, zhAssistant)
+};
 const texts = new Set(
   Object.values(datasetCatalog).flatMap(entry => [
     entry.title,
@@ -31,7 +41,8 @@ for (const tool of ALL_TOOLS.filter(item => item.name in datasetCatalog)) {
   }
 }
 
-it.each(ASSISTANT_LANGUAGES.filter(language => language !== 'fr'))(
+// Le catalogue principal wolof est rempli et contrôlé à part ; un texte absent y sort en français.
+it.each(ASSISTANT_LANGUAGES.filter(language => language !== 'fr' && language !== 'wo'))(
   'traduit chaque libellé, définition, période et aide de filtre du catalogue en %s',
   language => {
     const dictionary = catalogs[language];
@@ -43,7 +54,7 @@ it.each(ASSISTANT_LANGUAGES)('livre une fiche localisée en %s en conservant les
   const arrears = ALL_TOOLS.find(tool => tool.name === 'rental_arrears')!;
   const [, catalog] = withDatasetCatalog([arrears]);
   const entry = datasetCatalog.rental_arrears;
-  const translated = (text: string) => catalogs[language]?.[text] ?? text;
+  const translated = (text: string) => catalogs[language]?.[text] || text;
   const result = await runWithAssistantLanguage(language, () =>
     catalog.execute(
       { dataset: 'rental_arrears' },

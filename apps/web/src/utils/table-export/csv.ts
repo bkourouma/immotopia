@@ -6,15 +6,15 @@ import type { ExportCell, ExportTable } from './types';
  * fins de ligne CRLF, guillemets RFC 4180, formules neutralisées.
  *
  * Texte affiché, sauf les cellules numériques : écrites SANS séparateur de
- * milliers et avec le séparateur décimal de la langue (« , » en fr/ar, « . »
- * en en), pour qu'Excel les reconnaisse comme des nombres.
+ * milliers et avec le séparateur décimal de la langue (« , » en
+ * fr/ar/es/wo, « . » en en/zh), pour qu'Excel les reconnaisse comme des nombres.
  */
 
 export const CSV_SEPARATOR = ';';
 export const CSV_BOM = '\uFEFF';
 
 function decimalSeparator(language: string): string {
-  return language === 'en' ? '.' : ',';
+  return language === 'en' || language === 'zh' ? '.' : ',';
 }
 
 function numberText(value: number, language: string): string {

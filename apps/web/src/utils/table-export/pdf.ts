@@ -42,7 +42,9 @@ export function isLatin1(text: string): boolean {
 }
 
 export function needsPrintFallback(table: ExportTable, title: string, language: string): boolean {
-  if (language === 'ar') return true;
+  // Arabe et chinois : les polices de jsPDF ne les écrivent pas, y compris la
+  // date de génération produite par `Intl`.
+  if (language === 'ar' || language === 'zh') return true;
   if (!isLatin1(toPdfText(title))) return true;
   if (table.columns.some(c => !isLatin1(toPdfText(c.header)))) return true;
   return table.rows.some(row => row.some(cell => !isLatin1(toPdfText(cell.text))));

@@ -32,7 +32,7 @@ export function buildArtifactCsv(
     throw new AppError(t('Ce résultat ne peut pas être exporté en CSV.'), 422);
   }
   const language = currentAssistantLanguage();
-  const sep = language === 'fr' || language === 'ar' || language === 'es' ? ';' : ',';
+  const sep = ['fr', 'ar', 'es', 'wo'].includes(language) ? ';' : ',';
   const rows: ArtifactCell[][] = [grid.headers, ...grid.rows];
   rows.push([]);
   if (grid.truncated) rows.push([t('Résultat tronqué : seules les premières lignes sont affichées.')]);

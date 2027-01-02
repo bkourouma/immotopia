@@ -353,3 +353,86 @@ describe('i18n-extract.mjs (API)', () => {
     expect(run(API_SCRIPT, apiPackage(), '--chek').status).toBe(2);
   });
 });
+
+/* --------------------------------------------------- es / zh / wo (miroirs) */
+
+const MIRRORS = ['es', 'zh', 'wo'];
+
+describe.each([
+  {
+    name: 'web',
+    script: WEB_SCRIPT,
+    build: () =>
+      webPackage({
+        // Module et clé présents dans `en` seulement (clés dynamiques non recensées).
+        'src/i18n/locales/en/rental.json': { 'Clé dynamique': 'Dynamic key' }
+      }),
+    catalog: (language: string, module = 'common') => `src/i18n/locales/${language}/${module}.json`,
+    recorded: 'Enregistrer',
+    englishOnly: 'Ancien texte retouché'
+  },
+  {
+    name: 'API',
+    script: API_SCRIPT,
+    build: () => apiPackage(),
+    catalog: (language: string) => `src/i18n/locales/${language}.json`,
+    recorded: 'Bail introuvable.',
+    englishOnly: 'Ancien message'
+  }
+])('$name : catalogues es / zh / wo', ({ name, script, build, catalog, recorded, englishOnly }) => {
+  it('génère des catalogues vides couvrant les clés recensées et celles de en', () => {
+    const root = build();
+    expect(run(script, root).status).toBe(0);
+
+    const en = readJson(root, catalog('en'));
+    for (const language of MIRRORS) {
+      const mirror = readJson(root, catalog(language));
+      expect(Object.keys(mirror)).toEqual(Object.keys(en));
+      expect(Object.values(mirror).every(value => value === '')).toBe(true);
+      expect(mirror).toHaveProperty([recorded], '');
+      expect(mirror).toHaveProperty([englishOnly], '');
+      if (name === 'web') {
+        expect(readJson(root, catalog(language, 'rental'))).toEqual({ 'Clé dynamique': '' });
+      }
+    }
+  });
+
+  it('est un point fixe, et --check est vert avec des valeurs vides', () => {
+    const root = build();
+    run(script, root);
+    const before = MIRRORS.map(language => readRaw(root, catalog(language)));
+
+    run(script, root);
+    expect(MIRRORS.map(language => readRaw(root, catalog(language)))).toEqual(before);
+    expect(run(script, root, '--check').status).toBe(0);
+    expect(listOrphans(root)).toEqual([]);
+  });
+
+  it('--check échoue si une clé de en manque dans une langue miroir', () => {
+    const root = build();
+    run(script, root);
+    const file = path.join(root, ...catalog('wo').split('/'));
+    const wo = readJson(root, catalog('wo'));
+    delete wo[englishOnly];
+    fs.writeFileSync(file, JSON.stringify(wo, null, 2) + '\n', 'utf8');
+
+    expect(run(script, root, '--check').status).toBe(1);
+  });
+
+  it('--prune garde les miroirs alignés sur en et ne perd aucune traduction', () => {
+    const root = build();
+    run(script, root);
+    const file = path.join(root, ...catalog('es').split('/'));
+    const es = { ...readJson(root, catalog('es')), [englishOnly]: 'Traducido' };
+    fs.writeFileSync(file, JSON.stringify(es, null, 2) + '\n', 'utf8');
+
+    expect(run(script, root, '--prune').status).toBe(0);
+    expect(Object.keys(readJson(root, catalog('zh')))).toEqual(Object.keys(readJson(root, catalog('en'))));
+    expect(readJson(root, catalog('es'))).not.toHaveProperty([englishOnly]);
+    expect(readJson(root, catalog('es').replace('.json', '.orphans.json'))).toEqual({ [englishOnly]: 'Traducido' });
+
+    const before = readRaw(root, catalog('es'));
+    run(script, root);
+    expect(readRaw(root, catalog('es'))).toBe(before);
+  });
+});

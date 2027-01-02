@@ -79,10 +79,15 @@ export function resolvePageHelpId(pathname: string): string | null {
 const loaded = new Map<string, Map<string, HelpEntry>>();
 const inflight = new Map<string, Promise<Map<string, HelpEntry> | null>>();
 
+const EMPTY: Map<string, HelpEntry> = new Map();
+
 const cacheKey = (module: HelpModule, language: HelpLanguage) => `${module}:${language}`;
 
 /** Charge un module dans une langue precise ; `null` si l'import echoue (non mis en cache). */
 function loadRaw(module: HelpModule, language: HelpLanguage): Promise<Map<string, HelpEntry> | null> {
+  // Aucun contenu dans cette langue : rien a charger, le francais prend le relais.
+  const loader = helpLoaders[module][language];
+  if (!loader) return Promise.resolve(EMPTY);
   const key = cacheKey(module, language);
   const cached = loaded.get(key);
   if (cached) return Promise.resolve(cached);
@@ -90,7 +95,7 @@ function loadRaw(module: HelpModule, language: HelpLanguage): Promise<Map<string
   if (pending) return pending;
   const promise = (async () => {
     try {
-      const mod = await helpLoaders[module][language]();
+      const mod = await loader();
       const map = new Map<string, HelpEntry>();
       for (const entry of mod.default ?? []) map.set(entry.id, entry);
       loaded.set(key, map);
@@ -127,8 +132,6 @@ function resolveIn(
   return null;
 }
 
-const EMPTY: Map<string, HelpEntry> = new Map();
-
 export async function getHelpEntry(
   helpId: string,
   language: HelpLanguage = currentHelpLanguage()
@@ -148,7 +151,7 @@ export function peekHelpEntry(
 ): ResolvedHelpEntry | null | undefined {
   const module = moduleOfHelpId(helpId);
   if (!module) return null;
-  const primary = loaded.get(cacheKey(module, language));
+  const primary = helpLoaders[module][language] ? loaded.get(cacheKey(module, language)) : EMPTY;
   if (!primary) return undefined;
   const own = primary.get(helpId);
   if (own) return { entry: own, language, fallback: false };

@@ -6,6 +6,7 @@ export const assistantLanguages = {
   ar: { label: 'العربية', speech: 'ar' },
   es: { label: 'Español', speech: 'es-ES' },
   zh: { label: '简体中文', speech: 'zh-CN' },
+  wo: { label: 'Wolof', speech: 'fr-SN' },
   hi: { label: 'हिन्दी', speech: 'hi-IN' }
 } as const;
 

@@ -7,7 +7,9 @@
  * `<module>/<lang>/<zone>.ts` importes par `fr.ts`, `en.ts`, `ar.ts`) et
  * verifie :
  *   A. chaque `helpId` litteral du code existe dans le fr.ts de son module ;
- *   B. chaque identifiant fr existe en en et en ar (et inversement) ;
+ *   B. chaque identifiant fr existe en en et en ar (et inversement) ; es, zh
+ *      et wo sont facultatifs (repli francais), mais controles de meme quand
+ *      le fichier existe ;
  *   C. chaque `helpId` des routes existe en fr ; chaque motif commence par `/` ;
  *   D. identifiants uniques, bien formes, premier segment = dossier du module ;
  *      fichiers de contenu limites aux imports de types et aux imports
@@ -42,6 +44,8 @@ for (const arg of process.argv.slice(2)) {
 const SRC = path.join(ROOT, 'src');
 const CONTENT = path.join(SRC, 'help', 'content');
 const LANGS = ['fr', 'en', 'ar'];
+/** Contenu facultatif (repli francais) : controle seulement s'il existe. */
+const OPTIONAL_LANGS = ['es', 'zh', 'wo'];
 
 /** Meme regex que `HELP_ID_PATTERN` de src/help/types.ts. */
 const HELP_ID_PATTERN = /^[a-z0-9]+(\.[a-z0-9-]+)+$/;
@@ -224,12 +228,17 @@ async function loadModule(name) {
       error(`${rel(routesFile)} : lecture impossible (${e.message})`);
     }
   }
-  for (const lang of LANGS) {
+  for (const lang of [...LANGS, ...OPTIONAL_LANGS]) {
     const file = path.join(CONTENT, name, `${lang}.ts`);
     if (!fs.existsSync(file)) {
-      error(`${name} : fichier absent : ${rel(file)}`);
+      if (LANGS.includes(lang)) error(`${name} : fichier absent : ${rel(file)}`);
+      else {
+        for (const zoneFile of walkTs(path.join(CONTENT, name, lang)))
+          warn(`${rel(zoneFile)} : fichier de zone sans ${lang}.ts`);
+      }
       continue;
     }
+    result.entries[lang] ??= [];
     const zoneDir = path.join(CONTENT, name, lang);
     result.importProblems.push(...forbiddenImports(file, zoneDir));
     for (const zoneFile of walkTs(zoneDir)) result.importProblems.push(...forbiddenImports(zoneFile, zoneDir));
@@ -421,7 +430,7 @@ section('B. Coherence fr / en / ar');
   const before = errorCount;
   for (const mod of loaded) {
     const fr = new Set(idsOf(mod.entries.fr).filter(Boolean));
-    for (const lang of ['en', 'ar']) {
+    for (const lang of Object.keys(mod.entries).filter(key => key !== 'fr')) {
       const other = new Set(idsOf(mod.entries[lang]).filter(Boolean));
       const missing = [...fr].filter(id => !other.has(id));
       const extra = [...other].filter(id => !fr.has(id));
@@ -429,7 +438,7 @@ section('B. Coherence fr / en / ar');
       if (extra.length) error(`${mod.name} : ${extra.length} id de ${lang}.ts absents de fr.ts : ${extra.join(', ')}`);
     }
   }
-  if (errorCount === before) ok('memes identifiants dans les trois langues');
+  if (errorCount === before) ok('memes identifiants dans les trois langues (et es / zh / wo quand le contenu existe)');
 }
 
 // --- C. routes
@@ -459,7 +468,7 @@ section('D. Identifiants : unicite et forme');
   const seenAll = new Map();
   for (const mod of loaded) {
     for (const problem of mod.importProblems) error(problem);
-    for (const lang of LANGS) {
+    for (const lang of Object.keys(mod.entries)) {
       const seen = new Set();
       mod.entries[lang].forEach((entry, index) => {
         const where = `${mod.name}/${lang}.ts #${index + 1}`;

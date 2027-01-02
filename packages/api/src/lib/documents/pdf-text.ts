@@ -49,7 +49,10 @@ const WINANSI_CHECK = new RegExp(`[^\\u0000-\\u00FF${WINANSI_EXTRA_CHARS}\\u202F
  * Langue des libellés fixes d'un PDF. Chaque générateur arabe embarque sa
  * police Unicode et compose ses textes bidirectionnels ; les originaux
  * juridiquement français sont rendus sous `runInFrench` par leur service.
+ * `zh` et `wo` retombent sur le français tant que les PDF n'ont pas de police
+ * qui les écrive (voir aussi la garde de `middleware/language-middleware.ts`).
  */
 export function pdfLanguage(): Language {
-  return currentLanguage();
+  const language = currentLanguage();
+  return language === 'zh' || language === 'wo' ? 'fr' : language;
 }

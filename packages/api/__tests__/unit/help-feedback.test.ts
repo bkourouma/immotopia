@@ -77,8 +77,11 @@ describe('createHelpFeedbackSchema', () => {
     expect(createHelpFeedbackSchema.safeParse({ ...valid, userId: 'u' }).success).toBe(false);
   });
 
-  it('rejette une langue hors fr/en/ar', () => {
-    expect(createHelpFeedbackSchema.safeParse({ ...valid, locale: 'es' }).success).toBe(false);
+  it('accepte les six langues d’interface et rejette les autres', () => {
+    for (const locale of ['fr', 'en', 'ar', 'es', 'zh', 'wo']) {
+      expect(createHelpFeedbackSchema.safeParse({ ...valid, locale }).success).toBe(true);
+    }
+    expect(createHelpFeedbackSchema.safeParse({ ...valid, locale: 'hi' }).success).toBe(false);
     expect(createHelpFeedbackSchema.safeParse({ ...valid, locale: undefined }).success).toBe(false);
   });
 

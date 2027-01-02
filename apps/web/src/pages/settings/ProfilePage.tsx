@@ -7,7 +7,7 @@ import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { t } from '../../i18n/t';
 import { HelpSectionTitle } from '../../help';
 import { useLanguage } from '../../i18n/useLanguage';
-import { LANGUAGE_CODES, LANGUAGES, type Language } from '../../i18n/config';
+import { htmlLang, LANGUAGE_CODES, LANGUAGES, type Language } from '../../i18n/config';
 
 import { activeLocale } from '../../i18n/format';
 const { Title, Text } = Typography;
@@ -133,7 +133,7 @@ export const ProfilePage: React.FC = () => {
                 // Chaque langue s'ecrit dans sa propre langue : qui cherche
                 // l'arabe ne sait pas forcement lire « Arabe » en francais.
                 label: (
-                  <span lang={code} dir={LANGUAGES[code].dir}>
+                  <span lang={htmlLang(code)} dir={LANGUAGES[code].dir}>
                     {LANGUAGES[code].nativeName}
                   </span>
                 )

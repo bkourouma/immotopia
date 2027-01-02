@@ -18,7 +18,7 @@ export interface User {
   emailVerified: boolean;
   isActive: boolean;
   /**
-   * Langue choisie pour l'interface et les e-mails : 'fr', 'en' ou 'ar'.
+   * Langue choisie pour l'interface et les e-mails : 'fr', 'en', 'ar', 'es', 'zh' ou 'wo'.
    * `null` veut dire « jamais choisie » — c'est alors le navigateur qui
    * tranche, et rien n'est imposé a un utilisateur arabophone.
    */

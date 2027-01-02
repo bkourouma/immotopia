@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LANGUAGES } from '../../i18n';
 import { helpIdSchema } from './help-id';
 
 /**
@@ -11,7 +12,7 @@ export const createHelpFeedbackSchema = z
     useful: z.boolean().optional(),
     question: z.string().trim().min(1).max(1000).optional(),
     path: z.string().max(300).optional(),
-    locale: z.enum(['fr', 'en', 'ar'])
+    locale: z.enum(LANGUAGES)
   })
   .strict()
   .superRefine((value, ctx) => {
