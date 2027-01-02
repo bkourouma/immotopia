@@ -79,12 +79,20 @@ export function displayPage(
   title: string,
   columns: AnalysisTable['columns'],
   records: ListRecord[],
-  page: ListPageArgs & { total: number }
+  page: ListPageArgs & { total: number },
+  /** Indicateurs supplémentaires pour le modèle, comptés dans le plafond d'octets. */
+  flags: Record<string, unknown> = {}
 ) {
   const rows = records.slice(0, page.limit);
   const truncated = page.offset + rows.length < page.total;
   const { modelResult } = sampleResult(
-    { total: page.total, offset: page.offset, truncated, nextOffset: truncated ? page.offset + rows.length : null },
+    {
+      total: page.total,
+      offset: page.offset,
+      truncated,
+      nextOffset: truncated ? page.offset + rows.length : null,
+      ...flags
+    },
     rows,
     'offset permet de lire d’autres lignes.'
   );

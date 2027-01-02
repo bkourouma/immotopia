@@ -16,8 +16,12 @@ import { assertToolPermission } from './tool-utils';
 
 /**
  * Listings de personnes (contacts, propriétaires, locataires, copropriétaires,
- * collaborateurs) : jamais d'e-mail, de téléphone, de pièce d'identité ni de
- * donnée financière dans la sortie.
+ * collaborateurs). Les coordonnées ne sortent que si l'appel porte
+ * `contactDetails: true` : téléphone, WhatsApp et e-mail pour les contacts
+ * (`CRM_CONTACTS_VIEW`, la permission qui les montre à l'écran), e-mail seul
+ * pour les collaborateurs (`USERS_VIEW`). Sans ce paramètre, elles ne sont ni
+ * lues ni rendues. Jamais d'adresse, de pièce d'identité, de mot de passe ni de
+ * donnée financière.
  */
 
 const NO_NAME_HINT = ' SANS q renvoie directement la liste ; ne demande JAMAIS de nom à l’utilisateur pour lister.';
@@ -36,13 +40,49 @@ const ROLE_FILTER_MAP: Record<(typeof ROLE_FILTERS)[number], RoleType[]> = {
   ACQUEREUR: ['ACQUEREUR']
 };
 
-const plainSchema = z.object({ ...listFields }).strict();
-const contactsSchema = z.object({ ...listFields, role: z.enum(ROLE_FILTERS).optional() }).strict();
+const contactDetailsField = z.boolean().optional();
+const plainSchema = z.object({ ...listFields, contactDetails: contactDetailsField }).strict();
+const contactsSchema = z
+  .object({ ...listFields, contactDetails: contactDetailsField, role: z.enum(ROLE_FILTERS).optional() })
+  .strict();
 const usersSchema = z
-  .object({ ...listFields, status: z.enum(['ACTIVE', 'PENDING_INVITE', 'DISABLED']).optional() })
+  .object({
+    ...listFields,
+    contactDetails: contactDetailsField,
+    status: z.enum(['ACTIVE', 'PENDING_INVITE', 'DISABLED']).optional()
+  })
   .strict();
 
-const plainJson = { type: 'object', additionalProperties: false, properties: listJsonProperties } as const;
+const contactDetailsJson = {
+  type: 'boolean',
+  description:
+    'Mets true quand l’utilisateur demande les contacts, les coordonnées, le téléphone, l’e-mail, le WhatsApp ou comment joindre ces personnes : ajoute les colonnes Téléphone, WhatsApp et E-mail. Sinon, omets-le.'
+} as const;
+const userContactDetailsJson = {
+  type: 'boolean',
+  description:
+    'Mets true quand l’utilisateur demande les contacts, les coordonnées, l’e-mail ou comment joindre ces collaborateurs : ajoute la colonne E-mail (aucun téléphone n’existe pour un compte collaborateur). Sinon, omets-le.'
+} as const;
+const personJsonProperties = { ...listJsonProperties, contactDetails: contactDetailsJson } as const;
+const plainJson = { type: 'object', additionalProperties: false, properties: personJsonProperties } as const;
+
+const CONTACT_DETAILS_HINT =
+  ' contactDetails: true ajoute téléphone, WhatsApp et e-mail (null si non renseigné) ; l’adresse n’est pas dans cette liste.';
+
+/** Coordonnées d'un contact : lues en base seulement quand elles sont demandées. */
+const CONTACT_DETAILS_SELECT = { phonePrimary: true, whatsappNumber: true, email: true } as const;
+
+const contactDetailsValues = (row: ContactRow) => ({
+  phone: row.phonePrimary || null,
+  whatsapp: row.whatsappNumber || null,
+  email: row.email || null
+});
+
+const contactDetailsColumns = () => [
+  { key: 'phone', label: t('Téléphone') },
+  { key: 'whatsapp', label: t('WhatsApp') },
+  { key: 'email', label: t('E-mail') }
+];
 
 const roleLabel = (role: string): string => {
   switch (role) {
@@ -81,6 +121,9 @@ interface ContactRow {
   legalName: string | null;
   contactType: string | null;
   status: string;
+  phonePrimary?: string | null;
+  whatsappNumber?: string | null;
+  email?: string | null;
   roles?: Array<{ role: string }>;
   _count?: { lotOwnerProfiles: number };
 }
@@ -107,12 +150,13 @@ const CONTACT_ORDER = [{ lastName: 'asc' as const }, { firstName: 'asc' as const
 
 async function listContacts(
   ctx: Parameters<CopilotToolDefinition['execute']>[1],
-  input: { q?: string; limit?: number; offset?: number },
+  input: { q?: string; limit?: number; offset?: number; contactDetails?: boolean },
   roles: RoleType[] | undefined,
   title: string
 ) {
   const page = pageArgs(input);
   const search = contactSearch(input.q);
+  const withDetails = input.contactDetails === true;
   const where = {
     tenantId: ctx.tenantId,
     ...(roles ? { roles: { some: { tenantId: ctx.tenantId, active: true, role: { in: roles } } } } : {}),
@@ -131,7 +175,8 @@ async function listContacts(
         legalName: true,
         contactType: true,
         status: true,
-        roles: { where: { tenantId: ctx.tenantId, active: true }, select: { role: true } }
+        roles: { where: { tenantId: ctx.tenantId, active: true }, select: { role: true } },
+        ...(withDetails ? CONTACT_DETAILS_SELECT : {})
       }
     }),
     prisma.crmContact.count({ where })
@@ -142,6 +187,7 @@ async function listContacts(
     type: typeLabel(row),
     status: statusLabel(row.status),
     roles: uniqueRoleLabels(row.roles),
+    ...(withDetails ? contactDetailsValues(row) : {}),
     href: tenantPath(ctx) + '/crm/contacts/' + row.id
   }));
   return displayPage(
@@ -150,7 +196,8 @@ async function listContacts(
       { key: 'name', label: t('Nom'), linkKey: 'href' },
       { key: 'type', label: t('Type') },
       { key: 'status', label: t('Statut') },
-      { key: 'roles', label: t('Rôles') }
+      { key: 'roles', label: t('Rôles') },
+      ...(withDetails ? contactDetailsColumns() : [])
     ],
     records,
     { ...page, total }
@@ -160,13 +207,14 @@ async function listContacts(
 export const listContactsTool: CopilotToolDefinition<typeof contactsSchema> = {
   name: 'list_contacts',
   description:
-    'Liste tous les contacts CRM de l’agence (personnes et sociétés), triés par nom, avec leur statut et leurs rôles actifs. Filtre facultatif role (PROPRIETAIRE, LOCATAIRE, COPROPRIETAIRE, ACQUEREUR). q facultatif cherche dans prénom, nom et raison sociale (jamais l’e-mail).' +
+    'Liste tous les contacts CRM de l’agence (personnes et sociétés), triés par nom, avec leur statut et leurs rôles actifs. Filtre facultatif role (PROPRIETAIRE, LOCATAIRE, COPROPRIETAIRE, ACQUEREUR). q facultatif cherche dans prénom, nom et raison sociale (la recherche ne porte ni sur l’e-mail ni sur le téléphone).' +
+    CONTACT_DETAILS_HINT +
     NO_NAME_HINT,
   inputSchema: contactsSchema,
   jsonSchema: {
     type: 'object',
     additionalProperties: false,
-    properties: { ...listJsonProperties, role: { type: 'string', enum: [...ROLE_FILTERS] } }
+    properties: { ...personJsonProperties, role: { type: 'string', enum: [...ROLE_FILTERS] } }
   },
   requiredPermission: 'CRM_CONTACTS_VIEW',
   feature: 'CORE',
@@ -181,6 +229,7 @@ export const listOwnersTool: CopilotToolDefinition<typeof plainSchema> = {
   name: 'list_owners',
   description:
     'Liste tous les propriétaires de l’agence (contacts avec un rôle actif de propriétaire), triés par nom. q facultatif cherche dans prénom, nom et raison sociale.' +
+    CONTACT_DETAILS_HINT +
     NO_NAME_HINT,
   inputSchema: plainSchema,
   jsonSchema: plainJson,
@@ -197,6 +246,7 @@ export const listRentersTool: CopilotToolDefinition<typeof plainSchema> = {
   name: 'list_renters',
   description:
     'Liste tous les locataires de l’agence (contacts avec un rôle actif de locataire), triés par nom. q facultatif cherche dans prénom, nom et raison sociale.' +
+    CONTACT_DETAILS_HINT +
     NO_NAME_HINT,
   inputSchema: plainSchema,
   jsonSchema: plainJson,
@@ -213,6 +263,8 @@ export const listCoOwnersTool: CopilotToolDefinition<typeof plainSchema> = {
   name: 'list_co_owners',
   description:
     'Liste tous les copropriétaires de l’agence (rôle de copropriétaire ou propriété active d’un lot d’une copropriété de l’agence), avec leur nombre de lots actifs, triés par nom. q facultatif cherche dans prénom, nom et raison sociale.' +
+    CONTACT_DETAILS_HINT +
+    ' Si le résultat porte contactDetails: NOT_ALLOWED, dis que le rôle de l’utilisateur ne permet pas de voir les coordonnées (droit de consulter les contacts CRM manquant).' +
     NO_NAME_HINT,
   inputSchema: plainSchema,
   jsonSchema: plainJson,
@@ -223,6 +275,9 @@ export const listCoOwnersTool: CopilotToolDefinition<typeof plainSchema> = {
     assertToolPermission(ctx, 'SYNDIC_VIEW');
     const page = pageArgs(input);
     const search = contactSearch(input.q);
+    // SYNDIC_VIEW ne montre pas les fiches CRM : les coordonnées exigent aussi leur permission.
+    const withDetails = input.contactDetails === true && ctx.permissions.has('CRM_CONTACTS_VIEW');
+    const denied = input.contactDetails === true && !withDetails;
     // Un lot d’une copropriété en liquidation ne fait plus un copropriétaire et n’est pas compté.
     const activeLots = {
       isActive: true,
@@ -249,7 +304,8 @@ export const listCoOwnersTool: CopilotToolDefinition<typeof plainSchema> = {
           legalName: true,
           contactType: true,
           status: true,
-          _count: { select: { lotOwnerProfiles: { where: activeLots } } }
+          _count: { select: { lotOwnerProfiles: { where: activeLots } } },
+          ...(withDetails ? CONTACT_DETAILS_SELECT : {})
         }
       }),
       prisma.crmContact.count({ where })
@@ -259,6 +315,7 @@ export const listCoOwnersTool: CopilotToolDefinition<typeof plainSchema> = {
       name: displayName(row),
       type: typeLabel(row),
       activeLots: row._count?.lotOwnerProfiles ?? 0,
+      ...(withDetails ? contactDetailsValues(row) : {}),
       href: tenantPath(ctx) + '/crm/contacts/' + row.id
     }));
     return displayPage(
@@ -266,10 +323,12 @@ export const listCoOwnersTool: CopilotToolDefinition<typeof plainSchema> = {
       [
         { key: 'name', label: t('Nom'), linkKey: 'href' },
         { key: 'type', label: t('Type') },
-        { key: 'activeLots', label: t('Lots actifs') }
+        { key: 'activeLots', label: t('Lots actifs') },
+        ...(withDetails ? contactDetailsColumns() : [])
       ],
       records,
-      { ...page, total }
+      { ...page, total },
+      denied ? { contactDetails: 'NOT_ALLOWED' } : undefined
     );
   }
 };
@@ -277,7 +336,7 @@ export const listCoOwnersTool: CopilotToolDefinition<typeof plainSchema> = {
 export const listUsersTool: CopilotToolDefinition<typeof usersSchema> = {
   name: 'list_users',
   description:
-    'Liste les collaborateurs (membres) de l’agence courante, triés par nom, avec leur statut et leurs rôles dans l’agence. Par défaut seuls les membres ACTIVE sont listés ; passe status (ACTIVE, PENDING_INVITE, DISABLED) pour un autre statut. q facultatif cherche dans le nom complet. Aucun e-mail ni téléphone n’est renvoyé.' +
+    'Liste les collaborateurs (membres) de l’agence courante, triés par nom, avec leur statut et leurs rôles dans l’agence. Par défaut seuls les membres ACTIVE sont listés ; passe status (ACTIVE, PENDING_INVITE, DISABLED) pour un autre statut. q facultatif cherche dans le nom complet. contactDetails: true ajoute l’e-mail ; aucun téléphone n’existe pour un compte collaborateur.' +
     NO_NAME_HINT,
   inputSchema: usersSchema,
   jsonSchema: {
@@ -285,6 +344,7 @@ export const listUsersTool: CopilotToolDefinition<typeof usersSchema> = {
     additionalProperties: false,
     properties: {
       ...listJsonProperties,
+      contactDetails: userContactDetailsJson,
       status: { type: 'string', enum: ['ACTIVE', 'PENDING_INVITE', 'DISABLED'] }
     }
   },
@@ -295,6 +355,7 @@ export const listUsersTool: CopilotToolDefinition<typeof usersSchema> = {
     assertToolPermission(ctx, 'USERS_VIEW');
     const page = pageArgs(input);
     const term = searchTerm(input.q);
+    const withDetails = input.contactDetails === true;
     const where = {
       tenantId: ctx.tenantId,
       status: input.status ?? 'ACTIVE',
@@ -306,7 +367,11 @@ export const listUsersTool: CopilotToolDefinition<typeof usersSchema> = {
         orderBy: [{ user: { fullName: 'asc' } }, { id: 'asc' }],
         skip: page.offset,
         take: page.limit,
-        select: { id: true, status: true, user: { select: { id: true, fullName: true } } }
+        select: {
+          id: true,
+          status: true,
+          user: { select: { id: true, fullName: true, ...(withDetails ? { email: true } : {}) } }
+        }
       }),
       prisma.membership.count({ where })
     ]);
@@ -329,6 +394,7 @@ export const listUsersTool: CopilotToolDefinition<typeof usersSchema> = {
       name: row.user.fullName,
       status: statuses[row.status] ?? row.status,
       roles: [...new Set(rolesByUser.get(row.user.id) ?? [])].join(', '),
+      ...(withDetails ? { email: (row.user as { email?: string | null }).email || null } : {}),
       href: tenantPath(ctx) + '/collaborators/' + row.user.id
     }));
     return displayPage(
@@ -336,7 +402,8 @@ export const listUsersTool: CopilotToolDefinition<typeof usersSchema> = {
       [
         { key: 'name', label: t('Nom'), linkKey: 'href' },
         { key: 'status', label: t('Statut') },
-        { key: 'roles', label: t('Rôles') }
+        { key: 'roles', label: t('Rôles') },
+        ...(withDetails ? [{ key: 'email', label: t('E-mail') }] : [])
       ],
       records,
       { ...page, total }

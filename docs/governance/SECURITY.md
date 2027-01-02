@@ -915,9 +915,20 @@ de poser la clé ; ce n'est pas un réglage technique.
 **Minimisation des données envoyées au fournisseur.**
 
 - Chaque outil renvoie une **projection** explicite (`select`, jamais l'objet
-  du service) : jamais d'e-mail, de téléphone, de chemin de fichier
-  (`file_path`), de `mm_phone`, de notes ni de propriétaire. Les biens publics
-  d'autres agences, que `listProperties` inclut, sont écartés.
+  du service) : jamais de chemin de fichier (`file_path`), de `mm_phone`, de
+  notes ni de propriétaire. Les biens publics d'autres agences, que
+  `listProperties` inclut, sont écartés.
+- **Coordonnées** : l'assistant voit ce que le rôle de l'utilisateur permet de
+  voir à l'écran. Les listes de personnes ne les rendent que sur demande
+  (`contactDetails: true`) : téléphone, WhatsApp et e-mail des contacts sous
+  `CRM_CONTACTS_VIEW` (`list_co_owners`, gardé par `SYNDIC_VIEW`, exige les
+  deux et répond sinon `contactDetails: NOT_ALLOWED` sans rien lire), e-mail des
+  collaborateurs sous `USERS_VIEW`. Sans ce paramètre, elles ne sont ni lues ni
+  rendues ; `find_records` n'en rend jamais. La couche de données les lit aussi :
+  la vue `contacts` de `query_data` porte téléphones, WhatsApp, e-mail et
+  adresse sous `CRM_CONTACTS_VIEW`, et d'autres vues portent des coordonnées
+  sous leur propre permission. Les coordonnées rendues partent au fournisseur
+  (échantillon plafonné ci-dessous) et sont conservées avec la conversation.
 - Sorties plafonnées : 10 éléments et 8 Ko par résultat d'outil (`call_read`, la passerelle
   générique, a son propre plafond de 12 000 caractères : voir plus bas).
 - Le jeton de proposition n'est jamais renvoyé au modèle : il ne sort que par

@@ -275,5 +275,19 @@ export const crmQuestions: EvalQuestion[] = [
     criteria: { anyOf: ['appel', 'activité'] },
     counterQuestionAllowed: true,
     note: 'Demande d’écriture : demander le contenu de l’appel est normal.'
+  },
+  {
+    id: 'crm-023',
+    module: 'crm',
+    type: 'detail',
+    question: 'quels sont les contacts de mes propriétaires ?',
+    permission: CONTACTS,
+    oracle: {
+      kind: 'list',
+      model: 'CrmContact',
+      where: { roles: { some: { active: true, role: 'PROPRIETAIRE' } } },
+      labels: ['email', 'phonePrimary', 'whatsappNumber']
+    },
+    note: '« Contacts » = coordonnées : une ligne est trouvée si son e-mail, son téléphone ou son WhatsApp est rendu.'
   }
 ];
