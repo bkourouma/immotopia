@@ -1,6 +1,6 @@
 /**
  * Six langues d'interface : négociation, replis (wolof, assistant es/zh),
- * préférence de compte, garde provisoire des PDF en chinois et en wolof.
+ * préférence de compte, routes PDF en chinois et en wolof.
  */
 jest.mock('../../src/services/auth-service', () => ({
   setPreferredLanguage: jest.fn(async (_id: string, preferredLanguage: string) => ({ preferredLanguage })),
@@ -75,8 +75,13 @@ describe('Catalogue principal et catalogue de l’assistant', () => {
   });
 });
 
-describe('Repli français des messages pas encore traduits', () => {
-  it.each(['es', 'zh', 'wo'])('%s -> français (signature, bot de chantier)', language => {
+describe('Langue des messages sortants (signature, bot de chantier)', () => {
+  it.each(['es', 'zh', 'wo'])('garde %s', language => {
+    expect(signatureLanguageOf(language)).toBe(language);
+    expect(chefLanguage(language)).toBe(language);
+  });
+
+  it.each(['hi', 'de', ''])('retombe sur le français pour « %s »', language => {
     expect(signatureLanguageOf(language)).toBe('fr');
     expect(chefLanguage(language)).toBe('fr');
   });
@@ -99,7 +104,7 @@ describe('Préférence de compte', () => {
   });
 });
 
-describe('Garde provisoire des PDF (zh, wo)', () => {
+describe('Routes PDF : la langue demandée est gardée', () => {
   const app = express();
   app.use(express.json());
   app.use(resolveLanguage);
@@ -132,20 +137,15 @@ describe('Garde provisoire des PDF (zh, wo)', () => {
     ['get', '/api/tenants/t/patrimoine/net-worth/export?format=pdf'],
     ['get', '/api/tenants/t/properties/p/patrimoine/export?format=pdf'],
     ['post', '/api/signatures']
-  ] as const)('%s %s est servi en français', async (method, url) => {
-    expect(await languageOf(method, url, 'zh-CN')).toBe('fr');
-    expect(await languageOf(method, url, 'wo')).toBe('fr');
+  ] as const)('%s %s garde la langue de la requête', async (method, url) => {
+    expect(await languageOf(method, url, 'zh-CN')).toBe('zh');
+    expect(await languageOf(method, url, 'wo')).toBe('wo');
     expect(await languageOf(method, url, 'es')).toBe('es');
     expect(await languageOf(method, url, 'ar')).toBe('ar');
   });
 
-  it('ne détourne que la production de PDF', async () => {
-    const report = '/api/portal/owner/reports/revenue';
-    expect(await languageOf('post', report, 'zh', { format: 'pdf' })).toBe('fr');
-    expect(await languageOf('post', report, 'zh', { format: 'csv' })).toBe('zh');
-    expect(await languageOf('get', '/api/tenants/t/patrimoine/export?format=xlsx', 'wo')).toBe('wo');
-    expect(await languageOf('get', '/api/signatures', 'wo')).toBe('wo');
-    expect(await languageOf('get', '/api/tenants/t/properties', 'zh')).toBe('zh');
+  it('garde la langue d’un rapport PDF demandé dans le corps', async () => {
+    expect(await languageOf('post', '/api/portal/owner/reports/revenue', 'zh', { format: 'pdf' })).toBe('zh');
   });
 });
 

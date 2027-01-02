@@ -1,5 +1,6 @@
 import { BadRequestError, ConflictError, NotFoundError } from '../../../middleware/error-middleware';
 import { t } from '../../../i18n';
+import { runOfficialDocument } from '../../documents/pdf-text';
 import { prisma } from '../../../utils/database';
 import { assertBelongsToTenant } from '../../../utils/tenant-ownership';
 import { isUuid } from './guards';
@@ -62,7 +63,7 @@ export const saleMandateSource: SignatureDocumentSource = {
       // Empreinte des données qui ont servi à ce rendu (jamais une seconde lecture).
       documentHash: saleMandateSnapshot(rendered.data),
       pdf: rendered.pdf,
-      title: t('Mandat de vente {{number}}', { number: rendered.data.number })
+      title: runOfficialDocument(() => t('Mandat de vente {{number}}', { number: rendered.data.number }))
     };
   },
 

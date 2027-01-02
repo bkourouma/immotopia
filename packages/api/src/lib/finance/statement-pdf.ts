@@ -9,12 +9,20 @@
  */
 
 import { PDFDocument, PDFFont, PDFPage } from 'pdf-lib';
-import { currentLanguage, t } from '../../i18n';
+import { currentLanguage, t, type Language } from '../../i18n';
 import { buildArabicAccountStatementPdf } from './statement-pdf-ar';
 import { drawDocumentHeader, fontsOf, resolveDocumentBranding, truncate } from '../documents/document-branding';
 import { FOOTER_RESERVED, drawDocumentFooters, pdfLanguage } from '../documents/document-layout';
 import { sanitizeForPdf } from '../documents/pdf-text';
 import type { ThirdPartyMovementRecord, ThirdPartyMovementType } from './types';
+
+/**
+ * Langues dont les dates, les nombres et les textes fixes suivent la locale.
+ * `fr`, `en` et `ar` gardent leur rendu historique.
+ */
+const LOCALES: Partial<Record<Language, string>> = { es: 'es-ES', zh: 'zh-CN', wo: 'fr-SN' };
+const DOCUMENT_LANGUAGES: Partial<Record<Language, string>> = { es: 'es-ES', zh: 'zh-CN', wo: 'wo-SN' };
+const DATE_PARTS = { day: '2-digit', month: '2-digit', year: 'numeric' } as const;
 
 export interface AccountStatementPdfPayload {
   /** Agence émettrice : son identité (nom, logo) figure dans l'en-tête. */
@@ -46,6 +54,11 @@ export interface AccountStatementPdfPayload {
  * caractere renvoye ne sort du jeu encodable.
  */
 export function money(value: number, currency: string) {
+  const locale = LOCALES[currentLanguage()];
+  if (locale) {
+    const digits = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+    return `${sanitizeForPdf(new Intl.NumberFormat(locale, digits).format(value))} ${currency}`;
+  }
   const [entier, decimales] = Math.abs(value).toFixed(2).split('.');
   const milliers = entier.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   const signe = value < 0 ? '-' : '';
@@ -53,7 +66,9 @@ export function money(value: number, currency: string) {
 }
 
 function formatDate(date?: Date) {
-  return date ? new Date(date).toLocaleDateString('fr-FR') : '-';
+  if (!date) return '-';
+  const locale = LOCALES[currentLanguage()];
+  return new Date(date).toLocaleDateString(locale ?? 'fr-FR', locale ? DATE_PARTS : undefined);
 }
 
 const LEFT = 40;
@@ -79,9 +94,19 @@ function drawRightAligned(page: PDFPage, text: string, right: number, y: number,
 }
 
 function drawColumnHeaders(page: PDFPage, y: number, bold: PDFFont) {
-  page.drawText(t('Date', undefined, pdfLanguage()), { x: LEFT, y, size: 9, font: bold });
-  page.drawText(t('Type', undefined, pdfLanguage()), { x: LEFT + COLUMNS.type, y, size: 9, font: bold });
-  page.drawText(t('Libellé', undefined, pdfLanguage()), { x: LEFT + COLUMNS.label, y, size: 9, font: bold });
+  page.drawText(sanitizeForPdf(t('Date', undefined, pdfLanguage())), { x: LEFT, y, size: 9, font: bold });
+  page.drawText(sanitizeForPdf(t('Type', undefined, pdfLanguage())), {
+    x: LEFT + COLUMNS.type,
+    y,
+    size: 9,
+    font: bold
+  });
+  page.drawText(sanitizeForPdf(t('Libellé', undefined, pdfLanguage())), {
+    x: LEFT + COLUMNS.label,
+    y,
+    size: 9,
+    font: bold
+  });
   drawRightAligned(page, t('Facturé', undefined, pdfLanguage()), AMOUNT_RIGHT.billed, y, 9, bold);
   drawRightAligned(page, t('Réglé', undefined, pdfLanguage()), AMOUNT_RIGHT.settled, y, 9, bold);
   drawRightAligned(page, t('Solde après', undefined, pdfLanguage()), AMOUNT_RIGHT.balance, y, 9, bold);
@@ -165,6 +190,8 @@ function drawMovementRow(
 export async function buildAccountStatementPdf(payload: AccountStatementPdfPayload): Promise<Buffer> {
   if (currentLanguage() === 'ar') return buildArabicAccountStatementPdf(payload);
   const pdfDoc = await PDFDocument.create();
+  const documentLanguage = DOCUMENT_LANGUAGES[currentLanguage()];
+  if (documentLanguage) pdfDoc.setLanguage(documentLanguage);
   let page = pdfDoc.addPage([595, 842]);
   const { height } = page.getSize();
   const { regular: font, bold } = await fontsOf(pdfDoc);
@@ -181,36 +208,52 @@ export async function buildAccountStatementPdf(payload: AccountStatementPdfPaylo
     subtitle: `${t('Compte', undefined, language)} : ${payload.accountLabel}${period}`
   });
 
-  page.drawText(`${t("Solde d'ouverture", undefined, language)} : ${money(payload.openingBalance, payload.currency)}`, {
-    x: LEFT,
-    y,
-    size: 10,
-    font: bold
-  });
+  page.drawText(
+    sanitizeForPdf(
+      `${t("Solde d'ouverture", undefined, language)} : ${money(payload.openingBalance, payload.currency)}`
+    ),
+    {
+      x: LEFT,
+      y,
+      size: 10,
+      font: bold
+    }
+  );
   y -= 16;
-  page.drawText(`${t('Solde de clôture', undefined, language)} : ${money(payload.closingBalance, payload.currency)}`, {
-    x: LEFT,
-    y,
-    size: 10,
-    font: bold
-  });
+  page.drawText(
+    sanitizeForPdf(
+      `${t('Solde de clôture', undefined, language)} : ${money(payload.closingBalance, payload.currency)}`
+    ),
+    {
+      x: LEFT,
+      y,
+      size: 10,
+      font: bold
+    }
+  );
   y -= 16;
   if (payload.filteredTotals) {
-    page.drawText(t('Lignes filtrées', undefined, language), { x: LEFT, y, size: 9, font: bold });
+    page.drawText(sanitizeForPdf(t('Lignes filtrées', undefined, language)), { x: LEFT, y, size: 9, font: bold });
     y -= 14;
-    page.drawText(`${t('Facturé', undefined, language)} : ${money(payload.filteredTotals.debit, payload.currency)}`, {
-      x: LEFT,
-      y,
-      size: 9,
-      font
-    });
+    page.drawText(
+      sanitizeForPdf(`${t('Facturé', undefined, language)} : ${money(payload.filteredTotals.debit, payload.currency)}`),
+      {
+        x: LEFT,
+        y,
+        size: 9,
+        font
+      }
+    );
     y -= 14;
-    page.drawText(`${t('Réglé', undefined, language)} : ${money(payload.filteredTotals.credit, payload.currency)}`, {
-      x: LEFT,
-      y,
-      size: 9,
-      font
-    });
+    page.drawText(
+      sanitizeForPdf(`${t('Réglé', undefined, language)} : ${money(payload.filteredTotals.credit, payload.currency)}`),
+      {
+        x: LEFT,
+        y,
+        size: 9,
+        font
+      }
+    );
     y -= 18;
   } else {
     y -= 8;

@@ -10,7 +10,7 @@ import {
   truncate,
   type DocumentBranding
 } from '../documents/document-branding';
-import { sanitizeForPdf } from '../documents/pdf-text';
+import { runOfficialDocument, sanitizeForPdf } from '../documents/pdf-text';
 import { arabicFaces, drawArabicFooters, drawArabicText, wrapArabicText } from '../documents/pdf-arabic';
 import { amountToArabicWords } from '../syndics/number-to-arabic-words';
 import { A4, formatAmount, wrapText } from '../syndics/charge-receipt-pdf';
@@ -26,7 +26,8 @@ import { agreementNumber } from './numbering';
  * Règles :
  * - Le prix plancher du mandat (`minimumPrice`) n'est JAMAIS lu : la requête
  *   `select` ne le demande pas, le document est remis à l'acquéreur.
- * - Pièce en français : tout texte passe par `sanitizeForPdf` (Helvetica WinAnsi).
+ * - Pièce officielle : rédigée en français, y compris pour une requête `es`,
+ *   `zh` ou `wo` (`runOfficialDocument`) ; tout texte passe par `sanitizeForPdf`.
  * - Les clauses sont des clauses types courtes, à faire valider par un juriste
  *   avant tout usage réel.
  */
@@ -376,6 +377,10 @@ async function renderSaleAgreementArabicPdf(data: AgreementPdfData, branding: Do
 
 /** Rend le compromis (clauses types courtes, à faire valider juridiquement). */
 export async function renderSaleAgreementPdf(data: AgreementPdfData, branding: DocumentBranding): Promise<Buffer> {
+  return runOfficialDocument(() => renderAgreementPdf(data, branding));
+}
+
+async function renderAgreementPdf(data: AgreementPdfData, branding: DocumentBranding): Promise<Buffer> {
   if (currentLanguage() === 'ar') return renderSaleAgreementArabicPdf(data, branding);
   const doc = await PDFDocument.create();
   doc.setTitle(sanitizeForPdf(`Compromis de vente ${data.number}`));

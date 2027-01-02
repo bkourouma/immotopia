@@ -5,9 +5,9 @@
  *
  * Règles :
  *
- * - **Français** : pièce contractuelle, imprimée avec Helvetica (WinAnsi).
- *   Tout texte passe par `sanitizeForPdf` (via `truncate`) : un libellé saisi
- *   en arabe sort remplacé, jamais en erreur.
+ * - **Langue** : celle de la requête ; Helvetica, ou la police Unicode en zh et
+ *   wo (`fontsOf`). Tout texte passe par `sanitizeForPdf` (via `truncate`) : un
+ *   caractère que la police ne sait pas écrire sort remplacé, jamais en erreur.
  * - **Photos** : lues dans le dossier PRIVÉ `uploads/lease-inspections/<agence>/<état>/`
  *   par le NOM de fichier seul (le chemin stocké en base n'est jamais suivi tel
  *   quel) ; aucun chemin disque n'apparaît dans le document. JPEG et PNG
@@ -22,7 +22,7 @@ import { createHash } from 'crypto';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
-import { currentLanguage, t } from '../../i18n';
+import { currentLanguage, t, type Language } from '../../i18n';
 import { env } from '../../config/env';
 import { NotFoundError } from '../../middleware/error-middleware';
 import { prisma } from '../../utils/database';
@@ -39,6 +39,8 @@ import {
 } from '../documents/document-branding';
 import { detectImageFormat, readImageDimensions } from '../documents/branding-storage';
 import { sanitizeForPdf } from '../documents/pdf-text';
+import { wrapUnits } from '../documents/pdf-line-break';
+import { formatExportDate } from '../patrimoine/export/format';
 import { arabicFaces, drawArabicFooters, drawArabicText } from '../documents/pdf-arabic';
 import {
   itemKind,
@@ -54,24 +56,35 @@ import {
 // Formats
 // ===========================================================================
 
-const pad2 = (value: number) => String(value).padStart(2, '0');
-
-/** `04/10/2026` — jour UTC (les dates d'état des lieux sont posées à midi UTC). */
+/** `04/10/2026` (`2026/10/04` en chinois) — jour UTC (les dates d'état des lieux sont posées à midi UTC). */
 export function formatInspectionDate(date: Date): string {
-  return `${pad2(date.getUTCDate())}/${pad2(date.getUTCMonth() + 1)}/${date.getUTCFullYear()}`;
+  // En anglais aussi `jj/mm/aaaa`, comme avant : seul le chinois change l'ordre.
+  return formatExportDate(date, currentLanguage() === 'zh' ? 'zh' : 'fr');
 }
+
+/** Mêmes locales que `money()` pour `es`, `zh` et `wo` ; `null` ailleurs (format d'origine). */
+function localizedAmount(value: number, decimals: 0 | 2): string | null {
+  const locale = NUMBER_LOCALES[currentLanguage()];
+  if (!locale) return null;
+  const digits = { minimumFractionDigits: decimals, maximumFractionDigits: decimals };
+  return `${sanitizeForPdf(new Intl.NumberFormat(locale, digits).format(value))} FCFA`;
+}
+
+const NUMBER_LOCALES: Partial<Record<Language, string>> = { es: 'es-ES', zh: 'zh-CN', wo: 'fr-SN' };
 
 /** Montant en francs CFA, sans décimale ni espace insécable (`1 250 000 FCFA`). */
 export function formatInspectionMoney(value: number): string {
   const rounded = Math.round(value);
   const grouped = String(Math.abs(rounded)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  return `${rounded < 0 ? '-' : ''}${grouped} FCFA`;
+  return localizedAmount(rounded, 0) ?? `${rounded < 0 ? '-' : ''}${grouped} FCFA`;
 }
 
 function formatDeductionMoney(value: number): string {
   const [whole, decimals] = value.toFixed(2).split('.');
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  return `${grouped}${decimals === '00' ? '' : `,${decimals}`} FCFA`;
+  return (
+    localizedAmount(value, decimals === '00' ? 0 : 2) ?? `${grouped}${decimals === '00' ? '' : `,${decimals}`} FCFA`
+  );
 }
 
 const conditionLabel = (condition: Condition | null | undefined) =>
@@ -484,7 +497,7 @@ export function buildInspectionPdfModel(input: InspectionPdfInput): InspectionPd
   });
 
   return {
-    fileName: `etat-des-lieux-${isExit ? 'sortie' : 'entree'}-${date.split('/').reverse().join('-')}.pdf`,
+    fileName: `etat-des-lieux-${isExit ? 'sortie' : 'entree'}-${input.inspectionDate.toISOString().slice(0, 10)}.pdf`,
     title,
     subtitle: t('Bail N° {{number}} - réalisé le {{date}}', { number: dash(lease.number), date }),
     info,
@@ -515,27 +528,22 @@ const GREY = rgb(0.35, 0.35, 0.35);
 const RULE = rgb(0.75, 0.75, 0.75);
 const MAX_CELL_LINES = 8;
 
-/** Lignes qui tiennent dans `maxWidth` (mots entiers, coupe dure d'un mot trop long), au plus `maxLines`. */
+/** Lignes qui tiennent dans `maxWidth` (mots ou sinogrammes, mot trop long abrégé), au plus `maxLines`. */
 function wrapLines(text: string, font: PDFFont, size: number, maxWidth: number, maxLines = Infinity): string[] {
-  const words = sanitizeForPdf(text).split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let current = '';
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (font.widthOfTextAtSize(candidate, size) <= maxWidth) {
-      current = candidate;
-    } else {
-      if (current) lines.push(current);
-      current = word;
-    }
-  }
-  if (current) lines.push(current);
+  const lines = wrapUnits(sanitizeForPdf(text), line => font.widthOfTextAtSize(line, size) <= maxWidth);
   const fitted = lines.map(line => truncate(line, font, size, maxWidth));
   if (fitted.length <= maxLines) return fitted;
   const kept = fitted.slice(0, maxLines);
   kept[maxLines - 1] = truncate(`${kept[maxLines - 1]}...`, font, size, maxWidth);
   return kept;
 }
+
+/**
+ * Textes fixes du rendu non arabe : `fr` et `en` les impriment en français,
+ * comme avant ; `es`, `zh` et `wo` les traduisent.
+ */
+const TRANSLATED_CHROME: ReadonlySet<Language> = new Set(['es', 'zh', 'wo']);
+const DOCUMENT_LOCALES: Partial<Record<Language, string>> = { es: 'es-ES', zh: 'zh-CN', wo: 'wo-SN' };
 
 interface Cursor {
   page: PDFPage;
@@ -776,7 +784,8 @@ export async function renderInspectionPdf(model: InspectionPdfModel, branding: D
   if (currentLanguage() === 'ar') return renderArabicInspectionPdf(model, branding);
   const pdfDoc = await PDFDocument.create();
   pdfDoc.setTitle(sanitizeForPdf(model.title));
-  pdfDoc.setLanguage('fr-FR');
+  pdfDoc.setLanguage(DOCUMENT_LOCALES[currentLanguage()] ?? 'fr-FR');
+  const translated = TRANSLATED_CHROME.has(currentLanguage());
   const { regular, bold } = await fontsOf(pdfDoc);
   const contentWidth = PAGE_WIDTH - 2 * MARGIN;
 
@@ -789,12 +798,20 @@ export async function renderInspectionPdf(model: InspectionPdfModel, branding: D
   const newPage = () => {
     cursor.page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
     cursor.y = PAGE_HEIGHT - MARGIN;
-    cursor.page.drawText(truncate(`${model.title} (suite)`, bold, 10, contentWidth), {
-      x: MARGIN,
-      y: cursor.y,
-      size: 10,
-      font: bold
-    });
+    cursor.page.drawText(
+      truncate(
+        translated ? t('{{title}} (suite)', { title: model.title }) : `${model.title} (suite)`,
+        bold,
+        10,
+        contentWidth
+      ),
+      {
+        x: MARGIN,
+        y: cursor.y,
+        size: 10,
+        font: bold
+      }
+    );
     cursor.y -= 22;
   };
   const ensure = (height: number) => {
@@ -919,18 +936,23 @@ export async function renderInspectionPdf(model: InspectionPdfModel, branding: D
       borderColor: RULE,
       borderWidth: 0.6
     });
-    cursor.page.drawText(truncate(signature.name || 'Nom et signature', regular, 8, boxWidth - 8), {
-      x: x + 4,
-      y: cursor.y - boxHeight - 2,
-      size: 8,
-      font: regular,
-      color: GREY
-    });
+    cursor.page.drawText(
+      truncate(signature.name || (translated ? t('Nom et signature') : 'Nom et signature'), regular, 8, boxWidth - 8),
+      {
+        x: x + 4,
+        y: cursor.y - boxHeight - 2,
+        size: 8,
+        font: regular,
+        color: GREY
+      }
+    );
   });
 
   const pages = pdfDoc.getPages();
   pages.forEach((current, index) => {
-    current.drawText(truncate(`${model.footer} - page ${index + 1}/${pages.length}`, regular, 7.5, contentWidth), {
+    const number = { page: index + 1, total: pages.length };
+    const pageText = translated ? t('Page {{page}}/{{total}}', number) : `page ${number.page}/${number.total}`;
+    current.drawText(truncate(`${model.footer} - ${pageText}`, regular, 7.5, contentWidth), {
       x: MARGIN,
       y: MARGIN - 14,
       size: 7.5,
@@ -957,6 +979,7 @@ async function drawPhotos(
 ): Promise<void> {
   if (model.photos.length === 0 && model.photosOmitted === 0) return;
   const { regular, bold, contentWidth, ensure } = helpers;
+  const translated = TRANSLATED_CHROME.has(currentLanguage());
   const gap = 10;
   const cellWidth = (contentWidth - 2 * gap) / 3;
   const imageHeight = 110;
@@ -965,7 +988,7 @@ async function drawPhotos(
 
   cursor.y -= 10;
   ensure(cellHeight + 30);
-  cursor.page.drawText(truncate('Photos', bold, 10.5, contentWidth), {
+  cursor.page.drawText(truncate(translated ? t('Photos') : 'Photos', bold, 10.5, contentWidth), {
     x: MARGIN,
     y: cursor.y,
     size: 10.5,
@@ -998,15 +1021,17 @@ async function drawPhotos(
           borderColor: RULE,
           borderWidth: 0.6
         });
-        wrapLines(PHOTO_SKIPPED_NOTE, regular, 7.5, cellWidth - 12, 4).forEach((line, lineIndex) => {
-          cursor.page.drawText(line, {
-            x: x + 6,
-            y: rowTop - 16 - lineIndex * 9,
-            size: 7.5,
-            font: regular,
-            color: GREY
-          });
-        });
+        wrapLines(translated ? t(PHOTO_SKIPPED_NOTE) : PHOTO_SKIPPED_NOTE, regular, 7.5, cellWidth - 12, 4).forEach(
+          (line, lineIndex) => {
+            cursor.page.drawText(line, {
+              x: x + 6,
+              y: rowTop - 16 - lineIndex * 9,
+              size: 7.5,
+              font: regular,
+              color: GREY
+            });
+          }
+        );
       }
       const text = [card.label, card.caption].filter(Boolean).join(' - ');
       wrapLines(text, regular, 7.5, cellWidth, captionLines).forEach((line, lineIndex) => {
@@ -1020,7 +1045,11 @@ async function drawPhotos(
     ensure(14);
     cursor.page.drawText(
       truncate(
-        `${model.photosOmitted} autre(s) photo(s) enregistrée(s) ne sont pas reproduites ici (volume du document).`,
+        translated
+          ? t('{{count}} autre(s) photo(s) enregistrée(s) ne sont pas reproduites ici (volume du document).', {
+              count: model.photosOmitted
+            })
+          : `${model.photosOmitted} autre(s) photo(s) enregistrée(s) ne sont pas reproduites ici (volume du document).`,
         regular,
         8,
         contentWidth

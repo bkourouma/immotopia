@@ -12,7 +12,7 @@ import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import { currentLanguage, t } from '../../i18n';
 
 import { drawDocumentHeader, fontsOf, truncate, type DocumentBranding } from './document-branding';
-import { sanitizeForPdf } from './pdf-text';
+import { runOfficialDocument, sanitizeForPdf } from './pdf-text';
 import { arabicFaces, drawArabicFooters, drawArabicText, wrapArabicText } from './pdf-arabic';
 import { A4, wrapText } from '../syndics/charge-receipt-pdf';
 
@@ -271,8 +271,16 @@ async function renderArabicClauseDocumentPdf(model: ClauseDocumentModel, brandin
   return Buffer.from(await pdfDoc.save());
 }
 
-/** Rend un modèle de document en PDF A4. */
+/**
+ * Rend un modèle de document en PDF A4. Pièce officielle : le rendu passe en
+ * français en `es`, `zh` et `wo`. Le MODÈLE arrive déjà rédigé : son
+ * constructeur doit lui aussi être appelé sous `runOfficialDocument`.
+ */
 export async function renderClauseDocumentPdf(model: ClauseDocumentModel, branding: DocumentBranding): Promise<Buffer> {
+  return runOfficialDocument(() => renderClausePdf(model, branding));
+}
+
+async function renderClausePdf(model: ClauseDocumentModel, branding: DocumentBranding): Promise<Buffer> {
   if (currentLanguage() === 'ar') return renderArabicClauseDocumentPdf(model, branding);
   const pdfDoc = await PDFDocument.create();
   const { regular, bold } = await fontsOf(pdfDoc);

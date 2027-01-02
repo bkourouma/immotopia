@@ -22,6 +22,7 @@ import {
   renderClauseDocumentPdf,
   type ClauseDocumentModel
 } from '../documents/clause-document-pdf';
+import { runOfficialDocument } from '../documents/pdf-text';
 import { mandateNumber } from './numbering';
 
 export interface SaleMandateData {
@@ -230,8 +231,11 @@ export async function renderSaleMandatePdf(
   tenantId: string,
   mandateId: string
 ): Promise<{ pdf: Buffer; data: SaleMandateData } | null> {
-  const data = await loadSaleMandateData(tenantId, mandateId);
-  if (!data) return null;
-  const branding = await resolveDocumentBranding(tenantId, null);
-  return { pdf: await renderClauseDocumentPdf(buildSaleMandateModel(data, branding), branding), data };
+  // Pièce officielle : le modèle (textes `t()`) se rédige lui aussi en français en `es`, `zh` et `wo`.
+  return runOfficialDocument(async () => {
+    const data = await loadSaleMandateData(tenantId, mandateId);
+    if (!data) return null;
+    const branding = await resolveDocumentBranding(tenantId, null);
+    return { pdf: await renderClauseDocumentPdf(buildSaleMandateModel(data, branding), branding), data };
+  });
 }

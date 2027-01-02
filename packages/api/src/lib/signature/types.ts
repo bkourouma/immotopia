@@ -5,7 +5,7 @@
  */
 export type SignatureDocumentKindCode = import('@prisma/client').SignatureDocumentKind;
 export type SignatureChannelCode = 'EMAIL' | 'WHATSAPP' | 'SMS' | 'IN_PERSON';
-export type SignatureLanguage = 'fr' | 'en' | 'ar';
+export type SignatureLanguage = import('../../i18n').Language;
 
 /** Identifiant d'un fournisseur : `disabled`, `log`, `internal`, ou le nom d'un prestataire (lot S6). */
 export type SignatureProviderId = 'disabled' | 'log' | 'internal' | (string & Record<never, never>);

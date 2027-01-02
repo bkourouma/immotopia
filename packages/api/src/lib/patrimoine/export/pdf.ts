@@ -7,10 +7,12 @@ import {
   drawArabicText,
   type ArabicFaces
 } from '../../documents/pdf-arabic';
+import { sanitizeForPdf } from '../../documents/pdf-text';
 import { money } from '../../finance/statement-pdf';
 import { currentLanguage, t, type Language } from '../../../i18n';
 import { OUTSTANDING_LOAN_STATUSES } from '../assets';
 import { determineExportCurrency, type ExportProperty, type PatrimoineExportData } from './data';
+import { formatExportDate, formatPercent } from './format';
 import { documentStateLabel, documentTypeLabel, loanStatusLabel, workProgramStatusLabel } from './labels';
 
 /**
@@ -22,8 +24,9 @@ import { documentStateLabel, documentTypeLabel, loanStatusLabel, workProgramStat
  * « page n / N » est posé une fois tout le contenu écrit — le nombre total de
  * pages n'est connu qu'à ce moment-là.
  *
- * Langue : le français et l'anglais gardent Helvetica ; l'arabe utilise la
- * police Unicode et le moteur bidirectionnel des documents PDF.
+ * Langue : `fontsOf` donne Helvetica (fr, en, es) ou la police Unicode (zh,
+ * wo) ; l'arabe utilise le moteur bidirectionnel des documents PDF. Formats de
+ * nombre et de date : `format.ts`.
  */
 
 const PAGE_SIZE: [number, number] = [595.28, 841.89];
@@ -117,30 +120,16 @@ function sectionTitle(w: Writer, text: string) {
 
 /** Une saisie au clavier Mac/Windows peut arriver décomposée (« o » + accent) : on recompose. */
 const nfc = (text: string) => text.normalize('NFC');
-const fmt = (value: number, currency: string) => money(value, currency);
-const pct = (value: number | null) => (value === null ? '-' : `${value.toFixed(2)} %`);
-const amountOrDash = (value: number | null, currency: string) => (value === null ? '-' : fmt(value, currency));
-const dateOrDash = (value: Date | null, language: Language) => (value ? formatDate(value, language) : '-');
-
-function formatDate(value: Date, language: Language): string {
-  // Pas `toLocaleDateString` : on reste sur un format fixe jour/mois/année,
-  // independant de l'environnement Node qui execute le serveur (voir
-  // `statement-pdf.ts` pour la meme prudence sur les montants).
-  const d = new Date(value);
-  const dd = String(d.getUTCDate()).padStart(2, '0');
-  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
-  const yyyy = d.getUTCFullYear();
-  return language === 'en' ? `${mm}/${dd}/${yyyy}` : `${dd}/${mm}/${yyyy}`;
-}
-
-/** Montant sans suffixe de devise — mêmes règles de formatage que `money()`, sans la devise. */
-const plainAmount = (value: number) => money(value, '').trimEnd();
+const pct = (value: number | null, language: Language) =>
+  value === null ? '-' : formatPercent(value.toFixed(2), language);
+const amountOrDash = (value: number | null, currency: string) => (value === null ? '-' : money(value, currency));
+const dateOrDash = (value: Date | null, language: Language) => (value ? formatExportDate(value, language) : '-');
 
 function drawConsolidatedOverview(w: Writer, data: PatrimoineExportData) {
   if (!data.overview) return;
   sectionTitle(w, t('Vue consolidée', undefined, w.language));
   const o = data.overview;
-  const occupancyPct = `${Math.round(o.occupancyRate * 1000) / 10} %`;
+  const occupancyPct = formatPercent(Math.round(o.occupancyRate * 1000) / 10, w.language);
 
   // Les totaux de `overview` n'ont pas de devise propre (simples sommes) : on
   // la déduit des données détaillées déjà collectées. Une seule devise ⇒ on
@@ -149,8 +138,9 @@ function drawConsolidatedOverview(w: Writer, data: PatrimoineExportData) {
   const currencyInfo = determineExportCurrency(data.properties);
   const amount = (value: number) =>
     currencyInfo.kind === 'multiple'
-      ? plainAmount(value)
-      : fmt(value, currencyInfo.kind === 'single' ? currencyInfo.currency : 'XOF');
+      ? // Montant sans suffixe de devise, mêmes règles de formatage.
+        money(value, '').trimEnd()
+      : money(value, currencyInfo.kind === 'single' ? currencyInfo.currency : 'XOF');
 
   labeledValue(w, t('Biens au portefeuille', undefined, w.language), String(o.totalProperties));
   labeledValue(w, t("Taux d'occupation", undefined, w.language), occupancyPct);
@@ -169,12 +159,12 @@ function drawConsolidatedOverview(w: Writer, data: PatrimoineExportData) {
  * (« 120 000 000,00 XOF ») ne tenait plus dans sa colonne et finissait tronqué.
  */
 const PERF_COLUMNS = [
-  { x: 0, width: 95 },
-  { x: 95, width: 95 },
-  { x: 190, width: 50 },
-  { x: 240, width: 50 },
-  { x: 290, width: 55 },
-  { x: 345, width: 170 }
+  { x: 0, width: 90 },
+  { x: 90, width: 90 },
+  { x: 180, width: 80 },
+  { x: 260, width: 80 },
+  { x: 340, width: 85 },
+  { x: 425, width: 90 }
 ];
 
 function drawPerformanceCells(w: Writer, cells: string[], opts: { bold?: boolean } = {}) {
@@ -202,19 +192,40 @@ function drawPerformanceCells(w: Writer, cells: string[], opts: { bold?: boolean
   w.y -= LINE_HEIGHT;
 }
 
+/** Coupe un en-tête entre deux mots quand il dépasse sa colonne, au lieu de le tronquer. */
+function wrapHeader(w: Writer, text: string, width: number): string[] {
+  // L'arabe se compose à part ; ses libellés tiennent sur une ligne.
+  if (w.arabic) return [text];
+  const lines: string[] = [];
+  for (const word of nfc(text).split(' ')) {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && w.fonts.bold.widthOfTextAtSize(`${last} ${word}`, 8) <= width) {
+      lines[lines.length - 1] = `${last} ${word}`;
+    } else {
+      lines.push(word);
+    }
+  }
+  return lines;
+}
+
 function drawPerformanceTableHeader(w: Writer) {
-  drawPerformanceCells(
-    w,
-    [
-      t('Valeur', undefined, w.language),
-      t('Loyer annuel', undefined, w.language),
-      t('Brut', undefined, w.language),
-      t('Net', undefined, w.language),
-      t('Net-net', undefined, w.language),
-      t('Plus-value latente', undefined, w.language)
-    ],
-    { bold: true }
-  );
+  const cells = [
+    t('Valeur', undefined, w.language),
+    t('Loyer annuel', undefined, w.language),
+    t('Rendement brut', undefined, w.language),
+    t('Rendement net', undefined, w.language),
+    t('Rendement net-net', undefined, w.language),
+    t('Plus-value latente', undefined, w.language)
+  ].map((cell, index) => wrapHeader(w, cell, PERF_COLUMNS[index].width - 4));
+  const rows = Math.max(...cells.map(lines => lines.length));
+  ensureSpace(w, LINE_HEIGHT * rows);
+  for (let row = 0; row < rows; row += 1) {
+    drawPerformanceCells(
+      w,
+      cells.map(lines => lines[row] ?? ''),
+      { bold: true }
+    );
+  }
 }
 
 function drawPerformanceTable(w: Writer, properties: ExportProperty[]) {
@@ -230,11 +241,11 @@ function drawPerformanceTable(w: Writer, properties: ExportProperty[]) {
     ensureSpace(w, LINE_HEIGHT * 2);
     line(w, `${property.internalReference} — ${property.title}`, { bold: true, size: 8 });
     drawPerformanceCells(w, [
-      fmt(property.yield.currentValue, currency),
-      fmt(property.yield.annualRent, currency),
-      pct(property.yield.grossYield),
-      pct(property.yield.netYield),
-      pct(property.yield.netNetYield),
+      money(property.yield.currentValue, currency),
+      money(property.yield.annualRent, currency),
+      pct(property.yield.grossYield, w.language),
+      pct(property.yield.netYield, w.language),
+      pct(property.yield.netNetYield, w.language),
       amountOrDash(property.yield.latentCapitalGain, currency)
     ]);
   }
@@ -250,7 +261,7 @@ function drawPropertyBlock(w: Writer, property: ExportProperty) {
     w,
     t('Dernière valorisation', undefined, w.language),
     lastValuation
-      ? `${fmt(lastValuation.estimatedValue, lastValuation.currency)} (${dateOrDash(lastValuation.valuatedAt, w.language)})`
+      ? `${money(lastValuation.estimatedValue, lastValuation.currency)} (${dateOrDash(lastValuation.valuatedAt, w.language)})`
       : '-'
   );
 
@@ -267,13 +278,13 @@ function drawPropertyBlock(w: Writer, property: ExportProperty) {
         labeledValue(
           w,
           `${loan.lender} — ${loanStatusLabel(loan.status, w.language)}`,
-          fmt(loan.remainingCapital, loan.currency),
+          money(loan.remainingCapital, loan.currency),
           { indent: 12 }
         );
       else
         line(
           w,
-          `${loan.lender} — ${fmt(loan.remainingCapital, loan.currency)} (${loanStatusLabel(loan.status, w.language)})`,
+          `${loan.lender} — ${money(loan.remainingCapital, loan.currency)} (${loanStatusLabel(loan.status, w.language)})`,
           { indent: 12 }
         );
     }
@@ -289,7 +300,7 @@ function drawPropertyBlock(w: Writer, property: ExportProperty) {
     labeledValue(
       w,
       t('Dépenses (12 derniers mois)', undefined, w.language),
-      fmt(property.yield.annualExpenses, currency)
+      money(property.yield.annualExpenses, currency)
     );
   }
 
@@ -329,7 +340,7 @@ function drawPropertyBlock(w: Writer, property: ExportProperty) {
 function drawFooters(pdfDoc: PDFDocument, fonts: { regular: PDFFont }, language: Language) {
   const pages = pdfDoc.getPages();
   pages.forEach((page, index) => {
-    const label = `${t('Page', undefined, language)} ${index + 1} / ${pages.length}`;
+    const label = sanitizeForPdf(`${t('Page', undefined, language)} ${index + 1} / ${pages.length}`);
     const width = fonts.regular.widthOfTextAtSize(label, 7);
     page.drawText(label, {
       x: (PAGE_SIZE[0] - width) / 2,

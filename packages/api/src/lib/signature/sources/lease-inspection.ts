@@ -1,5 +1,6 @@
 import { BadRequestError, ConflictError, NotFoundError } from '../../../middleware/error-middleware';
 import { t } from '../../../i18n';
+import { runOfficialDocument } from '../../documents/pdf-text';
 import { prisma } from '../../../utils/database';
 import { assertBelongsToTenant } from '../../../utils/tenant-ownership';
 import { isUuid } from './guards';
@@ -94,10 +95,12 @@ export const leaseInspectionSource: SignatureDocumentSource = {
       documentId: null,
       documentHash: contentHash,
       pdf: buffer,
-      title:
+      // Le titre figure sur le certificat de scellement, rédigé en français : même règle que les pièces officielles.
+      title: runOfficialDocument(() =>
         inspection.type === 'EXIT'
           ? t('État des lieux de sortie - bail {{number}}', { number })
           : t("État des lieux d'entrée - bail {{number}}", { number })
+      )
     };
   },
 

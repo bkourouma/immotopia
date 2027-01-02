@@ -2,9 +2,15 @@ import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { t, currentAssistantLanguage } from '../../i18n';
 import { AppError } from '../../middleware/error-middleware';
 import { withPdfEllipsis, wrapArabicText } from '../documents/pdf-arabic';
-import { embedChineseUnicodeFonts, embedUnicodeFamily, embedUnicodeFonts, TextFace } from '../signature/seal-text';
+import {
+  embedChineseUnicodeFonts,
+  embedUnicodeFamily,
+  embedUnicodeFonts,
+  graphemes,
+  TextFace
+} from '../signature/seal-text';
 import { chartExportData } from './artifact-chart-data';
-import { chartHeight, drawArtifactChart, drawChartScene } from './artifact-chart-pdf';
+import { chartHeight, drawArtifactChart, drawChartScene, exportLocale } from './artifact-chart-pdf';
 import type { ArtifactCell, ArtifactProvenance, CopilotArtifact } from './contracts';
 import { calendarLabel } from './calendar-label';
 
@@ -22,12 +28,58 @@ const trailingPages = 3;
 function formatExportDate(date: Date): string {
   if (!Number.isFinite(date.getTime())) return '—';
   return (
-    new Intl.DateTimeFormat(currentAssistantLanguage(), {
+    new Intl.DateTimeFormat(exportLocale(), {
       dateStyle: 'medium',
       timeStyle: 'short',
       timeZone: 'UTC'
     }).format(date) + ' UTC'
   );
+}
+
+// Le chinois s'écrit sans espaces : chaque caractère est un point de coupure.
+const cjk = String.raw`\p{Script=Han}\u3000-\u303f\uff00-\uffef`;
+const cjkCharacter = new RegExp(`[${cjk}]`, 'u');
+const cjkTokens = new RegExp(`\\s+|[${cjk}]|[^\\s${cjk}]+`, 'gu');
+/** Ponctuation qui ne doit pas commencer une ligne. */
+const closingPunctuation = /^[、。，．：；！？）］｝〉》」』】〕％,.:;!?%)\]}]/u;
+
+/** Coupure de ligne d'un export : celle des documents, sauf pour un texte chinois. */
+function wrapExportText(face: TextFace, value: string, size: number, maxWidth: number): string[] {
+  if (!cjkCharacter.test(value)) return wrapArabicText(face, value, size, maxWidth);
+  const fits = (text: string) => face.width(text, size) <= maxWidth;
+  const lines: string[] = [];
+  let current = '';
+  for (const [token] of value.replace(/\s+/g, ' ').trim().matchAll(cjkTokens)) {
+    if (fits(current + token)) {
+      current += token;
+      continue;
+    }
+    let carried = '';
+    if (closingPunctuation.test(token)) {
+      // Le dernier caractère descend avec sa ponctuation.
+      const units = [...graphemes(current)];
+      if (units.length > 1) {
+        carried = units.pop() ?? '';
+        current = units.join('');
+      }
+    }
+    if (current.trim()) lines.push(current.trimEnd());
+    current = carried;
+    const next = token.trim();
+    if (fits(current + next)) {
+      current += next;
+      continue;
+    }
+    for (const unit of graphemes(next)) {
+      if (current && !fits(current + unit)) {
+        lines.push(current);
+        current = '';
+      }
+      current += unit;
+    }
+  }
+  if (current.trim()) lines.push(current.trimEnd());
+  return lines.length ? lines : [''];
 }
 
 export interface ArtifactExportContext {
@@ -152,7 +204,7 @@ export function artifactExportSections(artifact: CopilotArtifact): ExportSection
 function formatPeriod(period: string): string {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) return period;
   const date = new Date(`${period}-01T00:00:00Z`);
-  return new Intl.DateTimeFormat(currentAssistantLanguage(), {
+  return new Intl.DateTimeFormat(exportLocale(), {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC'
@@ -194,7 +246,12 @@ export async function buildArtifactPdf(
   if (needsChinese) {
     const systemText = sections.flatMap(section =>
       section.kind === 'grid'
-        ? [...section.headers, ...(section.provenance ? artifactProvenanceLines(section.provenance) : [])]
+        ? [
+            ...section.headers,
+            // Les périodes des lignes sont mises en forme par le serveur (« 2026年10月 »).
+            ...section.rows.flat().map(value => String(value ?? '')),
+            ...(section.provenance ? artifactProvenanceLines(section.provenance) : [])
+          ]
         : []
     );
     // Inclut les unités numériques compactes et les notes ajoutées lors du rendu.
@@ -205,9 +262,11 @@ export async function buildArtifactPdf(
       t('Résultat tronqué : seules les premières lignes sont affichées.'),
       t(exportLimitedMessage)
     );
-    const characters = [...new Set([...text, ...systemText.join('')].filter(char => chineseCharacter.test(char)))].join(
-      ''
-    );
+    // Flèches et signes mathématiques : absents de la police latine de repli.
+    const symbol = /[\u2030\u2190-\u22ff\u2713]/;
+    const characters = [
+      ...new Set([...text, ...systemText.join('')].filter(char => chineseCharacter.test(char) || symbol.test(char)))
+    ].join('');
     faces.push(await embedChineseUnicodeFonts(pdf, characters));
   }
   if (needsDevanagari) faces.push(await embedUnicodeFamily(pdf, 'devanagari'));
@@ -249,7 +308,7 @@ export async function buildArtifactPdf(
   }
 
   function paragraph(text: string, face = regular, size = 10) {
-    for (const line of wrapArabicText(face, text, size, width)) {
+    for (const line of wrapExportText(face, text, size, width)) {
       reserve(size + 4);
       textLine(line, face, size);
       y -= size + 4;
@@ -269,7 +328,7 @@ export async function buildArtifactPdf(
     const groups = artifactColumnGroups(headers.length, dimensionColumns).map(columns => {
       const cellWidth = width / columns.length;
       const wrap = (values: ArtifactCell[], face: TextFace) =>
-        columns.map(index => wrapArabicText(face, String(values[index] ?? '—'), 9, cellWidth - 12));
+        columns.map(index => wrapExportText(face, String(values[index] ?? '—'), 9, cellWidth - 12));
       const header = wrap(headers, bold).map(lines =>
         lines.length > 4 ? [...lines.slice(0, 3), withPdfEllipsis(bold, lines[3], 9, cellWidth - 12)] : lines
       );
