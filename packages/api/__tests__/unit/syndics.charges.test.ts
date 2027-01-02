@@ -241,9 +241,11 @@ describe('Syndics charges queries - US2', () => {
     expect(result.advance).toBe(5000);
     expect(result.lotAdvanceBalance).toBe(5000);
     // Lot S3 : appel solde -> quittance ; excedent en avance -> recu.
+    // La piece est numerotee a l'annee d'emission (aujourd'hui), pas a celle du paiement.
+    const issueYear = new Date().getFullYear();
     expect(result.documents).toEqual([
-      { id: 'doc-Q-2026-000001', kind: 'QUITTANCE', number: 'Q-2026-000001' },
-      { id: 'doc-R-2026-000001', kind: 'RECEIPT', number: 'R-2026-000001' }
+      { id: `doc-Q-${issueYear}-000001`, kind: 'QUITTANCE', number: `Q-${issueYear}-000001` },
+      { id: `doc-R-${issueYear}-000001`, kind: 'RECEIPT', number: `R-${issueYear}-000001` }
     ]);
   });
 

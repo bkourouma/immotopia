@@ -269,6 +269,10 @@ describe('<HoldingEntityDetailPage> — recherche dans les biens rattachés', ()
   });
 });
 
+// La page ouvre l’année en cours : une année en dur casserait au 1er janvier.
+const ANNEE_COURANTE = new Date().getFullYear();
+const ANNEE_SUIVANTE = ANNEE_COURANTE + 1;
+
 describe('<HoldingEntityDetailPage> — estimation fiscale', () => {
   it('affiche l’avertissement d’estimation indicative', async () => {
     monter();
@@ -283,29 +287,33 @@ describe('<HoldingEntityDetailPage> — estimation fiscale', () => {
     expect(await screen.findAllByText('À valider')).not.toHaveLength(0);
   });
 
-  it('appelle l’estimation avec year=2027 après changement d’année', async () => {
+  it('appelle l’estimation avec l’année choisie après changement d’année', async () => {
     const user = userEvent.setup();
     monter();
 
     await screen.findAllByText('Villa Angré');
-    await waitFor(() => expect(getEntityTaxEstimate).toHaveBeenCalledWith('agence-1', 'entity-1', 2026));
+    await waitFor(() => expect(getEntityTaxEstimate).toHaveBeenCalledWith('agence-1', 'entity-1', ANNEE_COURANTE));
 
     const yearSelect = screen.getByLabelText('Année fiscale');
     await user.click(yearSelect);
-    const option2027 = await screen.findByTitle('2027');
-    await user.click(option2027);
+    const optionSuivante = await screen.findByTitle(String(ANNEE_SUIVANTE));
+    await user.click(optionSuivante);
 
-    await waitFor(() => expect(getEntityTaxEstimate).toHaveBeenCalledWith('agence-1', 'entity-1', 2027));
+    await waitFor(() => expect(getEntityTaxEstimate).toHaveBeenCalledWith('agence-1', 'entity-1', ANNEE_SUIVANTE));
   });
 
   it('affiche le bandeau de repli quand les paramètres viennent d’une année antérieure', async () => {
     getEntityTaxEstimate.mockResolvedValue(
-      taxEstimate({ parameters: [{ country: 'CI', parametersYear: 2026, fallback: true }] })
+      taxEstimate({ parameters: [{ country: 'CI', parametersYear: ANNEE_COURANTE - 1, fallback: true }] })
     );
     monter();
 
     expect(
-      await screen.findByText(/Aucun paramètre fiscal .* pour 2026 : utilisation des derniers paramètres disponibles\./)
+      await screen.findByText(
+        new RegExp(
+          `Aucun paramètre fiscal .* pour ${ANNEE_COURANTE} : utilisation des derniers paramètres disponibles\\.`
+        )
+      )
     ).toBeInTheDocument();
   });
 });
