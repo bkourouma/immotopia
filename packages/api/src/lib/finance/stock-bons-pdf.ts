@@ -21,10 +21,10 @@
  * - **Aveugle** (spec §8.2) : aucune quantité après mouvement n'est imprimée
  *   sur un bon, jamais ; et le prix d'un mouvement d'un lieu en comptage est
  *   masqué pour un appelant sans STOCK_COUNT_VALIDATE (`maskMovementView`).
- * - **Français** : pièce comptable. Tout texte passe par `sanitizeForPdf`
- *   (via `truncate` de `document-branding.ts`) : la police Helvetica (WinAnsi)
- *   n'imprime pas l'arabe ; un libellé saisi en arabe sort remplacé, jamais en
- *   erreur.
+ * - **Langue** : celle de la requête (dates et nombres à la locale en `es`,
+ *   `zh` et `wo`). Tout texte passe par `sanitizeForPdf` (via `truncate` de
+ *   `document-branding.ts`) : un caractère que la police ne sait pas écrire
+ *   sort remplacé, jamais en erreur.
  * - **PVI d'avant le lot** (B4-R3 bis) : un inventaire validé sans bon
  *   numéroté produit un procès-verbal SANS numéro, reconstitué depuis ses
  *   lignes ; aucun bon n'est créé à la volée.
@@ -36,7 +36,7 @@
  */
 
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
-import { currentLanguage, t } from '../../i18n';
+import { currentLanguage, t, type Language } from '../../i18n';
 
 import { ErrorCode, NotFoundError } from '../../middleware/error-middleware';
 import { prisma } from '../../utils/database';
@@ -48,6 +48,7 @@ import {
   type DocumentBranding
 } from '../documents/document-branding';
 import { sanitizeForPdf } from '../documents/pdf-text';
+import { wrapUnits } from '../documents/pdf-line-break';
 import { arabicFaces, drawArabicFooters, drawArabicText } from '../documents/pdf-arabic';
 import { roundMoneyXof, roundQuantity } from './money';
 import { formatSlipNumber } from './stock-bons';
@@ -69,6 +70,23 @@ import type {
 /** Devise unique du module (décision D9 du plan, actée au lot 1). */
 const DEFAULT_CURRENCY = 'XOF';
 
+/**
+ * Langues dont les dates, les nombres et les textes fixes suivent la locale.
+ * `fr`, `en` et `ar` gardent leur rendu historique.
+ */
+const LOCALES: Partial<Record<Language, string>> = { es: 'es-ES', zh: 'zh-CN', wo: 'fr-SN' };
+const DOCUMENT_LANGUAGES: Partial<Record<Language, string>> = { es: 'es-ES', zh: 'zh-CN', wo: 'wo-SN' };
+const DATE_PARTS = { day: '2-digit', month: '2-digit', year: 'numeric' } as const;
+
+/** Langue des textes fixes restés en français en `fr` et `en`. */
+const bodyLanguage = (): Language => (LOCALES[currentLanguage()] ? currentLanguage() : 'fr');
+
+/** Nombre au format de la locale (`es`, `zh`, `wo`) ; `null` ailleurs : format historique. */
+function localeNumber(value: number, maximumFractionDigits: number, minimumFractionDigits = 0): string | null {
+  const locale = LOCALES[currentLanguage()];
+  return locale ? new Intl.NumberFormat(locale, { minimumFractionDigits, maximumFractionDigits }).format(value) : null;
+}
+
 // ===========================================================================
 // Formats d'impression
 // ===========================================================================
@@ -79,12 +97,14 @@ function pad2(value: number): string {
 
 /** `04/10/2026` — jour UTC (heure légale de la Côte d'Ivoire). */
 export function formatPdfDate(date: Date): string {
+  const locale = LOCALES[currentLanguage()];
+  if (locale) return date.toLocaleDateString(locale, { ...DATE_PARTS, timeZone: 'UTC' });
   return `${pad2(date.getUTCDate())}/${pad2(date.getUTCMonth() + 1)}/${date.getUTCFullYear()}`;
 }
 
 /** `04/10/2026 à 14:05` — heure serveur, UTC. */
 export function formatPdfDateTime(date: Date): string {
-  return currentLanguage() === 'ar'
+  return currentLanguage() === 'ar' || LOCALES[currentLanguage()]
     ? `${formatPdfDate(date)} ${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())}`
     : `${formatPdfDate(date)} à ${pad2(date.getUTCHours())}:${pad2(date.getUTCMinutes())}`;
 }
@@ -92,6 +112,8 @@ export function formatPdfDateTime(date: Date): string {
 /** Quantité : jusqu'à 4 décimales, virgule décimale, groupes de trois chiffres. */
 export function formatPdfQuantity(value: number): string {
   const rounded = roundQuantity(value);
+  const localized = localeNumber(rounded, 4);
+  if (localized !== null) return localized;
   const negative = rounded < 0;
   const [integerPart, decimalPart] = Math.abs(rounded).toFixed(4).split('.');
   const grouped = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
@@ -102,6 +124,8 @@ export function formatPdfQuantity(value: number): string {
 /** Montant en francs CFA, sans décimale (`1 250 000 XOF`). */
 export function formatPdfMoney(value: number, currency: string = DEFAULT_CURRENCY): string {
   const rounded = Math.round(roundMoneyXof(value));
+  const localized = localeNumber(rounded, 0);
+  if (localized !== null) return `${localized} ${currency}`;
   const negative = rounded < 0;
   const grouped = String(Math.abs(rounded)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   return `${negative ? '-' : ''}${grouped} ${currency}`;
@@ -109,6 +133,8 @@ export function formatPdfMoney(value: number, currency: string = DEFAULT_CURRENC
 
 /** Prix unitaire : deux décimales au plus. */
 function formatPdfUnitCost(value: number, currency: string): string {
+  const localized = localeNumber(value, 2, Number.isInteger(Math.round(value * 100) / 100) ? 0 : 2);
+  if (localized !== null) return `${localized} ${currency}`;
   const [integerPart, decimalPart] = Math.abs(value).toFixed(2).split('.');
   const grouped = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   const decimals = decimalPart === '00' ? '' : `,${decimalPart}`;
@@ -529,7 +555,7 @@ export function buildCountReportPdfModel(input: CountReportPdfInput): StockPdfMo
     add(t('Écart des lignes écartées'), input.values.setAsideVarianceValue);
   }
 
-  const dateForName = formatPdfDate(input.countedAt).split('/').reverse().join('-');
+  const dateForName = input.countedAt.toISOString().slice(0, 10);
   return {
     fileName: input.number ? `${input.number}.pdf` : `PV-inventaire-${dateForName}.pdf`,
     title: input.number
@@ -557,22 +583,11 @@ const ROW_HEIGHT = 14;
 const GREY = rgb(0.35, 0.35, 0.35);
 const RULE = rgb(0.75, 0.75, 0.75);
 
-/** Découpe un texte en lignes qui tiennent dans `maxWidth` (mots entiers, puis coupe dure). */
+/** Découpe un texte en lignes qui tiennent dans `maxWidth` (mots ou sinogrammes entiers, puis coupe dure). */
 function wrapText(text: string, font: PDFFont, size: number, maxWidth: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let current = '';
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (font.widthOfTextAtSize(sanitizeForPdf(candidate), size) <= maxWidth) {
-      current = candidate;
-    } else {
-      if (current) lines.push(current);
-      current = word;
-    }
-  }
-  if (current) lines.push(current);
-  return lines.map(line => truncate(line, font, size, maxWidth));
+  const fits = (line: string): boolean => font.widthOfTextAtSize(line, size) <= maxWidth;
+  // Espaces fines, insécables… ramenées à une espace AVANT le nettoyage, qui en ferait des « ? ».
+  return wrapUnits(sanitizeForPdf(text.replace(/\s/g, ' ')), fits).map(line => truncate(line, font, size, maxWidth));
 }
 
 /** Même modèle figé, rendu Unicode RTL sans conversion WinAnsi. */
@@ -758,7 +773,8 @@ export async function renderStockPdf(model: StockPdfModel, branding: DocumentBra
   if (currentLanguage() === 'ar') return renderArabicStockPdf(model, branding);
   const pdfDoc = await PDFDocument.create();
   pdfDoc.setTitle(sanitizeForPdf(model.number ? `${model.title} ${model.number}` : model.title));
-  pdfDoc.setLanguage('fr-FR');
+  pdfDoc.setLanguage(DOCUMENT_LANGUAGES[currentLanguage()] ?? 'fr-FR');
+  const language = bodyLanguage();
   const { regular, bold } = await fontsOf(pdfDoc);
   const contentWidth = PAGE_WIDTH - 2 * MARGIN;
 
@@ -768,7 +784,8 @@ export async function renderStockPdf(model: StockPdfModel, branding: DocumentBra
   const newPage = () => {
     page = pdfDoc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
     y = PAGE_HEIGHT - MARGIN;
-    const heading = model.number ? `${model.title} - ${model.number} (suite)` : `${model.title} (suite)`;
+    const title = model.number ? `${model.title} - ${model.number}` : model.title;
+    const heading = t('{{title}} (suite)', { title }, language);
     page.drawText(truncate(heading, bold, 10, contentWidth), { x: MARGIN, y, size: 10, font: bold });
     y -= 22;
   };
@@ -777,7 +794,12 @@ export async function renderStockPdf(model: StockPdfModel, branding: DocumentBra
   };
 
   if (model.number) {
-    page.drawText(truncate(`N° ${model.number}`, bold, 14, contentWidth), { x: MARGIN, y, size: 14, font: bold });
+    page.drawText(truncate(t('N° {{number}}', { number: model.number }, language), bold, 14, contentWidth), {
+      x: MARGIN,
+      y,
+      size: 14,
+      font: bold
+    });
     y -= 24;
   }
 
@@ -903,7 +925,7 @@ export async function renderStockPdf(model: StockPdfModel, branding: DocumentBra
       borderColor: RULE,
       borderWidth: 0.6
     });
-    page.drawText(truncate('Nom, date et signature', regular, 7, boxWidth - 8), {
+    page.drawText(truncate(t('Nom, date et signature', undefined, language), regular, 7, boxWidth - 8), {
       x: x + 4,
       y: y - boxHeight,
       size: 7,
@@ -914,7 +936,10 @@ export async function renderStockPdf(model: StockPdfModel, branding: DocumentBra
 
   const pages = pdfDoc.getPages();
   pages.forEach((current, index) => {
-    const footer = truncate(`${model.reprintMention} - page ${index + 1}/${pages.length}`, regular, 7.5, contentWidth);
+    const pagination = LOCALES[currentLanguage()]
+      ? t('Page {{page}}/{{total}}', { page: index + 1, total: pages.length }, language)
+      : `page ${index + 1}/${pages.length}`;
+    const footer = truncate(`${model.reprintMention} - ${pagination}`, regular, 7.5, contentWidth);
     current.drawText(footer, { x: MARGIN, y: MARGIN - 14, size: 7.5, font: regular, color: GREY });
   });
 

@@ -25,6 +25,7 @@ import {
   type ClauseDocumentModel,
   type ClauseRow
 } from '../documents/clause-document-pdf';
+import { runOfficialDocument } from '../documents/pdf-text';
 
 const MAX_SCOPE_ENTRIES = 20;
 const MAX_SCOPE_VALUE = 300;
@@ -260,8 +261,11 @@ export async function renderManagementMandatePdf(
   tenantId: string,
   mandateId: string
 ): Promise<{ pdf: Buffer; data: ManagementMandateData } | null> {
-  const data = await loadManagementMandateData(tenantId, mandateId);
-  if (!data) return null;
-  const branding = await resolveDocumentBranding(tenantId, null);
-  return { pdf: await renderClauseDocumentPdf(buildManagementMandateModel(data, branding), branding), data };
+  // Pièce officielle : le modèle (textes `t()`) se rédige lui aussi en français en `es`, `zh` et `wo`.
+  return runOfficialDocument(async () => {
+    const data = await loadManagementMandateData(tenantId, mandateId);
+    if (!data) return null;
+    const branding = await resolveDocumentBranding(tenantId, null);
+    return { pdf: await renderClauseDocumentPdf(buildManagementMandateModel(data, branding), branding), data };
+  });
 }

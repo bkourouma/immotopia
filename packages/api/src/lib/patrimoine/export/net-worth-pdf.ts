@@ -7,8 +7,10 @@ import {
   drawArabicText,
   type ArabicFaces
 } from '../../documents/pdf-arabic';
+import { sanitizeForPdf } from '../../documents/pdf-text';
 import { money } from '../../finance/statement-pdf';
 import { currentLanguage, t, type Language } from '../../../i18n';
+import { formatDecimal, formatExportDate, formatPercent } from './format';
 import type { NetWorthExportData } from './net-worth-data';
 import { assetClassLabel, exclusionReasonLabel, reliabilityLabel } from './net-worth-labels';
 
@@ -18,8 +20,8 @@ import { assetClassLabel, exclusionReasonLabel, reliabilityLabel } from './net-w
  *
  * Même conception que `pdf.ts` (lot P3) : A4 multipage, en-tête de marque sur
  * la première page, pied « page n / N ». Les polices standard de pdf-lib
- * n'encodent pas l'arabe : le rendu arabe utilise la police Unicode et le
- * moteur bidirectionnel des documents PDF.
+ * n'encodent ni l'arabe (moteur bidirectionnel des documents PDF) ni le
+ * chinois ou le wolof (polices Unicode de `fontsOf`). Formats : `format.ts`.
  */
 
 const PAGE_SIZE: [number, number] = [595.28, 841.89];
@@ -161,30 +163,29 @@ function drawTable(w: Writer, columns: Column[], rows: string[][]) {
   }
 }
 
-const fmt = (value: number, currency: string) => money(value, currency);
-
-function formatDate(value: Date, language: Language): string {
-  const dd = String(value.getUTCDate()).padStart(2, '0');
-  const mm = String(value.getUTCMonth() + 1).padStart(2, '0');
-  const yyyy = value.getUTCFullYear();
-  return language === 'en' ? `${mm}/${dd}/${yyyy}` : `${dd}/${mm}/${yyyy}`;
-}
-
 function drawSummary(w: Writer, data: NetWorthExportData) {
   const lang = w.language;
   sectionTitle(w, t('Valeur nette', undefined, lang));
-  labeledValue(w, t('Date de calcul', undefined, lang), formatDate(data.asOf, lang), { color: GREY });
-  labeledValue(w, t('Total des actifs', undefined, lang), fmt(data.totalAssets, data.currency));
-  labeledValue(w, t('Total des dettes', undefined, lang), fmt(data.totalDebts, data.currency));
-  labeledValue(w, t('Valeur nette', undefined, lang), fmt(data.netWorth, data.currency), {
+  labeledValue(w, t('Date de calcul', undefined, lang), formatExportDate(data.asOf, lang), { color: GREY });
+  labeledValue(w, t('Total des actifs', undefined, lang), money(data.totalAssets, data.currency));
+  labeledValue(w, t('Total des dettes', undefined, lang), money(data.totalDebts, data.currency));
+  labeledValue(w, t('Valeur nette', undefined, lang), money(data.netWorth, data.currency), {
     bold: true,
     size: 11,
     color: data.netWorth < 0 ? RED : undefined
   });
   if (data.lowReliabilityShare > 0) {
-    line(w, t('{{part}} % de la valeur repose sur des valeurs peu fiables', { part: data.lowReliabilityShare }, lang), {
-      color: GREY
-    });
+    line(
+      w,
+      t(
+        '{{part}} % de la valeur repose sur des valeurs peu fiables',
+        { part: formatDecimal(data.lowReliabilityShare, lang) },
+        lang
+      ),
+      {
+        color: GREY
+      }
+    );
   }
   line(
     w,
@@ -214,8 +215,8 @@ function drawByClass(w: Writer, data: NetWorthExportData) {
     data.byClass.map(entry => [
       assetClassLabel(entry.assetClass, w.language),
       String(entry.count),
-      fmt(entry.value, data.currency),
-      `${entry.share} %`
+      money(entry.value, data.currency),
+      formatPercent(entry.share, w.language)
     ])
   );
 }
@@ -246,8 +247,8 @@ function drawAssets(w: Writer, data: NetWorthExportData) {
     data.assets.map(asset => [
       asset.name,
       assetClassLabel(asset.assetClass, lang),
-      fmt(asset.originalValue, asset.currency),
-      fmt(asset.valueXof, data.currency),
+      money(asset.originalValue, asset.currency),
+      money(asset.valueXof, data.currency),
       reliabilityLabel(asset.reliability, lang)
     ])
   );
@@ -274,9 +275,9 @@ function drawDebts(w: Writer, data: NetWorthExportData) {
     data.debts.map(debt => [
       debt.lender,
       debt.assetName ?? t('Dette personnelle', undefined, lang),
-      fmt(debt.remainingCapital, debt.currency),
-      debt.valueXof === null ? '-' : fmt(debt.valueXof, data.currency),
-      formatDate(debt.endDate, lang)
+      money(debt.remainingCapital, debt.currency),
+      debt.valueXof === null ? '-' : money(debt.valueXof, data.currency),
+      formatExportDate(debt.endDate, lang)
     ])
   );
   if (data.debts.some(debt => debt.valueXof === null)) {
@@ -321,9 +322,9 @@ function drawHistory(w: Writer, data: NetWorthExportData) {
     columns,
     data.history.map(point => [
       point.date,
-      fmt(point.totalAssets, data.currency),
-      fmt(point.totalDebts, data.currency),
-      fmt(point.netWorth, data.currency)
+      money(point.totalAssets, data.currency),
+      money(point.totalDebts, data.currency),
+      money(point.netWorth, data.currency)
     ])
   );
   line(
@@ -338,7 +339,7 @@ function drawHistory(w: Writer, data: NetWorthExportData) {
 function drawFooters(pdfDoc: PDFDocument, fonts: { regular: PDFFont }, language: Language) {
   const pages = pdfDoc.getPages();
   pages.forEach((page, index) => {
-    const label = `${t('Page', undefined, language)} ${index + 1} / ${pages.length}`;
+    const label = sanitizeForPdf(`${t('Page', undefined, language)} ${index + 1} / ${pages.length}`);
     const width = fonts.regular.widthOfTextAtSize(label, 7);
     page.drawText(label, { x: (PAGE_SIZE[0] - width) / 2, y: 24, size: 7, font: fonts.regular, color: GREY });
   });

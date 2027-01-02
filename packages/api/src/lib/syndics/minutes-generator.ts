@@ -3,7 +3,7 @@ import * as path from 'path';
 import PizZip from 'pizzip';
 import { logger } from '../../utils/logger';
 import { majorityRuleLabel, normalizeMajorityRule } from './meeting-majority';
-import { currentLanguage, t } from '../../i18n';
+import { currentLanguage, t, type Language } from '../../i18n';
 import { getShippedTemplatesDir, getTemplatesWriteDir } from '../../utils/assets-paths';
 import type { DocumentBranding } from '../documents/document-branding';
 import { buildCommonDocumentContext, buildIssuerContext } from '../documents/docx-branding';
@@ -38,16 +38,25 @@ interface ResolutionInput {
 
 const NBSP = ' ';
 
+/** Locale des nombres par langue ; l'arabe garde les chiffres latins au format anglais, le wolof suit le francais du Senegal. */
+const NUMBER_LOCALES: Record<Language, string> = {
+  fr: 'fr-FR',
+  en: 'en-US',
+  ar: 'en-US',
+  es: 'es-ES',
+  zh: 'zh-CN',
+  wo: 'fr-SN'
+};
+
 /**
  * Pourcentage selon la langue du document : « 16,2 % » (espace insécable) en
- * français, « 16.2% » en anglais et en arabe (chiffres latins).
+ * français, espagnol et wolof, « 16.2% » en anglais, arabe et chinois.
  */
 export function formatPercent(value: number): string {
   const rounded = Math.round(value * 100) / 100;
-  if (currentLanguage() === 'fr') {
-    return `${rounded.toLocaleString('fr-FR', { maximumFractionDigits: 2 })}${NBSP}%`;
-  }
-  return `${rounded.toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
+  const language = currentLanguage();
+  const separator = language === 'fr' || language === 'es' || language === 'wo' ? NBSP : '';
+  return `${rounded.toLocaleString(NUMBER_LOCALES[language], { maximumFractionDigits: 2 })}${separator}%`;
 }
 
 /** Libelle de la regle ; une saisie libre historique vaut l'article 24. */
@@ -185,7 +194,7 @@ export interface AttendanceSheet {
 }
 
 function formatDecimal(value: number): string {
-  return value.toLocaleString(currentLanguage() === 'fr' ? 'fr-FR' : 'en-US', { maximumFractionDigits: 2 });
+  return value.toLocaleString(NUMBER_LOCALES[currentLanguage()], { maximumFractionDigits: 2 });
 }
 
 function attendanceStatusLabel(status: string): string {

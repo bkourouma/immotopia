@@ -3,9 +3,10 @@ import { PDFDocument, PDFFont, PDFImage, PDFPage, StandardFonts, rgb } from 'pdf
 import { prisma } from '../../utils/database';
 import { logger } from '../../utils/logger';
 import { privateUploadPath, privateUploadReadRoots } from '../files/private-files';
-import { currentLanguage, t } from '../../i18n';
+import { currentLanguage, t, type Language } from '../../i18n';
 import { pdfLanguage, sanitizeForPdf } from './pdf-text';
 import { arabicFaces, drawArabicHeader, drawArabicText } from './pdf-arabic';
+import { embedPdfFont, pdfFontFamily, type PdfFontFamily } from './pdf-unicode';
 import { readBrandingImage, readImageFile, type BrandingImage } from './branding-storage';
 
 /**
@@ -271,16 +272,29 @@ export async function resolveDocumentBranding(tenantId: string, syndicateId: str
 
 // ---------------------------------------------------------------- pdf-lib
 
-const fontCache = new WeakMap<PDFDocument, Promise<{ regular: PDFFont; bold: PDFFont }>>();
+type DocumentFonts = Promise<{ regular: PDFFont; bold: PDFFont }>;
 
-export function fontsOf(pdfDoc: PDFDocument) {
-  let fonts = fontCache.get(pdfDoc);
+const fontCache = new WeakMap<PDFDocument, Map<PdfFontFamily, DocumentFonts>>();
+
+/**
+ * Les deux graisses du document, intégrées une seule fois : Helvetica, ou en
+ * `zh` et `wo` la police Unicode de la langue (`pdf-unicode.ts`).
+ */
+export function fontsOf(pdfDoc: PDFDocument): DocumentFonts {
+  let byFamily = fontCache.get(pdfDoc);
+  if (!byFamily) {
+    byFamily = new Map();
+    fontCache.set(pdfDoc, byFamily);
+  }
+  // Par famille : une partie du document peut être rendue sous `runInFrench`.
+  const family = pdfFontFamily();
+  let fonts = byFamily.get(family);
   if (!fonts) {
     fonts = Promise.all([
-      pdfDoc.embedFont(StandardFonts.Helvetica),
-      pdfDoc.embedFont(StandardFonts.HelveticaBold)
+      embedPdfFont(pdfDoc, StandardFonts.Helvetica),
+      embedPdfFont(pdfDoc, StandardFonts.HelveticaBold)
     ]).then(([regular, bold]) => ({ regular, bold }));
-    fontCache.set(pdfDoc, fonts);
+    byFamily.set(family, fonts);
   }
   return fonts;
 }
@@ -306,6 +320,12 @@ export function fitInBox(width: number, height: number, maxWidth: number, maxHei
 /** Au-delà, un texte ne tient de toute façon sur aucune ligne d'une page A4. */
 const TRUNCATE_CAP = 300;
 
+/** Début d'un texte, sans laisser une moitié de caractère codé sur deux unités (sinogramme rare). */
+function prefix(text: string, length: number): string {
+  const last = text.charCodeAt(length - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? length - 1 : length);
+}
+
 /**
  * Coupe un texte pour qu'il tienne dans `maxWidth` (points), avec « ... ».
  * Plafond puis recherche dichotomique : une saisie libre de plusieurs
@@ -319,10 +339,10 @@ export function truncate(text: string, font: PDFFont, size: number, maxWidth: nu
   let high = clean.length;
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);
-    if (font.widthOfTextAtSize(`${clean.slice(0, mid)}...`, size) <= maxWidth) low = mid;
+    if (font.widthOfTextAtSize(`${prefix(clean, mid)}...`, size) <= maxWidth) low = mid;
     else high = mid - 1;
   }
-  return `${clean.slice(0, Math.max(low, 1))}...`;
+  return `${prefix(clean, Math.max(low, 1))}...`;
 }
 
 export const PAGE_MARGIN = 40;
@@ -331,14 +351,26 @@ const LOGO_BOX = { width: 90, height: 60 };
 const GREY = rgb(0.35, 0.35, 0.35);
 const RULE_GREY = rgb(0.75, 0.75, 0.75);
 
-/** Lignes d'identité de l'émetteur, dans l'ordre d'affichage. */
-export function issuerIdentityLines(issuer: DocumentIssuer): string[] {
+/** Seules ces langues traduisent l'identité de l'émetteur ; en `fr`, `en` et `ar` elle reste en français. */
+const IDENTITY_TRANSLATED: ReadonlySet<Language> = new Set(['es', 'zh', 'wo']);
+
+/**
+ * Lignes d'identité de l'émetteur, dans l'ordre d'affichage. En français par
+ * défaut : les contrats et documents Word qui les réutilisent le sont toujours.
+ */
+export function issuerIdentityLines(issuer: DocumentIssuer, language: Language = 'fr'): string[] {
   const lines: string[] = [];
   if (issuer.legalName && issuer.legalName !== issuer.name) lines.push(issuer.legalName);
   if (issuer.address) lines.push(issuer.address);
-  const contact = [issuer.phone ? `Tél. ${issuer.phone}` : null, issuer.email].filter(Boolean).join(' - ');
+  const contact = [issuer.phone ? `${t('Tél.', undefined, language)} ${issuer.phone}` : null, issuer.email]
+    .filter(Boolean)
+    .join(' - ');
   if (contact) lines.push(contact);
-  const legal = [issuer.rccm ? `RCCM ${issuer.rccm}` : null, issuer.taxId ? `NCC ${issuer.taxId}` : null]
+  // « NCC » est le sigle fiscal ivoirien du numéro de compte contribuable : il ne se traduit pas.
+  const legal = [
+    issuer.rccm ? `${t('RCCM', undefined, language)} ${issuer.rccm}` : null,
+    issuer.taxId ? `NCC ${issuer.taxId}` : null
+  ]
     .filter(Boolean)
     .join(' - ');
   if (legal) lines.push(legal);
@@ -444,7 +476,9 @@ function drawIssuerIdentity(
     size: nameSize,
     font: fonts.bold
   });
-  for (const line of issuerIdentityLines(issuer).slice(0, maxLines)) {
+  const language = pdfLanguage();
+  const identity = issuerIdentityLines(issuer, IDENTITY_TRANSLATED.has(language) ? language : 'fr');
+  for (const line of identity.slice(0, maxLines)) {
     y -= lineSize * leading(layout.compact, 1.4);
     page.drawText(truncate(line, fonts.regular, lineSize, zone.textWidth), {
       x: zone.textX,

@@ -183,7 +183,7 @@ export interface StockVisionProvider {
 // Accès du chef (W3-R10, W12)
 // ---------------------------------------------------------------------------
 
-export type ChefLanguage = 'fr' | 'en' | 'ar';
+export type ChefLanguage = import('../../i18n').Language;
 export type WhatsappQuotaSource = 'OPTION' | 'WARN_FALLBACK' | 'OFF_FALLBACK';
 
 export type ChefAccessDeniedReason =

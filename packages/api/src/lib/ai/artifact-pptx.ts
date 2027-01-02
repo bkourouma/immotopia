@@ -3,6 +3,7 @@ import { currentAssistantLanguage, t } from '../../i18n';
 import { AppError } from '../../middleware/error-middleware';
 import type { CopilotArtifact } from './contracts';
 import { chartColors, chartExportData } from './artifact-chart-data';
+import { exportLocale } from './artifact-chart-pdf';
 import {
   artifactColumnGroups,
   artifactExportContextLines,
@@ -23,6 +24,14 @@ export async function buildArtifactPowerPoint(
   const rtl = currentAssistantLanguage() === 'ar';
   pptx.rtlMode = rtl;
   const align = rtl ? 'right' : 'left';
+  // Espagnol, chinois et wolof : langue de relecture déclarée ; le chinois change aussi de police.
+  const language = currentAssistantLanguage();
+  const lang = { es: 'es-ES', zh: 'zh-CN', wo: 'wo-SN' }[language as 'es' | 'zh' | 'wo'];
+  const fontFace = language === 'zh' ? 'Microsoft YaHei' : 'Arial';
+  const proofing = lang ? { lang } : {};
+  const typography = lang ? { lang, fontFace } : {};
+  // Un caractère chinois occupe environ deux caractères latins.
+  const isWide = (value: string) => /\p{Script=Han}/u.test(value);
 
   let slideCount = 0;
   const maxSlides = 150;
@@ -35,7 +44,8 @@ export async function buildArtifactPowerPoint(
       y: 0.32,
       w: 12.3,
       h: 0.7,
-      fontFace: 'Arial',
+      fontFace,
+      ...proofing,
       fontSize: 23,
       bold: true,
       color: '19334F',
@@ -48,14 +58,15 @@ export async function buildArtifactPowerPoint(
 
   function narrative(title: string, text: string) {
     // Keep the original text in editable text boxes and give long sections additional slides.
-    const parts = text.match(/[\s\S]{1,1250}/gu) ?? [''];
+    const parts = text.match(isWide(text) ? /[\s\S]{1,700}/gu : /[\s\S]{1,1250}/gu) ?? [''];
     for (const part of parts) {
       slide(title).addText(part, {
         x: 0.55,
         y: 1.2,
         w: 12.2,
         h: 5.8,
-        fontFace: 'Arial',
+        fontFace,
+        ...proofing,
         fontSize: 17,
         color: '182434',
         align,
@@ -76,6 +87,7 @@ export async function buildArtifactPowerPoint(
     align,
     rtlMode: rtl,
     fontSize: 12,
+    ...typography,
     fit: 'shrink'
   });
   if (artifact.kind === 'chart') {
@@ -100,7 +112,8 @@ export async function buildArtifactPowerPoint(
             margin: 0,
             valign: 'middle',
             color: mark.color,
-            fontFace: 'Arial',
+            fontFace,
+            ...proofing,
             fontSize: Math.min(22, 52 * box.h),
             fit: 'shrink',
             rtlMode: rtl,
@@ -148,6 +161,15 @@ export async function buildArtifactPowerPoint(
         valAxisOrientation: rtl && horizontal ? ('maxMin' as 'minMax') : 'minMax',
         legendPos: 'b',
         showLegend: true,
+        ...(lang
+          ? ({
+              lang,
+              catAxisLabelFontFace: fontFace,
+              valAxisLabelFontFace: fontFace,
+              legendFontFace: fontFace,
+              dataLabelFontFace: fontFace
+            } as PptxGenJS.IChartOpts)
+          : {}),
         chartColors: parts ? chartColors : chart.series.map((_, index) => chartColors[index % chartColors.length])
       };
       if (chart.type === 'scatter') {
@@ -194,7 +216,7 @@ export async function buildArtifactPowerPoint(
       if (chart.type === 'donut') {
         const total = chart.values.reduce((sum, value) => sum + value, 0);
         if (Number.isFinite(total)) {
-          page.addText(new Intl.NumberFormat(currentAssistantLanguage(), { maximumFractionDigits: 2 }).format(total), {
+          page.addText(new Intl.NumberFormat(exportLocale(), { maximumFractionDigits: 2 }).format(total), {
             x: 4.65,
             y: 3.65,
             w: 4.03,
@@ -202,7 +224,8 @@ export async function buildArtifactPowerPoint(
             align: 'center',
             fontSize: 20,
             bold: true,
-            color: '19334F'
+            color: '19334F',
+            ...typography
           });
         }
       }
@@ -214,7 +237,8 @@ export async function buildArtifactPowerPoint(
           h: 0.25,
           align,
           rtlMode: rtl,
-          fontSize: 10
+          fontSize: 10,
+          ...typography
         });
     } else narrative(artifact.title, t('Aucune valeur numérique à tracer.'));
   }
@@ -235,7 +259,8 @@ export async function buildArtifactPowerPoint(
     // Au-delà du plafond de diapositives, seules les premières lignes sont
     // gardées (la ligne des totaux reste) et la mention le dit.
     const total = section.hasTotals && section.rows.length ? section.rows.length - 1 : section.rows.length;
-    const notesSlides = Math.ceil(notes.join('\n').length / 1250) + 2;
+    const joinedNotes = notes.join('\n');
+    const notesSlides = Math.ceil(joinedNotes.length / (isWide(joinedNotes) ? 700 : 1250)) + 2;
     const share = Math.floor((maxSlides - slideCount - notesSlides) / remainingGrids--);
     const linesPerGroup = Math.max(1, Math.floor(share / Math.max(1, groups.length))) * 18;
     const cellParts = (value: unknown, maxChars: number) => {
@@ -245,8 +270,9 @@ export async function buildArtifactPowerPoint(
           .trim()
       );
       const parts: string[] = [];
-      for (let start = 0; start < chars.length; start += maxChars) {
-        parts.push(chars.slice(start, start + maxChars).join(''));
+      const step = isWide(chars.join('')) ? Math.max(1, Math.floor(maxChars / 2)) : maxChars;
+      for (let start = 0; start < chars.length; start += step) {
+        parts.push(chars.slice(start, start + step).join(''));
       }
       return parts;
     };
@@ -265,14 +291,17 @@ export async function buildArtifactPowerPoint(
       const order = rtl ? [...columns].reverse() : columns;
       const headers = order.map(index => ({
         text: section.headers[index],
-        options: { bold: true, fill: { color: 'E9EFF5' }, color: '19334F' }
+        options: { bold: true, fill: { color: 'E9EFF5' }, color: '19334F', ...proofing }
       }));
       const maxChars = Math.floor(96 / columns.length);
       const rows = keptRows.flatMap((row, index) => {
         const isTotal = !!section.hasTotals && index === keptRows.length - 1;
         const chunks = order.map(index => cellParts(row[index], maxChars));
         return Array.from({ length: Math.max(1, ...chunks.map(parts => parts.length)) }, (_, line) =>
-          chunks.map(parts => ({ text: parts[line] ?? '', ...(isTotal ? { options: { bold: true } } : {}) }))
+          chunks.map(parts => ({
+            text: parts[line] ?? '',
+            ...(isTotal || lang ? { options: { ...(isTotal ? { bold: true } : {}), ...proofing } } : {})
+          }))
         );
       });
       for (let start = 0; start < Math.max(1, rows.length); start += 18) {
@@ -280,7 +309,7 @@ export async function buildArtifactPowerPoint(
           x: 0.5,
           y: 1.16,
           w: 12.3,
-          fontFace: 'Arial',
+          fontFace,
           fontSize: 11,
           align,
           margin: 4,

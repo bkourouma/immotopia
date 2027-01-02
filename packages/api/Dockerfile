@@ -142,6 +142,22 @@ if (missing.length) { \
 } \
 console.log(deps.length + ' dependances de production presentes dans l image');"
 
+# Garde-fou : les fichiers de police des PDF (lib/documents/pdf-unicode.ts et
+# lib/signature/seal-text.ts). Un paquet present ne garantit pas son fichier.
+RUN node -e "\
+const sc = '@expo-google-fonts/noto-sans-sc/'; \
+const arabic = '@expo-google-fonts/noto-sans-arabic/'; \
+const devanagari = '@expo-google-fonts/noto-sans-devanagari/'; \
+const liberation = 'pdfjs-dist/standard_fonts/LiberationSans-'; \
+const fonts = [ \
+  sc + '400Regular/NotoSansSC_400Regular.ttf', sc + '700Bold/NotoSansSC_700Bold.ttf', \
+  arabic + '400Regular/NotoSansArabic_400Regular.ttf', arabic + '700Bold/NotoSansArabic_700Bold.ttf', \
+  devanagari + '400Regular/NotoSansDevanagari_400Regular.ttf', devanagari + '700Bold/NotoSansDevanagari_700Bold.ttf', \
+  liberation + 'Regular.ttf', liberation + 'Bold.ttf', liberation + 'Italic.ttf', liberation + 'BoldItalic.ttf' \
+]; \
+fonts.forEach(f => require.resolve(f)); \
+console.log(fonts.length + ' fichiers de police presents dans l image');"
+
 # En production, winston ajoute deux transports fichier vers logs/error.log et
 # logs/combined.log (packages/api/src/utils/logger.ts) — en chemin RELATIF au
 # cwd, donc /app. Le conteneur tourne en USER node et /app appartient a root :

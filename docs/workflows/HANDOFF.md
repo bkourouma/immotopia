@@ -17,6 +17,12 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Langues es, zh, wo dans les documents et messages (lot 4) — `orch/2027-01-02-langues-es-zh-wo-lot-4` (2027-01-02)
+
+**Fait** — Polices Unicode différées des PDF (`lib/documents/pdf-unicode.ts`), documents et messages dans la langue choisie, pièces officielles et titres de demandes de signature en français pour es/zh/wo, consentement en français pour wo, garde des routes PDF retirée (`language-middleware.ts`). Détail : `docs/architecture/i18n.md`. Aucune migration. NON COMMITÉ (base `8542e42ad`).
+
+**Reste** — Lot final catalogues : `npm run i18n:extract -w @immotopia/api` (6 clés nouvelles) puis traductions. Nom de signataire chinois en « ? » sur le certificat de scellement. Rien de déployé.
+
 ## Même argent pris deux fois : un seul ordre de verrous pour les paiements — `fix/verrou-avances-campagne` (2026-12-31)
 
 **Fait** — Reproduit sur PostgreSQL, rouge puis vert : la campagne de facturation, l'encaissement d'un dépôt de garantie et l'annulation d'un règlement lisaient un montant ou un état qu'une autre transaction était en train de changer (même avance pour un loyer et un dépôt, règlement annulé imputé, Brouillon réglé deux fois, dépôt restitué sans encaissement, mouvement de dépôt emporté par la suppression du bail) ou finissaient en interblocage. Ordre commun, en tête de `lib/finance/ledger-locks.ts` : paiement → dépôt → bail → échéances → compte du locataire → comptes d'associés. L'approbation d'une déclaration et le constat d'un prélèvement prennent le bail et ses échéances AVANT de créer le paiement. Délais portés à 30 s (`LEDGER_TRANSACTION_OPTIONS`). Avec `allocatePaymentTx` face à la campagne, la double imputation ne s'est PAS reproduite : attente ou interblocage. 26 cas dans `integration/ledger-concurrence.test.ts`. Suite des PR #315 et #321, fusionnées ; contient aussi le test `isolation-assistant-registry` rendu déterministe (`4b58285c3`). Aucune migration.

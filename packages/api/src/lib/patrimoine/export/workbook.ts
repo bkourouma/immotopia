@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { t } from '../../../i18n';
+import { currentLanguage, t } from '../../../i18n';
 import {
   documentStateLabel,
   documentTypeLabel,
@@ -45,7 +45,8 @@ export async function buildWorkbook(sheets: XlsxSheetSpec[]): Promise<Buffer> {
   workbook.creator = 'ImmoTopia';
 
   for (const sheet of sheets) {
-    const worksheet = workbook.addWorksheet(sheet.name.slice(0, 31));
+    // Un nom traduit peut porter un caractère qu'Excel refuse : il devient une espace.
+    const worksheet = workbook.addWorksheet(sheet.name.replace(/[*?:\\/[\]]/g, ' ').slice(0, 31));
     worksheet.columns = sheet.columns.map(column => ({
       header: neutralizeFormula(column.header),
       key: column.key,
@@ -66,7 +67,7 @@ export async function buildWorkbook(sheets: XlsxSheetSpec[]): Promise<Buffer> {
     sheet.columns.forEach((column, index) => {
       const excelColumn = worksheet.getColumn(index + 1);
       if (column.money) excelColumn.numFmt = '#,##0';
-      if (column.date) excelColumn.numFmt = 'dd/mm/yyyy';
+      if (column.date) excelColumn.numFmt = currentLanguage() === 'zh' ? 'yyyy/mm/dd' : 'dd/mm/yyyy';
     });
   }
 

@@ -7,8 +7,8 @@ import type { ExportTable, WriterOptions } from './types';
  * « Page x / y ».
  *
  * Les polices standard de jsPDF ne couvrent que le Latin-1. Quand la langue
- * est l'arabe ou qu'un texte sort du Latin-1 (après remplacement des
- * typographies courantes), `needsPrintFallback` le dit et l'appelant bascule
+ * est l'arabe ou le chinois, ou qu'un texte sort du Latin-1 (après remplacement
+ * des typographies courantes — le wolof « ŋ », par exemple), `needsPrintFallback` le dit et l'appelant bascule
  * sur `printTable` (repli impression).
  */
 
@@ -45,7 +45,10 @@ export function needsPrintFallback(table: ExportTable, title: string, language: 
   // Arabe et chinois : les polices de jsPDF ne les écrivent pas, y compris la
   // date de génération produite par `Intl`.
   if (language === 'ar' || language === 'zh') return true;
-  if (!isLatin1(toPdfText(title))) return true;
+  // Le titre, et les textes que l'écrivain ajoute lui-même (traduits en wolof,
+  // ils peuvent contenir « ŋ » alors que les données n'en ont pas).
+  const added = [title, t('Généré le {{date}}', { date: '' }), t('Page {{page}} / {{total}}', { page: 1, total: 1 })];
+  if (added.some(text => !isLatin1(toPdfText(text)))) return true;
   if (table.columns.some(c => !isLatin1(toPdfText(c.header)))) return true;
   return table.rows.some(row => row.some(cell => !isLatin1(toPdfText(cell.text))));
 }

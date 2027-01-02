@@ -1,6 +1,6 @@
 import { PDFDocument, PDFFont, PDFPage, rgb } from 'pdf-lib';
 import { NotFoundError } from '../../middleware/error-middleware';
-import { currentLanguage, t } from '../../i18n';
+import { currentLanguage, t, type Language } from '../../i18n';
 import { recordAuditEvent } from '../../services/audit-service';
 import { AuditActionKey } from '../../types/audit-types';
 import { prisma } from '../../utils/database';
@@ -12,7 +12,7 @@ import {
   truncate,
   type DocumentBranding
 } from '../documents/document-branding';
-import { sanitizeForPdf } from '../documents/pdf-text';
+import { runConsentDocument, sanitizeForPdf } from '../documents/pdf-text';
 import { arabicFaces, drawArabicFooters, drawArabicText, wrapArabicText } from '../documents/pdf-arabic';
 import { A4, formatAmount, wrapText } from '../syndics/charge-receipt-pdf';
 import { contactDisplayName, referenceOf, resolveDebtorNames } from './dto';
@@ -26,7 +26,8 @@ import { RENTAL_CTX, auditScope, scopeWhere, type DirectDebitScopeCtx } from './
  * C'est le SEUL endroit où l'IBAN complet sort du serveur : le débiteur le
  * signe et le remet à sa banque. Le document est généré à la demande, jamais
  * stocké, servi avec `Cache-Control: no-store`, et réservé à la permission de
- * gestion. Textes en français (document légal), comme les autres PDF du dépôt.
+ * gestion. Texte par lequel le débiteur s'engage : traduit en `es`, `zh`
+ * (et copie de lecture arabe), en français sinon, `wo` compris.
  */
 
 export interface AuthorizationPdfData {
@@ -61,7 +62,7 @@ interface Fonts {
 
 function drawRow(page: PDFPage, y: number, label: string, value: string, fonts: Fonts): number {
   const size = 10;
-  page.drawText(sanitizeForPdf(label), { x: MARGIN, y, size, font: fonts.bold });
+  page.drawText(truncate(label, fonts.bold, size, 145), { x: MARGIN, y, size, font: fonts.bold });
   page.drawText(truncate(value || ' ', fonts.regular, size, CONTENT_WIDTH - 150), {
     x: MARGIN + 150,
     y,
@@ -208,43 +209,67 @@ async function renderAuthorizationArabicPdf(data: AuthorizationPdfData, branding
 
 /** Rend l'autorisation (une page A4). */
 export async function renderAuthorizationPdf(data: AuthorizationPdfData, branding: DocumentBranding): Promise<Buffer> {
-  if (currentLanguage() === 'ar') return renderAuthorizationArabicPdf(data, branding);
+  return runConsentDocument(() =>
+    currentLanguage() === 'ar'
+      ? renderAuthorizationArabicPdf(data, branding)
+      : renderAuthorizationLtrPdf(data, branding)
+  );
+}
+
+async function renderAuthorizationLtrPdf(data: AuthorizationPdfData, branding: DocumentBranding): Promise<Buffer> {
+  // Seuls l'espagnol et le chinois sont traduits ici : la version anglaise reste en français, comme avant.
+  const current = currentLanguage();
+  const language: Language = current === 'es' || current === 'zh' ? current : 'fr';
   const pdfDoc = await PDFDocument.create();
   const page = pdfDoc.addPage([A4.width, A4.height]);
   const fonts = await fontsOf(pdfDoc);
 
   let y = await drawDocumentHeader(pdfDoc, page, branding, {
-    title: 'AUTORISATION DE PRÉLÈVEMENT',
-    subtitle: `Référence du mandat : ${data.reference}`
+    title: t('AUTORISATION DE PRÉLÈVEMENT', undefined, language),
+    subtitle: t('Référence du mandat : {{reference}}', { reference: data.reference }, language)
   });
   y -= 6;
 
-  y = drawSection(page, y, 'Créancier (bénéficiaire du prélèvement)', fonts);
-  y = drawRow(page, y, 'Nom', data.creditorLabel, fonts);
-  y = drawRow(page, y, "Numéro d'émetteur", data.creditorIdentifier ?? 'À renseigner par le créancier', fonts);
-  if (data.creditorBankName) y = drawRow(page, y, 'Banque du créancier', data.creditorBankName, fonts);
-  y -= 6;
-
-  y = drawSection(page, y, 'Débiteur (titulaire du compte à débiter)', fonts);
-  y = drawRow(page, y, 'Titulaire du compte', data.holderName, fonts);
-  if (data.debtorName && data.debtorName !== data.holderName) {
-    y = drawRow(page, y, data.lotNumber ? 'Copropriétaire' : 'Locataire', data.debtorName, fonts);
-  }
-  y = drawRow(page, y, 'IBAN', formatIbanGroups(data.iban), fonts);
-  y = drawRow(page, y, 'Code banque', data.bankCode, fonts);
-  y -= 6;
-
-  y = drawSection(page, y, 'Conditions du prélèvement', fonts);
-  if (data.leaseNumber) y = drawRow(page, y, 'Bail', data.leaseNumber, fonts);
-  if (data.propertyLabel) y = drawRow(page, y, 'Bien loué', data.propertyLabel, fonts);
-  if (data.syndicateName) y = drawRow(page, y, 'Copropriété', data.syndicateName, fonts);
-  if (data.lotNumber) y = drawRow(page, y, 'Lot', data.lotNumber, fonts);
-  y = drawRow(page, y, 'Jour de prélèvement', `Le ${data.collectionDay} de chaque mois`, fonts);
+  y = drawSection(page, y, t('Créancier (bénéficiaire du prélèvement)', undefined, language), fonts);
+  y = drawRow(page, y, t('Nom', undefined, language), data.creditorLabel, fonts);
   y = drawRow(
     page,
     y,
-    'Montant maximal',
-    data.maxAmount === null ? 'Sans plafond' : formatAmount(data.maxAmount, data.currency),
+    t("Numéro d'émetteur", undefined, language),
+    data.creditorIdentifier ?? t('À renseigner par le créancier', undefined, language),
+    fonts
+  );
+  if (data.creditorBankName)
+    y = drawRow(page, y, t('Banque du créancier', undefined, language), data.creditorBankName, fonts);
+  y -= 6;
+
+  y = drawSection(page, y, t('Débiteur (titulaire du compte à débiter)', undefined, language), fonts);
+  y = drawRow(page, y, t('Titulaire du compte', undefined, language), data.holderName, fonts);
+  if (data.debtorName && data.debtorName !== data.holderName) {
+    const role = data.lotNumber ? t('Copropriétaire', undefined, language) : t('Locataire', undefined, language);
+    y = drawRow(page, y, role, data.debtorName, fonts);
+  }
+  y = drawRow(page, y, t('IBAN', undefined, language), formatIbanGroups(data.iban), fonts);
+  y = drawRow(page, y, t('Code banque', undefined, language), data.bankCode, fonts);
+  y -= 6;
+
+  y = drawSection(page, y, t('Conditions du prélèvement', undefined, language), fonts);
+  if (data.leaseNumber) y = drawRow(page, y, t('Bail', undefined, language), data.leaseNumber, fonts);
+  if (data.propertyLabel) y = drawRow(page, y, t('Bien loué', undefined, language), data.propertyLabel, fonts);
+  if (data.syndicateName) y = drawRow(page, y, t('Copropriété', undefined, language), data.syndicateName, fonts);
+  if (data.lotNumber) y = drawRow(page, y, t('Lot', undefined, language), data.lotNumber, fonts);
+  y = drawRow(
+    page,
+    y,
+    t('Jour de prélèvement', undefined, language),
+    t('Le {{day}} de chaque mois', { day: data.collectionDay }, language),
+    fonts
+  );
+  y = drawRow(
+    page,
+    y,
+    t('Montant maximal', undefined, language),
+    data.maxAmount === null ? t('Sans plafond', undefined, language) : formatAmount(data.maxAmount, data.currency),
     fonts
   );
   y -= 6;
@@ -252,13 +277,26 @@ export async function renderAuthorizationPdf(data: AuthorizationPdfData, brandin
   y = drawParagraph(
     page,
     y,
-    `En signant ce formulaire, j'autorise ${data.creditorLabel} à envoyer des instructions à ma banque pour débiter mon compte, et ma banque à débiter mon compte conformément à ces instructions, au titre ${data.lotNumber ? 'des appels de charges de copropriété de ce lot' : 'du loyer et des charges de mon bail'}. Je peux révoquer cette autorisation à tout moment en prévenant le créancier et ma banque par écrit. Je serai prévenu avant chaque prélèvement.`,
+    t(
+      "En signant ce formulaire, j'autorise {{creditor}} à envoyer des instructions à ma banque pour débiter mon compte, et ma banque à débiter mon compte conformément à ces instructions, au titre {{purpose}}. Je peux révoquer cette autorisation à tout moment en prévenant le créancier et ma banque par écrit. Je serai prévenu avant chaque prélèvement.",
+      {
+        creditor: data.creditorLabel,
+        purpose: data.lotNumber
+          ? t('des appels de charges de copropriété de ce lot', undefined, language)
+          : t('du loyer et des charges de mon bail', undefined, language)
+      },
+      language
+    ),
     fonts
   );
   y = drawParagraph(
     page,
     y,
-    'Ce document est à signer, à remettre au créancier et à déposer auprès de la banque du débiteur. Il contient des coordonnées bancaires : ne le laissez pas à la portée de tiers.',
+    t(
+      'Ce document est à signer, à remettre au créancier et à déposer auprès de la banque du débiteur. Il contient des coordonnées bancaires : ne le laissez pas à la portée de tiers.',
+      undefined,
+      language
+    ),
     fonts,
     8.5
   );
@@ -267,7 +305,7 @@ export async function renderAuthorizationPdf(data: AuthorizationPdfData, brandin
   const boxTop = Math.min(y - 14, 260);
   const boxHeight = 84;
   const boxWidth = (CONTENT_WIDTH - 20) / 2;
-  page.drawText('Fait à ____________________, le ____ / ____ / ________', {
+  page.drawText(sanitizeForPdf(t('Fait à ____________________, le ____ / ____ / ________', undefined, language)), {
     x: MARGIN,
     y: boxTop + 8,
     size: 9.5,
@@ -281,13 +319,15 @@ export async function renderAuthorizationPdf(data: AuthorizationPdfData, brandin
     borderColor: LIGHT,
     borderWidth: 0.75
   });
-  page.drawText(sanitizeForPdf('Signature du titulaire du compte'), {
+  const signer = t('Signature du titulaire du compte', undefined, language);
+  page.drawText(truncate(signer, fonts.bold, 8.5, boxWidth - 16), {
     x: MARGIN + 8,
     y: boxTop - 20,
     size: 8.5,
     font: fonts.bold
   });
-  page.drawText(sanitizeForPdf('(précédée de « Bon pour autorisation »)'), {
+  const mention = t('(précédée de « Bon pour autorisation »)', undefined, language);
+  page.drawText(truncate(mention, fonts.regular, 8, boxWidth - 16), {
     x: MARGIN + 8,
     y: boxTop - 32,
     size: 8,
@@ -298,10 +338,10 @@ export async function renderAuthorizationPdf(data: AuthorizationPdfData, brandin
   await drawSignatureBlock(pdfDoc, page, branding, {
     x: MARGIN + boxWidth + 20,
     y: boxTop,
-    label: 'Le créancier'
+    label: t('Le créancier', undefined, language)
   });
 
-  const title = sanitizeForPdf(`Autorisation de prélèvement ${data.reference}`);
+  const title = sanitizeForPdf(t('Autorisation de prélèvement {{reference}}', { reference: data.reference }, language));
   pdfDoc.setTitle(title);
   pdfDoc.setProducer('ImmoTopia');
   pdfDoc.setCreator('ImmoTopia');

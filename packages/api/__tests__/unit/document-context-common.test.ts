@@ -26,11 +26,21 @@ jest.mock('../../src/utils/database', () => ({
   }
 }));
 
+// Catalogues simulés : « Tél. » traduit, pour vérifier qu'une pièce officielle ne le reprend pas.
+jest.mock('../../src/i18n/locales/zh.json', () => ({ 'Tél.': '电话' }));
+jest.mock('../../src/i18n/locales/es.json', () => ({ 'Tél.': 'Telf.' }));
+jest.mock('../../src/i18n/locales/wo.json', () => ({ 'Tél.': 'Tel-wo' }));
+
 jest.mock('../../src/utils/logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }
 }));
 
-import { buildRentReceiptContext, buildRentStatementContext } from '../../src/services/document-context-builder';
+import {
+  buildLeaseHabitationContext,
+  buildRentReceiptContext,
+  buildRentStatementContext
+} from '../../src/services/document-context-builder';
+import { runWithLanguage, t, type Language } from '../../src/i18n';
 import { renderDocxBuffer } from '../../src/services/docx-renderer';
 import { buildStandardTemplate } from '../../src/lib/documents/docx-standard-templates';
 
@@ -183,5 +193,37 @@ describe('contexte commun des documents locatifs', () => {
     expect(context.AGENCE_NOM).toBe('Agence Test');
     expect(context.EMETTEUR_NOM).toBe('');
     expect(context.REFERENCE_DOCUMENT).toBe('BBBBBBBB');
+  });
+});
+
+describe('en-tête des pièces Word : « Tél. » selon la langue de la requête', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    rentalPaymentFindFirst.mockResolvedValue(payment);
+    rentalInstallmentFindFirst.mockResolvedValue(june);
+    rentalInstallmentFindMany.mockResolvedValue([]);
+    rentalLeaseFindFirst.mockResolvedValue({ ...lease, installments: [june] });
+    tenantFindUnique.mockResolvedValue(tenantRow);
+  });
+
+  const documents = {
+    bail: () => buildLeaseHabitationContext('agency-1', lease.id),
+    quittance: () => buildRentReceiptContext('agency-1', 'pay-1'),
+    releve: () => buildRentStatementContext('agency-1', lease.id, new Date(2026, 5, 1), new Date(2026, 5, 30))
+  };
+  const contact = async (language: Language, build: () => Promise<Record<string, any>>): Promise<string> =>
+    (await runWithLanguage(language, build)).EMETTEUR_CONTACT;
+
+  it.each(['es', 'zh', 'wo'] as const)('%s : bail, quittance et relevé restent en français', async language => {
+    expect(t('Tél.', undefined, language)).not.toBe('Tél.');
+    for (const build of Object.values(documents)) {
+      expect(await contact(language, build)).toBe('Tél. +225 27 00 00 00 · contact@agence.test');
+    }
+  });
+
+  it.each(['fr', 'en', 'ar'] as const)('%s : libellé de la langue, comme avant', async language => {
+    for (const build of Object.values(documents)) {
+      expect(await contact(language, build)).toContain(`${t('Tél.', undefined, language)} +225`);
+    }
   });
 });

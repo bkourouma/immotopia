@@ -15,7 +15,7 @@ import { currentLanguage, Language, t } from '../i18n';
 
 /** Attributs `lang` et `dir` du document, et sens du texte pour le corps. */
 function documentDirection(language: Language): { lang: string; dir: 'ltr' | 'rtl' } {
-  return { lang: language, dir: language === 'ar' ? 'rtl' : 'ltr' };
+  return { lang: language === 'zh' ? 'zh-CN' : language, dir: language === 'ar' ? 'rtl' : 'ltr' };
 }
 
 /** Locale BCP-47 pour les dates du corps de l'e-mail. */
