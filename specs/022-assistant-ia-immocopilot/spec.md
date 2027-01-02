@@ -114,9 +114,10 @@ section « Assistant IA ».
    (`alreadyExisted: true`) au lieu d'être regénérée ; la vérification et la
    génération forment une section critique par paiement (verrou consultatif).
 6. **Minimisation.** Sorties d'outils projetées et plafonnées (10 éléments,
-   8 Ko) : jamais d'e-mail, de téléphone, de chemin de fichier, de notes ni de
-   propriétaire. Le jeton ne va pas au modèle. Les résultats d'outils et le
-   contexte d'écran sont des données, pas des instructions.
+   8 Ko) : jamais de chemin de fichier, de notes ni de propriétaire ; e-mail et
+   téléphone seulement sur demande, sous la permission qui les montre à l'écran
+   (`docs/governance/SECURITY.md`). Le jeton ne va pas au modèle. Les résultats
+   d'outils et le contexte d'écran sont des données, pas des instructions.
 7. **Limites.** 20 messages par requête (4 000 caractères chacun, 24 000 au
    total) ; chat 20 par minute et 300 par jour, exécution 10 par minute, par
    utilisateur et par agence, plus un plafond par agence sur le chat

@@ -103,8 +103,8 @@ Cinq écarts changent la conception :
      (`AI_TENANT_MINUTE_LIMIT` 100/min, `AI_TENANT_DAILY_LIMIT` 3000/jour).
      Messages : 20 max, 4 000 caractères chacun, 24 000 au total.
      20 tours et 20 appels d'outils au plus en standard, 30 en approfondi.
-   - Sorties d'outils projetées : jamais d'e-mail, téléphone, `file_path`,
-     `mm_phone`, notes, propriétaire.
+   - Sorties d'outils projetées : jamais `file_path`, `mm_phone`, notes ni
+     propriétaire ; e-mail et téléphone sur demande seulement (`SECURITY.md`).
 5. **SSE.** `text/event-stream`, `no-cache, no-transform`,
    `X-Accel-Buffering: no`, `flushHeaders()`, `: ping` toutes les 15 s,
    `req.on('close')` → `AbortController`. Erreur avant les en-têtes : JSON

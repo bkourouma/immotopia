@@ -104,3 +104,35 @@ describe('périmètre annoncé selon les outils présents', () => {
     expect(answerFirstSection(prompt)).toContain('toutes les copropriétés');
   });
 });
+
+describe('coordonnées des contacts (règle 6)', () => {
+  const rule = (names: string[]) =>
+    buildSystemPrompt(
+      'fr',
+      ALL_TOOLS.filter(tool => names.includes(tool.name))
+    )
+      .split('\n')
+      .find(line => line.startsWith('6.')) as string;
+
+  it('donne les coordonnées demandées, sans renvoyer vers les fiches', () => {
+    const text = rule(['list_owners', 'query_data']);
+    expect(text).toContain('donne-les');
+    expect(text).toContain('« Les contacts de … » ou « comment joindre … » est une demande de coordonnées');
+    expect(text).toContain('appelle list_owners avec contactDetails: true');
+    expect(text).toContain('vue contacts de query_data');
+    expect(text).toContain('Ne renvoie jamais l’utilisateur vers les fiches une par une');
+    expect(text).toContain('ne les ajoute pas spontanément');
+    expect(text).toContain('Ne demande jamais d’informations personnelles inutiles');
+    expect(text).toContain('Ne donne jamais de mot de passe ni de pièce d’identité');
+    expect(text).not.toContain("d'un particulier");
+  });
+
+  it('ne cite que les outils exposés', () => {
+    const text = rule(['list_contacts']);
+    expect(text).toContain('appelle list_contacts avec');
+    expect(text).not.toMatch(/list_owners|list_renters|list_co_owners|list_users|query_data/);
+    const none = rule(['search_properties']);
+    expect(none).toContain('Si aucun de tes outils ne les fournit, dis-le.');
+    expect(none).not.toMatch(/list_|query_data|contactDetails/);
+  });
+});
