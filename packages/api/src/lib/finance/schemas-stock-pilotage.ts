@@ -18,6 +18,8 @@ const ALERT_KINDS = [
   'COUNT_SELF_VALIDATED',
   // Lot 041 : inventaire de chantier clos par WhatsApp.
   'FIELD_COUNT_CLOSED',
+  // Lot 041 (W15) : total proposé par photo corrigé au-delà du seuil.
+  'FIELD_COUNT_CORRECTED',
   'LARGE_ISSUE',
   'LARGE_SCRAP',
   'RECEIPT_REPEATED',
@@ -91,6 +93,13 @@ export const updateStockControlsSchema = z
     issueAlertAmount: amount.optional(),
     countVarianceAlertAmount: amount.optional(),
     countVarianceAlertPercent: z.number().finite().positive(THRESHOLD_POSITIVE_MESSAGE).max(100).nullable().optional(),
+    fieldCorrectionAlertPercent: z
+      .number()
+      .finite()
+      .positive(THRESHOLD_POSITIVE_MESSAGE)
+      .max(100)
+      .nullable()
+      .optional(),
     cashMaterialAlertAmount: amount.optional(),
     materialCostCategoryIds: z.array(z.string().guid()).max(100).optional()
   })

@@ -308,6 +308,22 @@ export interface CountCaptureLine {
   hasPhoto: boolean;
   /** Captures confirmées pour cet article dans l'inventaire (additions comprises). */
   capturesCount?: number;
+  /** Correction tapée par le chef ; absente d'une réponse ancienne (traitée comme `null`). */
+  correction?: CountCaptureCorrection | null;
+}
+
+/** Écart entre le total proposé à partir de la photo et la quantité tapée par le chef. */
+export interface CountCaptureCorrection {
+  /** Capture corrigée à ouvrir dans le visualiseur ; peut différer de celle de la ligne. */
+  captureId: string;
+  /** La photo de cette capture existe encore ; absent : celle de la ligne fait foi. */
+  hasPhoto?: boolean;
+  proposedTotal: number;
+  confirmedQuantity: number;
+  /** En pourcentage, une décimale. */
+  percent: number;
+  /** Au-delà du seuil de l'agence. */
+  flagged: boolean;
 }
 
 /** Données de `GET …/whatsapp/counts/{countId}/captures` (operationId `listStockCountFieldCaptures`). Aucun attendu. */
@@ -315,6 +331,8 @@ export interface CountFieldCaptures {
   countId: string;
   source: StockCountSource;
   lines: CountCaptureLine[];
+  /** Seuil de l'agence, `null` si l'alerte est désactivée. */
+  correctionAlertPercent?: number | null;
 }
 
 /** `meta` des listes paginées par curseur sans masque (captures, sessions). */

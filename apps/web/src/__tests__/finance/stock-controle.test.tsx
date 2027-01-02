@@ -6,6 +6,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { App as AntApp } from 'antd';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StockControle } from '../../pages/finance/StockControle';
+import { STOCK_ALERT_KIND_LABELS } from '../../types/finance-stock-controle-types';
 import type {
   StockAbilities,
   StockAlertView,
@@ -170,6 +171,7 @@ function reglages(over: Partial<StockControlsSettings> = {}): StockControlsSetti
     issueAlertAmount: 500000,
     countVarianceAlertAmount: 100000,
     countVarianceAlertPercent: 5,
+    fieldCorrectionAlertPercent: 10,
     cashMaterialAlertAmount: null,
     materialCostCategoryIds: [],
     effectiveMaterialCostCategoryIds: ['poste-gros-oeuvre'],
@@ -425,6 +427,29 @@ describe('Contrôle — onglet Alertes', () => {
     expect(screen.getByText('Inventaire abandonné')).toBeInTheDocument();
     expect(screen.getByText('Cumul du mois')).toBeInTheDocument();
   }, 15000);
+
+  it('nature « comptage par photo corrigé » : libellée, filtrable, liée à l’inventaire', async () => {
+    const libelle = 'Comptage par photo corrigé au-delà du seuil';
+    poserMonde({
+      alertes: [
+        alerte({
+          kind: 'FIELD_COUNT_CORRECTED',
+          title: 'Titre du serveur',
+          subjectType: 'StockCount',
+          subjectId: 'comptage-1',
+          subjectLabel: null,
+          amount: null,
+          threshold: null
+        })
+      ]
+    });
+    monter(`/tenant/${TENANT}/finance/stock/controle?al.kind=FIELD_COUNT_CORRECTED`);
+    // Sans libellé d'objet, le lien porte le libellé de la nature.
+    const lien = await screen.findByRole('link', { name: libelle }, { timeout: 8000 });
+    expect(lien).toHaveAttribute('href', `/tenant/${TENANT}/finance/stock/inventaire?inventaire=comptage-1`);
+    expect(STOCK_ALERT_KIND_LABELS.FIELD_COUNT_CORRECTED).toBe(libelle);
+    expect(appelsGet(/\/stock\/alerts/)[0]).toContain('kind=FIELD_COUNT_CORRECTED');
+  }, 40000);
 
   it('403 sur les alertes : état « réservées aux responsables du stock »', async () => {
     poserMonde({
@@ -710,6 +735,44 @@ describe('Contrôle — onglet Réglages de contrôle', () => {
     await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
     const [, corps] = patch.mock.calls[0] as [string, Record<string, unknown>];
     expect(corps).toEqual({ countVarianceAlertPercent: null });
+  }, 40000);
+
+  it('correction d’un comptage par photo : affichée, modifiée, puis vidée (null)', async () => {
+    const user = userEvent.setup();
+    patch
+      .mockResolvedValueOnce({
+        data: {
+          success: true,
+          data: reglages({ fieldCorrectionAlertPercent: 15, updatedAt: '2026-09-21T10:00:00.000Z' })
+        }
+      })
+      .mockResolvedValueOnce({
+        data: {
+          success: true,
+          data: reglages({ fieldCorrectionAlertPercent: null, updatedAt: '2026-09-22T10:00:00.000Z' })
+        }
+      });
+    monter(`/tenant/${TENANT}/finance/stock/controle?onglet=reglages`);
+    const libelle = "Correction d'un comptage par photo (%)";
+    const champ = await screen.findByLabelText(libelle, {}, { timeout: 8000 });
+    expect(champ).toHaveValue('10');
+    expect(
+      screen.getByText(
+        "Alerte quand le chef de chantier s'écarte du total proposé à partir de sa photo. Vide : alerte désactivée."
+      )
+    ).toBeInTheDocument();
+
+    await user.clear(champ);
+    await user.type(champ, '15');
+    await user.click(screen.getByRole('button', { name: 'Enregistrer les réglages' }));
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+    expect(patch.mock.calls[0][1]).toEqual({ fieldCorrectionAlertPercent: 15 });
+
+    await waitFor(() => expect(screen.getByLabelText(libelle)).toHaveValue('15'));
+    await user.clear(screen.getByLabelText(libelle));
+    await user.click(screen.getByRole('button', { name: 'Enregistrer les réglages' }));
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(2));
+    expect(patch.mock.calls[1][1]).toEqual({ fieldCorrectionAlertPercent: null });
   }, 40000);
 
   it('refus 400 du serveur : sa raison s’affiche sous le seuil visé, pas « données invalides »', async () => {

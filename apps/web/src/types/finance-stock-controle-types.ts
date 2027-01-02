@@ -66,7 +66,9 @@ export type StockAlertKind =
   | 'CASH_MATERIAL_PURCHASE'
   | 'COUNT_SELF_VALIDATED'
   // Lot 041 (point d'accroche) : inventaire de chantier clos par WhatsApp.
-  | 'FIELD_COUNT_CLOSED';
+  | 'FIELD_COUNT_CLOSED'
+  // Comptage par photo que le chef a corrigé au-delà du seuil de l'agence.
+  | 'FIELD_COUNT_CORRECTED';
 export type StockAlertSeverity = 'INFO' | 'WARNING';
 export type StockAlertStatus = 'OPEN' | 'ACKNOWLEDGED';
 export type StockAlertSubjectType = 'StockSlip' | 'StockCount' | 'StockMovement' | 'SupplierInvoice' | 'CashVoucher';
@@ -857,6 +859,8 @@ export interface StockControlsSettings {
   issueAlertAmount: number | null;
   countVarianceAlertAmount: number | null;
   countVarianceAlertPercent: number | null;
+  /** Correction d'un comptage par photo, en pourcentage ; `null` : alerte désactivée. */
+  fieldCorrectionAlertPercent: number | null;
   cashMaterialAlertAmount: number | null;
   materialCostCategoryIds: string[];
   effectiveMaterialCostCategoryIds: string[];
@@ -871,6 +875,7 @@ export interface ControlsSettingsPatch {
   issueAlertAmount?: number | null;
   countVarianceAlertAmount?: number | null;
   countVarianceAlertPercent?: number | null;
+  fieldCorrectionAlertPercent?: number | null;
   cashMaterialAlertAmount?: number | null;
   materialCostCategoryIds?: string[];
 }
@@ -984,5 +989,6 @@ export const STOCK_ALERT_KIND_LABELS: Record<StockAlertKind, string> = localized
   RECEIPT_UNVALUED: t('Réception sans prix connu'),
   CASH_MATERIAL_PURCHASE: t('Achat de matériaux en espèces'),
   COUNT_SELF_VALIDATED: t('Inventaire validé par son compteur'),
-  FIELD_COUNT_CLOSED: t('Inventaire de chantier clos par WhatsApp')
+  FIELD_COUNT_CLOSED: t('Inventaire de chantier clos par WhatsApp'),
+  FIELD_COUNT_CORRECTED: t('Comptage par photo corrigé au-delà du seuil')
 }));

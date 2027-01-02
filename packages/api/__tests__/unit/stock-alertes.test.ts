@@ -331,6 +331,22 @@ describe('titres et messages (B7-R3)', () => {
     }
   });
 
+  it('correction d’un comptage par photo : titre et messages, sans montant, avec ou sans détails', () => {
+    const tail = "Comparez la photo et la quantité retenue avant de valider l'inventaire.";
+    const details = { correctionPercent: 13.1, percentThreshold: 10 };
+    expect(buildAlertTitle('FIELD_COUNT_CORRECTED')).toBe('Comptage par photo corrigé au-delà du seuil');
+    for (const valued of [true, false]) {
+      expect(buildAlertMessage('FIELD_COUNT_CORRECTED', { ...parts(valued), details })).toBe(
+        `Comptage terrain de Magasin central : un total proposé à partir de la photo a été corrigé de 13,1 % (seuil 10 %). ${tail}`
+      );
+      const general = buildAlertMessage('FIELD_COUNT_CORRECTED', parts(valued));
+      expect(general).toBe(
+        `Comptage terrain de Magasin central : un total proposé à partir de la photo a été corrigé au-delà du seuil fixé par l'agence. ${tail}`
+      );
+      expect(general).not.toMatch(FORBIDDEN);
+    }
+  });
+
   it('un message valorisé cite montant et seuil', () => {
     expect(buildAlertMessage('LARGE_ISSUE', parts(true))).toBe(
       'Bon de sortie BS-2026-00042 (Magasin central) : 600 000 FCFA (seuil 500 000 FCFA).'
@@ -533,6 +549,7 @@ describe('réglages de contrôle', () => {
       issueAlertAmount: 500000,
       countVarianceAlertAmount: 100000,
       countVarianceAlertPercent: 5,
+      fieldCorrectionAlertPercent: 10,
       cashMaterialAlertAmount: 100000,
       materialCostCategoryIds: [],
       effectiveMaterialCostCategoryIds: ['cat-ciment'],
@@ -567,6 +584,17 @@ describe('réglages de contrôle', () => {
     });
   });
 
+  it('seuil de correction par photo : se lit, se modifie, se désactive, avec la trace', async () => {
+    expect((await getStockControls(TENANT)).fieldCorrectionAlertPercent).toBe(10);
+    const changed = await updateStockControlsTx(db as any, TENANT, ADMIN, { fieldCorrectionAlertPercent: 25 });
+    expect(changed.fieldCorrectionAlertPercent).toBe(25);
+    const disabled = await updateStockControlsTx(db as any, TENANT, ADMIN, { fieldCorrectionAlertPercent: null });
+    expect(disabled.fieldCorrectionAlertPercent).toBeNull();
+    expect((recordAuditEvent.mock.calls[1] as any[])[1].changes).toEqual({
+      fieldCorrectionAlertPercent: { before: 25, after: null }
+    });
+  });
+
   it('un poste d’une autre agence : 404, rien n’est écrit', async () => {
     store.categories.push({ id: 'cat-b', tenantId: OTHER_TENANT });
     await expect(
@@ -588,7 +616,8 @@ describe('réglages de contrôle — validation des seuils (B7-R3)', () => {
       'issueAlertAmount',
       'countVarianceAlertAmount',
       'cashMaterialAlertAmount',
-      'countVarianceAlertPercent'
+      'countVarianceAlertPercent',
+      'fieldCorrectionAlertPercent'
     ]) {
       for (const value of [0, -1]) {
         const result = updateStockControlsSchema.safeParse({ [key]: value });
@@ -604,6 +633,7 @@ describe('réglages de contrôle — validation des seuils (B7-R3)', () => {
       expect(updateStockControlsSchema.safeParse({ [key]: 0.5 }).success).toBe(true);
     }
     expect(updateStockControlsSchema.safeParse({ countVarianceAlertPercent: 101 }).success).toBe(false);
+    expect(updateStockControlsSchema.safeParse({ fieldCorrectionAlertPercent: 101 }).success).toBe(false);
   });
 });
 

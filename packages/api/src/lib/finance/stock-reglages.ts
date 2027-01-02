@@ -31,6 +31,7 @@ export interface ControlsSettingsPatch {
   issueAlertAmount?: number | null;
   countVarianceAlertAmount?: number | null;
   countVarianceAlertPercent?: number | null;
+  fieldCorrectionAlertPercent?: number | null;
   cashMaterialAlertAmount?: number | null;
   materialCostCategoryIds?: string[];
 }
@@ -41,6 +42,7 @@ const PATCH_FIELDS: Array<keyof ControlsSettingsPatch> = [
   'issueAlertAmount',
   'countVarianceAlertAmount',
   'countVarianceAlertPercent',
+  'fieldCorrectionAlertPercent',
   'cashMaterialAlertAmount',
   'materialCostCategoryIds'
 ];

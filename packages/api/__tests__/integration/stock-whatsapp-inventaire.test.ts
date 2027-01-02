@@ -61,6 +61,7 @@ const PHONE_LOCKOUT = '+2250100000202';
 const PHONE_OTHER = '+2250100000203';
 const PHONE_RACE_A = '+2250100000204';
 const PHONE_RACE_B = '+2250100000205';
+const PHONE_CORRECTION = '+2250100000206';
 
 const SITE_MANAGER_ROLE_KEY = 'TENANT_SITE_MANAGER';
 
@@ -393,6 +394,30 @@ maybeDescribe('Inventaire WhatsApp — de bout en bout sur base réelle (lot 041
     expect(validated.selfValidated).toBe(false);
     const finalLine = await prisma.stockCountLine.findFirstOrThrow({ where: { countId: count.id, itemId: cementId } });
     expect(finalLine.countedByUserId).toBe(chefId);
+  });
+
+  it('W15 : une proposition corrigée au-delà du seuil lève une alerte en base', async () => {
+    const chefId = await newMember(tenant, 'chef-wa-correction', siteManagerRoleId);
+    const place = await newSite(tenant, 'Chantier Bingerville');
+    const registration = await createRegistration(tenant.id, office.id, {
+      userId: chefId,
+      phone: PHONE_CORRECTION,
+      siteIds: [place.siteId]
+    });
+    await send(PHONE_CORRECTION, { kind: 'TEXT', text: `Code ${registration.activationCode}` });
+    await send(PHONE_CORRECTION, { kind: 'IMAGE', caption: `fake:item=${cementReference};total=84;conf=0.9` });
+    await send(PHONE_CORRECTION, { kind: 'TEXT', text: '95' });
+
+    const count = await prisma.stockCount.findFirstOrThrow({
+      where: { tenantId: tenant.id, locationId: place.locationId }
+    });
+    const alert = await prisma.stockAlert.findFirstOrThrow({
+      where: { tenantId: tenant.id, kind: 'FIELD_COUNT_CORRECTED', subjectId: count.id }
+    });
+    expect(alert.dedupeKey).toBe(`FIELD_COUNT_CORRECTED:${count.id}`);
+    expect(alert.severity).toBe('WARNING');
+    expect(alert.amount).toBeNull();
+    expect(alert.details).toEqual({ percentThreshold: 10, correctionPercent: 13.1 });
   });
 
   it('W3-R7 : 10 mauvais codes simultanés → exactement 5 essais comptés, inscription verrouillée', async () => {

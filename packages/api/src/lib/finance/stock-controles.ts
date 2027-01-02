@@ -99,6 +99,7 @@ export const STOCK_CONTROLS_DEFAULTS = {
   issueAlertAmount: 500000,
   countVarianceAlertAmount: 100000,
   countVarianceAlertPercent: 5,
+  fieldCorrectionAlertPercent: 10,
   cashMaterialAlertAmount: 100000,
   materialCostCategoryIds: [] as readonly string[]
 } as const;

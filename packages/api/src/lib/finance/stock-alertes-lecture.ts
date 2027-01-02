@@ -171,6 +171,28 @@ export const ALERT_TEXTS: Record<StockAlertKind, AlertText> = {
           });
     }
   },
+  // Lot 041 (spec W15) : le chef s'est écarté du total proposé à partir de la
+  // photo. Aucun montant, aucun attendu, aucun nom de personne.
+  FIELD_COUNT_CORRECTED: {
+    title: () => t('Comptage par photo corrigé au-delà du seuil'),
+    message: parts => {
+      const rate = countOf(parts.details, 'correctionPercent');
+      const threshold = countOf(parts.details, 'percentThreshold');
+      return rate !== null && threshold !== null
+        ? t(
+            "Comptage terrain de {{lieu}} : un total proposé à partir de la photo a été corrigé de {{taux}} % (seuil {{seuil}} %). Comparez la photo et la quantité retenue avant de valider l'inventaire.",
+            {
+              lieu: placeOf(parts),
+              taux: rate.toLocaleString('fr-FR', { maximumFractionDigits: 1 }),
+              seuil: threshold.toLocaleString('fr-FR', { maximumFractionDigits: 2 })
+            }
+          )
+        : t(
+            "Comptage terrain de {{lieu}} : un total proposé à partir de la photo a été corrigé au-delà du seuil fixé par l'agence. Comparez la photo et la quantité retenue avant de valider l'inventaire.",
+            { lieu: placeOf(parts) }
+          );
+    }
+  },
   LARGE_ISSUE: {
     title: () => t('Sortie importante'),
     message: parts =>

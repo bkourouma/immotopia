@@ -1749,6 +1749,7 @@
             "COUNT_CANCELLED",
             "COUNT_SELF_VALIDATED",
             "FIELD_COUNT_CLOSED",
+            "FIELD_COUNT_CORRECTED",
             "LARGE_ISSUE",
             "LARGE_SCRAP",
             "RECEIPT_REPEATED",

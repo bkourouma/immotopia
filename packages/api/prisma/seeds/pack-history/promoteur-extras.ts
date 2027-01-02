@@ -43,7 +43,8 @@ const ACK_NOTES: Record<string, string> = {
   RECEIPT_OVER_INVOICE: 'Surplus repris par le fournisseur (retour enregistré)',
   RECEIPT_UNVALUED: 'Prix saisi à réception de la facture',
   CASH_MATERIAL_PURCHASE: 'Dépannage ciment : rupture chez le fournisseur habituel, pièce justifiée',
-  FIELD_COUNT_CLOSED: 'Inventaire terrain contrôlé au bureau'
+  FIELD_COUNT_CLOSED: 'Inventaire terrain contrôlé au bureau',
+  FIELD_COUNT_CORRECTED: 'Comptage par photo corrigé, à vérifier'
 };
 
 /**

@@ -843,7 +843,8 @@ const entries: HelpEntry[] = [
         '« Sortie importante » : un bon de sortie atteint le seuil. « Rebut important » : un rebut atteint le seuil, ou le cumul des rebuts d’un lieu sur le mois civil (une alerte « Cumul du mois »).',
         '« Facture déjà réceptionnée », « Valeur reçue supérieure à la facture » et « Réception sans prix connu » signalent une réception douteuse.',
         '« Achat de matériaux en espèces » : une pièce de caisse « matériaux » atteint le seuil, ou le cumul du mois d’un chantier (« Cumul du mois »), ce qui évite de contourner l’alerte en fractionnant.',
-        '« Inventaire de chantier clos par WhatsApp » : un chef a clos son comptage ; l’alerte est « À regarder » si l’écart brut atteint un des seuils d’inventaire, sinon « Information ».'
+        '« Inventaire de chantier clos par WhatsApp » : un chef a clos son comptage ; l’alerte est « À regarder » si l’écart brut atteint un des seuils d’inventaire, sinon « Information ».',
+        '« Comptage par photo corrigé au-delà du seuil » : un chef a retenu une quantité qui s’écarte du total proposé à partir de sa photo de plus que le seuil fixé ; l’alerte est « À regarder », sans montant.'
       ]
     },
     steps: [
@@ -1126,6 +1127,7 @@ const entries: HelpEntry[] = [
         '« Exiger un preneur du carnet » : activé, chaque sortie et chaque transfert doit nommer un preneur du carnet ; désactivé, un nom saisi à la main suffit.',
         '« Sortie importante » : alerte quand un bon de sortie ou un rebut atteint ce montant (500 000 FCFA au départ).',
         '« Écart d’inventaire — montant » et « — taux » : alerte quand l’écart d’un inventaire validé atteint le montant (100 000 FCFA au départ) ou le pourcentage de la valeur comptée (5 % au départ).',
+        '« Correction d’un comptage par photo (%) » : alerte quand le chef de chantier s’écarte, au-delà de ce pourcentage (10 % au départ), du total proposé à partir de sa photo ; la ligne passe alors en tête de l’inventaire.',
         '« Achats de matériaux en espèces » : alerte quand une pièce de caisse de matériaux, ou leur cumul du mois sur un chantier, atteint ce montant (100 000 FCFA au départ).',
         '« Postes « matériaux » » : les postes de dépense retenus pour l’alerte d’achats en espèces. Sans choix, ceux proposés par vos articles sont retenus.'
       ]

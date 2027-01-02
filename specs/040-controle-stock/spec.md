@@ -1193,6 +1193,10 @@ STOCK_ATTACHMENT_TARGET_NOT_ALLOWED`.
 | `RECEIPT_OVER_INVOICE`   | A8-R2                                                                                                                                                                                                      | attention   | montant de la facture                                                    | `RECEIPT_OVER_INVOICE:<slipId>`                                                 |
 | `RECEIPT_UNVALUED`       | A8-R3                                                                                                                                                                                                      | information | —                                                                        | `RECEIPT_UNVALUED:<slipId>`                                                     |
 | `CASH_MATERIAL_PURCHASE` | A9-R2 (`SINGLE` ou `MONTHLY_CUMUL`)                                                                                                                                                                        | attention   | `cashMaterialAlertAmount` (100 000)                                      | `CASH_MATERIAL_PURCHASE:<voucherId>` ; `CASH_MATERIAL_CUMUL:<siteId>:<AAAA-MM>` |
+| `FIELD_COUNT_CORRECTED`  | Comptage par photo corrigé par le chef au-delà du seuil (lot 041, spec 041 W15)                                                                                                                            | attention   | `fieldCorrectionAlertPercent` (10 %)                                     | `FIELD_COUNT_CORRECTED:<countId>`                                               |
+
+Le seuil `fieldCorrectionAlertPercent` (défaut 10 %, à confirmer) se règle avec
+les autres réglages de contrôle : voir la spec 041, W15.
 
 Un seuil vide désactive la nature. Les défauts sont des hypothèses à valider
 avec les clients pilotes.

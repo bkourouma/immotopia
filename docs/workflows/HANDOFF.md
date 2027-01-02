@@ -154,6 +154,18 @@ ORDER BY s.tenant_id, s.name, ABS(a.balance - COALESCE(m.somme, 0)) DESC;
 
 **Pièges** — `node_modules` du checkout principal périmé (vitest 2, la CI est en vitest 4) : `npm ci` dans le worktree pour reproduire la CI. Deux `vi.mock` d'un même module s'enregistrent dans un ordre non garanti.
 
+## Alerte sur les corrections d'un comptage par photo — `feat/stock-alerte-corrections-whatsapp` (2026-12-28)
+
+**État** — PR https://github.com/bkourouma/immotopia/pull/307 ouverte vers `main`, non fusionnée, rien déployé. Worktree `.claude/worktrees/alerte-corrections` (dépendances propres, `npm ci`, pas de jonction). Dernier commit de code : `941bd6c4d` ; classeur : `14bb59a91`.
+
+**Fait** — Spec 041, section W15. Quand le chef de chantier tape une quantité qui s'écarte du total proposé à partir de sa photo au-delà du seuil de l'agence (`StockSettings.fieldCorrectionAlertPercent`, 10 % par défaut, vide = coupé), une alerte `FIELD_COUNT_CORRECTED` naît au bureau, une par inventaire, sans rien en dire au chef (`engine/field-alert.ts`, appelée par `confirmTx`). `GET …/whatsapp/counts/:countId/captures` rend le seuil et, par ligne, la correction la plus forte de la chaîne d'additions. Écran de l'inventaire : lignes signalées en tête, pastille, bandeau, photo de la capture corrigée. Écran Contrôle : nature d'alerte et seuil. Deux migrations additives (`20261228090000_…_enum`, `20261228090100_…_reglage`). Classeur des fonctionnalités : six lignes.
+
+**Vérifié** — `typecheck` 0 erreur, ESLint, `check:architecture`, `wiki:check`, `help:check`, `i18n:check`, `prisma validate` ; 15 fichiers Jest et 5 fichiers Vitest du stock, un à la fois ; relecture `code-reviewer` (2 défauts importants corrigés) ; rendu dans l'atelier d'écrans (`/atelier`, données simulées).
+
+**Reste** — Recette sur une vraie base : rien n'a tourné sur PostgreSQL (migrations, point de reprise `SAVEPOINT`, parcours par le simulateur WhatsApp). À faire sur l'instance de démo (`npm run demo:sync -- <sha> --migrate`, puis `prisma generate` et relance de l'API). Décision du fondateur : seuil par défaut de 10 %, dans les deux sens, en pourcentage seul. Rendu en arabe et cartes mobiles non regardés. Une seule alerte par inventaire : une correction plus forte après acquittement ne relève rien (l'écran la signale).
+
+**Pièges** — Le 2026-12-28 l'instance de démo (8800 / 3300) était tenue par une autre session depuis 09:49 : ne pas la resynchroniser sans vérifier qui s'en sert (`Get-NetTCPConnection`, ligne de commande du processus). `preview_start` lit le `launch.json` du checkout principal, pas celui du worktree. `stock-whatsapp.test.tsx` (non modifié) dépasse ses délais de 40 s quand le poste est à 100 % (tests d'une autre session en parallèle) : 16/16 au calme. Après un commit, `git status` liste encore des fichiers « modifiés » sans différence de contenu (fins de ligne, `core.autocrlf`) : `git diff --quiet` fait foi.
+
 ## Vote du copropriétaire non écrasable par le gestionnaire — livré, sur le staging — 2026-12-26
 
 **Fait** — PR #302 fusionnée (`f7e3fb100`), staging déployé (run `51957303788`, succès), production non. L'API répond 409 si un gestionnaire remplace le vote émis par un copropriétaire (règle confirmée par Micka, spec 043 à jour).
