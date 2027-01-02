@@ -10,6 +10,7 @@ import {
 } from '../documents/document-branding';
 import { runInFrench, t } from '../../i18n';
 import { pdfLanguage, sanitizeForPdf } from '../documents/pdf-text';
+import { wrapUnits } from '../documents/pdf-line-break';
 import { amountToFrenchWords } from './number-to-french-words';
 import { frenchDay, paymentMethodLabel, periodText, type ChargeReceiptSnapshot } from './charge-receipt-snapshot';
 
@@ -62,24 +63,8 @@ function titleOf(snapshot: ChargeReceiptSnapshot): string {
 
 /** Coupe un texte en lignes qui tiennent dans `maxWidth` (au plus `maxLines`, la dernière abrégée). */
 export function wrapText(text: string, font: PDFFont, size: number, maxWidth: number, maxLines = 99): string[] {
-  const words = sanitizeForPdf(text).split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let current = '';
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (font.widthOfTextAtSize(candidate, size) <= maxWidth || !current) {
-      current = candidate;
-      continue;
-    }
-    lines.push(current);
-    current = word;
-  }
-  if (current) lines.push(current);
-  const fitted = lines.map(line => truncate(line, font, size, maxWidth));
-  if (fitted.length <= maxLines) return fitted;
-  const kept = fitted.slice(0, maxLines);
-  kept[maxLines - 1] = truncate(`${lines.slice(maxLines - 1).join(' ')}`, font, size, maxWidth);
-  return kept;
+  const fits = (line: string): boolean => font.widthOfTextAtSize(line, size) <= maxWidth;
+  return wrapUnits(sanitizeForPdf(text), fits, maxLines).map(line => truncate(line, font, size, maxWidth));
 }
 
 // ---------------------------------------------------------------- images

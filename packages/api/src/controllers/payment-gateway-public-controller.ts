@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { asyncHandler, BadRequestError, NotFoundError } from '../middleware/error-middleware';
 import { logger } from '../utils/logger';
 import { env } from '../config/env';
-import { currentLanguage, t } from '../i18n';
+import { currentLanguage, t, type Language } from '../i18n';
 import {
   checkoutReturnUrl,
   findSimulatorCheckout,
@@ -120,6 +120,16 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
+/** Présentation de la page du simulateur : locale des nombres (wolof : français du Sénégal) et balise `lang`. */
+const PAGE_LOCALES: Record<Language, { lang: string; locale: string }> = {
+  fr: { lang: 'fr', locale: 'fr-FR' },
+  en: { lang: 'en', locale: 'en-US' },
+  ar: { lang: 'ar', locale: 'ar' },
+  es: { lang: 'es', locale: 'es-ES' },
+  zh: { lang: 'zh-CN', locale: 'zh-CN' },
+  wo: { lang: 'wo', locale: 'fr-SN' }
+};
+
 /**
  * Page HTML autonome du simulateur (contrat §3.4). Aucun script externe,
  * tout le texte inséré est échappé, libellés traduits dans la langue de la
@@ -138,13 +148,13 @@ export const simulatorPageHandler = asyncHandler(async (req: Request, res: Respo
   }
 
   const language = currentLanguage();
-  const locale = language === 'ar' ? 'ar' : language === 'en' ? 'en-US' : 'fr-FR';
+  const { lang, locale } = PAGE_LOCALES[language];
   const montant = escapeHtml(Number(checkout.amount).toLocaleString(locale));
   const base = `/api/payment-gateway/simulator/${encodeURIComponent(checkout.codePaiement)}`;
   const titre = escapeHtml(t('Simulateur PaySecureHub'));
 
   const html = `<!DOCTYPE html>
-<html lang="${language}" dir="${language === 'ar' ? 'rtl' : 'ltr'}">
+<html lang="${lang}" dir="${language === 'ar' ? 'rtl' : 'ltr'}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

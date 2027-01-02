@@ -9,7 +9,7 @@
  * clé ni d'un corps de webhook.
  */
 
-export type ExternalLocale = 'fr' | 'en' | 'ar';
+export type ExternalLocale = import('../../../../i18n').Language;
 
 export interface ExternalSignerInput {
   /** Position dans la demande (0..n-1) : la liste renvoyée suit le même ordre. */

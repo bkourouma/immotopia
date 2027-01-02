@@ -1,5 +1,6 @@
 import { BadRequestError, NotFoundError } from '../../../middleware/error-middleware';
 import { t } from '../../../i18n';
+import { runOfficialDocument } from '../../documents/pdf-text';
 import { prisma, type PrismaTransactionClient } from '../../../utils/database';
 import { assertBelongsToTenant } from '../../../utils/tenant-ownership';
 import { agreementNumber } from '../../sales/numbering';
@@ -78,7 +79,9 @@ export const saleAgreementSource: SignatureDocumentSource = {
       documentId: null,
       documentHash: agreementFingerprint(data),
       pdf: await renderSaleAgreementPdf(data, branding),
-      title: t('Compromis de vente {{number}}', { number: agreementNumber(agreement.year, agreement.sequence) })
+      title: runOfficialDocument(() =>
+        t('Compromis de vente {{number}}', { number: agreementNumber(agreement.year, agreement.sequence) })
+      )
     };
   },
 

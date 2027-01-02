@@ -24,6 +24,7 @@ import {
 import { t } from '../i18n';
 import { resolveDocumentBranding } from '../lib/documents/document-branding';
 import { buildCommonDocumentContext } from '../lib/documents/docx-branding';
+import { runOfficialDocument } from '../lib/documents/pdf-text';
 import { NotFoundError, BadRequestError } from '../middleware/error-middleware';
 
 /** Montant Prisma (`Decimal`), nombre ou chaine. */
@@ -346,6 +347,9 @@ async function buildCommonDocumentFields(
  * référence, logos), placé SOUS les clés propres du document : celles-ci
  * gardent la priorité. Un échec de lecture de l'identité ne bloque jamais le
  * document : il sort sans en-tête renseigné.
+ *
+ * Bail, quittance et relevé Word sont écrits en français : les libellés de
+ * l'en-tête le restent aussi en `es`, `zh` et `wo` (`runOfficialDocument`).
  */
 async function withCommonContext(
   tenantId: string,
@@ -358,7 +362,7 @@ async function withCommonContext(
   } catch (error) {
     logger.warn('Document branding unavailable, DOCX header left empty', { error, tenantId });
   }
-  return { ...buildCommonDocumentContext(branding, { reference }), ...context };
+  return { ...runOfficialDocument(() => buildCommonDocumentContext(branding, { reference })), ...context };
 }
 
 /** Lieu d'emission : ville de l'agence, a defaut son adresse. */

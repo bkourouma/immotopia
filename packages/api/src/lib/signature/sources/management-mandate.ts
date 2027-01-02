@@ -1,5 +1,6 @@
 import { BadRequestError, ConflictError, NotFoundError } from '../../../middleware/error-middleware';
 import { t } from '../../../i18n';
+import { runOfficialDocument } from '../../documents/pdf-text';
 import { prisma } from '../../../utils/database';
 import { assertBelongsToTenant } from '../../../utils/tenant-ownership';
 import { registerSignatureSource } from './registry';
@@ -60,7 +61,9 @@ export const managementMandateSource: SignatureDocumentSource = {
       // Empreinte des données qui ont servi à ce rendu (jamais une seconde lecture).
       documentHash: managementMandateSnapshot(rendered.data),
       pdf: rendered.pdf,
-      title: t('Mandat de gestion - {{property}}', { property: rendered.data.property.title })
+      title: runOfficialDocument(() =>
+        t('Mandat de gestion - {{property}}', { property: rendered.data.property.title })
+      )
     };
   },
 

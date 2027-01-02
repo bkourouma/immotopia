@@ -1,5 +1,6 @@
 import { AppError, BadRequestError, ConflictError, NotFoundError } from '../../../middleware/error-middleware';
 import { t } from '../../../i18n';
+import { runOfficialDocument } from '../../documents/pdf-text';
 import { prisma } from '../../../utils/database';
 import { assertBelongsToTenant } from '../../../utils/tenant-ownership';
 import { registerSignatureSource } from './registry';
@@ -67,7 +68,7 @@ export const leaseContractSource: SignatureDocumentSource = {
       documentId: document.id,
       documentHash: document.file_hash ?? null,
       pdf,
-      title: t('Contrat de bail {{number}}', { number: lease.lease_number })
+      title: runOfficialDocument(() => t('Contrat de bail {{number}}', { number: lease.lease_number }))
     };
   },
 

@@ -21,7 +21,8 @@ import type { OutboundMessage, StockVisionResult } from './types';
  * dans l'inventaire (M30).
  *
  * Les nombres s'écrivent sans séparateur de milliers (« 1250 ») pour que le
- * chef puisse les recopier ; virgule décimale en français.
+ * chef puisse les recopier ; virgule décimale en français, en espagnol et en
+ * wolof (la saisie accepte la virgule comme le point).
  */
 
 /** Identifiants des boutons et des lignes de liste proposés par le bot. */
@@ -62,12 +63,14 @@ export function parseReplyId(replyId: string): ParsedReplyId | null {
   }
 }
 
-/** Nombre sans séparateur de milliers, 4 décimales au plus, virgule en français. */
+const DECIMAL_COMMA_LANGUAGES: readonly string[] = ['fr', 'es', 'wo'];
+
+/** Nombre sans séparateur de milliers, 4 décimales au plus, virgule selon la langue. */
 export function formatBotNumber(value: number): string {
   if (!Number.isFinite(value)) return '0';
   const rounded = Math.round(value * 10_000) / 10_000;
   const text = String(rounded);
-  return currentLanguage() === 'fr' ? text.replace('.', ',') : text;
+  return DECIMAL_COMMA_LANGUAGES.includes(currentLanguage()) ? text.replace('.', ',') : text;
 }
 
 /**

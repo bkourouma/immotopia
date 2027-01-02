@@ -1,6 +1,7 @@
 import { prisma } from '../../utils/database';
 import { logger } from '../../utils/logger';
 import { emailService } from '../../services/email-service';
+import { DEFAULT_LANGUAGE, isLanguage } from '../../i18n';
 import { appendSignatureEventStandalone } from './events';
 import { buildInviteMessage, buildOtpMessage, signingUrl } from './messages';
 import { getSignatureProvider } from './provider';
@@ -36,9 +37,9 @@ function deliveryProvider(): SignatureProvider {
   return internalTransport;
 }
 
-/** es/zh/wo : la signature n'est pas encore traduite dans ces langues -> francais. */
+/** Langue stockée sur la demande ; inconnue -> français. */
 export function languageOf(value: string): SignatureLanguage {
-  return value === 'en' || value === 'ar' ? value : 'fr';
+  return isLanguage(value) ? value : DEFAULT_LANGUAGE;
 }
 
 export async function agencyNameOf(tenantId: string): Promise<string> {

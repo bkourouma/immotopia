@@ -190,11 +190,10 @@ describe('drawDocumentFooters', () => {
     expect(footerRightText('  ', 2, 2)).toBe('Page 2/2');
   });
 
-  it('replie le chinois et le wolof sur le français, faute de police', () => {
-    for (const language of ['zh', 'wo'] as const) {
-      runWithLanguage(language, () => expect(pdfLanguage()).toBe('fr'));
+  it('suit la langue de la requête, chinois et wolof compris', () => {
+    for (const language of ['es', 'zh', 'wo'] as const) {
+      runWithLanguage(language, () => expect(pdfLanguage()).toBe(language));
     }
-    runWithLanguage('es', () => expect(pdfLanguage()).toBe('es'));
   });
 
   it('utilise les libellés arabes dans les pieds des PDF non archivés', () => {

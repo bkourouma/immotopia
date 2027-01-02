@@ -6,7 +6,7 @@ import {
   truncate,
   type DocumentBranding
 } from '../documents/document-branding';
-import { sanitizeForPdf } from '../documents/pdf-text';
+import { runOfficialDocument, sanitizeForPdf } from '../documents/pdf-text';
 import { amountToFrenchWords } from './number-to-french-words';
 import { A4, formatAmount, wrapText } from './charge-receipt-pdf';
 import { frenchDay, periodText, type SnapshotPeriod } from './charge-receipt-snapshot';
@@ -179,11 +179,15 @@ function drawMention(page: PDFPage, y: number, data: ChargeCallNoticeData, fonts
   return y;
 }
 
-/** Rend l'avis d'appel (une page A4). */
+/** Rend l'avis d'appel (une page A4). Pièce officielle : en français en `es`, `zh` et `wo`. */
 export async function renderChargeCallNoticePdf(
   data: ChargeCallNoticeData,
   branding: DocumentBranding
 ): Promise<Buffer> {
+  return runOfficialDocument(() => renderNoticePdf(data, branding));
+}
+
+async function renderNoticePdf(data: ChargeCallNoticeData, branding: DocumentBranding): Promise<Buffer> {
   if (currentLanguage() === 'ar') return renderArabicChargeCallNoticePdf(data, branding);
   const pdfDoc = await PDFDocument.create();
   const page = pdfDoc.addPage([A4.width, A4.height]);
