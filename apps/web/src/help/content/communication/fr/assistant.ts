@@ -141,7 +141,8 @@ const entries: HelpEntry[] = [
         "Un tableau trop long est coupé : le message « Résultat tronqué : seules les premières lignes sont affichées » l'indique.",
         "Limites des exports : Excel et CSV, 1 000 lignes au plus ; PDF, 100 pages au plus. Un PDF ou un PowerPoint peut ne montrer que les premières lignes, et le dit. Au-delà des limites, le contenu est coupé ou l'export refusé : ajoutez des filtres.",
         "Tout ne s'additionne pas : un solde, un taux, une moyenne ou un prix unitaire n'a pas de total juste. L'assistant refuse alors ce total, y compris dans un tableau croisé ou un graphique, et propose un autre calcul.",
-        "Un tableau croisé, un graphique ou des indicateurs ne se calculent pas sur un résultat coupé : ajoutez d'abord des filtres.",
+        "Un tableau croisé, un graphique ou des indicateurs demandés à l'assistant ne se calculent pas sur un résultat coupé : ajoutez d'abord des filtres. Le bouton « Créer un graphique », lui, dessine les lignes affichées et le signale.",
+        "Le graphique tiré d'un tableau n'est pas enregistré avec le résultat : pour le garder, téléchargez-le en image.",
         "Quand un tableau n'affiche qu'une partie des lignes, le bouton « Afficher la suite » demande les suivantes.",
         "Des montants de périodicités, de sens ou de natures différentes ne s'additionnent pas entre eux : l'assistant propose le montant comparable, par exemple le loyer mensuel équivalent ou le montant signé.",
         "Il n'y a pas de ligne « Total » sur une liste limitée, ni sur une liste qui mêle des lignes annulées ou en attente.",
@@ -151,6 +152,11 @@ const entries: HelpEntry[] = [
     },
     steps: [
       { title: 'Ouvrez le panneau', detail: "Cliquez sur « Résultats » dans l'en-tête si le panneau est fermé." },
+      {
+        title: 'Créez un graphique',
+        detail:
+          'Sur un tableau, « Créer un graphique » affiche la présentation la plus adaptée. Vous pouvez changer « Présentation », « Regrouper par » et « Valeur » ; « Afficher le tableau » y revient.'
+      },
       {
         title: 'Téléchargez',
         detail: 'Bouton « Télécharger » : selon le résultat, CSV, Excel, image, Markdown, PDF ou PowerPoint.'

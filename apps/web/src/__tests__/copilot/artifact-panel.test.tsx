@@ -583,3 +583,64 @@ describe('ArtifactPanel — titre et suite', () => {
     expect(onShowMore).toHaveBeenCalledWith(paged, rows + 1);
   });
 });
+
+describe('ArtifactPanel — graphique tiré d’un tableau', () => {
+  const renters: CopilotArtifact = {
+    kind: 'table',
+    id: 't9',
+    title: 'Locataires',
+    columns: [
+      { key: 'name', label: 'Nom' },
+      { key: 'type', label: 'Type' }
+    ],
+    rows: [
+      { name: 'Awa', type: 'Personne' },
+      { name: 'Koffi', type: 'Personne' },
+      { name: 'SCI', type: 'Société' }
+    ]
+  };
+  const create = () => fireEvent.click(screen.getByRole('button', { name: 'Créer un graphique' }));
+
+  it('affiche le graphique, change de présentation et revient au tableau', async () => {
+    renderPanel([renters]);
+    create();
+    expect(await screen.findByTestId('rc-pie-chart')).toBeInTheDocument();
+    expect(screen.queryByText('Koffi')).not.toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Présentation' }));
+    fireEvent.click(await screen.findByTitle('Barres'));
+    expect(await screen.findByTestId('rc-bar-chart')).toBeInTheDocument();
+    expect(screen.queryByTestId('rc-pie-chart')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Afficher le tableau' }));
+    expect(screen.queryByTestId('rc-bar-chart')).not.toBeInTheDocument();
+    expect(screen.getByText('Koffi')).toBeInTheDocument();
+  });
+
+  it('propose l’image puis les formats du tableau d’origine', async () => {
+    renderPanel([renters]);
+    create();
+    fireEvent.click(screen.getByRole('button', { name: 'Télécharger' }));
+    expect(await screen.findByRole('menuitem', { name: 'Image (.png)' })).toBeInTheDocument();
+    expect(screen.getByText('Tableau d’origine')).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'CSV' })).toBeInTheDocument();
+  });
+
+  it('désactive le bouton avec son explication quand rien ne se trace', () => {
+    renderPanel([{ ...renters, rows: [{ name: 'Awa', type: 'Personne' }] }]);
+    expect(screen.getByRole('button', { name: 'Créer un graphique' })).toBeDisabled();
+    expect(screen.getByTitle('Ces données ne se prêtent pas à un graphique.')).toBeInTheDocument();
+  });
+
+  it('retrouve le graphique après un remontage du panneau', async () => {
+    const chartViews = new Map();
+    const panel = (key: number) => (
+      <LanguageProvider>
+        <ArtifactPanel key={key} artifacts={[renters]} onSelect={vi.fn()} onClose={vi.fn()} chartViews={chartViews} />
+      </LanguageProvider>
+    );
+    const view = render(panel(1));
+    create();
+    view.rerender(panel(2));
+    expect(await screen.findByTestId('rc-pie-chart')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Afficher le tableau' })).toBeInTheDocument();
+  });
+});
