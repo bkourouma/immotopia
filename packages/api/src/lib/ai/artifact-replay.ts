@@ -28,12 +28,14 @@ import { reservedPropertiesTool } from './tools/reserved-properties';
 import { saleCommitmentsTool } from './tools/sale-commitments';
 import { rentalReceiptsSqlTool, rentalInstallmentsSqlTool } from './tools/rental-sql';
 import { rentalDueComparisonTool } from './tools/rental-monthly-review';
+import { rentalForecastTool } from './tools/rental-forecast';
 import { queryDataTool } from './tools/query-data';
 
 const querySchema = z.discriminatedUnion('tool', [
   z.object({ tool: z.literal('rental_arrears'), month: z.string().regex(monthPattern) }).strict(),
   z.object({ tool: z.literal('rental_receipts'), month: z.string().regex(monthPattern) }).strict(),
   rentalDueComparisonTool.inputSchema.required({ month: true }).extend({ tool: z.literal('rental_due_comparison') }),
+  rentalForecastTool.inputSchema.required({ months: true }).extend({ tool: z.literal('rental_forecast') }),
   maintenanceOverviewTool.inputSchema.extend({ tool: z.literal('maintenance_overview') }),
   syndicateBudgetTool.inputSchema.extend({ tool: z.literal('syndicate_budget') }),
   syndicateChargesTool.inputSchema.extend({ tool: z.literal('syndicate_charges') }),
@@ -64,6 +66,7 @@ const analysisTools: Record<SourceAnalysisQuery['tool'], CopilotToolDefinition> 
   rental_arrears: rentalArrearsTool,
   rental_receipts: rentalReceiptsTool,
   rental_due_comparison: rentalDueComparisonTool,
+  rental_forecast: rentalForecastTool,
   maintenance_overview: maintenanceOverviewTool,
   syndicate_maintenance: syndicateMaintenanceTool,
   syndicate_charges: syndicateChargesTool,

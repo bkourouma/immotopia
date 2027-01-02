@@ -38,6 +38,7 @@ import { reservedPropertiesTool } from './reserved-properties';
 import { saleCommitmentsTool } from './sale-commitments';
 import { rentalReceiptsSqlTool, rentalInstallmentsSqlTool } from './rental-sql';
 import { rentalDueComparisonTool, rentalMonthlyReviewTool } from './rental-monthly-review';
+import { rentalForecastTool } from './rental-forecast';
 import { describeDataTool } from './describe-data';
 import { queryDataTool } from './query-data';
 
@@ -64,6 +65,7 @@ export const ALL_TOOLS: readonly CopilotToolDefinition[] = [
   rentalReceiptsTool,
   rentalDueComparisonTool,
   rentalMonthlyReviewTool,
+  rentalForecastTool,
   maintenanceOverviewTool,
   syndicateMaintenanceTool,
   syndicateChargesTool,

@@ -58,6 +58,7 @@ export type CopilotToolName =
   | 'rental_installments_sql'
   | 'rental_due_comparison'
   | 'rental_monthly_review'
+  | 'rental_forecast'
   | 'maintenance_overview'
   | 'syndicate_maintenance'
   | 'syndicate_charges'
@@ -454,6 +455,7 @@ export type BaseAnalysisQuery =
       batchType?: BatchType;
     }
   | { tool: 'rental_arrears' | 'rental_receipts' | 'rental_due_comparison'; month: string }
+  | { tool: 'rental_forecast'; from?: string; months: number }
   | (MaintenanceQueryFilters &
       ({ tool: 'maintenance_overview' } | { tool: 'syndicate_maintenance'; syndicateId?: string }))
   | { tool: 'property_portfolio'; groupBy: 'propertyType' | 'zone'; propertyType?: PropertyType; zone?: string }

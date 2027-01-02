@@ -5,7 +5,7 @@ Fichier généré par `npm run wiki:export` depuis `ImmoTopia_Wiki_Fonctionnalit
 | Domaine | Sous-fonctionnalités |
 | --- | --- |
 | Parc immobilier | 212 |
-| Gestion locative | 197 |
+| Gestion locative | 198 |
 | Finance | 207 |
 | CRM et Ventes | 73 |
 | Maintenance | 36 |
@@ -13,7 +13,7 @@ Fichier généré par `npm run wiki:export` depuis `ImmoTopia_Wiki_Fonctionnalit
 | Syndic copropriete | 257 |
 | Administration plateforme | 188 |
 | Portails externes | 96 |
-| **Total** | **1445** |
+| **Total** | **1446** |
 
 ## Sous-fonctionnalités
 
@@ -435,6 +435,7 @@ Fichier généré par `npm run wiki:export` depuis `ImmoTopia_Wiki_Fonctionnalit
 | Agence, Opérateur intégré, Patrimoine Essentiel, Patrimoine Pro | RENTAL | Baux | Parcours et tableaux adaptés au mobile | Gérer les baux sur téléphone | Écran ouvert sur petit écran | Tableaux lisibles et parcours adaptés |  | Collaborateur (accès agence) | Agence (collaborateur) | Aucune (amélioration de l'écran existant, pas de nouvelle route API) | Aucune (comportement d'interface) | Disponible | Baux |
 | Agence, Opérateur intégré, Patrimoine Essentiel, Patrimoine Pro | RENTAL | Baux | Pagination nommée des listes | Savoir quelle liste on pagine (lecteur d'écran) | Clic sur la pagination | Pagination avec nom accessible |  | Collaborateur (accès agence) | Agence (collaborateur) | Aucune (amélioration de l'écran existant, pas de nouvelle route API) | Aucune (comportement d'interface) | Disponible | Baux, Encaisser |
 | Agence, Opérateur intégré, Patrimoine Essentiel, Patrimoine Pro | RENTAL | Baux — Dépôt de garantie | Imputer sur le dépôt les retenues de l'état des lieux de sortie | Reporter en un clic sur le dépôt de garantie le total des retenues chiffrées dans l'état des lieux de sortie finalisé : une alerte de l'onglet Dépôt de garantie annonce le montant et propose « Imputer sur le dépôt », avec confirmation. | `inspectionId` (état des lieux de sortie finalisé du bail, le dernier) | Mouvement « Retenue définitive » (FORFEIT) noté « Retenues de l'état des lieux de sortie du <date> », marqué de l'état des lieux ; réponse `{ movement, appliedAmount, uncoveredAmount }` : le montant est plafonné au solde du dépôt (et entier en FCFA), le reste non couvert est renvoyé et affiché. Une seule imputation par état des lieux (409 sinon). | Finaliser l'état des lieux de sortie avec des retenues ; Consulter / créer le dépôt de garantie | Collaborateur (accès agence) détenant RENTAL_DEPOSITS_EDIT | Agence (collaborateur) | POST /tenants/:tenantId/rental/leases/:leaseId/deposit/apply-inspection-deductions | RENTAL_DEPOSITS_EDIT | Disponible | Baux › Détail du bail › Dépôt de garantie |
+| Agence, Opérateur intégré, Patrimoine Essentiel, Patrimoine Pro | RENTAL | Assistant IA ImmoCopilot | Prévoir les encaissements locatifs | Estimer mois par mois et par devise les loyers et charges à encaisser, à partir des baux actifs et de leurs échéances. Trois scénarios : dû contractuel (baux arrivant à terme reconduits, encaissés en totalité), central (dû contractuel multiplié par le taux d’encaissement observé sur les 12 derniers mois clos, hors pénalités) et prudent (baux arrivant à terme non reconduits). Signale les baux arrivant à terme et les baux actifs dont la date de fin est dépassée (non repris). Un mois de départ déjà écoulé est ramené au mois en cours ; sans mois de départ, la prévision enregistrée se recalcule en fenêtre glissante. Estimation, pas un engagement. | Mois de départ et nombre de mois (1 à 24) facultatifs ; par défaut les 12 mois qui suivent le mois en cours | Tableau recalculable par mois et devise, avec provenance, hypothèses de calcul et export | Droits de lecture du module | Collaborateur agence éligible | Agence (collaborateur) | POST /api/tenants/:tenantId/ai/chat | RENTAL_INSTALLMENTS_VIEW, RENTAL_LEASES_VIEW et PROPERTIES_VIEW | Disponible | Assistant > Résultats et documents |
 
 ### Finance
 

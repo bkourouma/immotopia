@@ -109,6 +109,28 @@ export const datasetCatalog = {
     defaultPeriod: closedMonth,
     granularities: ['month']
   },
+  rental_forecast: {
+    title: 'Prévision des encaissements locatifs',
+    grain: 'Un mois et une devise.',
+    dimensions: { period: 'Période', currency: 'Devise' },
+    measures: {
+      contractual: [
+        'Dû contractuel',
+        'currency',
+        'Loyers et charges dus si les baux arrivant à terme sont reconduits, encaissés en totalité.'
+      ],
+      central: ['Scénario central', 'currency', 'Dû contractuel multiplié par le taux d’encaissement observé.'],
+      prudent: [
+        'Scénario prudent',
+        'currency',
+        'Dû sans reconduction des baux arrivant à terme, multiplié par le taux d’encaissement observé.'
+      ],
+      activeLeases: ['Baux comptés', 'count', 'Baux en cours pris en compte dans le mois.'],
+      endingLeases: ['Baux arrivant à terme', 'count', 'Baux dont la date de fin tombe dans le mois.']
+    },
+    defaultPeriod: 'Les 12 mois qui suivent le mois en cours',
+    granularities: ['month']
+  },
   maintenance_overview: maintenance,
   syndicate_maintenance: {
     ...maintenance,
