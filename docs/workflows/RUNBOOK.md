@@ -458,6 +458,7 @@ documentées dans `packages/api/env.example`) :
 | `AI_REFUSAL_FALLBACK`       | `on`                           | Repli serveur en cas de refus (`anthropic` seulement) ; `off` le coupe.                                                                                                               |
 | `AI_TENANT_MINUTE_LIMIT`    | `100`                          | Plafond de `POST /ai/chat` par minute et PAR AGENCE, tous collaborateurs confondus (1 à 100000).                                                                                      |
 | `AI_TENANT_DAILY_LIMIT`     | `3000`                         | Plafond de `POST /ai/chat` par jour et PAR AGENCE (1 à 1000000).                                                                                                                      |
+| `AI_REPLAY_MINUTE_LIMIT`    | `60`                           | Plafond par minute, par utilisateur et par agence, des lectures qui rejouent une analyse enregistrée (partage, épingle, téléchargement) (1 à 100000).                                 |
 
 Le serveur ne démarre pas dans trois cas : `anthropic` sans `ANTHROPIC_API_KEY`,
 `openrouter` sans `OPENROUTER_API_KEY` ou avec un `AI_MODEL` sans `/`, et `fake` dès que la variable **brute** `NODE_ENV` n'est pas explicitement
@@ -616,6 +617,9 @@ sur `127.0.0.1:<PORT>` (`config/env.ts`) : si l'API écoute derrière un autre p
 - 429 `RATE_LIMITED` : 20 messages par minute et 300 par jour, 10 confirmations
   par minute, par utilisateur et par agence ; en plus, `AI_TENANT_MINUTE_LIMIT`
   et `AI_TENANT_DAILY_LIMIT` pour toute l'agence (message « … par votre agence »).
+  Ouvrir ou télécharger des analyses rejouées est plafonné à part
+  (`AI_REPLAY_MINUTE_LIMIT`, 60 par minute, par utilisateur et par agence ;
+  message « Trop d'analyses ouvertes ou téléchargées… »).
 - Serveur qui refuse de démarrer sur `AI_PROVIDER` : `fake` sans `NODE_ENV`
   explicite `development` ou `test`.
 - Confirmation d'une quittance refusée (403, « Vous n'avez plus la permission… ») : il faut

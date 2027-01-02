@@ -508,6 +508,9 @@ const envSchema = z
     // plus des limites par utilisateur (rate-limit-middleware.ts).
     AI_TENANT_MINUTE_LIMIT: z.coerce.number().int().min(1).max(100000).default(100),
     AI_TENANT_DAILY_LIMIT: z.coerce.number().int().min(1).max(1000000).default(3000),
+    // Lectures qui rejouent une analyse enregistree (partage, epingle, telechargement),
+    // par minute, par utilisateur et par agence.
+    AI_REPLAY_MINUTE_LIMIT: z.coerce.number().int().min(1).max(100000).default(60),
 
     // Inventaire de chantier par WhatsApp et IA (lot 041, spec 041 W1, W8, W11 ;
     // data-model §7). Transport `disabled` par defaut : webhook en 404, tache

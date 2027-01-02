@@ -14,6 +14,30 @@ Note d'exploitation sur ce qui borne l'assistant IA (`packages/api/src/lib/ai`,
 | `aiTenantChatRateLimiter` | `POST /ai/chat`            | `AI_TENANT_MINUTE_LIMIT` (100) | agence             |
 | `aiTenantDailyLimiter`    | `POST /ai/chat`            | `AI_TENANT_DAILY_LIMIT` (3000) | agence             |
 | `aiActionRateLimiter`     | `POST /ai/actions/execute` | 10 par minute                  | utilisateur+agence |
+| `aiReplayRateLimiter`     | 4 `GET` de rejeu, ci-après | `AI_REPLAY_MINUTE_LIMIT` (60)  | utilisateur+agence |
+
+`aiReplayRateLimiter` couvre les quatre lectures qui rejouent une analyse
+enregistrée (chaque lecture relance l'outil d'origine avec les droits du
+lecteur) : `GET /ai/shares/:id`, `GET /ai/shares/:id/:format`,
+`GET /ai/analyses/:conversationId/:artifactId/pin` et
+`GET /ai/conversations/:id/artifacts/:artifactId/:format`. Les écritures qui
+rejouent aussi (partage, épingle d'un partage, tâche, notification, suivi,
+rapport, nouvelle version d'un résultat) portent `aiActionRateLimiter` et
+partagent son budget de 10 par minute avec les confirmations.
+
+Ce que ce plafond ne borne pas :
+
+- il compte des **requêtes**, pas des rejeux : la lecture d'une conversation
+  partagée rejoue chacun de ses résultats (jusqu'à 100 tours) dans une seule
+  requête, et le calcul continue si le client abandonne ;
+- toute requête compte, y compris le téléchargement d'une version figée
+  (`?version=`, sans rejeu) et une requête refusée par le contrôleur ;
+- pas de plafond par agence : N collaborateurs disposent de N budgets ;
+- à 60 par minute, le débit soutenu reste proche du plancher global (1 000 par
+  15 minutes et par IP) : le gain porte sur la rafale, et sur le compte, qui ne
+  multiplie plus son budget en changeant d'adresse. La valeur vient de
+  l'accueil, qui relit chaque analyse épinglée à chaque retour de focus de la
+  fenêtre ; elle pourra baisser quand l'écran espacera ces relectures.
 
 Ce sont des `express-rate-limit` au magasin par défaut : les compteurs vivent
 **dans la mémoire du processus**. Avec N instances d'API, chacune compte à
@@ -43,8 +67,9 @@ une ou quelques instances.
   session** au répartiteur (un utilisateur retombe sur la même instance, ce qui
   rend le plafond par utilisateur exact), soit **diviser** `AI_TENANT_MINUTE_LIMIT`
   et `AI_TENANT_DAILY_LIMIT` par N pour que le plafond total par agence reste
-  celui voulu. Les plafonds par utilisateur (20/min, 300/jour, 10/min) sont
-  des constantes du code : les revoir si N grandit.
+  celui voulu. Les plafonds par utilisateur du chat et des confirmations
+  (20/min, 300/jour, 10/min) sont des constantes du code : les revoir si N grandit
+  (`AI_REPLAY_MINUTE_LIMIT`, par utilisateur, se règle par variable).
 - Ce qui reste **partagé et exact** entre instances : l'usage unique du jeton de
   proposition et l'idempotence des quittances (verrous consultatifs PostgreSQL,
   `lib/ai/advisory-lock.ts`). La limite ne porte que sur les compteurs de débit.

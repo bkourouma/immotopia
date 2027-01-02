@@ -21,6 +21,7 @@ import { resolveAssistantLanguage } from '../middleware/language-middleware';
 import {
   aiActionRateLimiter,
   aiRejectRateLimiter,
+  aiReplayRateLimiter,
   aiChatDailyLimiter,
   aiChatRateLimiter,
   aiTenantChatRateLimiter,
@@ -123,12 +124,17 @@ router.get('/shares/pins', requireAiStatusAccess, listAnalysisSharePinsHandler);
 router.put('/shares/:id/pin', requireAiStatusAccess, aiActionRateLimiter, setAnalysisSharePinHandler);
 router.get('/shares/recipients', requireAiStatusAccess, listAnalysisRecipientsHandler);
 router.post('/shares', requireAiStatusAccess, aiActionRateLimiter, createAnalysisShareHandler);
-router.get('/shares/:id', requireAiStatusAccess, getSharedAnalysisHandler);
-router.get('/shares/:id/:format', requireAiStatusAccess, downloadSharedAnalysisHandler);
+router.get('/shares/:id', requireAiStatusAccess, aiReplayRateLimiter, getSharedAnalysisHandler);
+router.get('/shares/:id/:format', requireAiStatusAccess, aiReplayRateLimiter, downloadSharedAnalysisHandler);
 router.delete('/shares/:id', requireAiStatusAccess, aiActionRateLimiter, revokeAnalysisShareHandler);
 router.get('/analyses', requireAiStatusAccess, listSavedAnalysesHandler);
 router.get('/analyses/pins', requireAiStatusAccess, listSavedAnalysisPinsHandler);
-router.get('/analyses/:conversationId/:artifactId/pin', requireAiStatusAccess, getSavedAnalysisPinHandler);
+router.get(
+  '/analyses/:conversationId/:artifactId/pin',
+  requireAiStatusAccess,
+  aiReplayRateLimiter,
+  getSavedAnalysisPinHandler
+);
 router.put(
   '/analyses/:conversationId/:artifactId/pin',
   requireAiStatusAccess,
@@ -171,7 +177,12 @@ router.post(
   aiTenantDailyLimiter,
   rewriteArtifactSectionHandler
 );
-router.get('/conversations/:id/artifacts/:artifactId/:format', requireAiStatusAccess, downloadArtifactHandler);
+router.get(
+  '/conversations/:id/artifacts/:artifactId/:format',
+  requireAiStatusAccess,
+  aiReplayRateLimiter,
+  downloadArtifactHandler
+);
 router.patch('/conversations/:id', requireAiStatusAccess, updateConversationHandler);
 router.delete('/conversations/:id', requireAiStatusAccess, deleteConversationHandler);
 
