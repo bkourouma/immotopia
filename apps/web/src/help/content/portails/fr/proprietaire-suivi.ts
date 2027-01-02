@@ -545,7 +545,7 @@ const entries: HelpEntry[] = [
     howToRead: {
       notes: [
         'Informations : titre, statut, catégorie, priorité, propriété, date de création, localisation éventuelle et description.',
-        "« Vendeur assigné » : le prestataire désigné, avec son téléphone s'il est connu, lorsqu'il y en a un. « Utilisateur assigné » : la personne de l'agence chargée du ticket, ou « Non assigné ».",
+        "« Prestataire assigné » : le prestataire désigné, avec son téléphone s'il est connu, lorsqu'il y en a un. « Utilisateur assigné » : la personne de l'agence chargée du ticket, ou « Non assigné ».",
         '« Pièces jointes » : les fichiers liés au ticket, à télécharger.',
         '« Commentaires » : les messages échangés sur le ticket, avec leur auteur et leur date.',
         "« Historique des statuts » : chaque changement, de l'ancien statut vers le nouveau, avec la date, une note éventuelle et la personne."
@@ -1147,9 +1147,9 @@ const entries: HelpEntry[] = [
       'Les rendements du bien en pourcentage, avec ses loyers et charges annuels. Visible si votre agence a activé les rendements.',
     howToRead: {
       notes: [
-        '« Brut » : loyers annuels divisés par la valeur estimée.',
-        '« Net » : (loyers annuels moins charges annuelles) divisés par la valeur estimée.',
-        "« Net-Net » : après aussi les mensualités d'emprunt des 12 prochains mois, rapporté au coût de revient. Affiché seulement si les emprunts sont visibles.",
+        '« Rendement brut » : loyers annuels divisés par la valeur estimée.',
+        '« Rendement net » : (loyers annuels moins charges annuelles) divisés par la valeur estimée.',
+        "« Rendement net-net » : après aussi les mensualités d'emprunt des 12 prochains mois, rapporté au coût de revient. Affiché seulement si les emprunts sont visibles.",
         "« Loyer annuel » : somme des loyers des baux actifs du bien, ramenée à l'année. « Charges annuelles » : les dépenses de l'année.",
         '« Non renseigné » : le calcul est impossible, par exemple sans valeur estimée.'
       ]

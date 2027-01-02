@@ -1407,7 +1407,7 @@ const entries: HelpEntry[] = [
         },
         {
           value: 'WAIVER',
-          label: 'Discount',
+          label: 'Waiver',
           description: 'An amount the third party is released from.'
         },
         {

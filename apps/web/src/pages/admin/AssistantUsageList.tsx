@@ -111,7 +111,7 @@ export function AssistantUsageList() {
       key: 'status',
       render: (_value, row) => `${modes[row.mode]} · ${statuses[row.status]}`
     },
-    { title: t('Appels'), dataIndex: 'calls', render: number },
+    { title: t('Appels à l’IA'), dataIndex: 'calls', render: number },
     {
       title: t('Jetons en entrée / sortie'),
       key: 'tokens',

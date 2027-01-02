@@ -231,7 +231,7 @@ export const DeclarationDrawer: React.FC<DeclarationDrawerProps> = ({
   };
 
   const lineColumns = (): ColumnsType<DeclarationLineView['chargeCalls'][number]> => [
-    { title: t('Appel'), dataIndex: 'period', key: 'period' },
+    { title: t('Appel de charges'), dataIndex: 'period', key: 'period' },
     {
       title: t('Reste dû actuel'),
       dataIndex: 'remainingDue',

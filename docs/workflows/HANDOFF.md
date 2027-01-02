@@ -17,6 +17,18 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Six langues : espagnol, chinois simplifié et wolof ajoutés — `orch/2027-01-02-langues-es-zh-wo` (2027-01-02)
+
+**Fait** — Interface, messages du serveur, e-mails, page de paiement, PDF non officiels et exports en es, zh et wo (fr source, en, ar inchangés). Outil de traduction par lots `scripts/i18n/batches.mjs`, glossaires et liste de relecture wolof dans `docs/i18n/`. Aide traduite pour les portails seulement ; le reste de l'aide est en français dans ces trois langues. Une quarantaine de libellés français courts qui servaient à deux sens ont été séparés. Une migration additive, `20261229000000_assistant_language_wolof` (la contrainte de la langue de l'assistant refusait `wo`).
+
+**Décisions de Baba (02/01)** — Tout traduire dans les trois langues ; wolof visible sans mention « bêta » ; baux, quittances et PV en français. Appliqué par prudence, à confirmer : compromis en français ; en wolof, autorisation de prélèvement, consentement à la signature et clauses de mandat en français.
+
+**Vérifié** — Recette navigateur es/zh/wo sur instance jetable (agence, portails, assistant, PDF), suites complètes API et web, isolation sur base jetable.
+
+**Reste** — Relire et fusionner la PR ; rien n'est déployé. Non essayés au navigateur : portail copropriétaire, e-mails, bon de stock. Défauts antérieurs à traiter à part : régénérer une quittance sans modèle produit un bail (`document-generation-service.ts`, `regenerateDocument`) ; à 375 px, un titre des documents du propriétaire s'écrit une lettre par ligne. Relecture du wolof par un locuteur natif (`docs/i18n/relecture-wo.md`), puis de l'espagnol et du chinois. Aide des autres modules : environ 14 M de tokens par langue. Un nom saisi en caractères chinois sort en « ? » sur une pièce officielle, comme avant.
+
+**Pièges** — Ajouter une langue à l'assistant demande aussi une migration (test `assistant-language-constraint`). En chinois, acompte = 订金 et arrhes = 定金. Une clé n'a qu'une valeur à l'écran (fusion des catalogues par `Object.assign`) : ne pas créer de clé courte à deux sens. L'assistant lit ses propres catalogues en es, zh et hi (`assistant-*.json`, `*-assistant.json`) : une clé renommée doit y être reportée. Chunk d'entrée web : environ 250 octets de marge. Une nouvelle police de PDF s'ajoute aussi au garde-fou du `Dockerfile` de l'API.
+
 ## ImmoCopilot : « Créer un graphique » depuis un tableau — 2027-01-02 (`feat/assistant-creer-graphique`)
 
 **Fait** — Bouton dans le panneau de résultat (`ArtifactTableChart.tsx`, calcul pur `utils/copilot-artifact-chart.ts`) : proposition automatique, puis présentation, regroupement, valeur, calcul et devise au choix. Tout se calcule dans le navigateur ; `totals` et `within` des colonnes sont maintenant gardés côté web. Étiquettes d'abscisses de `ArtifactChart` sautées quand elles ne tiennent pas. Vérifié : 57 fichiers / 853 tests web, tsc, ESLint, i18n, wiki, et rendu dans un navigateur sur une page d'essai à données fictives (retirée).

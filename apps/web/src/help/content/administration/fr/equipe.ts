@@ -691,7 +691,7 @@ const entries: HelpEntry[] = [
       columns: [
         {
           key: 'profil',
-          label: 'Profil',
+          label: "Profil d'accès",
           description:
             "Nom du profil et sa description. Les profils créés par l'agence portent la pastille « Personnalisé »."
         },

@@ -305,7 +305,7 @@ export const PropertyMediaGallery: React.FC<PropertyMediaGalleryProps> = ({
                     }}
                   >
                     <StarFilled style={{ fontSize: 12 }} aria-hidden="true" />
-                    {t('Principal')}
+                    {t('Photo principale')}
                   </div>
                 )}
               </div>

@@ -84,7 +84,7 @@ const entries: HelpEntry[] = [
         { value: 'SENT', label: 'Envoyée', description: 'Le message est parti.' },
         {
           value: 'DELIVERED',
-          label: 'Remise',
+          label: 'Délivrée',
           description:
             "Le canal a confirmé l'arrivée du message. Ce statut est rare : vous verrez le plus souvent « Envoyée »."
         },
@@ -532,7 +532,7 @@ const entries: HelpEntry[] = [
         { value: 'SENT', label: 'Envoyée', description: 'Le message est parti.' },
         {
           value: 'DELIVERED',
-          label: 'Remise',
+          label: 'Délivrée',
           description: "Le canal a confirmé l'arrivée du message. Ce statut est rare."
         },
         {

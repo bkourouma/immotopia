@@ -64,7 +64,8 @@ export async function buildXlsxBlob(table: ExportTable, opts: { title: string; l
   table.rows.forEach((row, rowIndex) => {
     row.forEach((cell, colIndex) => {
       if (cell.indent) sheet.getCell(rowIndex + 2, colIndex + 1).alignment = { indent: cell.indent };
-      if (cell.kind === 'date') sheet.getCell(rowIndex + 2, colIndex + 1).numFmt = 'dd/mm/yyyy';
+      if (cell.kind === 'date')
+        sheet.getCell(rowIndex + 2, colIndex + 1).numFmt = opts.language === 'zh' ? 'yyyy-mm-dd' : 'dd/mm/yyyy';
     });
   });
 

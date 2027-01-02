@@ -595,7 +595,7 @@ const entries: HelpEntry[] = [
       ],
       statuses: [
         { value: 'SENT', label: 'Sent', description: `The message went out.` },
-        { value: 'DELIVERED', label: 'Discount', description: `The message reached the tenant.` },
+        { value: 'DELIVERED', label: 'Delivered', description: `The message reached the tenant.` },
         { value: 'FAILED', label: 'Failed', description: `The message could not go out on this channel.` }
       ]
     },

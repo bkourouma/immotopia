@@ -129,7 +129,7 @@ describe('Détail d’un paiement — lot D24', () => {
         ]
       })
     );
-    expect(await screen.findByText(/Échéance 09\/2026/, {}, WAIT)).toBeInTheDocument();
+    expect(await screen.findByText(/Échéance de loyer 09\/2026/, {}, WAIT)).toBeInTheDocument();
   });
 });
 

@@ -150,7 +150,7 @@ export const ClaimDocuments: React.FC<Props> = ({ tenantId, claim, canEdit: canE
             }}
           />
           <Button icon={<PaperClipOutlined />} loading={busy} onClick={() => input.current?.click()}>
-            {t('Ajouter une pièce')}
+            {t('Ajouter un document')}
           </Button>
         </Space>
       )}

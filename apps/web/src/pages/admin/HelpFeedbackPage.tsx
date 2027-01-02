@@ -10,6 +10,7 @@ import {
   type HelpFeedbackQuestion
 } from '../../services/help-feedback-admin-service';
 import { t } from '../../i18n/t';
+import { isLanguage, LANGUAGES } from '../../i18n/config';
 import { getHelpEntry } from '../../help/registry';
 import { safeFormatDate } from '../../utils/date-utils';
 
@@ -22,7 +23,9 @@ const PERIODS = [7, 30, 90] as const;
 function localeLabel(locale: HelpFeedbackQuestion['locale']): string {
   if (locale === 'fr') return t('Français');
   if (locale === 'en') return t('Anglais');
-  return t('Arabe');
+  if (locale === 'ar') return t('Arabe');
+  // Nom de la langue écrit dans cette langue (jamais traduit) ; code brut si inconnu.
+  return isLanguage(locale) ? LANGUAGES[locale].nativeName : locale;
 }
 
 function QuestionsList({ item, showTenant }: { item: HelpFeedbackItem; showTenant: boolean }) {

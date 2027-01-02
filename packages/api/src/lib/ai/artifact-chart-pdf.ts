@@ -14,6 +14,12 @@ const grid = rgb(0.83, 0.87, 0.92);
 
 export const chartHeight = 300;
 
+/** Locale `Intl` d'un export : `Intl` ne sert pas le wolof, qui suit le français du Sénégal. */
+export function exportLocale(): string {
+  const language = currentAssistantLanguage();
+  return { es: 'es-ES', zh: 'zh-CN', wo: 'fr-SN' }[language as 'es' | 'zh' | 'wo'] ?? language;
+}
+
 export function drawChartScene(
   page: PDFPage,
   scene: ChartScene,
@@ -77,7 +83,7 @@ export function drawArtifactChart(
   const square = (at: number, y: number, index: number) =>
     page.drawRectangle({ x: x(at) - (rtl ? 8 : 0), y, width: 8, height: 8, color: palette[index % palette.length] });
 
-  const number = new Intl.NumberFormat(currentAssistantLanguage(), { notation: 'compact', maximumFractionDigits: 2 });
+  const number = new Intl.NumberFormat(exportLocale(), { notation: 'compact', maximumFractionDigits: 2 });
   if (chart.type === 'scatter') {
     const points = chart.xValues.flatMap((abscissa, index) => {
       const ordinate = chart.series[0].values[index];
@@ -137,7 +143,7 @@ export function drawArtifactChart(
     const max = Math.max(...chart.values);
     const total = chart.values.reduce((sum, value) => sum + value / max, 0);
     let angle = -Math.PI / 2;
-    const percent = new Intl.NumberFormat(currentAssistantLanguage(), { style: 'percent', maximumFractionDigits: 1 });
+    const percent = new Intl.NumberFormat(exportLocale(), { style: 'percent', maximumFractionDigits: 1 });
     values.forEach((value, index) => {
       const portion = (value ?? 0) / max / total;
       if (portion > 0) {
@@ -168,9 +174,7 @@ export function drawArtifactChart(
       const amount = chart.values.reduce((sum, value) => sum + value, 0);
       if (Number.isFinite(amount)) {
         text(
-          new Intl.NumberFormat(currentAssistantLanguage(), { notation: 'compact', maximumFractionDigits: 2 }).format(
-            amount
-          ),
+          new Intl.NumberFormat(exportLocale(), { notation: 'compact', maximumFractionDigits: 2 }).format(amount),
           width * 0.3,
           cy - 3,
           radius,

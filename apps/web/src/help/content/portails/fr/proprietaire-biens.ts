@@ -172,7 +172,7 @@ const entries: HelpEntry[] = [
     summary: 'Les 5 prochaines échéances de loyer à payer sur vos biens, de la plus proche à la plus lointaine.',
     howToRead: {
       notes: [
-        "Chaque ligne affiche le montant de l'échéance, son statut « Échéance », le bien, le locataire, la période (année-mois) et la date d'échéance.",
+        "Chaque ligne affiche le montant de l'échéance, son statut « À payer », le bien, le locataire, la période (année-mois) et la date d'échéance.",
         "Le montant est le total de l'échéance : loyer, charges, autres frais et pénalité éventuelle.",
         "Seules les échéances « à payer » dont la date n'est pas encore passée figurent ici. Une échéance en retard ou déjà en partie payée n'est pas listée : elle se trouve dans l'écran « Échéances ».",
         "« Aucune échéance à venir » s'affiche quand il n'y en a aucune."
@@ -800,7 +800,7 @@ const entries: HelpEntry[] = [
       ],
       statuses: [
         { value: 'DRAFT', label: 'Brouillon', description: "L'échéance est préparée mais pas encore exigible." },
-        { value: 'DUE', label: 'Échéance', description: "L'échéance est à payer." },
+        { value: 'DUE', label: 'À payer', description: "L'échéance est à payer." },
         { value: 'PARTIAL', label: 'Partiel', description: 'Une partie seulement a été payée.' },
         { value: 'PAID', label: 'Payé', description: "L'échéance est soldée." },
         { value: 'OVERDUE', label: 'En retard', description: 'La date est dépassée et il reste un montant à payer.' }

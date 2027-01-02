@@ -395,7 +395,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Puis-je compter à plusieurs ?',
-        a: 'Oui. Le tableau indique qui a compté chaque ligne, et la carte « Compteurs » liste les personnes concernées.'
+        a: 'Oui. Le tableau indique qui a compté chaque ligne, et la carte « Personnes ayant compté » liste les personnes concernées.'
       },
       {
         q: 'Que se passe-t-il si je ferme l’écran en cours de comptage ?',

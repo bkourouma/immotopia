@@ -63,14 +63,14 @@ Forme : `<module>.<ecran>[.<bloc>]`, en minuscules, chiffres, points et tirets u
   `portails`, `administration`) et doit être le dossier où vit la fiche.
 - Exemples : `locatif.baux.liste` (l'écran), `locatif.baux.liste.tableau` (son tableau), `locatif.baux.nouveau`
   (assistant de création).
-- Un identifiant est unique et identique dans les trois langues. Une fois publié, ne le renommez pas sans corriger le
+- Un identifiant est unique et identique dans toutes les langues. Une fois publié, ne le renommez pas sans corriger le
   code qui l'utilise.
 
 `kind` : `page` pour l'écran entier, `section` pour une carte, un onglet ou un assistant, `table` pour un tableau.
 
 ## 5. Structure des fichiers
 
-Chaque module a quatre fichiers dans `apps/web/src/help/content/<module>/` :
+Chaque module a au moins quatre fichiers dans `apps/web/src/help/content/<module>/` :
 
 ```text
 routes.ts   motifs de route -> fiche de page
@@ -78,6 +78,10 @@ fr.ts       fiches en français (référence)
 en.ts       mêmes fiches en anglais
 ar.ts       mêmes fiches en arabe
 ```
+
+Le module `portails` a en plus `es.ts`, `zh.ts` et `wo.ts` (et leurs dossiers de zones) : les portails sont les seules
+fiches traduites en espagnol, chinois et wolof. Ailleurs, ces trois langues affichent le français. Toute correction
+d'une fiche de portail se reporte dans les six langues.
 
 - N'éditez jamais `content/index.ts` ni `types.ts`.
 - `fr.ts`, `en.ts`, `ar.ts` exportent un tableau `HelpEntry[]` par défaut ; `routes.ts` exporte `routes: HelpRoute[]`.
@@ -129,7 +133,7 @@ content/<module>/
 - `npm run help:check` suit ces imports. Les contrôles A à E sont inchangés ; D refuse en plus tout import qui n'est
   ni un type ni une zone de la même langue, et un avertissement signale un fichier de zone que `<lang>.ts` n'importe pas.
 
-## 6. Traduction en anglais et en arabe
+## 6. Traduction en anglais et en arabe (et, pour les portails, en espagnol, chinois et wolof)
 
 - Traduisez à partir du français validé, fiche par fiche, avec les mêmes identifiants.
 - Arabe standard moderne, clair, sans dialecte. Gardez un glossaire cohérent dans le module (« bail », « loyer »,

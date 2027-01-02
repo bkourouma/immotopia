@@ -17,9 +17,18 @@ export function signingUrl(token: string): string {
   return `${base}/signer/${token}`;
 }
 
+/** Locale `Intl` des dates (le wolof suit le français du Sénégal, voir docs/architecture/i18n.md). */
+const DATE_LOCALES: Record<Language, string> = {
+  fr: 'fr-FR',
+  en: 'en-GB',
+  ar: 'ar',
+  es: 'es-ES',
+  zh: 'zh-CN',
+  wo: 'fr-SN'
+};
+
 function formatDate(date: Date, language: Language): string {
-  const locale = language === 'ar' ? 'ar' : language === 'en' ? 'en-GB' : 'fr-FR';
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(date);
+  return new Intl.DateTimeFormat(DATE_LOCALES[language], { dateStyle: 'long', timeZone: 'UTC' }).format(date);
 }
 
 export type MessageChannel = 'EMAIL' | 'WHATSAPP' | 'SMS';
@@ -128,7 +137,19 @@ export function buildOtpMessage(input: {
   return { subject, text, html: `<div dir="${dir}"><p>${escapeHtml(text)}</p></div>` };
 }
 
+/**
+ * Langue du texte de consentement réellement montré et haché. Le wolof reste en
+ * français tant que sa traduction juridique n'est pas relue.
+ */
+export function consentLanguageOf(language: Language): Language {
+  return language === 'wo' ? 'fr' : language;
+}
+
 /** Texte de consentement explicite (SG-R5), haché et conservé avec l'événement de signature. */
 export function consentText(language: Language): string {
-  return t('Je reconnais avoir lu le document et je consens à le signer électroniquement.', undefined, language);
+  return t(
+    'Je reconnais avoir lu le document et je consens à le signer électroniquement.',
+    undefined,
+    consentLanguageOf(language)
+  );
 }

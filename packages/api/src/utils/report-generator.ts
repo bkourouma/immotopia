@@ -11,11 +11,36 @@ import { format } from 'date-fns';
 import { prisma } from './database';
 import { drawDocumentHeader, resolveDocumentBranding } from '../lib/documents/document-branding';
 import { FOOTER_RESERVED, drawDocumentFooters } from '../lib/documents/document-layout';
-import { pdfLanguage } from '../lib/documents/pdf-text';
+import { pdfLanguage, sanitizeForPdf } from '../lib/documents/pdf-text';
+import { embedPdfFont, pdfFontFamily } from '../lib/documents/pdf-unicode';
 import { arabicFaces, drawArabicFooters, drawArabicNumber, drawArabicText } from '../lib/documents/pdf-arabic';
-import { currentLanguage, t } from '../i18n';
+import { currentLanguage, t, type Language } from '../i18n';
 import { logger } from './logger';
 import { RentalPaymentStatus } from '@prisma/client';
+
+/**
+ * Langues dont les dates, les nombres et les textes fixes suivent la locale.
+ * `fr`, `en` et `ar` gardent leur rendu historique.
+ */
+const LOCALES: Partial<Record<Language, string>> = { es: 'es-ES', zh: 'zh-CN', wo: 'fr-SN' };
+const DOCUMENT_LANGUAGES: Partial<Record<Language, string>> = { es: 'es-ES', zh: 'zh-CN', wo: 'wo-SN' };
+const DATE_PARTS = { day: '2-digit', month: '2-digit', year: 'numeric' } as const;
+
+/** Langue des textes fixes restés en français en `fr` et `en`. */
+const bodyLanguage = (): Language => (LOCALES[currentLanguage()] ? currentLanguage() : 'fr');
+
+const pdfDate = (date: Date): string => {
+  const locale = LOCALES[currentLanguage()];
+  return locale ? date.toLocaleDateString(locale, DATE_PARTS) : format(date, 'dd/MM/yyyy');
+};
+
+const pdfAmount = (amount: number): string => formatCurrency(amount, LOCALES[currentLanguage()]);
+
+const pdfPercent = (value: number): string => {
+  const locale = LOCALES[currentLanguage()];
+  const digits = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  return `${locale ? new Intl.NumberFormat(locale, digits).format(value) : value.toFixed(2)}%`;
+};
 
 interface RevenueReportData {
   startDate: Date;
@@ -76,9 +101,12 @@ export async function generateRevenueReportPDF(data: RevenueReportData, tenantId
   if (currentLanguage() === 'ar') return generateArabicReportPDF('revenue', data, tenantId);
   try {
     const pdfDoc = await PDFDocument.create();
+    const documentLanguage = DOCUMENT_LANGUAGES[currentLanguage()];
+    if (documentLanguage) pdfDoc.setLanguage(documentLanguage);
     const page = pdfDoc.addPage([612, 792]); // Letter size
-    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-    const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+    const font = await embedPdfFont(pdfDoc, StandardFonts.Helvetica);
+    const boldFont = await embedPdfFont(pdfDoc, StandardFonts.HelveticaBold);
+    const language = bodyLanguage();
 
     const margin = 40;
     const lineHeight = 20;
@@ -87,11 +115,11 @@ export async function generateRevenueReportPDF(data: RevenueReportData, tenantId
     const branding = await resolveDocumentBranding(tenantId, null);
     let y = await drawDocumentHeader(pdfDoc, page, branding, {
       title: t('Rapport de revenus', undefined, pdfLanguage()),
-      subtitle: `Période : ${format(data.startDate, 'dd/MM/yyyy')} - ${format(data.endDate, 'dd/MM/yyyy')}`
+      subtitle: `${t('Période', undefined, language)} : ${pdfDate(data.startDate)} - ${pdfDate(data.endDate)}`
     });
 
     // Summary
-    page.drawText(pdfSafe('Résumé'), {
+    page.drawText(pdfSafe(t('Résumé', undefined, language)), {
       x: margin,
       y,
       size: 16,
@@ -99,7 +127,7 @@ export async function generateRevenueReportPDF(data: RevenueReportData, tenantId
     });
     y -= lineHeight;
 
-    page.drawText(pdfSafe(`Revenus totaux: ${formatCurrency(data.totalRevenue)}`), {
+    page.drawText(pdfSafe(`${t('Revenus totaux', undefined, language)}: ${pdfAmount(data.totalRevenue)}`), {
       x: margin,
       y,
       size: 12,
@@ -107,7 +135,7 @@ export async function generateRevenueReportPDF(data: RevenueReportData, tenantId
     });
     y -= lineHeight;
 
-    page.drawText(pdfSafe(`Nombre de paiements: ${data.paymentCount}`), {
+    page.drawText(pdfSafe(`${t('Nombre de paiements', undefined, language)}: ${data.paymentCount}`), {
       x: margin,
       y,
       size: 12,
@@ -117,7 +145,7 @@ export async function generateRevenueReportPDF(data: RevenueReportData, tenantId
 
     // Revenues by property
     if (data.revenuesByProperty.length > 0) {
-      page.drawText(pdfSafe('Revenus par propriété'), {
+      page.drawText(pdfSafe(t('Revenus par propriété', undefined, language)), {
         x: margin,
         y,
         size: 16,
@@ -131,7 +159,7 @@ export async function generateRevenueReportPDF(data: RevenueReportData, tenantId
           currentPage = pdfDoc.addPage([612, 792]);
           y = 792 - 60;
         }
-        currentPage.drawText(pdfSafe(`${item.propertyAddress}: ${formatCurrency(item.revenue)}`), {
+        currentPage.drawText(pdfSafe(`${item.propertyAddress}: ${pdfAmount(item.revenue)}`), {
           x: margin + 20,
           y,
           size: 10,
@@ -256,9 +284,12 @@ export async function generateOccupancyReportPDF(data: OccupancyReportData, tena
   if (currentLanguage() === 'ar') return generateArabicReportPDF('occupancy', data, tenantId);
   try {
     const pdfDoc = await PDFDocument.create();
+    const documentLanguage = DOCUMENT_LANGUAGES[currentLanguage()];
+    if (documentLanguage) pdfDoc.setLanguage(documentLanguage);
     let page = pdfDoc.addPage([612, 792]);
-    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-    const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+    const font = await embedPdfFont(pdfDoc, StandardFonts.Helvetica);
+    const boldFont = await embedPdfFont(pdfDoc, StandardFonts.HelveticaBold);
+    const language = bodyLanguage();
 
     const margin = 40;
     const lineHeight = 20;
@@ -267,11 +298,11 @@ export async function generateOccupancyReportPDF(data: OccupancyReportData, tena
     const branding = await resolveDocumentBranding(tenantId, null);
     let y = await drawDocumentHeader(pdfDoc, page, branding, {
       title: t("Rapport d'occupation", undefined, pdfLanguage()),
-      subtitle: `Au ${format(data.asOfDate, 'dd/MM/yyyy')}`
+      subtitle: t('Au {{date}}', { date: pdfDate(data.asOfDate) }, language)
     });
 
     // Summary
-    page.drawText(pdfSafe('Résumé'), {
+    page.drawText(pdfSafe(t('Résumé', undefined, language)), {
       x: margin,
       y,
       size: 16,
@@ -279,7 +310,7 @@ export async function generateOccupancyReportPDF(data: OccupancyReportData, tena
     });
     y -= lineHeight;
 
-    page.drawText(pdfSafe(`Total propriétés: ${data.totalProperties}`), {
+    page.drawText(pdfSafe(`${t('Total propriétés', undefined, language)}: ${data.totalProperties}`), {
       x: margin,
       y,
       size: 12,
@@ -287,7 +318,7 @@ export async function generateOccupancyReportPDF(data: OccupancyReportData, tena
     });
     y -= lineHeight;
 
-    page.drawText(pdfSafe(`Propriétés occupées: ${data.occupiedProperties}`), {
+    page.drawText(pdfSafe(`${t('Propriétés occupées', undefined, language)}: ${data.occupiedProperties}`), {
       x: margin,
       y,
       size: 12,
@@ -295,7 +326,7 @@ export async function generateOccupancyReportPDF(data: OccupancyReportData, tena
     });
     y -= lineHeight;
 
-    page.drawText(pdfSafe(`Propriétés disponibles: ${data.availableProperties}`), {
+    page.drawText(pdfSafe(`${t('Propriétés disponibles', undefined, language)}: ${data.availableProperties}`), {
       x: margin,
       y,
       size: 12,
@@ -303,7 +334,7 @@ export async function generateOccupancyReportPDF(data: OccupancyReportData, tena
     });
     y -= lineHeight;
 
-    page.drawText(pdfSafe(`Taux d'occupation: ${data.occupancyRate.toFixed(2)}%`), {
+    page.drawText(pdfSafe(`${t("Taux d'occupation", undefined, language)}: ${pdfPercent(data.occupancyRate)}`), {
       x: margin,
       y,
       size: 12,
@@ -312,7 +343,7 @@ export async function generateOccupancyReportPDF(data: OccupancyReportData, tena
     y -= 30;
 
     // Properties list
-    page.drawText(pdfSafe('Détails par propriété'), {
+    page.drawText(pdfSafe(t('Détails par propriété', undefined, language)), {
       x: margin,
       y,
       size: 16,
@@ -847,6 +878,8 @@ async function exportDataExcel(
  */
 const WIN_ANSI_EXTRAS = new Set(Array.from('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ'));
 export function pdfSafe(text: string): string {
+  // En zh et wo, la police Unicode couvre plus que WinAnsi.
+  if (pdfFontFamily() !== 'standard') return sanitizeForPdf(text);
   return Array.from(text.replace(/[\u00a0\u2007\u2009\u202f]/g, ' '))
     .map(ch => {
       const code = ch.codePointAt(0) as number;
@@ -856,8 +889,8 @@ export function pdfSafe(text: string): string {
     .join('');
 }
 
-function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('fr-FR', {
+function formatCurrency(amount: number, locale = 'fr-FR'): string {
+  return new Intl.NumberFormat(locale, {
     style: 'currency',
     currency: 'XOF',
     minimumFractionDigits: 0

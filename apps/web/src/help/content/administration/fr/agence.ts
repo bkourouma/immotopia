@@ -979,7 +979,7 @@ const entries: HelpEntry[] = [
     purpose: 'Elle vous prévient quand vous approchez de la limite de votre formule.',
     howToRead: {
       notes: [
-        'Capacités possibles : « Lots », « Copropriétés », « Chantiers », « Biens détenus », « Actifs », « Photos d’inventaire analysées (par mois) » et « Signatures électroniques (par mois) ».',
+        'Capacités possibles : « Lots », « Copropriétés », « Chantiers », « Biens détenus », « Nombre d’actifs », « Photos d’inventaire analysées (par mois) » et « Signatures électroniques (par mois) ».',
         "Seules les capacités de votre formule, ou qu'une extension peut ouvrir, s'affichent.",
         'Le chiffre « 12 / 100 » se lit : 12 utilisés sur 100 disponibles.'
       ]

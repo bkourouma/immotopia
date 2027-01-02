@@ -69,7 +69,7 @@ export function AssistantFeedbackList() {
                 render: value => new Date(value).toLocaleString(activeLocale())
               },
               {
-                title: t('Avis'),
+                title: t('Appréciation'),
                 dataIndex: 'helpful',
                 render: value => (
                   <StatusTag

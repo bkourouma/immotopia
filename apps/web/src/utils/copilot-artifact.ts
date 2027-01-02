@@ -456,7 +456,7 @@ export { neutralizeFormula };
 /** Séparateur CSV usuel pour la locale, assorti au format des décimales. */
 export function csvSeparator(locale: string = activeLocale()): ';' | ',' {
   const lang = locale.toLowerCase().split('-')[0];
-  return lang === 'fr' || lang === 'ar' || lang === 'es' ? ';' : ',';
+  return lang === 'fr' || lang === 'ar' || lang === 'es' || lang === 'wo' ? ';' : ',';
 }
 
 function csvField(value: ArtifactCell, sep: string): string {

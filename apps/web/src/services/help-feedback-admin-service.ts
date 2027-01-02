@@ -1,10 +1,11 @@
+import type { Language } from '../i18n/config';
 import apiClient from '../utils/api-client';
 
 /** Une question posée depuis une fiche d'aide (texte brut saisi par l'utilisateur). */
 export interface HelpFeedbackQuestion {
   text: string;
   createdAt: string;
-  locale: 'fr' | 'en' | 'ar';
+  locale: Language;
   /** Nom de l'agence : renseigné côté plateforme seulement, toujours null côté agence. */
   tenantName: string | null;
 }

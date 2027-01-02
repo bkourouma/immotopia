@@ -1,6 +1,6 @@
-import { isLanguage } from '../../../i18n';
 import { prisma, type PrismaTransactionClient } from '../../../utils/database';
 import { resolveWhatsappQuotaPolicy } from '../quota';
+import { DEFAULT_LANGUAGE, isLanguage } from '../../../i18n';
 import type { ChefAccess, ChefAccessDeniedReason, ChefLanguage } from '../types';
 
 /**
@@ -27,7 +27,7 @@ export type MemberAccess =
 
 /** Langue du chef : `User.preferredLanguage`, français s'il est nul ou inconnu (spec §8.5). */
 export function chefLanguage(preferredLanguage: string | null | undefined): ChefLanguage {
-  return isLanguage(preferredLanguage) ? preferredLanguage : 'fr';
+  return isLanguage(preferredLanguage) ? preferredLanguage : DEFAULT_LANGUAGE;
 }
 
 /** Vrai si l'utilisateur détient, DANS cette agence, le rôle Chef de chantier portant `STOCK_COUNT`. */

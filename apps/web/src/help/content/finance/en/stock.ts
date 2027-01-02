@@ -286,7 +286,7 @@ const entries: HelpEntry[] = [
         { key: 'nature', label: 'Type', description: 'The type of movement (see the types below).' },
         {
           key: 'bon',
-          label: 'Slip',
+          label: 'Stock slip',
           description:
             'The slip number (receipt, issue or stocktake). A click opens it. A dash means no slip is linked, for example for a transfer, scrap or return.'
         },

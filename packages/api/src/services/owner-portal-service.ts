@@ -126,7 +126,7 @@ const PORTAL_LEASE_SUMMARY_SELECT = {
   due_day_of_month: true
 } as const;
 
-const INTL_LOCALES = { fr: 'fr-FR', en: 'en-US', ar: 'ar' } as const;
+const INTL_LOCALES = { fr: 'fr-FR', en: 'en-US', ar: 'ar', es: 'es-ES', zh: 'zh-CN', wo: 'fr-SN' } as const;
 
 /**
  * Paiements qui comptent comme REVENU du propriétaire : encaissés, et non

@@ -8,6 +8,11 @@ Accepté
 
 2026-11-14
 
+> Mise à jour du 2027-01-02 : l'application compte six langues. L'aide reste en
+> fr, en et ar, sauf le module `portails`, aussi traduit en es, zh et wo. Dans
+> les autres modules, ces trois langues affichent le français. Le texte
+> ci-dessous décrit la décision d'origine.
+
 ## Contexte
 
 L'application est trilingue (fr/en/ar) et **le texte français est la clé de

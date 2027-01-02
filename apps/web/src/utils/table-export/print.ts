@@ -4,8 +4,8 @@ import { generatedOn, LANDSCAPE_THRESHOLD } from './pdf';
 /**
  * Repli impression du PDF : le tableau est écrit en HTML dans un iframe caché,
  * puis `print()` ouvre la boîte d'impression du navigateur (l'utilisateur
- * choisit « Enregistrer en PDF »). Seul chemin possible pour l'arabe, que les
- * polices standard de jsPDF ne savent pas écrire.
+ * choisit « Enregistrer en PDF »). Seul chemin possible pour l'arabe, le chinois
+ * et le wolof « ŋ », que les polices standard de jsPDF ne savent pas écrire.
  *
  * Tout contenu venant des données est ÉCHAPPÉ : aucune injection possible.
  */
@@ -21,6 +21,12 @@ export function escapeHtml(value: string): string {
 
 export function buildPrintHtml(table: ExportTable, opts: WriterOptions): string {
   const rtl = opts.language === 'ar';
+  // `zh-CN` fait choisir au navigateur les formes du chinois simplifié.
+  const lang = opts.language === 'zh' ? 'zh-CN' : opts.language;
+  const fontStyle =
+    opts.language === 'zh'
+      ? '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", Arial, sans-serif'
+      : 'Arial, "Segoe UI", Tahoma, sans-serif';
   const landscape = table.columns.length > LANDSCAPE_THRESHOLD;
   const head = table.columns.map(c => `<th>${escapeHtml(c.header)}</th>`).join('');
   const body = table.rows
@@ -41,13 +47,13 @@ export function buildPrintHtml(table: ExportTable, opts: WriterOptions): string 
     .join('');
 
   return `<!doctype html>
-<html lang="${escapeHtml(opts.language)}" dir="${rtl ? 'rtl' : 'ltr'}">
+<html lang="${escapeHtml(lang)}" dir="${rtl ? 'rtl' : 'ltr'}">
 <head>
 <meta charset="utf-8">
 <title>${escapeHtml(opts.title)}</title>
 <style>
 @page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 12mm; }
-body { font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size: 11px; color: #111; }
+body { font-family: ${fontStyle}; font-size: 11px; color: #111; }
 h1 { font-size: 16px; margin: 0 0 4px; }
 p { margin: 0 0 12px; color: #666; font-size: 10px; }
 table { width: 100%; border-collapse: collapse; }

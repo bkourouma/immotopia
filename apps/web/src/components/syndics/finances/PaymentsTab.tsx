@@ -35,7 +35,7 @@ export const PaymentsTab: React.FC<{ tenantId: string; syndicId: string }> = ({ 
       label: t('Rechercher'),
       placeholder: t('Lot, copropriétaire, appel concerné…')
     },
-    { key: 'method', type: 'select', label: t('Mode'), primary: true, options: methodOptions },
+    { key: 'method', type: 'select', label: t('Moyen de paiement'), primary: true, options: methodOptions },
     { key: 'paid', type: 'dateRange', label: t('Date du paiement'), primary: true },
     { key: 'amount', type: 'numberRange', label: t('Montant'), unit: 'FCFA' }
   ];
@@ -79,7 +79,7 @@ export const PaymentsTab: React.FC<{ tenantId: string; syndicId: string }> = ({ 
       render: (_: number, row) => <MoneyValue value={row.amount} />
     },
     {
-      title: t('Mode'),
+      title: t('Moyen de paiement'),
       dataIndex: 'method',
       key: 'method',
       render: (value: string) => paymentMethodLabel(value)
@@ -122,7 +122,7 @@ export const PaymentsTab: React.FC<{ tenantId: string; syndicId: string }> = ({ 
           aria-label={row.id}
           subtitle={`${dayjs(row.paidAt).format(dateFormat('short'))} · ${row.chargeReference}`}
           highlight={<MoneyValue value={row.amount} />}
-          fields={[{ label: t('Mode'), value: row.method }]}
+          fields={[{ label: t('Moyen de paiement'), value: row.method }]}
         />
       )}
     />

@@ -61,7 +61,10 @@ export function formatPercent(value: number, fractionDigits = 1): string {
 export const DATE_FORMATS = {
   fr: { short: 'DD/MM/YYYY', long: 'DD MMMM YYYY', dateTime: 'DD/MM/YYYY [à] HH:mm', month: 'MMMM YYYY' },
   en: { short: 'MM/DD/YYYY', long: 'MMMM D, YYYY', dateTime: 'MM/DD/YYYY [at] HH:mm', month: 'MMMM YYYY' },
-  ar: { short: 'DD/MM/YYYY', long: 'D MMMM YYYY', dateTime: 'DD/MM/YYYY — HH:mm', month: 'MMMM YYYY' }
+  ar: { short: 'DD/MM/YYYY', long: 'D MMMM YYYY', dateTime: 'DD/MM/YYYY — HH:mm', month: 'MMMM YYYY' },
+  es: { short: 'DD/MM/YYYY', long: 'D [de] MMMM [de] YYYY', dateTime: 'DD/MM/YYYY HH:mm', month: 'MMMM YYYY' },
+  zh: { short: 'YYYY-MM-DD', long: 'YYYY年M月D日', dateTime: 'YYYY-MM-DD HH:mm', month: 'YYYY年M月' },
+  wo: { short: 'DD/MM/YYYY', long: 'DD MMMM YYYY', dateTime: 'DD/MM/YYYY HH:mm', month: 'MMMM YYYY' }
 } as const;
 
 export type DateFormatName = keyof (typeof DATE_FORMATS)['fr'];

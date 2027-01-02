@@ -38,7 +38,9 @@ function dateCourte(iso: string): string {
 }
 
 function retardText(daysLate: number): string {
-  if (daysLate > 0) return t('{{count}} jours de retard', { count: daysLate });
+  if (daysLate === 1) return t('{{count}} jour de retard', { count: daysLate });
+  if (daysLate > 1) return t('{{count}} jours de retard', { count: daysLate });
+  if (daysLate === -1) return t('dans {{count}} jour', { count: 1 });
   if (daysLate < 0) return t('dans {{count}} jours', { count: -daysLate });
   return t("Échéance aujourd'hui");
 }

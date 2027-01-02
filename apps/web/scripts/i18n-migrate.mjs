@@ -9,6 +9,9 @@
  * source. Un `printer.printFile()` aurait reformate les 328 fichiers de fond en
  * comble et noye la reprise dans un diff illisible.
  *
+ * Langues : en et ar suivent le code ; es, zh et wo suivent en plus toutes les
+ * cles du catalogue en du meme module.
+ *
  * Fusion NON DESTRUCTIVE des catalogues : une traduction non vide n'est jamais
  * supprimee par un passage normal. Une cle non recensee mais traduite est
  * GARDEE (elle peut etre dynamique, ou venir d'un texte retouche) ; seule
@@ -42,15 +45,13 @@ import {
   markedKeys,
   parseOptions,
   planCatalog,
+  readJson,
   resolveStrings,
   truncateKey,
   validateOptions
 } from '../../../scripts/i18n/catalog.mjs';
 
-const options = parseOptions(
-  process.argv.slice(2),
-  path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-);
+const options = parseOptions(process.argv.slice(2), path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
 const optionError = validateOptions(options);
 if (optionError) {
   console.error(optionError);
@@ -60,7 +61,11 @@ if (optionError) {
 const ROOT = options.root;
 const SRC = path.join(ROOT, 'src');
 const LOCALES = path.join(SRC, 'i18n', 'locales');
-const TARGET_LANGUAGES = ['en', 'ar'];
+const TARGET_LANGUAGES = ['en', 'ar', 'es', 'zh', 'wo'];
+// `en` d'abord dans TARGET_LANGUAGES : les langues miroir en reprennent les cles.
+// Elles suivent les cles recensees ET toutes celles du catalogue `en` du meme
+// module (beaucoup de cles dynamiques n'existent que la).
+const MIRROR_LANGUAGES = new Set(['es', 'zh', 'wo']);
 
 const DRY = options.dry;
 const CHECK = options.check;
@@ -132,44 +137,202 @@ function moduleOf(file) {
 
 /** Attributs JSX dont la valeur est du texte lu par un humain. */
 const TEXT_ATTRIBUTES = new Set([
-  'title', 'label', 'placeholder', 'description', 'message', 'tooltip', 'alt', 'aria-label',
-  'aria-description', 'okText', 'cancelText', 'subTitle', 'header', 'emptyText', 'addonBefore',
-  'addonAfter', 'help', 'suffix', 'prefixText', 'confirmText', 'buttonText', 'submitText',
-  'checkedChildren', 'unCheckedChildren', 'notFoundContent', 'searchPlaceholder', 'okTitle',
-  'tip', 'headerTitle', 'summary', 'caption', 'legend', 'unit', 'suffixLabel', 'actionLabel'
+  'title',
+  'label',
+  'placeholder',
+  'description',
+  'message',
+  'tooltip',
+  'alt',
+  'aria-label',
+  'aria-description',
+  'okText',
+  'cancelText',
+  'subTitle',
+  'header',
+  'emptyText',
+  'addonBefore',
+  'addonAfter',
+  'help',
+  'suffix',
+  'prefixText',
+  'confirmText',
+  'buttonText',
+  'submitText',
+  'checkedChildren',
+  'unCheckedChildren',
+  'notFoundContent',
+  'searchPlaceholder',
+  'okTitle',
+  'tip',
+  'headerTitle',
+  'summary',
+  'caption',
+  'legend',
+  'unit',
+  'suffixLabel',
+  'actionLabel'
 ]);
 
 /** Attributs JSX dont la valeur est technique, quelle qu'elle soit. */
 const CODE_ATTRIBUTES = new Set([
-  'className', 'style', 'key', 'id', 'name', 'type', 'htmlType', 'dataIndex', 'href', 'to', 'path',
-  'src', 'format', 'valueFormat', 'color', 'size', 'variant', 'shape', 'status', 'align', 'justify',
-  'direction', 'placement', 'trigger', 'mode', 'rowKey', 'span', 'flex', 'gap', 'width', 'height',
-  'target', 'rel', 'accept', 'action', 'method', 'autoComplete', 'inputMode', 'pattern', 'role',
-  'data-testid', 'testId', 'theme', 'layout', 'labelAlign', 'position', 'orientation', 'icon',
-  'fill', 'stroke', 'dataKey', 'xAxisId', 'yAxisId', 'stackId', 'nameKey', 'valueKey', 'as',
-  'component', 'locale', 'lang', 'dir', 'picker', 'valuePropName', 'namePath', 'preserve', 'crossOrigin',
+  'className',
+  'style',
+  'key',
+  'id',
+  'name',
+  'type',
+  'htmlType',
+  'dataIndex',
+  'href',
+  'to',
+  'path',
+  'src',
+  'format',
+  'valueFormat',
+  'color',
+  'size',
+  'variant',
+  'shape',
+  'status',
+  'align',
+  'justify',
+  'direction',
+  'placement',
+  'trigger',
+  'mode',
+  'rowKey',
+  'span',
+  'flex',
+  'gap',
+  'width',
+  'height',
+  'target',
+  'rel',
+  'accept',
+  'action',
+  'method',
+  'autoComplete',
+  'inputMode',
+  'pattern',
+  'role',
+  'data-testid',
+  'testId',
+  'theme',
+  'layout',
+  'labelAlign',
+  'position',
+  'orientation',
+  'icon',
+  'fill',
+  'stroke',
+  'dataKey',
+  'xAxisId',
+  'yAxisId',
+  'stackId',
+  'nameKey',
+  'valueKey',
+  'as',
+  'component',
+  'locale',
+  'lang',
+  'dir',
+  'picker',
+  'valuePropName',
+  'namePath',
+  'preserve',
+  'crossOrigin',
   // Geometrie SVG. `d` surtout : le trace d'une icone (`M12 5.38c1.62 0 ...`)
   // passe l'heuristique — majuscules, espaces, chiffres — et se retrouvait
   // dans les catalogues a traduire.
-  'd', 'viewBox', 'points', 'transform', 'clipPath', 'fillRule', 'clipRule', 'strokeWidth',
-  'strokeLinecap', 'strokeLinejoin', 'offset', 'gradientUnits', 'patternUnits', 'preserveAspectRatio'
+  'd',
+  'viewBox',
+  'points',
+  'transform',
+  'clipPath',
+  'fillRule',
+  'clipRule',
+  'strokeWidth',
+  'strokeLinecap',
+  'strokeLinejoin',
+  'offset',
+  'gradientUnits',
+  'patternUnits',
+  'preserveAspectRatio'
 ]);
 
 /** Proprietes d'objet portant du texte affiche. */
 const TEXT_PROPERTIES = new Set([
-  'label', 'title', 'message', 'description', 'placeholder', 'tooltip', 'okText', 'cancelText',
-  'subTitle', 'header', 'help', 'text', 'content', 'emptyText', 'caption', 'summary', 'hint',
-  'errorMessage', 'successMessage', 'warningMessage', 'confirmText', 'buttonText', 'legend',
-  'headerTitle', 'subtitle', 'heading', 'reason', 'note', 'unit'
+  'label',
+  'title',
+  'message',
+  'description',
+  'placeholder',
+  'tooltip',
+  'okText',
+  'cancelText',
+  'subTitle',
+  'header',
+  'help',
+  'text',
+  'content',
+  'emptyText',
+  'caption',
+  'summary',
+  'hint',
+  'errorMessage',
+  'successMessage',
+  'warningMessage',
+  'confirmText',
+  'buttonText',
+  'legend',
+  'headerTitle',
+  'subtitle',
+  'heading',
+  'reason',
+  'note',
+  'unit'
 ]);
 
 /** Appels dont les arguments textuels ne sont jamais du contenu. */
 const CODE_CALLEES = [
-  'navigate', 'require', 'clsx', 'cn', 'classNames', 'twMerge', 'getItem', 'setItem', 'removeItem',
-  'querySelector', 'querySelectorAll', 'getElementById', 'createElement', 'setAttribute',
-  'getAttribute', 'addEventListener', 'removeEventListener', 'parseInt', 'parseFloat', 'Number',
-  'startsWith', 'endsWith', 'includes', 'split', 'match', 'test', 'setProperty', 'format',
-  'useTranslation', 't', 'translate', 'localeCompare', 'get', 'post', 'put', 'patch', 'delete',
+  'navigate',
+  'require',
+  'clsx',
+  'cn',
+  'classNames',
+  'twMerge',
+  'getItem',
+  'setItem',
+  'removeItem',
+  'querySelector',
+  'querySelectorAll',
+  'getElementById',
+  'createElement',
+  'setAttribute',
+  'getAttribute',
+  'addEventListener',
+  'removeEventListener',
+  'parseInt',
+  'parseFloat',
+  'Number',
+  'startsWith',
+  'endsWith',
+  'includes',
+  'split',
+  'match',
+  'test',
+  'setProperty',
+  'format',
+  'useTranslation',
+  't',
+  'translate',
+  'localeCompare',
+  'get',
+  'post',
+  'put',
+  'patch',
+  'delete',
   // `sumItemsByLabelPrefix` (owner-statement-helpers.ts) compare son argument
   // au libelle brut, toujours en francais, qu'un relevé genere cote serveur :
   // ce n'est pas du texte affiche, et le traduire casserait le `.startsWith()`.
@@ -331,7 +494,8 @@ function positionVerdict(node) {
 
   for (const parent of chain) {
     if (ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent) || ts.isImportTypeNode(parent)) return 'no';
-    if (ts.isLiteralTypeNode(parent) || ts.isTypeReferenceNode(parent) || ts.isTypeAliasDeclaration(parent)) return 'no';
+    if (ts.isLiteralTypeNode(parent) || ts.isTypeReferenceNode(parent) || ts.isTypeAliasDeclaration(parent))
+      return 'no';
     if (ts.isInterfaceDeclaration(parent) || ts.isEnumDeclaration(parent)) return 'no';
     if (ts.isCaseClause(parent) && parent.expression === childOf(parent, node)) return 'no';
   }
@@ -570,11 +734,12 @@ function processFile(file) {
   }
 
   if (!/from '[^']*i18n\/t'/.test(output)) {
-    const relative = path.relative(path.dirname(file), path.join(SRC, 'i18n', 't')).split(path.sep).join('/');
+    const relative = path
+      .relative(path.dirname(file), path.join(SRC, 'i18n', 't'))
+      .split(path.sep)
+      .join('/');
     const specifier = relative.startsWith('.') ? relative : `./${relative}`;
-    const statement = tIsTaken
-      ? `import { t as translate } from '${specifier}';`
-      : `import { t } from '${specifier}';`;
+    const statement = tIsTaken ? `import { t as translate } from '${specifier}';` : `import { t } from '${specifier}';`;
 
     const eol = source.includes('\r\n') ? '\r\n' : '\n';
     const imports = sf.statements.filter(ts.isImportDeclaration);
@@ -609,9 +774,28 @@ function writeCatalogs() {
     }
   }
 
+  // Cles du catalogue `en` de chaque module, telles qu'apres ce passage.
+  const enDir = path.join(LOCALES, 'en');
+  const english = new Map();
+  if (!ONLY && fs.existsSync(enDir)) {
+    for (const name of fs.readdirSync(enDir).sort()) {
+      if (!name.endsWith('.json') || name.endsWith('.orphans.json')) continue;
+      english.set(name.slice(0, -'.json'.length), Object.keys(readJson(path.join(enDir, name))));
+    }
+  }
+
+  const mirrored = () => {
+    const modules = new Set([...catalogs.keys(), ...english.keys()]);
+    return [...modules].map(name => {
+      // Sous --only, `english` ne contient que les modules recenses.
+      const fromEnglish = english.get(name) ?? Object.keys(readJson(path.join(enDir, `${name}.json`)));
+      return [name, new Set([...(catalogs.get(name) ?? []), ...fromEnglish])];
+    });
+  };
+
   for (const language of TARGET_LANGUAGES) {
     const dir = path.join(LOCALES, language);
-    for (const [moduleName, keys] of catalogs) {
+    for (const [moduleName, keys] of MIRROR_LANGUAGES.has(language) ? mirrored() : catalogs) {
       const plan = planCatalog({
         file: path.join(dir, `${moduleName}.json`),
         orphanFile: path.join(dir, `${moduleName}.orphans.json`),
@@ -628,6 +812,7 @@ function writeCatalogs() {
         summary.unreferenced.set(id, entry);
       }
       summary.moved += Object.keys(plan.moved).length;
+      if (language === 'en') english.set(moduleName, Object.keys(plan.merged));
       if (plan.status !== 'same') summary.changedFiles.push(path.relative(ROOT, plan.file));
       if (plan.orphanStatus !== 'same') summary.changedFiles.push(path.relative(ROOT, plan.orphanFile));
       if (WRITE) applyPlan(plan);

@@ -1082,7 +1082,7 @@ async function getWorkQueue(
         id: `installment:${echeance.id}`,
         kind: 'OVERDUE_INSTALLMENT' as const,
         title: [echeance.lease?.lease_number, bien].filter(Boolean).join(' · ') || t('Échéance en retard'),
-        description: t('{{days}} j de retard', { days: retard }),
+        description: retard === 1 ? t('1 j de retard') : t('{{days}} j de retard', { days: retard }),
         amount: reste,
         occurredAt: echeance.due_date.toISOString(),
         severity: 'danger' as const,
@@ -1117,6 +1117,20 @@ async function getWorkQueue(
   ];
 
   return taches.sort(compareQueueItems).slice(0, WORK_QUEUE_LIMIT);
+}
+
+/** La file porte le code du moyen de paiement (l'écran d'accueil l'écrit lui-même) ; le briefing, son libellé. */
+function paymentMethodLabel(code: string): string {
+  const labels: Record<string, string> = {
+    CASH: t('Espèces'),
+    BANK_TRANSFER: t('Virement bancaire'),
+    CHECK: t('Chèque'),
+    MOBILE_MONEY: t('Mobile Money'),
+    DIRECT_DEBIT: t('Prélèvement bancaire'),
+    CARD: t('Carte bancaire'),
+    OTHER: t('Autre')
+  };
+  return labels[code] ?? code;
 }
 
 const queuePriority = { danger: 0, warning: 1, info: 2 };
@@ -1231,7 +1245,10 @@ export async function getAssistantBriefing(tenantId: string, userId: string): Pr
       href: `${base}/syndics/${call.syndicateId}/charges?status=OVERDUE&lotId=${call.lotId}`
     }))
   ];
-  return [...queue, ...additional]
+  const labelled = queue.map(item =>
+    item.kind === 'PENDING_DECLARATION' ? { ...item, description: paymentMethodLabel(item.description) } : item
+  );
+  return [...labelled, ...additional]
     .sort(compareQueueItems)
     .map(({ id, title, description, occurredAt, severity, href }) => ({
       id,
@@ -1317,7 +1334,7 @@ async function getRecentActivity(
     ...properties.map(property => ({
       id: `property:${property.id}`,
       type: 'PROPERTY_CREATED' as const,
-      title: 'Nouvelle propriété ajoutée',
+      title: t('Nouvelle propriété ajoutée'),
       description: [property.title, property.address].filter(Boolean).join(' - '),
       amount: null,
       occurredAt: property.createdAt.toISOString(),
@@ -1326,7 +1343,7 @@ async function getRecentActivity(
     ...contacts.map(contact => ({
       id: `contact:${contact.id}`,
       type: 'CONTACT_CREATED' as const,
-      title: 'Nouveau client enregistré',
+      title: t('Nouveau client enregistré'),
       description: [`${contact.firstName} ${contact.lastName}`.trim(), contact.email].filter(Boolean).join(' - '),
       amount: null,
       occurredAt: contact.createdAt.toISOString(),
@@ -1335,8 +1352,8 @@ async function getRecentActivity(
     ...payments.map(payment => ({
       id: `payment:${payment.id}`,
       type: 'PAYMENT_SUCCEEDED' as const,
-      title: 'Paiement encaissé',
-      description: payment.lease?.lease_number ? `bail ${payment.lease.lease_number}` : '',
+      title: t('Paiement encaissé'),
+      description: payment.lease?.lease_number ? t('bail {{number}}', { number: payment.lease.lease_number }) : '',
       amount: toNumber(payment.amount),
       // `succeeded_at` est filtré non nul ci-dessus.
       occurredAt: (payment.succeeded_at as Date).toISOString(),

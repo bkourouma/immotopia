@@ -151,7 +151,7 @@ describe('AssistantPage — artefacts', () => {
     getStatus.mockResolvedValue(ENABLED);
     renderPage();
     const select = await screen.findByRole('combobox', { name: 'Langue de l’assistant' });
-    // Options dans l'ordre de la liste : interface, fr, en, ar, es, zh, hi.
+    // Options dans l'ordre de la liste : interface, fr, en, ar, es, zh, wo, hi.
     const choose = async (index: number) => {
       fireEvent.mouseDown(select);
       await waitFor(() => expect(document.querySelectorAll('.ant-select-item-option').length).toBeGreaterThan(index));
@@ -160,7 +160,8 @@ describe('AssistantPage — artefacts', () => {
     for (const [index, language, message] of [
       [4, 'es', 'Su mensaje'],
       [5, 'zh', '您的消息'],
-      [6, 'hi', 'आपका संदेश']
+      [6, 'wo', 'Votre message'],
+      [7, 'hi', 'आपका संदेश']
     ] as const) {
       await choose(index);
       expect(await screen.findByRole('textbox', { name: message })).toBeVisible();

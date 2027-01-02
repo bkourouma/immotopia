@@ -110,7 +110,7 @@ export const InstallmentDetailPage: React.FC = () => {
     <>
       <Space direction="vertical" size="large" style={{ width: '100%' }}>
         <PageHeader
-          title={`${t('Échéance')} ${libellePeriodeEcheance(installment.period_month, installment.period_year)}`}
+          title={`${t('Échéance de loyer')} ${libellePeriodeEcheance(installment.period_month, installment.period_year)}`}
           subtitle={
             <Space size="small" wrap>
               {getStatusTag(installment.status)}

@@ -330,7 +330,7 @@ export default function TenantLease() {
             {getBillingFrequencyLabel(data.lease.billing_frequency)}
           </Descriptions.Item>
           <Descriptions.Item label={t("Jour d'échéance")}>
-            {t('Le')} {data.lease.due_day_of_month} de chaque mois
+            {t('Le {{day}} de chaque mois', { day: data.lease.due_day_of_month })}
           </Descriptions.Item>
         </Descriptions>
       </Card>

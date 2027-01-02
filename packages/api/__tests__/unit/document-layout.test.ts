@@ -190,6 +190,12 @@ describe('drawDocumentFooters', () => {
     expect(footerRightText('  ', 2, 2)).toBe('Page 2/2');
   });
 
+  it('suit la langue de la requête, chinois et wolof compris', () => {
+    for (const language of ['es', 'zh', 'wo'] as const) {
+      runWithLanguage(language, () => expect(pdfLanguage()).toBe(language));
+    }
+  });
+
   it('utilise les libellés arabes dans les pieds des PDF non archivés', () => {
     runWithLanguage('ar', () => {
       expect(pdfLanguage()).toBe('ar');

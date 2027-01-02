@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { logger } from '../../utils/logger';
+import { measureSms } from './segments';
 import type { SmsTransport } from './types';
 
 /**
@@ -21,7 +22,7 @@ export function createLogSmsTransport(): SmsTransport {
     async send({ to, text }) {
       buffer.push({ to, text });
       if (buffer.length > BUFFER_MAX) buffer.shift();
-      logger.info('SMS (log) : message non envoyé', { provider: 'log', length: text.length });
+      logger.info('SMS (log) : message non envoyé', { provider: 'log', length: text.length, ...measureSms(text) });
       return { ok: true, providerMessageId: `log-${randomUUID()}` };
     }
   };

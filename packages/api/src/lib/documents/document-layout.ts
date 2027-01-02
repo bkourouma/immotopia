@@ -3,6 +3,7 @@ import { currentLanguage, t } from '../../i18n';
 import { PAGE_MARGIN, fontsOf, truncate } from './document-branding';
 import { pdfLanguage, sanitizeForPdf } from './pdf-text';
 import { arabicFaces, drawArabicText, type ArabicFaces } from './pdf-arabic';
+import { wrapUnits } from './pdf-line-break';
 
 export { pdfLanguage };
 
@@ -16,7 +17,8 @@ export { pdfLanguage };
  *   appliqué à toutes les pages, une fois le contenu terminé.
  *
  * La branche arabe utilise les polices Unicode liées et place les blocs
- * et pieds de page de droite à gauche ; les branches fr/en gardent Helvetica.
+ * et pieds de page de droite à gauche ; les autres langues suivent le même code,
+ * avec les polices de `fontsOf` (Helvetica, ou police Unicode en zh et wo).
  */
 
 const GREY = rgb(0.35, 0.35, 0.35);
@@ -40,7 +42,7 @@ const PARTY_MAX_LINES = 3;
 
 /**
  * Coupe un texte en lignes qui tiennent dans `maxWidth` (retour à la ligne aux
- * espaces). Au-delà de `maxLines`, la dernière ligne est abrégée par « ... » ;
+ * espaces, et entre deux caractères chinois). Au-delà de `maxLines`, la dernière ligne est abrégée par « ... » ;
  * un mot plus large que la zone est coupé.
  */
 export function wrapToWidth(
@@ -50,23 +52,8 @@ export function wrapToWidth(
   maxWidth: number,
   maxLines = PARTY_MAX_LINES
 ): string[] {
-  const words = sanitizeForPdf(text).split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let current = '';
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (!current || font.widthOfTextAtSize(candidate, size) <= maxWidth) {
-      current = candidate;
-      continue;
-    }
-    lines.push(current);
-    current = word;
-  }
-  if (current) lines.push(current);
-  if (lines.length <= maxLines) return lines.map(line => truncate(line, font, size, maxWidth));
-  const kept = lines.slice(0, maxLines);
-  kept[maxLines - 1] = truncate(lines.slice(maxLines - 1).join(' '), font, size, maxWidth);
-  return kept.map(line => truncate(line, font, size, maxWidth));
+  const fits = (line: string): boolean => font.widthOfTextAtSize(line, size) <= maxWidth;
+  return wrapUnits(sanitizeForPdf(text), fits, maxLines).map(line => truncate(line, font, size, maxWidth));
 }
 
 /**

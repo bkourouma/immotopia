@@ -8,6 +8,8 @@
  */
 
 import { PDFDocument } from 'pdf-lib';
+import { runWithLanguage } from '../../src/i18n';
+import { readPdfText } from '../helpers/pdf-text-extract';
 
 jest.mock('../../src/services/permission-service', () => ({ getUserPermissions: jest.fn() }));
 jest.mock('../../src/services/audit-service', () => ({ logAuditEvent: jest.fn(), recordAuditEvent: jest.fn() }));
@@ -460,6 +462,19 @@ describe('Rendu pdf-lib', () => {
     expect(loaded.getPageCount()).toBeGreaterThan(1);
     expect(loaded.getTitle()).toBe("Procès-verbal d'inventaire PVI-2026-00007");
   });
+});
+
+describe('Espaces typographiques dans le texte découpé', () => {
+  it.each(['fr', 'en'] as const)(
+    '%s : espace fine et insécable sortent en espaces, jamais en « ? »',
+    async language => {
+      const model = buildCountReportPdfModel(countInput());
+      model.notices = ['Seuil\u2009: 10\u202F000\u00A0FCFA\u2003net'];
+      const buffer = await runWithLanguage(language, () => renderStockPdf(model, BRANDING));
+      const { text } = await readPdfText(buffer);
+      expect(text).toContain('Seuil : 10 000 FCFA net');
+    }
+  );
 });
 
 // ---------------------------------------------------------------------------

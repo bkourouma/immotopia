@@ -9,7 +9,7 @@ import { maskContact } from '../lib/signature/dto';
 import { appendSignatureEvent, appendSignatureEventStandalone } from '../lib/signature/events';
 import { hashIp, sha256Hex, truncateIp, truncateUserAgent } from '../lib/signature/evidence';
 import { readSignatureFile, removeSignatureFile, signatureFileKey, writeSignatureFile } from '../lib/signature/files';
-import { consentText } from '../lib/signature/messages';
+import { consentLanguageOf, consentText } from '../lib/signature/messages';
 import {
   agencyNameOf,
   deliverOtp,
@@ -193,7 +193,7 @@ export async function getPublicSignature(token: string) {
         // Demande externe : la signature se fait chez le prestataire, jamais ici.
         canSign: canSign && !external
       },
-      consentText: consentText(currentLanguage())
+      consentText: consentText(languageOf(currentLanguage()))
     };
   });
 }
@@ -704,7 +704,7 @@ export async function signPublic(token: string, input: SignInput, meta: PublicMe
     }
     await assertSourceIntact(signer);
 
-    const language = currentLanguage();
+    const language = languageOf(currentLanguage());
     const outcome = await recordSignature({
       signer,
       code,
@@ -712,7 +712,7 @@ export async function signPublic(token: string, input: SignInput, meta: PublicMe
       parsed,
       meta,
       consentHash: sha256Hex(consentText(language)),
-      consentLanguage: language
+      consentLanguage: consentLanguageOf(language)
     });
     if (outcome.kind === 'GONE') throw invalidSecureLinkError();
     if (outcome.kind === 'WRONG') {

@@ -676,7 +676,7 @@ const entries: HelpEntry[] = [
       columns: [
         {
           key: 'profil',
-          label: 'Profile',
+          label: 'Access profile',
           description: 'Name and description of the profile. Profiles created by the agency carry the "Custom" tag.'
         },
         {

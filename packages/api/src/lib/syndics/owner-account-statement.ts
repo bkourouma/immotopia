@@ -1,8 +1,25 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import { sanitizeForPdf } from '../documents/pdf-text';
-import { drawDocumentHeader, drawSignatureBlock, type DocumentBranding } from '../documents/document-branding';
-import { currentLanguage } from '../../i18n';
+import { embedPdfFont } from '../documents/pdf-unicode';
+import {
+  drawDocumentHeader,
+  drawSignatureBlock,
+  truncate,
+  type DocumentBranding
+} from '../documents/document-branding';
+import { currentLanguage, t, type Language } from '../../i18n';
 import { renderArabicOwnerAccountStatementPdf } from './owner-account-statement-ar';
+
+/**
+ * Langues dont les dates, les nombres et les textes fixes suivent la locale.
+ * `fr`, `en` et `ar` gardent leur rendu historique.
+ */
+const LOCALES: Partial<Record<Language, string>> = { es: 'es-ES', zh: 'zh-CN', wo: 'fr-SN' };
+const DOCUMENT_LANGUAGES: Partial<Record<Language, string>> = { es: 'es-ES', zh: 'zh-CN', wo: 'wo-SN' };
+const DATE_PARTS = { day: '2-digit', month: '2-digit', year: 'numeric' } as const;
+
+/** Langue des textes fixes restés en français en `fr` et `en`. */
+const bodyLanguage = (): Language => (LOCALES[currentLanguage()] ? currentLanguage() : 'fr');
 
 export type StatementTransaction = {
   transactionDate: Date;
@@ -24,7 +41,8 @@ export type StatementPayload = {
 };
 
 function money(value: number, currency: string) {
-  return `${value.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
+  const locale = LOCALES[currentLanguage()] ?? 'fr-FR';
+  return `${value.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 }
 
 /**
@@ -50,7 +68,7 @@ export function describeBalanceForPdf(value: number): { amount: number; label: s
 /** Libellé français d'un type de mouvement (le code brut « CHARGE_CALL » n'a pas sa place sur un relevé). */
 // @i18n-keys
 const MOVEMENT_TYPE_LABELS: Record<string, string> = {
-  CHARGE_CALL: 'Appel',
+  CHARGE_CALL: 'Appel de charges',
   PAYMENT: 'Paiement',
   PENALTY: 'Pénalité',
   WAIVER: 'Remise',
@@ -77,10 +95,14 @@ export async function buildOwnerAccountStatementPdf(
 ): Promise<Buffer> {
   if (currentLanguage() === 'ar') return renderArabicOwnerAccountStatementPdf(payload, branding);
   const pdfDoc = await PDFDocument.create();
+  const documentLanguage = DOCUMENT_LANGUAGES[currentLanguage()];
+  if (documentLanguage) pdfDoc.setLanguage(documentLanguage);
   const page = pdfDoc.addPage([595, 842]);
   const { height } = page.getSize();
-  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-  const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const font = await embedPdfFont(pdfDoc, StandardFonts.Helvetica);
+  const bold = await embedPdfFont(pdfDoc, StandardFonts.HelveticaBold);
+  const language = bodyLanguage();
+  const locale = LOCALES[currentLanguage()];
 
   const draw = (text: string, options: Parameters<typeof page.drawText>[1]) =>
     page.drawText(sanitizeForPdf(text), options);
@@ -90,29 +112,39 @@ export async function buildOwnerAccountStatementPdf(
 
   if (branding) {
     // L'en-tête porte déjà le nom de la copropriété et ses références.
-    y = await drawDocumentHeader(pdfDoc, page, branding, { title: 'Relevé de compte du lot' });
+    y = await drawDocumentHeader(pdfDoc, page, branding, {
+      title: t('Relevé de compte du lot', undefined, language)
+    });
   } else {
-    draw('Relevé de compte du lot', { x: left, y, size: 18, font: bold, color: rgb(0.1, 0.1, 0.1) });
+    draw(t('Relevé de compte du lot', undefined, language), {
+      x: left,
+      y,
+      size: 18,
+      font: bold,
+      color: rgb(0.1, 0.1, 0.1)
+    });
     y -= 28;
-    draw(`Copropriété : ${payload.syndicateName}`, { x: left, y, size: 10, font });
+    draw(`${t('Copropriété', undefined, language)} : ${payload.syndicateName}`, { x: left, y, size: 10, font });
     y -= 16;
   }
-  draw(`Lot : ${payload.lotNumber}`, { x: left, y, size: 10, font });
+  draw(`${t('Lot', undefined, language)} : ${payload.lotNumber}`, { x: left, y, size: 10, font });
   y -= 16;
-  draw(`Propriétaire : ${payload.ownerName}`, { x: left, y, size: 10, font });
+  draw(`${t('Propriétaire', undefined, language)} : ${payload.ownerName}`, { x: left, y, size: 10, font });
   y -= 24;
 
   const opening = describeBalanceForPdf(payload.openingBalance);
   const closing = describeBalanceForPdf(payload.closingBalance);
 
-  draw(`Solde initial : ${money(opening.amount, payload.currency)} (${opening.label})`, {
+  const openingLine = `${money(opening.amount, payload.currency)} (${t(opening.label, undefined, language)})`;
+  draw(`${t('Solde initial', undefined, language)} : ${openingLine}`, {
     x: left,
     y,
     size: 10,
     font: bold
   });
   y -= 16;
-  draw(`Solde final : ${money(closing.amount, payload.currency)} (${closing.label})`, {
+  const closingLine = `${money(closing.amount, payload.currency)} (${t(closing.label, undefined, language)})`;
+  draw(`${t('Solde final', undefined, language)} : ${closingLine}`, {
     x: left,
     y,
     size: 10,
@@ -124,18 +156,18 @@ export async function buildOwnerAccountStatementPdf(
     let line = top;
     const put = (text: string, options: Parameters<typeof page.drawText>[1]) =>
       target.drawText(sanitizeForPdf(text), options);
-    put('Date', { x: left, y: line, size: 9, font: bold });
-    put('Type', { x: left + 70, y: line, size: 9, font: bold });
-    put('Libellé', { x: left + 140, y: line, size: 9, font: bold });
-    put('Débit', { x: left + 330, y: line, size: 9, font: bold });
-    put('Crédit', { x: left + 410, y: line, size: 9, font: bold });
-    put('Solde', { x: left + 490, y: line, size: 9, font: bold });
+    put(t('Date', undefined, language), { x: left, y: line, size: 9, font: bold });
+    put(t('Type', undefined, language), { x: left + 70, y: line, size: 9, font: bold });
+    put(t('Libellé', undefined, language), { x: left + 140, y: line, size: 9, font: bold });
+    put(t('Débit', undefined, language), { x: left + 330, y: line, size: 9, font: bold });
+    put(t('Crédit', undefined, language), { x: left + 410, y: line, size: 9, font: bold });
+    put(t('Solde', undefined, language), { x: left + 490, y: line, size: 9, font: bold });
     line -= 11;
     if (withLegend) {
       // Legende plutot qu'une mention repetee sur chaque ligne (la colonne est
       // trop etroite pour "12 345 FCFA (Debiteur)" a 8pt) : le signe du solde
       // courant de chaque mouvement se lit ainsi sans connaitre la convention.
-      put('(positif = le copropriétaire doit, négatif = il a une avance)', {
+      put(t('(positif = le copropriétaire doit, négatif = il a une avance)', undefined, language), {
         x: left + 140,
         y: line,
         size: 7,
@@ -162,9 +194,12 @@ export async function buildOwnerAccountStatementPdf(
     }
     const put = (text: string, options: Parameters<typeof page.drawText>[1]) =>
       currentPage.drawText(sanitizeForPdf(text), options);
-    put(new Date(tx.transactionDate).toLocaleDateString('fr-FR'), { x: left, y, size: 8, font });
-    put(movementTypeLabel(tx.type), { x: left + 70, y, size: 8, font });
-    put(tx.label.slice(0, 38), { x: left + 140, y, size: 8, font });
+    const date = new Date(tx.transactionDate).toLocaleDateString(locale ?? 'fr-FR', locale ? DATE_PARTS : undefined);
+    put(date, { x: left, y, size: 8, font });
+    put(t(movementTypeLabel(tx.type), undefined, language), { x: left + 70, y, size: 8, font });
+    // 38 sinogrammes débordent sur la colonne Débit : coupe à la largeur hors `fr` et `en`.
+    const label = tx.label.slice(0, 38);
+    put(locale ? truncate(label, font, 8, 184) : label, { x: left + 140, y, size: 8, font });
     put(tx.debit ? money(Number(tx.debit), payload.currency) : '-', { x: left + 330, y, size: 8, font });
     put(tx.credit ? money(Number(tx.credit), payload.currency) : '-', { x: left + 410, y, size: 8, font });
     put(money(Number(tx.balanceAfter), payload.currency), { x: left + 490, y, size: 8, font });
@@ -172,7 +207,11 @@ export async function buildOwnerAccountStatementPdf(
   }
 
   if (branding) {
-    await drawSignatureBlock(pdfDoc, currentPage, branding, { x: 360, y: 125, label: 'Pour le syndic' });
+    await drawSignatureBlock(pdfDoc, currentPage, branding, {
+      x: 360,
+      y: 125,
+      label: t('Pour le syndic', undefined, language)
+    });
   }
 
   const bytes = await pdfDoc.save();

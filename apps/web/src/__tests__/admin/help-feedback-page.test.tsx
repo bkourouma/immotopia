@@ -91,6 +91,26 @@ describe('<HelpFeedbackPage>', () => {
     expect(screen.getAllByText(/Agence : Agence Alpha/).length).toBeGreaterThan(0);
   });
 
+  it('nomme aussi les langues es, zh et wo', async () => {
+    const data = summary(null);
+    data.items[0].questions = ['es', 'zh', 'wo'].map(locale => ({
+      text: `Question ${locale}`,
+      createdAt: '2026-11-10T10:00:00.000Z',
+      locale,
+      tenantName: null
+    }));
+    platform.mockResolvedValue(data);
+    const user = userEvent.setup();
+    renderPlatform();
+
+    await user.click(await screen.findByText('finance.cash'));
+
+    await screen.findByText('Question wo');
+    for (const name of ['Español', '简体中文', 'Wolof']) {
+      expect(screen.getByText(new RegExp(name))).toBeInTheDocument();
+    }
+  });
+
   it("affiche l'état vide", async () => {
     platform.mockResolvedValue({ items: [] });
     renderPlatform();

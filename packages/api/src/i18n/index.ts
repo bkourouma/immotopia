@@ -1,9 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import en from './locales/en.json';
 import ar from './locales/ar.json';
-import es from './locales/es-assistant.json';
+import es from './locales/es.json';
+import esAssistant from './locales/es-assistant.json';
 import hi from './locales/hi-assistant.json';
-import zh from './locales/zh-assistant.json';
+import wo from './locales/wo.json';
+import zh from './locales/zh.json';
+import zhAssistant from './locales/zh-assistant.json';
 
 /**
  * i18n du serveur — messages d'erreur, e-mails et documents generes.
@@ -13,15 +16,37 @@ import zh from './locales/zh-assistant.json';
  * sans traduction sort donc en francais, jamais vide et jamais en `error.key`.
  */
 
-export const LANGUAGES = ['fr', 'en', 'ar'] as const;
+export const LANGUAGES = ['fr', 'en', 'ar', 'es', 'zh', 'wo'] as const;
 export type Language = (typeof LANGUAGES)[number];
-export const ASSISTANT_LANGUAGES = [...LANGUAGES, 'es', 'zh', 'hi'] as const;
+export const ASSISTANT_LANGUAGES = [...LANGUAGES, 'hi'] as const;
 export type AssistantLanguage = (typeof ASSISTANT_LANGUAGES)[number];
 
 export const DEFAULT_LANGUAGE: Language = 'fr';
 
+/**
+ * Catalogue principal complete par un catalogue de repli : une cle absente ou
+ * vide dans le principal prend la valeur du repli (sinon le francais).
+ */
+export function mergeCatalogs(
+  primary: Record<string, string>,
+  fallback: Record<string, string>
+): Record<string, string> {
+  const merged = { ...fallback };
+  for (const [key, value] of Object.entries(primary)) {
+    if (value) merged[key] = value;
+  }
+  return merged;
+}
+
 /** Le francais n'a pas de catalogue : sa cle est deja son texte. */
-const CATALOGS: Record<Exclude<AssistantLanguage, 'fr'>, Record<string, string>> = { en, ar, es, zh, hi };
+const CATALOGS: Record<Exclude<AssistantLanguage, 'fr'>, Record<string, string>> = {
+  en,
+  ar,
+  es: mergeCatalogs(es, esAssistant),
+  zh: mergeCatalogs(zh, zhAssistant),
+  wo,
+  hi
+};
 
 export function isLanguage(value: unknown): value is Language {
   return typeof value === 'string' && (LANGUAGES as readonly string[]).includes(value);

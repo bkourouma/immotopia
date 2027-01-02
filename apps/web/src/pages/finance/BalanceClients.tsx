@@ -111,11 +111,11 @@ export const BalanceClients: React.FC = () => {
   const handleExport = () => {
     exportToCSV(
       lignes.map(l => ({
-        Locataire: l.label,
-        Biens: l.propertyLabels.join(' · '),
-        Facturé: l.totalBilled,
-        Réglé: l.totalSettled,
-        Solde: l.balance
+        [t('Locataire')]: l.label,
+        [t('Biens')]: l.propertyLabels.join(' · '),
+        [t('Facturé')]: l.totalBilled,
+        [t('Réglé')]: l.totalSettled,
+        [t('Solde')]: l.balance
       })),
       'balance-clients'
     );
@@ -177,7 +177,13 @@ export const BalanceClients: React.FC = () => {
       <PageHeader
         helpId="finance.balance-clients.page"
         title={t('Balance clients')}
-        subtitle={lignes.length > 0 ? `${lignes.length} locataire${lignes.length > 1 ? 's' : ''}` : undefined}
+        subtitle={
+          lignes.length > 0
+            ? lignes.length > 1
+              ? t('{{count}} locataires', { count: lignes.length })
+              : t('{{count}} locataire', { count: lignes.length })
+            : undefined
+        }
         primaryAction={{ label: t('Exporter'), icon: <DownloadOutlined />, onClick: handleExport }}
       />
 

@@ -26,7 +26,7 @@ export function statusLabel(status: NotificationStatusKey): string {
     case 'SENT':
       return t('Envoyée');
     case 'DELIVERED':
-      return t('Remise');
+      return t('Délivrée');
     case 'FAILED':
       return t('Échec');
     case 'SKIPPED':

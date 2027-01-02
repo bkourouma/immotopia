@@ -480,7 +480,7 @@ describe('<ProjectionsPage>', () => {
 
   it.each([
     ['operations.0.year', 'Année hors de la période projetée', /Année :/],
-    ['operations.0.assetId', 'Un compte de trésorerie ne se vend pas', /Actif :/]
+    ['operations.0.assetId', 'Un compte de trésorerie ne se vend pas', /Actif patrimonial :/]
   ])('affiche une erreur 422 sur %s, avec le message du serveur', async (field, message, label) => {
     const user = userEvent.setup();
     failProjections(body => (body.operations?.length ? httpError(422, { errors: [{ field, message }] }) : null));

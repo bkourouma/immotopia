@@ -83,7 +83,7 @@ const CAPACITY_LABEL: Record<CapacityKeyCode, string> = localizedRecord(() => ({
   COPROPRIETES: t('Copropriétés'),
   CHANTIERS: t('Chantiers'),
   BIENS_DETENUS: t('Biens détenus'),
-  ACTIFS: t('Actifs'),
+  ACTIFS: t('Nombre d’actifs'),
   PHOTOS_INVENTAIRE: t('Photos d’inventaire analysées (par mois)'),
   SIGNATURES_MENSUELLES: t('Signatures électroniques (par mois)')
 }));
@@ -308,7 +308,7 @@ const OverrideModal: React.FC<OverrideModalProps> = ({ open, onClose, onSubmit }
               { value: 'COPROPRIETES', label: t('Copropriétés') },
               { value: 'CHANTIERS', label: t('Chantiers') },
               { value: 'BIENS_DETENUS', label: t('Biens détenus') },
-              { value: 'ACTIFS', label: t('Actifs') },
+              { value: 'ACTIFS', label: t('Nombre d’actifs') },
               { value: 'PHOTOS_INVENTAIRE', label: t('Photos d’inventaire analysées (par mois)') },
               { value: 'SIGNATURES_MENSUELLES', label: t('Signatures électroniques (par mois)') }
             ]}

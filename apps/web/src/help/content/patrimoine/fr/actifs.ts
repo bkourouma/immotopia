@@ -240,7 +240,7 @@ const entries: HelpEntry[] = [
     howToRead: {
       columns: [
         { key: 'assetClass', label: 'Classe', description: "La classe d'actifs, avec sa couleur dans la barre." },
-        { key: 'count', label: 'Actifs', description: "Nombre d'actifs comptés dans cette classe." },
+        { key: 'count', label: 'Nombre d’actifs', description: "Nombre d'actifs comptés dans cette classe." },
         { key: 'value', label: 'Valeur', description: 'Somme des valeurs actuelles des actifs de la classe, en FCFA.' },
         { key: 'share', label: 'Part', description: 'Valeur de la classe divisée par le total des actifs.' }
       ]

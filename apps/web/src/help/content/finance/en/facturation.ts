@@ -117,7 +117,7 @@ const entries: HelpEntry[] = [
       },
       {
         title: 'Confirm',
-        detail: 'The confirmation window recalls what is about to happen. Click “Run” (or “Re-run”).'
+        detail: 'The confirmation window recalls what is about to happen. Click “Run” (or “Re-run the campaign”).'
       }
     ],
     consequences: [
@@ -1726,7 +1726,7 @@ const entries: HelpEntry[] = [
           label: 'Share',
           description: 'The percentage of fees before tax due to them, or a dash (—) if no share is set.'
         },
-        { key: 'feeCount', label: 'Collections', description: 'The number of collections that generated fees.' },
+        { key: 'feeCount', label: 'Number of receipts', description: 'The number of collections that generated fees.' },
         { key: 'feesAmount', label: 'Fees excl. VAT', description: 'The total fees before tax on their leases.' },
         { key: 'shareAmount', label: 'Commission due', description: 'The total of their share of these fees.' }
       ],

@@ -153,7 +153,7 @@ const getPaymentMethodLabel = (method: string) => {
 
 const getInstallmentStatusTag = (status: string) => {
   const statusMap: Record<string, { label: string; color: string }> = {
-    DUE: { label: t('Échéance'), color: 'warning' },
+    DUE: { label: t('À payer'), color: 'warning' },
     OVERDUE: { label: t('En retard'), color: 'error' },
     PAID: { label: t('Payé'), color: 'success' },
     PARTIAL: { label: t('Partiel'), color: 'processing' },

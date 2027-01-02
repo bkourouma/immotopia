@@ -394,7 +394,7 @@ export const PaymentDetailPage: React.FC = () => {
                           {allocation.installment ? (
                             <>
                               <Text strong>
-                                {t('Échéance')}{' '}
+                                {t('Échéance de loyer')}{' '}
                                 {libellePeriodeEcheance(
                                   allocation.installment.period_month,
                                   allocation.installment.period_year

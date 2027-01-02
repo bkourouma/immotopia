@@ -495,7 +495,7 @@ const entries: HelpEntry[] = [
       },
       {
         title: 'Choisir la photo principale',
-        detail: "Dans la galerie, cliquez sur l'étoile d'une photo : elle reçoit le badge « Principal »."
+        detail: "Dans la galerie, cliquez sur l'étoile d'une photo : elle reçoit le badge « Photo principale »."
       },
       {
         title: 'Réordonner',
@@ -509,7 +509,7 @@ const entries: HelpEntry[] = [
     howToRead: {
       notes: [
         'Photos : JPEG, PNG ou WebP. Vidéos : MP4, WebM ou QuickTime. 50 Mo maximum, comme indiqué sous la zone de dépôt.',
-        'Seule une photo peut être « Principal » ; une vidéo ne le peut pas.'
+        'Seule une photo peut être « Photo principale » ; une vidéo ne le peut pas.'
       ]
     },
     consequences: [
@@ -816,7 +816,7 @@ const entries: HelpEntry[] = [
       },
       {
         title: 'Définir la photo principale',
-        detail: "Survolez une photo et cliquez sur l'étoile : elle reçoit le badge « Principal »."
+        detail: "Survolez une photo et cliquez sur l'étoile : elle reçoit le badge « Photo principale »."
       },
       {
         title: 'Réordonner',
@@ -830,7 +830,7 @@ const entries: HelpEntry[] = [
     howToRead: {
       notes: [
         'Photos : JPEG, PNG ou WebP. Vidéos : MP4, WebM ou QuickTime. 50 Mo maximum, comme indiqué sous la zone de dépôt.',
-        'Seule une photo peut être « Principal ». Elle sert de couverture sur la carte du bien.'
+        'Seule une photo peut être « Photo principale ». Elle sert de couverture sur la carte du bien.'
       ]
     },
     consequences: [
@@ -848,7 +848,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Une vidéo peut-elle être la photo principale ?',
-        a: 'Non, seule une photo peut être « Principal ».'
+        a: 'Non, seule une photo peut être « Photo principale ».'
       }
     ],
     permissions: {

@@ -96,7 +96,7 @@ describe('ClaimDocuments', () => {
     expect(String(feedbackError.mock.calls[0][0])).toContain('téléversé dans les documents du bien');
     expect(String(feedbackError.mock.calls[0][0])).toContain('pas pu être rattaché');
   });
-  it('sinistre clos : ni « Ajouter une pièce » ni « Retirer », et un message l’explique', () => {
+  it('sinistre clos : ni « Ajouter un document » ni « Retirer », et un message l’explique', () => {
     render(
       <AntApp>
         <ClaimDocuments
@@ -107,7 +107,7 @@ describe('ClaimDocuments', () => {
         />
       </AntApp>
     );
-    expect(screen.queryByRole('button', { name: /Ajouter une pièce/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Ajouter un document/ })).not.toBeInTheDocument();
     expect(screen.queryByTestId('claim-file-input')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Retirer/ })).not.toBeInTheDocument();
     expect(screen.getByText('Sinistre clos : les pièces ne sont plus modifiables.')).toBeInTheDocument();
@@ -125,6 +125,6 @@ describe('ClaimDocuments', () => {
         />
       </AntApp>
     );
-    expect(screen.getByRole('button', { name: /Ajouter une pièce/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Ajouter un document/ })).toBeInTheDocument();
   });
 });

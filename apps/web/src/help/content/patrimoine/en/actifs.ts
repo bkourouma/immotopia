@@ -234,7 +234,7 @@ const entries: HelpEntry[] = [
     howToRead: {
       columns: [
         { key: 'assetClass', label: 'Class', description: 'The asset class, with its colour in the bar.' },
-        { key: 'count', label: 'Assets', description: 'Number of counted assets in this class.' },
+        { key: 'count', label: 'Number of assets', description: 'Number of counted assets in this class.' },
         {
           key: 'value',
           label: 'Value',

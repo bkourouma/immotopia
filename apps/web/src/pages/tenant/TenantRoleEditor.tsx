@@ -81,7 +81,7 @@ export const TenantRoleEditor: React.FC = () => {
     enabled: allowed && !roleId && formUseful
   });
 
-  const title = roleId ? (role ? roleDisplayName(role) : t('Profil')) : t('Nouveau profil');
+  const title = roleId ? (role ? roleDisplayName(role) : t("Profil d'accès")) : t('Nouveau profil');
   const header = (
     <>
       <div style={{ marginBlockEnd: 8 }}>

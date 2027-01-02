@@ -142,7 +142,7 @@ const entries: HelpEntry[] = [
       },
       {
         title: 'Joindre des pièces',
-        detail: "Ajoutez photos, devis, rapport d'expertise, courriers ou factures dans la zone « Pièces »."
+        detail: "Ajoutez photos, devis, rapport d'expertise, courriers ou factures dans la zone « Documents »."
       }
     ],
     consequences: [
@@ -162,7 +162,7 @@ const entries: HelpEntry[] = [
     permissions: { note: 'Voir demande « Voir les biens », agir demande « Modifier les biens ».' },
     related: [
       { label: 'Changer le statut', helpId: 'patrimoine.sinistres.transitions' },
-      { label: 'Pièces du sinistre', helpId: 'patrimoine.sinistres.documents' }
+      { label: 'Documents du sinistre', helpId: 'patrimoine.sinistres.documents' }
     ],
     keywords: ['sinistre', 'historique', 'reste à charge', 'franchise', 'indemnisation']
   },
@@ -263,7 +263,7 @@ const entries: HelpEntry[] = [
   {
     id: 'patrimoine.sinistres.documents',
     kind: 'section',
-    title: "Pièces d'un sinistre",
+    title: "Documents d'un sinistre",
     summary:
       'Cette zone regroupe les photos, devis, rapports et courriers du dossier, classés par nature. Chaque pièce se télécharge ou se retire.',
     howToRead: {
@@ -274,7 +274,7 @@ const entries: HelpEntry[] = [
     },
     steps: [
       { title: 'Choisir la nature', detail: 'Dans la liste « Nature de la pièce ».' },
-      { title: 'Ajouter', detail: 'Cliquez sur « Ajouter une pièce » et choisissez le fichier.' },
+      { title: 'Ajouter', detail: 'Cliquez sur « Ajouter un document » et choisissez le fichier.' },
       {
         title: 'Télécharger ou retirer',
         detail: '« Télécharger » récupère le fichier ; « Retirer » détache la pièce du sinistre après confirmation.'

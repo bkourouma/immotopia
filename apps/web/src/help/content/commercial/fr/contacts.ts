@@ -311,7 +311,10 @@ const entries: HelpEntry[] = [
     summary: 'Les informations indispensables : type de contact, prénom, nom, e-mails et téléphones.',
     steps: [
       { title: 'Type de contact', detail: "Personne ou Entreprise. Ce choix change les champs de l'onglet Identité." },
-      { title: 'Prénom et Nom', detail: 'Obligatoires, même pour une entreprise (indiquez le représentant).' },
+      {
+        title: 'Prénom et Nom de famille',
+        detail: 'Obligatoires, même pour une entreprise (indiquez le représentant).'
+      },
       {
         title: 'Email personnel',
         detail: "Obligatoire et unique dans l'agence. L'« Email professionnel » est facultatif."

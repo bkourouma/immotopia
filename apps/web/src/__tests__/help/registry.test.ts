@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
+import i18next from '../../i18n';
 import type { HelpEntry } from '../../help/types';
 
 const e = (id: string, title: string, extra: Partial<HelpEntry> = {}): HelpEntry => ({
@@ -187,5 +188,36 @@ describe('useHelpEntry', () => {
     await waitFor(() => expect(result.current.status).toBe('missing'));
     const idle = renderHook(() => useHelpEntry(null));
     expect(idle.result.current.status).toBe('idle');
+  });
+});
+
+describe("langues sans contenu d'aide (es, zh, wo)", () => {
+  const french = [e('locatif.baux.liste', 'Liste des baux')];
+
+  it.each(['es', 'zh', 'wo'] as const)('%s : repli sur le francais, sans autre chargement', async lang => {
+    data.entries['locatif:fr'] = french;
+    const resolved = await getHelpEntry('locatif.baux.liste', lang);
+    expect(resolved).toMatchObject({ language: 'fr', fallback: true });
+    expect(data.calls).toEqual(['locatif:fr']);
+    expect(peekHelpEntry('locatif.baux.liste', lang)).toMatchObject({ fallback: true });
+    expect(peekHelpEntry('locatif.inconnue.x', lang)).toBeNull();
+
+    const results = await searchHelp('baux', lang);
+    expect(results).toHaveLength(1);
+    expect(results[0].fallback).toBe(true);
+    expect((await getAllHelpEntries(lang)).map(r => r.fallback)).toEqual([true]);
+  });
+
+  it('useHelpEntry en wolof aboutit au francais, sans rester en chargement', async () => {
+    data.entries['locatif:fr'] = french;
+    await i18next.changeLanguage('wo');
+    try {
+      const { result } = renderHook(() => useHelpEntry('locatif.baux.liste'));
+      await waitFor(() => expect(result.current.status).toBe('ready'));
+      expect(result.current.fallback).toBe(true);
+      expect(data.calls).toEqual(['locatif:fr']);
+    } finally {
+      await i18next.changeLanguage('fr');
+    }
   });
 });

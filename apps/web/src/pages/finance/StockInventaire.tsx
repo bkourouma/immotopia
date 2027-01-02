@@ -1254,7 +1254,7 @@ const DetailBrouillon: React.FC<DetailProps> = ({ tenantId, contexte, comptage, 
       <div style={grille}>
         <StatCard label={t('Articles comptés')} value={String(comptage.linesCount)} />
         <StatCard
-          label={t('Compteurs')}
+          label={t('Personnes ayant compté')}
           value={String(comptage.counters.length)}
           hint={comptage.counters.map(compteur => compteur.label).join(', ') || undefined}
         />

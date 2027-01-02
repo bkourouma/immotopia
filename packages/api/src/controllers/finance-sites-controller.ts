@@ -4,7 +4,7 @@ import { drawDocumentHeader, fontsOf, resolveDocumentBranding, truncate } from '
 import { drawDocumentFooters } from '../lib/documents/document-layout';
 import { pdfLanguage, sanitizeForPdf } from '../lib/documents/pdf-text';
 import { arabicFaces, drawArabicFooters, drawArabicText } from '../lib/documents/pdf-arabic';
-import { currentLanguage, t } from '../i18n';
+import { currentLanguage, t, type Language } from '../i18n';
 import { asyncHandler, BadRequestError, NotFoundError } from '../middleware/error-middleware';
 import { prisma } from '../utils/database';
 import { toAmountOrZero } from '../lib/finance/types';
@@ -59,6 +59,17 @@ import {
  *
  * Contrat : `specs/017-finance-fournisseurs-chantiers/contracts/openapi.yaml`.
  */
+
+/**
+ * Langues dont les dates, les nombres et les textes fixes suivent la locale.
+ * `fr`, `en` et `ar` gardent leur rendu historique.
+ */
+const LOCALES: Partial<Record<Language, string>> = { es: 'es-ES', zh: 'zh-CN', wo: 'fr-SN' };
+const DOCUMENT_LANGUAGES: Partial<Record<Language, string>> = { es: 'es-ES', zh: 'zh-CN', wo: 'wo-SN' };
+const DATE_PARTS = { day: '2-digit', month: '2-digit', year: 'numeric' } as const;
+
+/** Langue des textes fixes restés en français en `fr` et `en`. */
+const bodyLanguage = (): Language => (LOCALES[currentLanguage()] ? currentLanguage() : 'fr');
 
 function requireTenantId(req: Request): string {
   const tenantId = req.params.tenantId || req.tenantContext?.tenantId;
@@ -397,13 +408,20 @@ export const validateCashVoucherHandler = asyncHandler(async (req: Request, res:
  * l'impression de tout montant à quatre chiffres ou plus.
  */
 function money(value: number, currency: string): string {
+  const locale = LOCALES[currentLanguage()];
+  if (locale) {
+    const digits = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+    return `${sanitizeForPdf(new Intl.NumberFormat(locale, digits).format(value))} ${currency}`;
+  }
   const [integerPart, decimalPart] = value.toFixed(2).split('.');
   const grouped = integerPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   return `${grouped},${decimalPart} ${currency}`;
 }
 
 function formatDate(date?: Date | null): string {
-  return date ? new Date(date).toLocaleDateString('fr-FR') : '-';
+  if (!date) return '-';
+  const locale = LOCALES[currentLanguage()];
+  return new Date(date).toLocaleDateString(locale ?? 'fr-FR', locale ? DATE_PARTS : undefined);
 }
 
 /**
@@ -448,6 +466,9 @@ const AR_CASH_VOUCHER_LABELS = {
 export async function buildCashVoucherPdf(payload: CashVoucherPdfPayload): Promise<Buffer> {
   if (currentLanguage() === 'ar') return buildArabicCashVoucherPdf(payload);
   const pdfDoc = await PDFDocument.create();
+  const documentLanguage = DOCUMENT_LANGUAGES[currentLanguage()];
+  if (documentLanguage) pdfDoc.setLanguage(documentLanguage);
+  const language = bodyLanguage();
   const page = pdfDoc.addPage([595, 842]);
   const { regular: font, bold } = await fontsOf(pdfDoc);
   const left = 40;
@@ -457,7 +478,9 @@ export async function buildCashVoucherPdf(payload: CashVoucherPdfPayload): Promi
   // Un brouillon n'a pas de numéro, et le bon imprimé le dit en toutes lettres.
   // Un tiret ou une chaîne vide se liraient comme un numéro sur une pièce
   // papier qu'on remet à quelqu'un, ce qui est exactement ce qu'il faut éviter.
-  const numeroImprime = payload.number ? `Pièce n° ${payload.number}` : 'Pièce n° : attribué à la validation';
+  const numeroImprime = payload.number
+    ? t('Pièce n° {{number}}', { number: payload.number }, language)
+    : t('Pièce n° : attribué à la validation', undefined, language);
   let y = await drawDocumentHeader(pdfDoc, page, branding, {
     title: t('Bon de caisse', undefined, pdfLanguage()),
     subtitle: numeroImprime
@@ -469,15 +492,18 @@ export async function buildCashVoucherPdf(payload: CashVoucherPdfPayload): Promi
     y -= 18;
   };
 
-  line('Chantier :', payload.siteName);
-  line('Poste de dépense :', payload.costCategoryLabel);
-  line('Bénéficiaire :', payload.beneficiary);
-  line('Motif :', payload.reason);
-  line('Date :', formatDate(payload.voucherDate));
-  line('Montant :', money(payload.amount, payload.currency));
-  line('Statut :', payload.status === 'VALIDATED' ? 'Validée' : 'Brouillon');
+  const labelled = (key: string, value: string) => line(`${t(key, undefined, language)} :`, value);
+  labelled(AR_CASH_VOUCHER_LABELS.site, payload.siteName);
+  labelled(AR_CASH_VOUCHER_LABELS.category, payload.costCategoryLabel);
+  labelled(AR_CASH_VOUCHER_LABELS.beneficiary, payload.beneficiary);
+  labelled(AR_CASH_VOUCHER_LABELS.reason, payload.reason);
+  labelled(AR_CASH_VOUCHER_LABELS.date, formatDate(payload.voucherDate));
+  labelled(AR_CASH_VOUCHER_LABELS.amount, money(payload.amount, payload.currency));
+  const status =
+    payload.status === 'VALIDATED' ? t('Validée', undefined, language) : t('Brouillon', undefined, language);
+  labelled(AR_CASH_VOUCHER_LABELS.status, status);
   if (payload.validatedAt) {
-    line('Validée le :', formatDate(payload.validatedAt));
+    labelled(AR_CASH_VOUCHER_LABELS.validated, formatDate(payload.validatedAt));
   }
 
   await drawDocumentFooters(pdfDoc, { issuerName: branding.issuer.name, reference: payload.number });
@@ -607,8 +633,8 @@ export const printCashVoucherHandler = asyncHandler(async (req: Request, res: Re
     currency: voucher.currency,
     reason: voucher.reason,
     voucherDate: voucher.voucherDate,
-    siteName: voucher.site?.name ?? 'Chantier',
-    costCategoryLabel: voucher.costCategory?.label ?? 'Poste inconnu',
+    siteName: voucher.site?.name ?? t('Chantier', undefined, bodyLanguage()),
+    costCategoryLabel: voucher.costCategory?.label ?? t('Poste inconnu', undefined, bodyLanguage()),
     status: voucher.validatedAt ? 'VALIDATED' : 'DRAFT',
     validatedAt: voucher.validatedAt ?? null
   });

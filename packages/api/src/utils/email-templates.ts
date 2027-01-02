@@ -15,12 +15,12 @@ import { currentLanguage, Language, t } from '../i18n';
 
 /** Attributs `lang` et `dir` du document, et sens du texte pour le corps. */
 function documentDirection(language: Language): { lang: string; dir: 'ltr' | 'rtl' } {
-  return { lang: language, dir: language === 'ar' ? 'rtl' : 'ltr' };
+  return { lang: language === 'zh' ? 'zh-CN' : language, dir: language === 'ar' ? 'rtl' : 'ltr' };
 }
 
 /** Locale BCP-47 pour les dates du corps de l'e-mail. */
 function locale(language: Language): string {
-  return language === 'fr' ? 'fr-FR' : language === 'en' ? 'en-US' : 'ar';
+  return { fr: 'fr-FR', en: 'en-US', ar: 'ar', es: 'es-ES', zh: 'zh-CN', wo: 'fr-SN' }[language];
 }
 
 /**

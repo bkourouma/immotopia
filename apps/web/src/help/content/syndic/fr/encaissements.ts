@@ -292,7 +292,7 @@ const entries: HelpEntry[] = [
       columns: [
         { key: 'lot', label: 'Lot', description: 'Le lot concerné.' },
         { key: 'owner', label: 'Propriétaire', description: 'Le copropriétaire du lot.' },
-        { key: 'chargeCall', label: 'Appel', description: "Période de l'appel de charges visé." },
+        { key: 'chargeCall', label: 'Appel de charges', description: "Période de l'appel de charges visé." },
         { key: 'totalAmount', label: 'Montant total', description: 'Somme à payer selon l’accord.' },
         { key: 'agreedAt', label: 'Accord', description: "Date de l'accord." },
         { key: 'instalments', label: 'Échéances', description: 'Chaque date avec son montant.' },
@@ -676,7 +676,7 @@ const entries: HelpEntry[] = [
         { key: 'ownerLabel', label: 'Copropriétaire', description: 'Le copropriétaire du lot.' },
         { key: 'chargeReference', label: 'Appel concerné', description: "L'appel réglé par cette ligne." },
         { key: 'amount', label: 'Montant', description: 'Montant affecté à cet appel.' },
-        { key: 'method', label: 'Mode', description: 'Moyen de paiement.' }
+        { key: 'method', label: 'Moyen de paiement', description: 'Moyen de paiement.' }
       ],
       notes: [
         'Modes possibles : Espèces, Virement bancaire, Chèque, Mobile money, Prélèvement, Carte, Paiement en ligne, Autre.',

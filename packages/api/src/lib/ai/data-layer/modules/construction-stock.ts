@@ -163,7 +163,7 @@ const SLIP_KINDS = [
 ];
 const ATTACHMENT_TARGETS = [
   { code: 'MOVEMENT', label: 'Mouvement' },
-  { code: 'SLIP', label: 'Bon' },
+  { code: 'SLIP', label: 'Bon de magasin' },
   { code: 'COUNT_LINE', label: 'Ligne d’inventaire' }
 ];
 const ATTACHMENT_PURPOSES = [

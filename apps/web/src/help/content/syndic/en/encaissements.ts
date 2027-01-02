@@ -215,11 +215,11 @@ const entries: HelpEntry[] = [
         { key: 'penaltyRate', label: 'Rate', description: 'Monthly rate applied, as a percentage.' },
         { key: 'penaltyAmount', label: 'Amount', description: 'Amount of the penalty.' },
         { key: 'status', label: 'Status', description: 'Active or waived.' },
-        { key: 'action', label: 'Action', description: '"Discount" button on a penalty that is still active.' }
+        { key: 'action', label: 'Action', description: '"Waiver" button on a penalty that is still active.' }
       ],
       statuses: [
         { value: 'false', label: 'Active', description: 'The penalty is due.' },
-        { value: 'true', label: 'Discount', description: 'The penalty was cancelled with a reason.' }
+        { value: 'true', label: 'Waiver', description: 'The penalty was cancelled with a reason.' }
       ],
       notes: [
         'Calculation: remaining balance × monthly rate × days late ÷ 30, capped at the remaining balance. The monthly rate cannot exceed 10%. A preview is shown before you confirm.',
@@ -233,7 +233,7 @@ const entries: HelpEntry[] = [
       },
       {
         title: 'Waive',
-        detail: 'On an active row, click "Discount", enter the reason (required), then "Apply discount".'
+        detail: 'On an active row, click "Waiver", enter the reason (required), then "Apply waiver".'
       }
     ],
     consequences: [
@@ -266,7 +266,7 @@ const entries: HelpEntry[] = [
       columns: [
         { key: 'lot', label: 'Unit', description: 'The unit concerned.' },
         { key: 'owner', label: 'Owner', description: 'The co-owner of the unit.' },
-        { key: 'chargeCall', label: 'Call', description: 'Period of the charge call concerned.' },
+        { key: 'chargeCall', label: 'Charge call', description: 'Period of the charge call concerned.' },
         { key: 'totalAmount', label: 'Total amount', description: 'Sum to be paid according to the agreement.' },
         { key: 'agreedAt', label: 'Agreement', description: 'Date of the agreement.' },
         { key: 'instalments', label: 'Instalments', description: 'Each date with its amount.' },
@@ -627,7 +627,7 @@ const entries: HelpEntry[] = [
         { key: 'ownerLabel', label: 'Co-owner', description: 'The co-owner of the unit.' },
         { key: 'chargeReference', label: 'Related charge call', description: 'The call settled by this row.' },
         { key: 'amount', label: 'Amount', description: 'Amount allocated to this call.' },
-        { key: 'method', label: 'Method', description: 'Means of payment.' }
+        { key: 'method', label: 'Payment method', description: 'Means of payment.' }
       ],
       notes: [
         'Possible methods: Cash, Bank transfer, Cheque, Mobile money, Direct debit, Card, Online payment, Other.',

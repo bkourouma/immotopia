@@ -257,7 +257,7 @@ export function operationFieldLabel(field: string): string {
     case 'feesPercent':
       return t('Frais (%)');
     case 'assetId':
-      return t('Actif');
+      return t('Actif patrimonial');
     case 'loanId':
       return t('Dette');
     case 'name':

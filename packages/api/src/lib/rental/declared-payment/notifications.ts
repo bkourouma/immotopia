@@ -38,7 +38,14 @@ export interface RentalDeclarationDigestLine {
   createdAt: Date;
 }
 
-const LOCALES: Record<Language, string> = { fr: 'fr-FR', en: 'en-GB', ar: 'ar' };
+const LOCALES: Record<Language, string> = {
+  fr: 'fr-FR',
+  en: 'en-GB',
+  ar: 'ar',
+  es: 'es-ES',
+  zh: 'zh-CN',
+  wo: 'fr-SN'
+};
 
 function languageOf(value: string | null | undefined): Language {
   return isLanguage(value) ? value : DEFAULT_LANGUAGE;

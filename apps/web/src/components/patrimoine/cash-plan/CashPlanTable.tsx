@@ -83,11 +83,11 @@ export const CashPlanTable: React.FC<Props> = ({ periods }) => {
       render: (_: unknown, period: CashPlanMonth) => formatPlanMonth(period.month, true)
     },
     {
-      title: t('Entrées'),
+      title: t('Encaissements'),
       children: [categoryColumn('RENT'), categoryColumn('RENT_ARREARS')]
     },
     {
-      title: t('Sorties'),
+      title: t('Décaissements'),
       children: [
         categoryColumn('LOAN'),
         categoryColumn('WORKS'),

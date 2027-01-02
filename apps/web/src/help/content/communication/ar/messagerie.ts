@@ -74,7 +74,7 @@ const entries: HelpEntry[] = [
         { value: 'SENT', label: 'أُرسل', description: 'خرجت الرسالة.' },
         {
           value: 'DELIVERED',
-          label: 'تم التسليم',
+          label: 'تم تسليمها',
           description: 'أكدت القناة وصول الرسالة. هذه الحالة نادرة: سترون في الغالب «أُرسل».'
         },
         {
@@ -501,7 +501,7 @@ const entries: HelpEntry[] = [
         { value: 'SENT', label: 'أُرسل', description: 'خرجت الرسالة.' },
         {
           value: 'DELIVERED',
-          label: 'تم التسليم',
+          label: 'تم تسليمها',
           description: 'أكدت القناة وصول الرسالة. هذه الحالة نادرة.'
         },
         { value: 'FAILED', label: 'فشل', description: 'لم ينجح الإرسال: يُعرض زر «إعادة الإرسال».' },

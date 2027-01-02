@@ -588,8 +588,8 @@ const entries: HelpEntry[] = [
       'Bars show the inflows and outflows of each month; the curve shows the cumulative cash. The same values are in the monthly table.',
     howToRead: {
       notes: [
-        'Green bars: inflows of the month (rent and overdue rent).',
-        'Orange bars: outflows of the month (loans, works, recurring expenses, property tax).',
+        'Green bars: cash inflows of the month (rent and overdue rent).',
+        'Orange bars: cash outflows of the month (loans, works, recurring expenses, property tax).',
         'Blue curve: the cumulative, i.e. the opening balance plus the result of each month.',
         'A grey line marks zero: when the curve goes below it, it is a cash shortfall.',
         'Hover over a month to read the amounts.'
@@ -621,25 +621,25 @@ const entries: HelpEntry[] = [
           label: 'Month',
           description: 'The plan month, from the current month to the end of the horizon.'
         },
-        { key: 'RENT', label: 'Rents', description: 'Inflows: rent to collect planned for that month.' },
+        { key: 'RENT', label: 'Rents', description: 'Cash inflows: rent to collect planned for that month.' },
         {
           key: 'RENT_ARREARS',
           label: 'Overdue rents',
-          description: 'Inflows: rent of past periods not settled, brought to the first month.'
+          description: 'Cash inflows: rent of past periods not settled, brought to the first month.'
         },
-        { key: 'LOAN', label: 'Loans', description: 'Outflows: instalments of current loans.' },
-        { key: 'WORKS', label: 'Works', description: 'Outflows: cost of planned or ongoing works programmes.' },
+        { key: 'LOAN', label: 'Loans', description: 'Cash outflows: instalments of current loans.' },
+        { key: 'WORKS', label: 'Works', description: 'Cash outflows: cost of planned or ongoing works programmes.' },
         {
           key: 'RECURRING_EXPENSE',
           label: 'Recurring expenses',
-          description: 'Outflows: monthly, quarterly or yearly expenses recorded on properties.'
+          description: 'Cash outflows: monthly, quarterly or yearly expenses recorded on properties.'
         },
         {
           key: 'PROPERTY_TAX',
           label: 'Property tax',
-          description: 'Outflows: estimated property tax, on the due date you entered.'
+          description: 'Cash outflows: estimated property tax, on the due date you entered.'
         },
-        { key: 'net', label: 'Net', description: 'Inflows minus outflows of the month.' },
+        { key: 'net', label: 'Net', description: 'Cash inflows minus cash outflows of the month.' },
         {
           key: 'cumulative',
           label: 'Cumulative',
@@ -647,7 +647,7 @@ const entries: HelpEntry[] = [
         }
       ],
       notes: [
-        'In the outflow columns, amounts are written without a minus sign; the sign appears in « Net » and « Cumulative ».',
+        'In the cash outflow columns, amounts are written without a minus sign; the sign appears in « Net » and « Cumulative ».',
         'A dash (—) means no amount that month.',
         'In the detail of a month, the « Indicative estimate » tag flags an amount calculated with unvalidated tax parameters.',
         'A note may specify, for example, « Date already passed: moved to the first month of the plan » for a works programme whose date has passed.'

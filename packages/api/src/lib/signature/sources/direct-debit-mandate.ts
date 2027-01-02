@@ -1,5 +1,6 @@
 import type { DirectDebitMandateScope, SignatureDocumentKind } from '@prisma/client';
 import { t } from '../../../i18n';
+import { runOfficialDocument } from '../../documents/pdf-text';
 import { BadRequestError, ConflictError, NotFoundError } from '../../../middleware/error-middleware';
 import { recordAuditEvent } from '../../../services/audit-service';
 import { AuditActionKey } from '../../../types/audit-types';
@@ -90,7 +91,9 @@ function createSource(config: {
         documentHash: computeMandateSignatureSnapshot(loaded.snapshot),
         pdf,
         // SIG-S3 : jamais l'IBAN dans le titre.
-        title: t('Autorisation de prélèvement {{reference}}', { reference: loaded.reference })
+        title: runOfficialDocument(() =>
+          t('Autorisation de prélèvement {{reference}}', { reference: loaded.reference })
+        )
       };
     },
 

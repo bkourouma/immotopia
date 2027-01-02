@@ -143,7 +143,7 @@ const entries: HelpEntry[] = [
         },
         {
           key: 'assets',
-          label: 'الأصول',
+          label: 'قيمة الأصول',
           description: 'مجموع الأصول المتوقع: ينمو كل أصل بمعدل فئته، وتُهلَك المركبات.'
         },
         {

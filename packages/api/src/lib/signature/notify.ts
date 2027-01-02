@@ -1,13 +1,13 @@
 import { prisma } from '../../utils/database';
-import { isLanguage, type Language } from '../../i18n';
 import { logger } from '../../utils/logger';
 import { emailService } from '../../services/email-service';
+import { DEFAULT_LANGUAGE, isLanguage } from '../../i18n';
 import { appendSignatureEventStandalone } from './events';
 import { buildInviteMessage, buildOtpMessage, signingUrl } from './messages';
 import { getSignatureProvider } from './provider';
 import { createInternalProvider } from './provider/internal';
 import { generateToken, hashToken } from './token';
-import type { DeliveryResult, SignatureProvider } from './types';
+import type { DeliveryResult, SignatureLanguage, SignatureProvider } from './types';
 
 /**
  * Remise des liens et des codes aux signataires (spec 044), et notification de
@@ -37,8 +37,9 @@ function deliveryProvider(): SignatureProvider {
   return internalTransport;
 }
 
-export function languageOf(value: string): Language {
-  return isLanguage(value) ? value : 'fr';
+/** Langue stockée sur la demande ; inconnue -> français. */
+export function languageOf(value: string): SignatureLanguage {
+  return isLanguage(value) ? value : DEFAULT_LANGUAGE;
 }
 
 export async function agencyNameOf(tenantId: string): Promise<string> {

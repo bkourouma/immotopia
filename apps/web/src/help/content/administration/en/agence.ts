@@ -934,7 +934,7 @@ const entries: HelpEntry[] = [
     purpose: 'It warns you when you are approaching the limit of your plan.',
     howToRead: {
       notes: [
-        'Possible capacities: "Units", "Co-ownerships", "Sites", "Owned properties", "Active", "Analysed stocktake photos (per month)" and "Electronic signatures (per month)".',
+        'Possible capacities: "Units", "Co-ownerships", "Sites", "Owned properties", "Number of assets", "Analysed stocktake photos (per month)" and "Electronic signatures (per month)".',
         'Only the capacities of your plan, or that an extension can open, are shown.',
         'The figure "12 / 100" reads: 12 used out of 100 available.'
       ]

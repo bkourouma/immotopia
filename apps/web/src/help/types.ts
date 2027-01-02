@@ -7,12 +7,17 @@
  * `docs/aide/GUIDE_REDACTION.md`.
  */
 
+import type { Language } from '../i18n/config';
+
 /** Module documente. Premier segment de tout identifiant d'entree. */
 export type HelpModule =
   'locatif' | 'syndic' | 'finance' | 'patrimoine' | 'commercial' | 'communication' | 'portails' | 'administration';
 
-/** Langues du contenu d'aide (memes codes que l'interface). */
-export type HelpLanguage = 'fr' | 'en' | 'ar';
+/** Langues dans lesquelles l'aide peut etre demandee : celles de l'interface. */
+export type HelpLanguage = Language;
+
+/** Langues dont le contenu est redige ; les autres se replient sur le francais. */
+export type HelpContentLanguage = 'fr' | 'en' | 'ar';
 
 /**
  * Une fiche d'aide.
