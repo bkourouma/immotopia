@@ -13,7 +13,7 @@
  * Numero de la LOGIQUE ci-dessous : a incrementer quand elle change. Il nomme
  * les caches ; une version qui monte perime les precedents a l'activation.
  */
-const VERSION = '1';
+const VERSION = '2';
 const COQUILLE = `immotopia-coquille-v${VERSION}`;
 const ACTIFS = `immotopia-actifs-v${VERSION}`;
 const REPLI = '/hors-ligne.html';

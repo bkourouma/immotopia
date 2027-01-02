@@ -164,7 +164,13 @@ export const BalanceFournisseurs: React.FC = () => {
       <PageHeader
         helpId="finance.balance-fournisseurs.page"
         title={t('Balance fournisseurs')}
-        subtitle={lignes.length > 0 ? `${lignes.length} fournisseur${lignes.length > 1 ? 's' : ''}` : undefined}
+        subtitle={
+          lignes.length > 0
+            ? lignes.length > 1
+              ? t('{{count}} fournisseurs', { count: lignes.length })
+              : t('{{count}} fournisseur', { count: lignes.length })
+            : undefined
+        }
       />
 
       <DataView<SuppliersBalanceLine>

@@ -9,6 +9,7 @@
   "{{crees}} appartement(s) créé(s) sur {{length}}. Les autres sont à reprendre sur la fiche.": "已创建 {{crees}}/{{length}} 套公寓。其余请在房产详情页中补建。",
   "{{crees}} appartement(s) créé(s).": "已创建 {{crees}} 套公寓。",
   "{{errorCount}} appartement{{value}} n'a{{value2}} pas pu être créé{{value3}}{{errorDetails}}": "{{errorCount}} 套公寓未能创建{{errorDetails}}",
+  "{{rooms}} pièce": "{{rooms}} 个房间",
   "{{rooms}} pièce{{value}}": "{{rooms}} 个房间",
   "{{rooms}} pièces": "{{rooms}} 个房间",
   "{{successCount}} appartement{{value}} créé{{value2}} avec succès": "已成功创建 {{successCount}} 套公寓",

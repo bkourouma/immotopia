@@ -120,7 +120,8 @@ Quelques clés isolées déjà traduites s’écartent du tableau (libellé lié
 | vente                  | 销售             | 出售 pour le statut d'un bien                       |
 | réservation            | 预订             |                                                     |
 | compromis de vente     | 房产买卖预备协议 | 买卖预备协议 en court ; 预约 / 预售协议 écartés     |
-| acompte                | 定金             |                                                     |
+| acompte                | 订金             | Simple avance sur le prix, sans effet juridique     |
+| arrhes                 | 定金             | Garantie à effet juridique (perdue ou doublée)      |
 | commission             | 佣金             |                                                     |
 | titre foncier          | 土地产权证       |                                                     |
 | patrimoine             | 资产组合         |                                                     |

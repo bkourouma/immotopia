@@ -64,41 +64,41 @@ export function categoricalColor(index: number): string {
  */
 const EXTRA_LABELS: Record<string, string> = localizedRecord(() => ({
   // Types de bien
-  APPARTEMENT: 'Appartement',
+  APPARTEMENT: t('Appartement'),
   MAISON_VILLA: t('Maison / Villa'),
-  STUDIO: 'Studio',
+  STUDIO: t('Studio'),
   DUPLEX_TRIPLEX: t('Duplex / Triplex'),
-  CHAMBRE_COLOCATION: 'Chambre',
-  BUREAU: 'Bureau',
-  BOUTIQUE_COMMERCIAL: 'Commerce',
+  CHAMBRE_COLOCATION: t('Chambre'),
+  BUREAU: t('Bureau'),
+  BOUTIQUE_COMMERCIAL: t('Commerce'),
   ENTREPOT_INDUSTRIEL: t('Entrepôt'),
-  TERRAIN: 'Terrain',
-  IMMEUBLE: 'Immeuble',
-  PARKING_BOX: 'Parking',
+  TERRAIN: t('Terrain'),
+  IMMEUBLE: t('Immeuble'),
+  PARKING_BOX: t('Parking'),
   LOT_PROGRAMME_NEUF: t('Lot neuf'),
 
   // Moyens de paiement
   CASH: t('Espèces'),
-  BANK_TRANSFER: 'Virement',
+  BANK_TRANSFER: t('Virement'),
   CHECK: t('Chèque'),
   MOBILE_MONEY: t('Mobile Money'),
   DIRECT_DEBIT: t('Prélèvement bancaire'),
   CARD: t('Carte bancaire'),
-  OTHER: 'Autre',
+  OTHER: t('Autre'),
 
   // Priorités de ticket
-  URGENT: 'Urgente',
-  HIGH: 'Haute',
-  MEDIUM: 'Moyenne',
-  LOW: 'Basse',
+  URGENT: t('Urgente'),
+  HIGH: t('Haute'),
+  MEDIUM: t('Moyenne'),
+  LOW: t('Basse'),
 
   // Étapes commerciales et statuts de contact
   QUALIFIED: t('Qualifiée'),
-  VISIT: 'Visite',
+  VISIT: t('Visite'),
   NEGOTIATION: t('Négociation'),
-  ACTIVE_CLIENT: 'Client',
-  AUTRES: 'Autres',
-  LEAD: 'Prospect'
+  ACTIVE_CLIENT: t('Client'),
+  AUTRES: t('Autres'),
+  LEAD: t('Prospect')
 }));
 
 /**

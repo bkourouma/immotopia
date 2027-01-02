@@ -9,6 +9,7 @@
   "{{crees}} appartement(s) créé(s) sur {{length}}. Les autres sont à reprendre sur la fiche.": "{{crees}} of {{length}} flat(s) created. The rest must be added from the property page.",
   "{{crees}} appartement(s) créé(s).": "{{crees}} flat(s) created.",
   "{{errorCount}} appartement{{value}} n'a{{value2}} pas pu être créé{{value3}}{{errorDetails}}": "{{errorCount}} flat{{value}} could not be created{{value2}}{{value3}}{{errorDetails}}",
+  "{{rooms}} pièce": "{{rooms}} room",
   "{{rooms}} pièce{{value}}": "{{rooms}} room{{value}}",
   "{{rooms}} pièces": "{{rooms}} rooms",
   "{{successCount}} appartement{{value}} créé{{value2}} avec succès": "{{successCount}} flat{{value}} created{{value2}}",

@@ -9,6 +9,7 @@
   "{{crees}} appartement(s) créé(s) sur {{length}}. Les autres sont à reprendre sur la fiche.": "تم إنشاء {{crees}} شقة من أصل {{length}}. أما البقية فتُضاف من صفحة العقار.",
   "{{crees}} appartement(s) créé(s).": "تم إنشاء {{crees}} شقة.",
   "{{errorCount}} appartement{{value}} n'a{{value2}} pas pu être créé{{value3}}{{errorDetails}}": "تعذّر إنشاء {{errorCount}} شقة{{value}}{{value2}}{{value3}}{{errorDetails}}",
+  "{{rooms}} pièce": "{{rooms}} غرفة",
   "{{rooms}} pièce{{value}}": "{{rooms}} غرفة{{value}}",
   "{{rooms}} pièces": "{{rooms}} غرف",
   "{{successCount}} appartement{{value}} créé{{value2}} avec succès": "تم إنشاء {{successCount}} شقة{{value}}{{value2}}",

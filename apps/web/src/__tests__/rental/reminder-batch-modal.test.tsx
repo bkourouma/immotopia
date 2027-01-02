@@ -93,6 +93,15 @@ describe('ReminderBatchModal', () => {
     expect(screen.getByRole('button', { name: /Envoyer 1 relance\(s\)/ })).toBeTruthy();
   });
 
+  it.each([
+    [1, '1 jour de retard'],
+    [-1, 'dans 1 jour']
+  ])('écrit le retard de %s jour au singulier', async (daysLate, texte) => {
+    previewPaymentReminders.mockResolvedValue(previewOf([item('e1', { daysLate })]));
+    monter();
+    expect(await screen.findByText(texte)).toBeTruthy();
+  });
+
   it('affiche un état vide', async () => {
     previewPaymentReminders.mockResolvedValue(previewOf([]));
     monter();

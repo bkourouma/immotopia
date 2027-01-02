@@ -572,9 +572,11 @@ export const Dashboard: React.FC = () => {
       label: t('Impayés'),
       value: impayes ? compactAmount(impayes.amount) : NON_AUTORISE,
       hint: impayes
-        ? impayes.count > 1
-          ? t('{{count}} échéances en retard', { count: impayes.count })
-          : t('{{count}} échéance en retard', { count: impayes.count })
+        ? impayes.count === 0
+          ? t('Aucune échéance en retard')
+          : impayes.count > 1
+            ? t('{{count}} échéances en retard', { count: impayes.count })
+            : t('{{count}} échéance en retard', { count: impayes.count })
         : t('Module non accessible'),
       icon: <AlertOutlined />,
       tone: 'danger' as const,
@@ -587,9 +589,11 @@ export const Dashboard: React.FC = () => {
       label: t('À encaisser sous 7 jours'),
       value: semaine ? compactAmount(semaine.amount) : NON_AUTORISE,
       hint: semaine
-        ? semaine.count > 1
-          ? t('{{count}} échéances', { count: semaine.count })
-          : t('{{count}} échéance', { count: semaine.count })
+        ? semaine.count === 0
+          ? t('Aucune échéance')
+          : semaine.count > 1
+            ? t('{{count}} échéances', { count: semaine.count })
+            : t('{{count}} échéance', { count: semaine.count })
         : t('Module non accessible'),
       icon: <ClockCircleOutlined />,
       tone: 'warning' as const,

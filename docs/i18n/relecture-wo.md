@@ -196,3 +196,13 @@ Fichiers : `apps/web/src/help/content/portails/wo/`. Passages les plus douteux d
 | proprietaire.compte et rapports, formules             | loyers encaissés moins honoraires, taxe, dépenses                | loyer yi ñu encaisser, moins honoraires, taxe, dépense               | « moins » gardé en français : sens du calcul     |
 | proprietaire.patrimoine, faq 4                        | Elle n'est pas encaissée tant que le bien n'est pas vendu.       | Encaisseruñu ko fi ak jaayuñu bien bi.                               | Construction « tant que… ne pas »                |
 | proprietaire.preferences, steps 2                     | pour passer de « Non » à « Oui », ou l'inverse                   | ngir jóge ci « Déedéet » dem ci « Waaw », walla ci lu jaarewul noonu | « L'inverse » approximatif                       |
+
+## Page hors ligne
+
+Fichier : `apps/web/public/hors-ligne.html`.
+
+| français                                                                                            | wolof                                                                                           | raison                                         |
+| --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Vous êtes hors ligne                                                                                | Amuloo connexion                                                                                | Titre reformulé : « tu n'as pas de connexion » |
+| ImmoTopia a besoin d'une connexion pour afficher vos données. Vérifiez votre réseau puis réessayez. | ImmoTopia dafa soxla connexion ngir wone sa données yi. Saytul sa réseau, ba noppi nga jéemaat. | « données » et « réseau » gardés en français   |
+| Réessayer                                                                                           | Jéemaatal                                                                                       | Valeur du catalogue                            |

@@ -321,7 +321,11 @@ export const Properties: React.FC = () => {
                 label: t('Surface'),
                 value:
                   [
-                    property.rooms ? t('{{rooms}} pièces', { rooms: property.rooms }) : null,
+                    property.rooms
+                      ? property.rooms > 1
+                        ? t('{{rooms}} pièces', { rooms: property.rooms })
+                        : t('{{rooms}} pièce', { rooms: property.rooms })
+                      : null,
                     property.bedrooms ? t('{{count}} ch.', { count: property.bedrooms }) : null,
                     property.surfaceArea ? `${property.surfaceArea} m²` : null
                   ]

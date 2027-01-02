@@ -629,7 +629,7 @@ export const ContactForm: React.FC<ContactFormProps> = ({ contact, onSubmit, onC
                               <div>
                                 <div style={{ marginTop: 8 }}>
                                   <UploadOutlined />
-                                  <div style={{ marginTop: 8 }}>{t('Télécharger')}</div>
+                                  <div style={{ marginTop: 8 }}>{t('Ajouter une photo')}</div>
                                 </div>
                               </div>
                             )}
