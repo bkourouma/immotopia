@@ -14,6 +14,8 @@ import { downloadChartPng, downloadCsv, downloadMarkdown, downloadXlsx } from '.
 import { SafeMarkdown } from '../SafeMarkdown';
 import { ArtifactTable } from './ArtifactTable';
 import { artifactScopeLabels, formatArtifactAmount } from '../../../utils/copilot-artifact';
+import type { TableChartView } from '../../../utils/copilot-artifact-chart';
+import { ArtifactTableChart, TableChartButton, useTableChart } from './ArtifactTableChart';
 
 // recharts reste hors du bundle de la page : chargé à l'affichage d'un graphique.
 const ArtifactChart = React.lazy(() => import('./ArtifactChart'));
@@ -53,6 +55,8 @@ export interface ArtifactPanelProps {
     }
   ): Promise<string>;
   onEditVersion?(artifactId: string, change: ArtifactVersionChange): Promise<void>;
+  /** Tableaux affichés en graphique, par résultat ; tenu par l'appelant qui démonte le panneau. */
+  chartViews?: Map<string, TableChartView>;
 }
 
 function ArtifactSource({ provenance }: { provenance: ArtifactProvenance }) {
@@ -178,6 +182,17 @@ function ArtifactBody({
   }
 }
 
+function tableChartMenu(
+  downloads: NonNullable<MenuProps['items']>,
+  sourceLabel: string,
+  image?: NonNullable<MenuProps['items']>[number]
+): NonNullable<MenuProps['items']> {
+  const source = downloads.length
+    ? [{ type: 'group' as const, key: 'source', label: sourceLabel, children: downloads }]
+    : [];
+  return image ? [image, ...source] : source;
+}
+
 /** Panneau de résultats : sélecteur d'artefact, téléchargement, fermeture, rendu. */
 export const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
   artifacts,
@@ -197,7 +212,8 @@ export const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
   onShowMore,
   onEditVersion,
   onRewriteSection,
-  onDownloadFile
+  onDownloadFile,
+  chartViews
 }) => {
   const { t, locale, language } = useAssistantTranslation();
   const exportLocale = { t, locale, rtl: language === 'ar' };
@@ -264,13 +280,14 @@ export const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
       cancelled = true;
     };
   }, [rootId, onReadVersion, viewed, revision]);
-  if (!root) return null;
-  const snapshot = onReadVersion && loaded?.artifact.id === root.id ? loaded : undefined;
+  const snapshot = onReadVersion && loaded && loaded.artifact.id === rootId ? loaded : undefined;
   const artifact = snapshot?.artifact ?? root;
   const versionPending = Boolean(
     viewed !== undefined ? snapshot?.version !== viewed : snapshot && snapshot.version !== snapshot.latest
   );
   const versionFailed = failedVersion?.id === rootId && failedVersion?.version === viewed;
+  const tableChart = useTableChart(artifact, !versionPending && !versionFailed, chartViews);
+  if (!root || !artifact) return null;
   const editableSections =
     artifact.kind === 'markdown'
       ? [artifact.content]
@@ -369,6 +386,20 @@ export const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
       { key: 'pptx', label: t('PowerPoint (.pptx)'), onClick: () => run(() => downloadFile('pptx')) }
     );
   }
+  // Graphique tiré d'un tableau : l'image est le graphique, les autres formats restent ceux du tableau.
+  const menuItems = tableChart.config
+    ? tableChartMenu(
+        downloads,
+        t('Tableau d’origine'),
+        serverDownloadsOnly
+          ? undefined
+          : {
+              key: 'png',
+              label: t('Image (.png)'),
+              onClick: () => run(() => downloadChartPng(bodyRef.current, artifact.title))
+            }
+      )
+    : downloads;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
@@ -455,16 +486,17 @@ export const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
             {t('Télécharger')}
           </Button>
         ) : (
-          <Dropdown menu={{ items: downloads }} trigger={['click']}>
+          <Dropdown menu={{ items: menuItems }} trigger={['click']}>
             <Button
               icon={<DownloadOutlined aria-hidden />}
               loading={busy}
-              disabled={!downloads.length || versionPending || (!!onReadVersion && !snapshot)}
+              disabled={!menuItems.length || versionPending || (!!onReadVersion && !snapshot)}
             >
               {t('Télécharger')}
             </Button>
           </Dropdown>
         )}
+        <TableChartButton chart={tableChart} />
         {onSaveAnalysis && (
           <Button
             disabled={busy || versionPending || (!!onReadVersion && !snapshot)}
@@ -573,6 +605,13 @@ export const ArtifactPanel: React.FC<ArtifactPanelProps> = ({
           </Typography.Text>
         ) : versionPending ? (
           <Skeleton active aria-label={t('Chargement de la version')} />
+        ) : tableChart.table && tableChart.config ? (
+          <ArtifactTableChart
+            key={tableChart.table.id}
+            table={tableChart.table}
+            config={tableChart.config}
+            onChange={tableChart.change}
+          />
         ) : (
           <ArtifactBody artifact={artifact} onShowMore={onShowMore} />
         )}
