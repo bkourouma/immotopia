@@ -233,7 +233,7 @@ export const administrationModule: DataModule = {
         text('user_id', 'userId', 'Identifiant du compte'),
         member('member_name', 'userId', 'Collaborateur'),
         text('role_id', 'roleId', 'Identifiant du profil'),
-        text('role_name', 'role.name', 'Profil'),
+        text('role_name', 'role.name', "Profil d'accès"),
         moment('created_at', 'createdAt', 'Attribué le')
       ],
       relations: [many('member', 'agency_members', 'user_id', 'user_id')]

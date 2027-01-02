@@ -6,6 +6,7 @@ import './i18n';
 import { LanguageProvider } from './i18n/LanguageProvider';
 import { LanguagePreferenceSync } from './i18n/LanguagePreferenceSync';
 import { useLanguage } from './i18n/useLanguage';
+import { LocalizedScreens } from './i18n/LocalizedScreens';
 import { FeedbackBridge } from './lib/feedback';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createQueryClient } from './lib/query-client';
@@ -840,23 +841,6 @@ const antdTheme = buildAntdTheme();
  * (plancher tactile) et les champs a `fontSizeLG` = 16 px, la regle non
  * negociable du §3.2 contre le zoom automatique d'iOS Safari.
  */
-/**
- * Remonte les ecrans a chaque changement de langue.
- *
- * `t()` est une fonction de module et non un hook (voir `i18n/t.ts`) : elle ne
- * reabonne aucun composant. Sans ce remontage, tout ce qui avait ete memorise
- * avant la bascule — colonnes de tableau construites dans un `useMemo`,
- * libelles d'options, formats de date captures a la construction — gardait ses
- * textes francais.
- *
- * Pose ICI, sous <AuthProvider> : plus haut, il aurait aussi remonte la session
- * et rejoue l'appel /me a chaque changement de langue.
- */
-function LocalizedScreens({ children }: { children: React.ReactNode }) {
-  const { language } = useLanguage();
-  return <React.Fragment key={language}>{children}</React.Fragment>;
-}
-
 function ThemedApp({ children }: { children: React.ReactNode }) {
   const { isDesktop } = useBreakpoint();
   const { antdLocale, direction } = useLanguage();

@@ -9,6 +9,7 @@
   "{{crees}} appartement(s) créé(s) sur {{length}}. Les autres sont à reprendre sur la fiche.": "{{crees}} piso(s) creado(s) de {{length}}. Los demás deberán añadirse desde la ficha.",
   "{{crees}} appartement(s) créé(s).": "{{crees}} piso(s) creado(s).",
   "{{errorCount}} appartement{{value}} n'a{{value2}} pas pu être créé{{value3}}{{errorDetails}}": "{{errorCount}} piso{{value}} sin crear{{errorDetails}}",
+  "{{rooms}} pièce": "{{rooms}} habitación",
   "{{rooms}} pièce{{value}}": "Habitaciones: {{rooms}}",
   "{{rooms}} pièces": "{{rooms}} habitaciones",
   "{{successCount}} appartement{{value}} créé{{value2}} avec succès": "{{successCount}} piso{{value}} creado{{value2}} correctamente",

@@ -502,6 +502,18 @@ describe('Tableau de bord — pluriels des libellés (rendu français)', () => {
     expect(screen.getByText('30 publiés')).toBeInTheDocument();
   });
 
+  it('dit « Aucune échéance » quand les tuiles sont à zéro', async () => {
+    const base = tableau().rental as NonNullable<TenantDashboard['rental']>;
+    monter(
+      tableau({
+        rental: { ...base, overdue: { count: 0, amount: 0 }, dueThisWeek: { count: 0, amount: 0 } }
+      })
+    );
+
+    expect(await screen.findByText('Aucune échéance en retard')).toBeInTheDocument();
+    expect(screen.getByText('Aucune échéance')).toBeInTheDocument();
+  });
+
   it('accorde les sous-titres des tuiles au singulier', async () => {
     const base = tableau().rental as NonNullable<TenantDashboard['rental']>;
     monter(

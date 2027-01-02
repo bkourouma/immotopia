@@ -112,7 +112,7 @@ export const TenantRolesList: React.FC = () => {
 
   const baseColumns: ColumnsType<TenantRoleSummary> = [
     {
-      title: t('Profil'),
+      title: t("Profil d'accès"),
       key: 'name',
       render: (_, role) => {
         const description = roleDisplayDescription(role);

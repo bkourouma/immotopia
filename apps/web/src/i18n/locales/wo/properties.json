@@ -9,6 +9,7 @@
   "{{crees}} appartement(s) créé(s) sur {{length}}. Les autres sont à reprendre sur la fiche.": "Sos nañu {{crees}} appartement ci {{length}}. Li ci des, defaatal ko ci fiche bi.",
   "{{crees}} appartement(s) créé(s).": "Sos nañu {{crees}} appartement.",
   "{{errorCount}} appartement{{value}} n'a{{value2}} pas pu être créé{{value3}}{{errorDetails}}": "Mënuñu sos {{errorCount}} appartement{{errorDetails}}",
+  "{{rooms}} pièce": "{{rooms}} pièce",
   "{{rooms}} pièce{{value}}": "{{rooms}} pièce",
   "{{rooms}} pièces": "{{rooms}} pièce",
   "{{successCount}} appartement{{value}} créé{{value2}} avec succès": "Sos nañu {{successCount}} appartement",

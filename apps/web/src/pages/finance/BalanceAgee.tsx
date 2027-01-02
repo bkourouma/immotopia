@@ -136,17 +136,17 @@ export const BalanceAgee: React.FC = () => {
   const handleExport = () => {
     exportToCSV(
       lignes.map(l => ({
-        Locataire: l.label,
-        Biens: l.propertyLabels.join(' · '),
-        Facturé: l.totalBilled,
-        Réglé: l.totalSettled,
-        Solde: soldeLigne(l),
-        'Écart comptable': l.gap ?? 0,
-        'À échoir': l.notYetDue,
-        '< 30 jours': l.days0To30,
-        '30 à 60 jours': l.days30To60,
-        '60 à 90 jours': l.days60To90,
-        '> 90 jours': l.daysOver90
+        [t('Locataire')]: l.label,
+        [t('Biens')]: l.propertyLabels.join(' · '),
+        [t('Facturé')]: l.totalBilled,
+        [t('Réglé')]: l.totalSettled,
+        [t('Solde')]: soldeLigne(l),
+        [t('Écart comptable')]: l.gap ?? 0,
+        [t('À échoir')]: l.notYetDue,
+        [t('< 30 jours')]: l.days0To30,
+        [t('30 à 60 jours')]: l.days30To60,
+        [t('60 à 90 jours')]: l.days60To90,
+        [t('> 90 jours')]: l.daysOver90
       })),
       'balance-agee'
     );
@@ -201,10 +201,10 @@ export const BalanceAgee: React.FC = () => {
       )
     },
     colonneTranche(t('À échoir'), 'notYetDue'),
-    colonneTranche('< 30 jours', 'days0To30'),
+    colonneTranche(t('< 30 jours'), 'days0To30'),
     colonneTranche(t('30 à 60 jours'), 'days30To60'),
     colonneTranche(t('60 à 90 jours'), 'days60To90'),
-    colonneTranche('> 90 jours', 'daysOver90'),
+    colonneTranche(t('> 90 jours'), 'daysOver90'),
     {
       title: t('Actions'),
       key: 'actions',
@@ -222,7 +222,13 @@ export const BalanceAgee: React.FC = () => {
       <PageHeader
         helpId="finance.balance-agee.page"
         title={t('Balance âgée')}
-        subtitle={lignes.length > 0 ? `${lignes.length} locataire${lignes.length > 1 ? 's' : ''}` : undefined}
+        subtitle={
+          lignes.length > 0
+            ? lignes.length > 1
+              ? t('{{count}} locataires', { count: lignes.length })
+              : t('{{count}} locataire', { count: lignes.length })
+            : undefined
+        }
         primaryAction={{ label: t('Exporter'), icon: <DownloadOutlined />, onClick: handleExport }}
       />
 
@@ -258,10 +264,10 @@ export const BalanceAgee: React.FC = () => {
             }
             fields={[
               { label: t('À échoir'), value: <MoneyValue value={l.notYetDue} /> },
-              { label: '< 30 jours', value: <MoneyValue value={l.days0To30} /> },
+              { label: t('< 30 jours'), value: <MoneyValue value={l.days0To30} /> },
               { label: t('30 à 60 jours'), value: <MoneyValue value={l.days30To60} /> },
               { label: t('60 à 90 jours'), value: <MoneyValue value={l.days60To90} /> },
-              { label: '> 90 jours', value: <MoneyValue value={l.daysOver90} /> }
+              { label: t('> 90 jours'), value: <MoneyValue value={l.daysOver90} /> }
             ]}
             onOpen={() => ouvrirReleve(l)}
           />
