@@ -45,7 +45,9 @@ jest.mock('@prisma/client', () => {
       create: jest.fn(),
       findMany: jest.fn().mockResolvedValue([])
     },
-    $executeRaw: jest.fn()
+    $executeRaw: jest.fn(),
+    // Verrou du compte de lot (lib/finance/ledger-locks.ts).
+    $queryRaw: jest.fn().mockResolvedValue([])
   };
 
   const prisma = {

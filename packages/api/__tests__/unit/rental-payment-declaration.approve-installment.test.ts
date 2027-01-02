@@ -106,14 +106,29 @@ beforeEach(() => {
 });
 
 describe('approvePaymentDeclaration : échéance visée', () => {
+  it('verrouille le bail et ses échéances avant de réserver la déclaration et de créer le paiement', async () => {
+    declFindFirst.mockResolvedValue(declaration(100000));
+    installmentFindFirst.mockResolvedValue(installment(100000, 0));
+
+    await approvePaymentDeclaration('tenant-A', 'decl-1', 'user-1');
+
+    expect(queryRaw.mock.calls.map(([sql]) => sql.join('?').match(/FROM (\w+)/)[1])).toEqual([
+      'rental_leases',
+      'rental_installments'
+    ]);
+    const dernierVerrou = queryRaw.mock.invocationCallOrder[1];
+    expect(dernierVerrou).toBeLessThan(declUpdateMany.mock.invocationCallOrder[0]);
+    expect(dernierVerrou).toBeLessThan(paymentCreate.mock.invocationCallOrder[0]);
+  });
+
   it('verrouille l’échéance avant de lire son reste dû et ne sélectionne jamais une échéance annulée', async () => {
     declFindFirst.mockResolvedValue(declaration(100000));
     installmentFindFirst.mockResolvedValue(installment(100000, 0));
 
     await approvePaymentDeclaration('tenant-A', 'decl-1', 'user-1');
 
-    expect(queryRaw).toHaveBeenCalledTimes(1);
-    expect(queryRaw.mock.invocationCallOrder[0]).toBeLessThan(installmentFindFirst.mock.invocationCallOrder[0]);
+    expect(queryRaw).toHaveBeenCalledTimes(2);
+    expect(queryRaw.mock.invocationCallOrder[1]).toBeLessThan(installmentFindFirst.mock.invocationCallOrder[0]);
     expect(installmentFindFirst.mock.calls[0][0].where).toMatchObject({
       id: INSTALLMENT_ID,
       tenant_id: 'tenant-A',

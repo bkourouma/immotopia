@@ -636,6 +636,11 @@ export async function createDepositMovement(
   // compte finalement invalide ne doit rien laisser derriere lui.
   const movement = await prisma.$transaction(
     async tx => {
+      // Le paiement avant le dépôt (`ledger-locks.ts`) : son disponible se lit plus bas,
+      // et une affectation ou la campagne de facturation peut être en train de le prendre.
+      if (paymentId) {
+        await tx.$queryRaw`SELECT id FROM rental_payments WHERE id = ${paymentId}::uuid AND tenant_id = ${tenantId} FOR UPDATE`;
+      }
       await tx.$queryRaw`SELECT id FROM rental_security_deposits WHERE id = ${depositId}::uuid FOR UPDATE`;
       const locked = await tx.rentalSecurityDeposit.findFirst({
         where: { id: depositId, tenant_id: tenantId },

@@ -42,6 +42,7 @@ import { Decimal } from '@prisma/client/runtime/library';
 import { prisma } from '../../utils/database';
 import type { PrismaTransactionClient } from '../../utils/database';
 import { appendThirdPartyMovementTx, getOrCreateTenantAccountTx } from './ledger';
+import { LEDGER_TRANSACTION_OPTIONS, lockLeaseAndInstallmentsTx, lockTenantPaymentsTx } from './ledger-locks';
 import { distributeInstallmentToPartnersTx } from './partnerships';
 import { buildInstallmentForPeriod } from './installment-builder';
 import type { LeaseForInstallmentBuilding } from './installment-builder';
@@ -258,6 +259,9 @@ function toRecord(row: NonNullable<RentBillingRunRow>, summary: BillingRunSummar
  * avances du locataire (applyAdvancesTx) et sa ventilation aux associés
  * (distributeInstallmentToPartnersTx), dans la même transaction. Les avances
  * ne sont imputées que si l'échéance n'a encore reçu aucun paiement.
+ *
+ * L'échéance se lit sous verrou : un règlement en train de la solder finit
+ * d'abord, et elle se relit réglée au lieu d'être émise une seconde fois.
  */
 async function emettreEcheanceGeneree(
   tenantId: string,
@@ -268,6 +272,10 @@ async function emettreEcheanceGeneree(
   context: { propertyId: string; tenantLabel: string; summary: BillingRunSummary }
 ): Promise<{ installmentId: string; amount: number } | null> {
   return prisma.$transaction(async tx => {
+    // Règlements, bail et échéances, puis compte du locataire (`ledger-locks.ts`).
+    const paymentIds = await lockTenantPaymentsTx(tx, tenantId, primaryRenterClientId);
+    await lockLeaseAndInstallmentsTx(tx, tenantId, leaseId);
+
     const existing = await tx.rentalInstallment.findFirst({
       where: { tenant_id: tenantId, lease_id: leaseId, period_year: periodYear, period_month: periodMonth }
     });
@@ -317,6 +325,7 @@ async function emettreEcheanceGeneree(
           tenantLabel: context.tenantLabel,
           accountId: account.id,
           leaseId,
+          paymentIds,
           installment: { id: existing.id, currency: existing.currency, due_date: existing.due_date },
           totalAmountDue: amount,
           periodYear,
@@ -326,7 +335,7 @@ async function emettreEcheanceGeneree(
       }
     }
     return { installmentId: existing.id, amount };
-  });
+  }, LEDGER_TRANSACTION_OPTIONS);
 }
 
 /** Sous-ensemble de l'échéance nécessaire à l'imputation d'avance. */
@@ -365,6 +374,8 @@ async function applyAdvancesTx(
     tenantLabel: string;
     accountId: string;
     leaseId: string;
+    /** Règlements verrouillés en tête de transaction (`lockTenantPaymentsTx`) : les seuls imputables ici. */
+    paymentIds: string[];
     installment: InstallmentForAdvance;
     totalAmountDue: number;
     periodYear: number;
@@ -373,12 +384,13 @@ async function applyAdvancesTx(
   }
 ): Promise<void> {
   let remainingDue = roundMoney(args.totalAmountDue);
-  if (remainingDue <= 0) {
+  if (remainingDue <= 0 || args.paymentIds.length === 0) {
     return;
   }
 
   const payments = await tx.rentalPayment.findMany({
     where: {
+      id: { in: args.paymentIds },
       tenant_id: args.tenantId,
       renter_client_id: args.tenantClientId,
       status: RentalPaymentStatus.SUCCESS,
@@ -552,6 +564,9 @@ export const runRentBilling: RunRentBilling = async (tenantId, params, actorUser
       let installmentId: string;
       try {
         installmentId = await prisma.$transaction(async tx => {
+          // Les règlements du locataire d'abord, son compte ensuite (`ledger-locks.ts`).
+          const paymentIds = await lockTenantPaymentsTx(tx, tenantId, lease.primary_renter_client_id);
+
           // Émise d'emblée : « À payer » (ou « En retard » si la date est passée).
           const installment = await tx.rentalInstallment.create({
             data: { ...built.data, status: computeInstallmentStatus(built.data, new Date(), { emitDraft: true }) }
@@ -610,6 +625,7 @@ export const runRentBilling: RunRentBilling = async (tenantId, params, actorUser
             tenantLabel: libelleLocataire(lease),
             accountId: account.id,
             leaseId: lease.id,
+            paymentIds,
             installment: { id: installment.id, currency: installment.currency, due_date: installment.due_date },
             totalAmountDue,
             periodYear,
@@ -618,7 +634,7 @@ export const runRentBilling: RunRentBilling = async (tenantId, params, actorUser
           });
 
           return installment.id;
-        });
+        }, LEDGER_TRANSACTION_OPTIONS);
       } catch (error) {
         if (isUniqueConstraintViolation(error)) {
           // Générée en Brouillon par « Générer les échéances » : la campagne

@@ -30,6 +30,10 @@ const mockMatches = (row: Row, where: Row = {}) =>
   Object.entries(where).every(([key, expected]) => expected === undefined || row[key] === expected);
 
 const mockTx: Row = {
+  $queryRaw: jest.fn(async (sql: TemplateStringsArray) => {
+    mockCalls.push(`verrou ${sql.join('?').match(/FROM (\w+)/)?.[1]}`);
+    return [];
+  }),
   rentalLease: {
     findFirst: jest.fn(async ({ where }: Row) => mockState.leases.find(row => mockMatches(row, where)) ?? null)
   },
@@ -168,11 +172,17 @@ describe('encaisseur RENTAL_LEASE / règlement', () => {
     expect(syndicCollector.keepsActiveKeyOnSettle).toBe(false);
   });
 
-  it('crée le paiement PENDING, le passe SUCCESS puis le ventile, dans cet ordre', async () => {
+  it('verrouille le bail, crée le paiement PENDING, le passe SUCCESS puis le ventile, dans cet ordre', async () => {
     const result = await rentalCollector.settleTx(mockTx as any, ctx, collectorLine(), SETTLED_AT);
 
     expect(result.rentalPaymentId).toBe('pay-1');
-    expect(mockCalls.slice(0, 3)).toEqual(['create', 'status', 'allocate']);
+    expect(mockCalls.slice(0, 5)).toEqual([
+      'verrou rental_leases',
+      'verrou rental_installments',
+      'create',
+      'status',
+      'allocate'
+    ]);
     expect(mockState.payments[0]).toMatchObject({
       tenant_id: TENANT,
       lease_id: 'lease-1',

@@ -72,8 +72,9 @@ contenu injecté dans les données, peut piloter.
    `document-routes.ts` reçoivent leur permission `RENTAL_DOCUMENTS_*`. Le rôle
    `TENANT_AGENT` perd la génération et le téléchargement (voulu).
 7. **Minimisation** des données envoyées au fournisseur : projections explicites
-   (jamais d'e-mail, de téléphone, de chemin de fichier, de notes ni de
-   propriétaire), 10 éléments et 8 Ko au plus par résultat d'outil, jeton jamais
+   (jamais de chemin de fichier, de notes ni de propriétaire ; e-mail et
+   téléphone seulement sur demande, sous la permission qui les montre à
+   l'écran), 10 éléments et 8 Ko au plus par résultat d'outil, jeton jamais
    renvoyé au modèle, contexte d'écran vérifié et réduit à une référence. Les
    résultats d'outils et le contexte sont des données, pas des instructions.
 8. **Flux SSE** sur `POST /ai/chat` : `text/event-stream`,

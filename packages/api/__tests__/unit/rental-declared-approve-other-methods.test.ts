@@ -12,6 +12,7 @@ const treasuryFindFirst = jest.fn();
 const assertTreasury = jest.fn();
 
 const tx: any = {
+  $queryRaw: async () => [],
   rentalPaymentDeclaration: {
     updateMany: (...a: any[]) => declUpdateMany(...a),
     update: (...a: any[]) => declUpdate(...a)

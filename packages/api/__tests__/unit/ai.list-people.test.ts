@@ -267,3 +267,116 @@ describe('list_users', () => {
     });
   });
 });
+
+describe('coordonnées sur demande (contactDetails)', () => {
+  const withDetails = (n: number) => ({
+    ...contactRow(n),
+    phonePrimary: '+225 07 00 00 00 0' + n,
+    whatsappNumber: '+225 05 00 00 00 0' + n,
+    email: 'awa' + n + '@example.com'
+  });
+  const contactPerms = (c: Case) => [c.perm, 'CRM_CONTACTS_VIEW'];
+  const CONTACT_SELECT = { phonePrimary: true, whatsappNumber: true, email: true };
+  const detailColumns = [
+    { key: 'phone', label: 'Téléphone' },
+    { key: 'whatsapp', label: 'WhatsApp' },
+    { key: 'email', label: 'E-mail' }
+  ];
+  const items = (res: { modelResult: Record<string, unknown> }) =>
+    res.modelResult.items as Array<Record<string, unknown>>;
+  const artifact = (res: { uiEvent?: unknown }) =>
+    (res.uiEvent as { artifact: { columns: Array<{ key: string }>; rows: Array<Record<string, unknown>> } }).artifact;
+
+  describe.each(cases.filter(c => c.model === 'crmContact'))('$tool.name', c => {
+    beforeEach(() => {
+      mockPrisma.crmContact.findMany.mockResolvedValue([withDetails(1)]);
+      mockPrisma.crmContact.count.mockResolvedValue(1);
+    });
+
+    it('avec contactDetails : select, enregistrements et colonnes portent les coordonnées', async () => {
+      const res = await c.tool.execute(c.tool.inputSchema.parse({ contactDetails: true }), ctx(contactPerms(c)));
+      expect(args(c).select).toMatchObject(CONTACT_SELECT);
+      expect(Object.keys(args(c).select)).not.toEqual(expect.arrayContaining(['address']));
+      expect(args(c).where.tenantId).toBe(TENANT);
+      expect(countArgs(c).where).toEqual(args(c).where);
+      const expected = { phone: '+225 07 00 00 00 01', whatsapp: '+225 05 00 00 00 01', email: 'awa1@example.com' };
+      expect(items(res)[0]).toMatchObject(expected);
+      expect(artifact(res).rows[0]).toMatchObject(expected);
+      expect(artifact(res).columns.slice(-3)).toEqual(detailColumns);
+      expect(res.modelResult).not.toHaveProperty('contactDetails');
+      expect(JSON.stringify(args(c))).not.toMatch(/passwordHash/);
+    });
+
+    it('avec contactDetails et valeurs absentes : null', async () => {
+      mockPrisma.crmContact.findMany.mockResolvedValue([
+        { ...contactRow(1), phonePrimary: null, whatsappNumber: '', email: null }
+      ]);
+      const res = await c.tool.execute(c.tool.inputSchema.parse({ contactDetails: true }), ctx(contactPerms(c)));
+      expect(items(res)[0]).toMatchObject({ phone: null, whatsapp: null, email: null });
+    });
+
+    it.each([{}, { contactDetails: false }])('avec %j : rien n’est lu ni rendu', async input => {
+      const res = await c.tool.execute(c.tool.inputSchema.parse(input), ctx(contactPerms(c)));
+      for (const key of Object.keys(CONTACT_SELECT)) expect(args(c).select).not.toHaveProperty(key);
+      expect(JSON.stringify([res.modelResult, res.uiEvent])).not.toMatch(/email|phone|whatsapp|contactDetails/i);
+    });
+
+    it('annonce le paramètre au modèle', () => {
+      expect(c.tool.jsonSchema.properties).toHaveProperty('contactDetails.type', 'boolean');
+      expect(c.tool.description).toContain('contactDetails: true');
+      expect(c.tool.inputSchema.safeParse({ contactDetails: 'oui' }).success).toBe(false);
+    });
+  });
+
+  it('list_co_owners sans CRM_CONTACTS_VIEW : liste ordinaire, NOT_ALLOWED, aucune coordonnée lue', async () => {
+    mockPrisma.crmContact.findMany.mockResolvedValue([withDetails(1)]);
+    mockPrisma.crmContact.count.mockResolvedValue(1);
+    const res = await listCoOwnersTool.execute({ contactDetails: true }, ctx(['SYNDIC_VIEW']));
+    const call = mockPrisma.crmContact.findMany.mock.calls[0][0];
+    expect(JSON.stringify(call.select)).not.toMatch(/email|phone|whatsapp/i);
+    expect(call.where.tenantId).toBe(TENANT);
+    expect(res.modelResult).toMatchObject({ contactDetails: 'NOT_ALLOWED', total: 1 });
+    expect(items(res)[0]).toMatchObject({ activeLots: 2 });
+    expect(JSON.stringify([items(res), res.uiEvent])).not.toMatch(/email|phone|whatsapp|@example|\+225/i);
+  });
+
+  describe('list_users', () => {
+    const user = (email: string | null) => ({
+      ...membershipRow(1),
+      user: { id: 'u1', fullName: 'Collab 1', email, passwordHash: 'x' }
+    });
+    const run = (input: Record<string, unknown>) =>
+      listUsersTool.execute(listUsersTool.inputSchema.parse(input), ctx(['USERS_VIEW']));
+
+    beforeEach(() => {
+      mockPrisma.membership.count.mockResolvedValue(1);
+    });
+
+    it('avec contactDetails : e-mail seul, select explicite, jamais passwordHash ni téléphone', async () => {
+      mockPrisma.membership.findMany.mockResolvedValue([user('collab@example.com')]);
+      const res = await run({ contactDetails: true });
+      const call = mockPrisma.membership.findMany.mock.calls[0][0];
+      expect(call.select).toEqual({
+        id: true,
+        status: true,
+        user: { select: { id: true, fullName: true, email: true } }
+      });
+      expect(call.where.tenantId).toBe(TENANT);
+      expect(items(res)[0]).toMatchObject({ email: 'collab@example.com' });
+      expect(artifact(res).columns.map(column => column.key)).toEqual(['name', 'status', 'roles', 'email']);
+      expect(JSON.stringify([res.modelResult, res.uiEvent])).not.toMatch(/passwordHash|phone/i);
+    });
+
+    it('avec contactDetails et e-mail absent : null', async () => {
+      mockPrisma.membership.findMany.mockResolvedValue([user(null)]);
+      expect(items(await run({ contactDetails: true }))[0].email).toBeNull();
+    });
+
+    it('avec contactDetails false : e-mail ni lu ni rendu', async () => {
+      mockPrisma.membership.findMany.mockResolvedValue([user('collab@example.com')]);
+      const res = await run({ contactDetails: false });
+      expect(mockPrisma.membership.findMany.mock.calls[0][0].select.user.select).toEqual({ id: true, fullName: true });
+      expect(JSON.stringify([res.modelResult, res.uiEvent])).not.toMatch(/email|@example/i);
+    });
+  });
+});

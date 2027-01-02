@@ -11,6 +11,7 @@ import { compteLocataireTx, inscrireEcheanceFactureeTx, libellePeriodeEcheance }
 import { inscrireAllocationTx, inscrireReliquatTx, libelleMoyen } from './rental-payment-service';
 import { assertTreasuryAccountUsableTx } from '../lib/treasury/accounts';
 import { syncDirectRentPaymentEntryTx } from '../lib/finance/rental-direct-ledger';
+import { LEDGER_TRANSACTION_OPTIONS, lockLeaseAndInstallmentsTx } from '../lib/finance/ledger-locks';
 import { roundMoney } from '../lib/finance/money';
 import { t } from '../i18n';
 import { AppError, ConflictError, ErrorCode, NotFoundError } from '../middleware/error-middleware';
@@ -138,6 +139,11 @@ export async function approvePaymentDeclaration(
 
     // Use transaction to ensure consistency
     const result = await prisma.$transaction(async tx => {
+      // Avant de réserver la déclaration et de créer le paiement : l'une part en cascade avec
+      // le bail, l'autre le désigne, et une suppression du bail les attendrait (`ledger-locks.ts`).
+      // Deux approbations visant la même échéance se suivent aussi, sans la surpayer à deux.
+      await lockLeaseAndInstallmentsTx(tx, tenantId, declaration.lease_id);
+
       // Passage atomique PENDING -> APPROVED : de deux approbations
       // concurrentes, une seule l'emporte (l'autre voit count === 0).
       const revendiquee = await tx.rentalPaymentDeclaration.updateMany({
@@ -200,10 +206,6 @@ export async function approvePaymentDeclaration(
 
       // Allocate payment to installment if specified
       if (declaration.installment_id) {
-        // Même verrou de ligne que `allocatePaymentTx` : deux approbations visant la
-        // même échéance lisaient le même « reste dû » et la surpayaient à deux.
-        await tx.$queryRaw`SELECT id FROM rental_installments WHERE id = ${declaration.installment_id}::uuid AND tenant_id = ${tenantId} FOR UPDATE`;
-
         const installment = await tx.rentalInstallment.findFirst({
           where: {
             id: declaration.installment_id,
@@ -367,7 +369,7 @@ export async function approvePaymentDeclaration(
       });
 
       return { declaration: updatedDeclaration, payment, installment: echeanceApres };
-    });
+    }, LEDGER_TRANSACTION_OPTIONS);
 
     logger.info('Payment declaration approved', {
       tenantId,
