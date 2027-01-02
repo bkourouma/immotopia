@@ -181,3 +181,18 @@ Aucune traduction wolof n'a été relue par un locuteur natif. Cette liste réun
 - Verbes français gardés dans la phrase wolof (« valider », « générer », « gérer ») : confirmer l'usage, avec ou sans accord (« applique nañu ko », « vote na »).
 - « minute » gardé en français (« simili » écarté pour rester homogène).
 - Clauses de mandat et textes contractuels laissés en français.
+
+## Aide des portails
+
+Fichiers : `apps/web/src/help/content/portails/wo/`. Passages les plus douteux de l'aide des portails (fiche, champ).
+
+| fiche et champ                                        | français                                                         | wolof                                                                | raison                                           |
+| ----------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------ |
+| locataire.caution, faq 2                              | Une somme retenue est mise de côté en attendant une décision.    | Xaalis bi ñu retenu dañu ko teg ci wàll di xaar ab dogal.            | « Mettre de côté » : effet financier à confirmer |
+| locataire.paiements.payer-agence, consequences 1      | Un paiement instantané est irrévocable.                          | Paiement bu gaaw (instantané) mënu ñu ko delloo ginaaw.              | Irrévocabilité : « delloo ginaaw » suffit-il ?   |
+| locataire.paiements.paiement-en-ligne, statut PENDING | pendant 1 minute au plus                                         | lu ëpp 1 minute du ko weesu                                          | « Au plus » calqué, peut se lire « plus de »     |
+| proprietaire.accueil.revenus, notes                   | par périodes de 30 jours, au moins un mois                       | ci période yu 30 fan, du wàññeeku benn weer                          | Plancher d'un mois à confirmer                   |
+| proprietaire.bail-detail.solde, notes 1               | à l'exception des échéances annulées et des brouillons non payés | lu dul échéance yi ñu neenal ak brouillon yi ñu feyul                | Portée de l'exception                            |
+| proprietaire.compte et rapports, formules             | loyers encaissés moins honoraires, taxe, dépenses                | loyer yi ñu encaisser, moins honoraires, taxe, dépense               | « moins » gardé en français : sens du calcul     |
+| proprietaire.patrimoine, faq 4                        | Elle n'est pas encaissée tant que le bien n'est pas vendu.       | Encaisseruñu ko fi ak jaayuñu bien bi.                               | Construction « tant que… ne pas »                |
+| proprietaire.preferences, steps 2                     | pour passer de « Non » à « Oui », ou l'inverse                   | ngir jóge ci « Déedéet » dem ci « Waaw », walla ci lu jaarewul noonu | « L'inverse » approximatif                       |

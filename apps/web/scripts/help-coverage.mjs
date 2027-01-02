@@ -9,7 +9,7 @@
  *   A. chaque `helpId` litteral du code existe dans le fr.ts de son module ;
  *   B. chaque identifiant fr existe en en et en ar (et inversement) ; es, zh
  *      et wo sont facultatifs (repli francais), mais controles de meme quand
- *      le fichier existe ;
+ *      le fichier existe ; des zones sans leur <langue>.ts sont une erreur ;
  *   C. chaque `helpId` des routes existe en fr ; chaque motif commence par `/` ;
  *   D. identifiants uniques, bien formes, premier segment = dossier du module ;
  *      fichiers de contenu limites aux imports de types et aux imports
@@ -234,7 +234,7 @@ async function loadModule(name) {
       if (LANGS.includes(lang)) error(`${name} : fichier absent : ${rel(file)}`);
       else {
         for (const zoneFile of walkTs(path.join(CONTENT, name, lang)))
-          warn(`${rel(zoneFile)} : fichier de zone sans ${lang}.ts`);
+          error(`${rel(zoneFile)} : fichier de zone sans ${lang}.ts`);
       }
       continue;
     }
