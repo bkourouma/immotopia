@@ -241,12 +241,18 @@ export function sanitizeArtifact(raw: unknown): (CopilotArtifact & { canRefresh?
       const linkKey =
         typeof c.linkKey === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(c.linkKey) ? c.linkKey : undefined;
       const period = calendarPeriod(c.period);
+      const totals = c.totals === 'AVERAGE_ONLY' || c.totals === 'NEVER' ? c.totals : undefined;
+      const within = Array.isArray(c.within)
+        ? c.within.filter((name): name is string => typeof name === 'string').slice(0, 20)
+        : [];
       columns.push({
         key,
         label: typeof c.label === 'string' && c.label ? c.label : key,
         ...(type ? { type } : {}),
         ...(period ? { period } : {}),
-        ...(linkKey ? { linkKey } : {})
+        ...(linkKey ? { linkKey } : {}),
+        ...(totals ? { totals } : {}),
+        ...(within.length ? { within } : {})
       });
       if (columns.length >= maxColumns) break;
     }

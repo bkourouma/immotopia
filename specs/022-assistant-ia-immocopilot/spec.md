@@ -255,6 +255,25 @@ accepté que si `NODE_ENV` vaut explicitement `development` ou `test`. Aucune va
   `credentials: 'include'`, un seul rafraîchissement de session sur 401),
   `utils/sse-parser.ts`. Rien n'est stocké dans le navigateur.
 
+### Graphique créé depuis un tableau
+
+Le panneau de résultat porte un bouton « Créer un graphique » quand le résultat
+affiché est un tableau. Le calcul se fait dans le navigateur, à partir des
+lignes déjà reçues : aucun appel au modèle, aucune route nouvelle.
+
+- **Proposition** : mesure et dates → courbe (barres sous 4 périodes) ; mesure
+  et catégories → barres horizontales ; aucune mesure → nombre de lignes par la
+  colonne la plus informative, en anneau ou en barres. Sans rien de pertinent,
+  le bouton est désactivé et dit pourquoi.
+- **Réglages** : présentation, regroupement, valeur, somme ou moyenne, devise.
+  Seules les combinaisons justes sont offertes.
+- **Exactitude** : la ligne de total est exclue ; `totals` et `within` des
+  colonnes sont respectés (un solde ou un taux ne s'additionne pas) ; les
+  devises ne se mélangent pas ; un tableau partiel est signalé sous le graphique.
+- **Portée** : le graphique n'est pas enregistré côté serveur. Il survit à
+  l'agrandissement du panneau, pas au rechargement de la page. Il se télécharge
+  en PNG ; les autres formats exportent le tableau d'origine.
+
 ## 8. Architecture des fichiers
 
 ```text

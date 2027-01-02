@@ -218,6 +218,10 @@ export const ArtifactChart: React.FC<{ artifact: ChartArtifact }> = ({ artifact:
   const donut = artifact.chartType === 'donut';
   const total = donut ? values.reduce((sum, value) => sum + value, 0) : undefined;
 
+  // Toutes les étiquettes tant qu'elles tiennent côte à côte ; sinon recharts en saute pour éviter qu'elles se chevauchent.
+  const labelLength = data.reduce((sum, row) => sum + String(row[artifact.xKey] ?? '').length + 2, 0);
+  const labelInterval = data.length <= 12 && labelLength <= 80 ? 0 : 'preserveStartEnd';
+
   const axes = (
     <>
       <CartesianGrid stroke={gridColor} strokeDasharray="3 3" />
@@ -236,13 +240,7 @@ export const ArtifactChart: React.FC<{ artifact: ChartArtifact }> = ({ artifact:
         </>
       ) : (
         <>
-          <XAxis
-            dataKey={artifact.xKey}
-            tick={tick}
-            stroke={gridColor}
-            reversed={rtl}
-            interval={data.length <= 12 ? 0 : 'preserveStartEnd'}
-          />
+          <XAxis dataKey={artifact.xKey} tick={tick} stroke={gridColor} reversed={rtl} interval={labelInterval} />
           <YAxis tick={tick} stroke={gridColor} tickFormatter={fmt} orientation={rtl ? 'right' : 'left'} />
         </>
       )}
@@ -289,13 +287,7 @@ export const ArtifactChart: React.FC<{ artifact: ChartArtifact }> = ({ artifact:
     chart = (
       <ComposedChart data={data}>
         <CartesianGrid stroke={gridColor} strokeDasharray="3 3" />
-        <XAxis
-          dataKey={artifact.xKey}
-          tick={tick}
-          stroke={gridColor}
-          reversed={rtl}
-          interval={data.length <= 12 ? 0 : 'preserveStartEnd'}
-        />
+        <XAxis dataKey={artifact.xKey} tick={tick} stroke={gridColor} reversed={rtl} interval={labelInterval} />
         <YAxis yAxisId="primary" tick={tick} tickFormatter={fmt} orientation={rtl ? 'right' : 'left'} />
         {artifact.series.some(series => series.axis === 'secondary') && (
           <YAxis yAxisId="secondary" tick={tick} tickFormatter={fmt} orientation={rtl ? 'left' : 'right'} />

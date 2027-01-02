@@ -14,6 +14,7 @@ import { NotifyColleaguesDialog } from '../../components/copilot/NotifyColleague
 import { copilotService, type SavedAnalysis } from '../../services/copilot-service';
 import { feedback } from '../../lib/feedback';
 import { ArtifactPanel } from '../../components/copilot/artifact/ArtifactPanel';
+import type { TableChartView } from '../../utils/copilot-artifact-chart';
 import { filenameFromDisposition, saveBlob } from '../../utils/save-blob';
 import { sanitizeArtifact } from '../../utils/copilot-artifact';
 import { CopilotComposer } from '../../components/copilot/CopilotComposer';
@@ -292,6 +293,8 @@ const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; narrow: bool
   const [desktopOpen, setDesktopOpen] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  // Le panneau est remonté à chaque agrandissement ou fermeture : ses graphiques vivent ici.
+  const chartViews = useRef(new Map<string, TableChartView>());
   const [savedWidth, setSavedWidth] = useState(readResultWidth);
   const [maxWidth, setMaxWidth] = useState(MAX_RESULT_WIDTH);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -418,6 +421,7 @@ const ChatPane: React.FC<{ tenantId: string; status: CopilotStatus; narrow: bool
   const panel = (
     <ArtifactPanel
       requireServerForData
+      chartViews={chartViews.current}
       key={`${conversationId ?? ''}:${versionLink?.request ?? 0}`}
       initialVersion={versionLink?.id === chat.selectedArtifactId ? versionLink?.version : undefined}
       onReadVersion={conversationId && !streaming ? readVersion : undefined}
