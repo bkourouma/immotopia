@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## Envoi de fichiers refusé en ligne (EACCES) — 2027-01-02, branche `fix/envoi-fichiers-volume`
+
+**Fait** — Ajout d'une photo de bien en erreur 500 sur le staging : `EACCES: permission denied, mkdir '/app/uploads'`. Six dépôts écrivaient sous la racine du projet au lieu de `UPLOADS_DIR` : photos et documents de biens, justificatifs de pénalité, pièces de maintenance, preuves de paiement du portail locataire, images WhatsApp de groupe. Tous passent par `getUploadsRoot(env.UPLOADS_DIR)` ; garde-fou `uploads-root-writers.test.ts`.
+
+**Reste** — Fusion puis déploiement staging et production (même code fautif en production) sur accord de Baba ; rejouer ensuite l'ajout d'une photo. Aucune migration.
+
+**Pièges** — Invisible en local : sans `UPLOADS_DIR`, les deux racines coïncident. Copie `.claude/worktrees/envoi-fichiers` : trois jonctions `node_modules` à retirer avec `cmd /c rmdir` avant tout `git worktree remove`.
+
 ## ImmoCopilot : « Créer un graphique » depuis un tableau — 2027-01-02 (`feat/assistant-creer-graphique`)
 
 **Fait** — Bouton dans le panneau de résultat (`ArtifactTableChart.tsx`, calcul pur `utils/copilot-artifact-chart.ts`) : proposition automatique, puis présentation, regroupement, valeur, calcul et devise au choix. Tout se calcule dans le navigateur ; `totals` et `within` des colonnes sont maintenant gardés côté web. Étiquettes d'abscisses de `ArtifactChart` sautées quand elles ne tiennent pas. Vérifié : 57 fichiers / 853 tests web, tsc, ESLint, i18n, wiki, et rendu dans un navigateur sur une page d'essai à données fictives (retirée).
