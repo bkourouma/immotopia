@@ -8,7 +8,8 @@ import * as path from 'path';
 import * as fs from 'fs/promises';
 import { randomUUID } from 'crypto';
 import { getPropertyForTenant } from '../utils/property-tenant-guard';
-import { getProjectRoot } from '../utils/project-root';
+import { env } from '../config/env';
+import { getUploadsRoot } from '../utils/project-root';
 import { BadRequestError, NotFoundError } from '../middleware/error-middleware';
 import { corrigerNomFichier } from '../utils/multipart-filename';
 import { assertUploadMatchesDeclaredType, type UploadKind } from '../utils/file-signature';
@@ -114,8 +115,7 @@ export async function uploadDocument(
   });
 
   // Generate file path
-  const projectRoot = getProjectRoot();
-  const uploadDir = path.join(projectRoot, 'uploads', 'properties', propertyId, 'documents');
+  const uploadDir = path.join(getUploadsRoot(env.UPLOADS_DIR), 'properties', propertyId, 'documents');
   await fs.mkdir(uploadDir, { recursive: true });
 
   // CSPRNG name: property documents must not be guessable from a timestamp,

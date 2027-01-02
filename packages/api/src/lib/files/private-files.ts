@@ -17,8 +17,8 @@ import { NotFoundError } from '../../middleware/error-middleware';
  * autorisé (le dossier attendu, sans `..`) et renvoie le contenu.
  *
  * Racines relues, dans l'ordre : `getUploadsRoot(env.UPLOADS_DIR)` — la
- * racine de référence — puis `<racine du monorepo>/uploads`, où écrivent
- * encore plusieurs services sans tenir compte de `UPLOADS_DIR`. Les deux
+ * racine de référence, la seule où l'on écrit — puis
+ * `<racine du monorepo>/uploads`, pour les fichiers déposés avant. Les deux
  * coïncident quand `UPLOADS_DIR` n'est pas posé.
  */
 

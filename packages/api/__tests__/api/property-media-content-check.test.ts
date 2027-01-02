@@ -12,7 +12,11 @@ import { createFakePrisma } from '../helpers/fake-prisma';
 
 const mockRoot = path.join(os.tmpdir(), `property-media-content-check-${process.pid}`);
 
-jest.mock('../../src/utils/project-root', () => ({ getProjectRoot: () => mockRoot }));
+// Le volume (`UPLOADS_DIR`) est distinct de la racine du projet, comme dans
+// l'image Docker : y écrire hors du volume y est interdit (EACCES). À poser
+// AVANT l'import de la configuration.
+const UPLOADS_ROOT = path.join(mockRoot, 'volume');
+process.env.UPLOADS_DIR = UPLOADS_ROOT;
 
 const mockPrisma = createFakePrisma();
 jest.mock('../../src/utils/database', () => ({ prisma: mockPrisma }));
@@ -55,7 +59,7 @@ const PNG = Buffer.from('89504e470d0a1a0a0000000d', 'hex');
 const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom')]);
 const JPEG = Buffer.from('ffd8ffe000104a4649460001', 'hex');
 const HTML = Buffer.from('<html><script>alert(document.cookie)</script></html>');
-const uploadDir = path.join(mockRoot, 'uploads', 'properties', PROPERTY);
+const uploadDir = path.join(UPLOADS_ROOT, 'properties', PROPERTY);
 
 function post(mediaType: string, buffer: Buffer, filename: string, contentType: string) {
   return request(app)

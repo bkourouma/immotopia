@@ -18,7 +18,8 @@ import { findDiskPathLeaks } from '../helpers/disk-path-leaks';
 const mockRoot = path.join(os.tmpdir(), `property-media-no-disk-paths-${process.pid}`);
 
 jest.mock('../../src/utils/project-root', () => ({
-  getProjectRoot: () => mockRoot
+  getProjectRoot: () => mockRoot,
+  getUploadsRoot: () => require('path').join(mockRoot, 'uploads')
 }));
 
 const mockPrisma = createFakePrisma();

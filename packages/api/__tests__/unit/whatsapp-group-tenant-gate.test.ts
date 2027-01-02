@@ -14,7 +14,7 @@ jest.mock('fs/promises', () => ({
   mkdir: (...a: unknown[]) => mkdir(...a),
   readFile: (...a: unknown[]) => readFile(...a)
 }));
-jest.mock('../../src/utils/project-root', () => ({ getProjectRoot: () => '/tmp/root' }));
+jest.mock('../../src/utils/project-root', () => ({ getUploadsRoot: () => '/tmp/root/uploads' }));
 const mockLogger = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
 jest.mock('../../src/utils/logger', () => ({ logger: mockLogger }));
 

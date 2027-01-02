@@ -3,6 +3,8 @@ import { logger } from '../utils/logger';
 import { validateFileUpload, sanitizeFilename } from '../utils/maintenance-validators';
 import { BadRequestError, NotFoundError } from '../middleware/error-middleware';
 import { assertUploadMatchesDeclaredType } from '../utils/file-signature';
+import { env } from '../config/env';
+import { getUploadsRoot } from '../utils/project-root';
 import * as path from 'path';
 import * as fs from 'fs/promises';
 
@@ -68,15 +70,8 @@ export async function uploadAttachment(
     allowedKinds: ['jpg', 'png', 'webp', 'pdf']
   });
 
-  // Determine project root (similar to property-media-service)
-  const cwd = process.cwd();
-  const projectRoot =
-    path.basename(cwd) === 'api' && path.basename(path.dirname(cwd)) === 'packages'
-      ? path.resolve(cwd, '..', '..')
-      : cwd;
-
   // Create directory structure: uploads/maintenance/<tenantId>/<ticketId>/
-  const uploadDir = path.join(projectRoot, 'uploads', 'maintenance', tenantId, ticketId);
+  const uploadDir = path.join(getUploadsRoot(env.UPLOADS_DIR), 'maintenance', tenantId, ticketId);
   await fs.mkdir(uploadDir, { recursive: true });
 
   // Sanitize filename and generate unique filename
@@ -131,14 +126,8 @@ export async function cleanupOrphanedFiles(tenantId?: string): Promise<number> {
   let cleanedCount = 0;
 
   try {
-    // Determine project root
-    const cwd = process.cwd();
-    const projectRoot =
-      path.basename(cwd) === 'api' && path.basename(path.dirname(cwd)) === 'packages'
-        ? path.resolve(cwd, '..', '..')
-        : cwd;
-
-    const baseUploadDir = path.join(projectRoot, 'uploads', 'maintenance');
+    const uploadsRoot = getUploadsRoot(env.UPLOADS_DIR);
+    const baseUploadDir = path.join(uploadsRoot, 'maintenance');
 
     // Get all attachment records from database
     const whereClause: any = {};
@@ -170,8 +159,8 @@ export async function cleanupOrphanedFiles(tenantId?: string): Promise<number> {
             await scanDirectory(fullPath);
           } else if (entry.isFile()) {
             // Construct relative URL from file path
-            const relativePath = path.relative(projectRoot, fullPath).replace(/\\/g, '/');
-            const fileUrl = `/${relativePath}`;
+            const relativePath = path.relative(uploadsRoot, fullPath).replace(/\\/g, '/');
+            const fileUrl = `/uploads/${relativePath}`;
 
             // If file is not in database, it's orphaned
             if (!validFileUrls.has(fileUrl)) {

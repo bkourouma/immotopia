@@ -43,9 +43,8 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import { createFakePrisma } from '../helpers/fake-prisma';
 
-// Le dépôt écrit sous la racine du projet (pas sous UPLOADS_DIR) : l'écriture
-// disque est simulée pour ne rien laisser dans le dépôt. Les lectures du
-// fichier (lib/files/private-files) restent réelles.
+// L'écriture disque est simulée ; les lectures du fichier
+// (lib/files/private-files) restent réelles.
 const mockWriteFile = jest.fn(async () => undefined);
 const mockMkdir = jest.fn(async () => undefined);
 jest.mock('fs/promises', () => ({
