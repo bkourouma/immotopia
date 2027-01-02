@@ -64,7 +64,7 @@ export const ForgotPassword: React.FC = () => {
                 {t('Retour à la connexion')}
               </Button>,
               <Button key="resend" onClick={() => setSuccess(false)}>
-                {t('Nouvelle demande')}
+                {t('Faire une nouvelle demande')}
               </Button>
             ]}
           >

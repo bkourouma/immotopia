@@ -510,7 +510,7 @@ export const PropertyDetail: React.FC = () => {
     property.latitude && property.longitude
       ? {
           key: 'gps',
-          label: t('Coordonnées'),
+          label: t('Coordonnées GPS'),
           children: `${property.latitude.toFixed(6)}, ${property.longitude.toFixed(6)}`
         }
       : null

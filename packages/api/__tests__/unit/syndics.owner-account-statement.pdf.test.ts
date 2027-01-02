@@ -113,7 +113,7 @@ describe('textes accentués du relevé PDF', () => {
   });
 
   it('traduit les codes de mouvement en libellés français', () => {
-    expect(movementTypeLabel('CHARGE_CALL')).toBe('Appel');
+    expect(movementTypeLabel('CHARGE_CALL')).toBe('Appel de charges');
     expect(movementTypeLabel('PENALTY')).toBe('Pénalité');
     expect(movementTypeLabel('INCONNU')).toBe('INCONNU');
   });

@@ -382,7 +382,7 @@ export async function listStockMovementsPage(
 /** Libellés traduits à la lecture (texte français = clé, extrait par `i18n:extract`). */
 const MOVEMENT_TYPE_LABELS: Record<StockMovementType, () => string> = {
   RECEIPT: () => t('Réception'),
-  ISSUE: () => t('Sortie'),
+  ISSUE: () => t('Sortie de stock'),
   TRANSFER: () => t('Transfert'),
   ADJUSTMENT: () => t('Ajustement'),
   SUPPLIER_RETURN: () => t('Retour fournisseur'),
@@ -399,7 +399,7 @@ function csvHeader(valuesVisible: boolean): string[] {
     t('Saisi le'),
     t('Délai de saisie (j)'),
     t('Nature'),
-    t('Bon'),
+    t('Bon de magasin'),
     t('Article (référence)'),
     t('Désignation'),
     t('Unité'),
@@ -430,7 +430,7 @@ function csvLine(view: MovementView, valuesVisible: boolean): CsvValue[] {
     view.itemLabel,
     view.itemUnit,
     view.locationLabel,
-    view.isDecrease ? t('Sortie') : t('Entrée'),
+    view.isDecrease ? t('Sortie de stock') : t('Entrée en stock'),
     view.quantity,
     view.quantityAfter,
     view.siteLabel,

@@ -229,7 +229,7 @@ export const InspectionCompareModal: React.FC<InspectionCompareModalProps> = ({ 
   const visibleRows = useMemo(() => (gapsOnly ? rows.filter(hasGap) : rows), [rows, gapsOnly]);
 
   const columns: ColumnsType<InspectionCompareRow> = [
-    { title: t('Pièce'), dataIndex: 'roomName', key: 'roomName' },
+    { title: t('Pièce du logement'), dataIndex: 'roomName', key: 'roomName' },
     { title: t('Élément'), dataIndex: 'label', key: 'label' },
     {
       title: t('État d’entrée'),

@@ -739,7 +739,7 @@ export const Facturation: React.FC = () => {
         <ConfirmAction
           title={titreConfirmation}
           description={descriptionConfirmation}
-          okText={campagneExistante ? t('Relancer') : t('Lancer')}
+          okText={campagneExistante ? t('Relancer la campagne') : t('Lancer')}
           onConfirm={handleLaunch}
         >
           <Button type="primary" icon={<ThunderboltOutlined />} {...helpAnchor('facturation-lancer')}>

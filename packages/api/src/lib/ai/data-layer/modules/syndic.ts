@@ -1576,7 +1576,7 @@ const entities: DataEntity[] = [
       ]),
       choice('status', 'status', 'Statut', [
         { code: 'REPORTED', label: 'Signalé' },
-        { code: 'ASSIGNED', label: 'Affecté' },
+        { code: 'ASSIGNED', label: 'Assigné' },
         { code: 'IN_PROGRESS', label: 'En cours' },
         { code: 'RESOLVED', label: 'Résolu' },
         { code: 'CLOSED', label: 'Clôturé' }

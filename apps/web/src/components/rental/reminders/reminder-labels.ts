@@ -33,7 +33,7 @@ export function reminderStatusLabel(status: RentalReminderStatus): string {
     case 'SENT':
       return t('Envoyée');
     case 'DELIVERED':
-      return t('Remise');
+      return t('Délivrée');
     case 'FAILED':
       return t('Échec');
     default:

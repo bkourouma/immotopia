@@ -51,7 +51,7 @@ Quelques clés isolées déjà traduites s’écartent du tableau (libellé lié
 | dépôt de garantie                | depósito de garantía                               | pas « fianza »                                                                     |
 | caution / garant                 | aval / avalista                                    | la personne ; ne pas confondre avec le dépôt                                       |
 | quittance de loyer               | recibo de alquiler                                 | pas « finiquito »                                                                  |
-| quittance                        | recibo                                             |                                                                                    |
+| quittance                        | recibo                                             | la clé « Quittance » seule est « Recibo liberatorio »                              |
 | avis d'échéance                  | aviso de vencimiento                               | document envoyé avant paiement                                                     |
 | échéance                         | vencimiento                                        | date ; « cuota » pour une somme à payer (« cuota de alquiler vencida »)            |
 | date limite                      | fecha límite                                       |                                                                                    |
@@ -129,44 +129,44 @@ Quelques clés isolées déjà traduites s’écartent du tableau (libellé lié
 
 ### Finance et comptabilité
 
-| Français                 | Espagnol                      | Note                                                                                  |
-| ------------------------ | ----------------------------- | ------------------------------------------------------------------------------------- |
-| encaissement             | cobro                         |                                                                                       |
-| décaissement             | pago / salida de caja         | « desembolso » dans une phrase                                                        |
-| paiement                 | pago                          |                                                                                       |
-| règlement (paiement)     | pago                          | « Reglamento » est la traduction existante de la clé « Règlement » seule : la laisser |
-| mode de règlement        | modo de pago                  | « forma de pago » = mode de paiement                                                  |
-| avance                   | anticipo                      |                                                                                       |
-| solde                    | saldo                         | pas « rebajas »                                                                       |
-| créance                  | crédito por cobrar            |                                                                                       |
-| dette                    | deuda                         | « pasivo » en bilan                                                                   |
-| avoir (document)         | factura rectificativa         | « abono » pour le montant imputé                                                      |
-| facture                  | factura                       |                                                                                       |
-| devis                    | presupuesto (del proveedor)   | préciser si confusion avec « budget »                                                 |
-| budget                   | presupuesto                   |                                                                                       |
-| poste budgétaire         | partida                       |                                                                                       |
-| reçu                     | recibo                        | « Reçus » (participe) = « Recibidos »                                                 |
-| rapprochement (bancaire) | conciliación (bancaria)       |                                                                                       |
-| relevé de compte         | estado de cuenta              | « extracto » pour un relevé bancaire ou de gestion                                    |
-| écriture                 | asiento                       | pas « escritura » (sauf écriture technique de données)                                |
-| journal (comptable)      | diario                        | « registro » pour un journal d'activité                                               |
-| grand livre              | libro mayor                   |                                                                                       |
-| balance                  | balance de comprobación       |                                                                                       |
-| bilan (comptable)        | balance de situación          | « resumen » pour un bilan d'activité                                                  |
-| plan comptable           | plan de cuentas               |                                                                                       |
-| compte                   | cuenta                        |                                                                                       |
-| exercice                 | ejercicio (fiscal)            | pas « ejercicio » au sens d'entraînement                                              |
-| clôture                  | cierre                        |                                                                                       |
-| trésorerie               | tesorería                     |                                                                                       |
-| TVA / taxe               | IVA / impuesto                |                                                                                       |
-| HT / TTC                 | sin impuestos / con impuestos |                                                                                       |
-| retenue à la source      | retención en origen           |                                                                                       |
-| retenue de garantie      | retención de garantía         |                                                                                       |
-| caisse                   | caja                          |                                                                                       |
-| pièce de caisse          | comprobante de caja           |                                                                                       |
-| bon de caisse            | vale de caja                  | justificatif de sortie d'argent, pas un placement                                     |
-| clôture de caisse        | cierre de caja                |                                                                                       |
-| devise                   | moneda                        |                                                                                       |
+| Français                 | Espagnol                      | Note                                                   |
+| ------------------------ | ----------------------------- | ------------------------------------------------------ |
+| encaissement             | cobro                         |                                                        |
+| décaissement             | pago / salida de caja         | « desembolso » dans une phrase                         |
+| paiement                 | pago                          |                                                        |
+| règlement (paiement)     | pago                          | la clé « Règlement » seule est « Pago »                |
+| mode de règlement        | modo de pago                  | « forma de pago » = mode de paiement                   |
+| avance                   | anticipo                      |                                                        |
+| solde                    | saldo                         | pas « rebajas »                                        |
+| créance                  | crédito por cobrar            |                                                        |
+| dette                    | deuda                         | « pasivo » en bilan                                    |
+| avoir (document)         | factura rectificativa         | « abono » pour le montant imputé                       |
+| facture                  | factura                       |                                                        |
+| devis                    | presupuesto (del proveedor)   | préciser si confusion avec « budget »                  |
+| budget                   | presupuesto                   |                                                        |
+| poste budgétaire         | partida                       |                                                        |
+| reçu                     | recibo                        | « Reçus » (participe) = « Recibidos »                  |
+| rapprochement (bancaire) | conciliación (bancaria)       |                                                        |
+| relevé de compte         | estado de cuenta              | « extracto » pour un relevé bancaire ou de gestion     |
+| écriture                 | asiento                       | pas « escritura » (sauf écriture technique de données) |
+| journal (comptable)      | diario                        | « registro » pour un journal d'activité                |
+| grand livre              | libro mayor                   |                                                        |
+| balance                  | balance de comprobación       |                                                        |
+| bilan (comptable)        | balance de situación          | « resumen » pour un bilan d'activité                   |
+| plan comptable           | plan de cuentas               |                                                        |
+| compte                   | cuenta                        |                                                        |
+| exercice                 | ejercicio (fiscal)            | pas « ejercicio » au sens d'entraînement               |
+| clôture                  | cierre                        |                                                        |
+| trésorerie               | tesorería                     |                                                        |
+| TVA / taxe               | IVA / impuesto                |                                                        |
+| HT / TTC                 | sin impuestos / con impuestos |                                                        |
+| retenue à la source      | retención en origen           |                                                        |
+| retenue de garantie      | retención de garantía         |                                                        |
+| caisse                   | caja                          |                                                        |
+| pièce de caisse          | comprobante de caja           |                                                        |
+| bon de caisse            | vale de caja                  | justificatif de sortie d'argent, pas un placement      |
+| clôture de caisse        | cierre de caja                |                                                        |
+| devise                   | moneda                        |                                                        |
 
 ### Chantiers, stocks, achats
 

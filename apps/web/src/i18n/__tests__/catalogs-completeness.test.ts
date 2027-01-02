@@ -74,3 +74,25 @@ describe('catalogue principal et catalogue de l’assistant (es/zh)', () => {
     });
   }
 });
+
+describe('cohérence entre catalogues web d’une même langue', () => {
+  // `loadCatalogs` fusionne les modules par `Object.assign` : la dernière valeur gagne en silence.
+  for (const language of ['en', 'ar', 'es', 'zh', 'wo'] as const) {
+    it(`${language} : une clé n’a qu’une seule valeur`, () => {
+      const dir = path.join(LOCALES_DIR, language);
+      const seen = new Map<string, { value: string; file: string }>();
+      const conflicts: string[] = [];
+      for (const file of fs.readdirSync(dir).filter(name => name.endsWith('.json'))) {
+        const catalog = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) as Record<string, string>;
+        for (const [key, value] of Object.entries(catalog)) {
+          if (!value) continue;
+          const first = seen.get(key);
+          if (!first) seen.set(key, { value, file });
+          else if (first.value !== value) conflicts.push(`${key} : ${first.file} / ${file}`);
+        }
+      }
+
+      expect(conflicts).toEqual([]);
+    });
+  }
+});

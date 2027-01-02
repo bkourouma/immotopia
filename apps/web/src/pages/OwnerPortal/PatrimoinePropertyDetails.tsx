@@ -468,14 +468,14 @@ export default function PatrimoinePropertyDetails() {
         >
           <Row gutter={[16, 16]}>
             <Col xs={24} sm={12} md={6}>
-              <Statistic title={t('Brut')} value={formatPercent(yieldData?.grossYield)} />
+              <Statistic title={t('Rendement brut')} value={formatPercent(yieldData?.grossYield)} />
             </Col>
             <Col xs={24} sm={12} md={6}>
-              <Statistic title={t('Net')} value={formatPercent(yieldData?.netYield)} />
+              <Statistic title={t('Rendement net')} value={formatPercent(yieldData?.netYield)} />
             </Col>
             {sections.loans && (
               <Col xs={24} sm={12} md={6}>
-                <Statistic title={t('Net-Net')} value={formatPercent(yieldData?.netNetYield)} />
+                <Statistic title={t('Rendement net-net')} value={formatPercent(yieldData?.netNetYield)} />
               </Col>
             )}
             <Col xs={24} sm={12} md={6}>

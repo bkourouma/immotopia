@@ -229,7 +229,7 @@ export const propertiesCrmModule: DataModule = {
         },
         { name: 'full_name', type: 'string', label: 'Nom complet', compute: personName() },
         { name: 'first_name', field: 'firstName', type: 'string', label: 'Prénom' },
-        { name: 'last_name', field: 'lastName', type: 'string', label: 'Nom' },
+        { name: 'last_name', field: 'lastName', type: 'string', label: 'Nom de famille' },
         { name: 'legal_name', field: 'legalName', type: 'string', label: 'Raison sociale' },
         {
           name: 'legal_form',
@@ -242,7 +242,7 @@ export const propertiesCrmModule: DataModule = {
             { code: 'EI', label: 'Entreprise individuelle' },
             { code: 'EURL', label: 'EURL' },
             { code: 'SAS', label: 'SAS' },
-            { code: 'ASSOCIATION', label: 'Association' },
+            { code: 'ASSOCIATION', label: 'Association à but non lucratif' },
             { code: 'OTHER', label: 'Autre' }
           ]
         },

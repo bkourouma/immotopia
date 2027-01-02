@@ -106,7 +106,7 @@ export function assistantUsageCsv(report: Awaited<ReturnType<typeof assistantUsa
     t('Modèle'),
     t('Mode'),
     t('Résultat'),
-    t('Appels'),
+    t('Appels à l’IA'),
     t('Jetons en entrée'),
     t('Jetons en sortie'),
     t('Jetons lus du cache'),

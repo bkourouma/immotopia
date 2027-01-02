@@ -130,7 +130,10 @@ describe('Facturation — lancement d’une campagne', () => {
     expect(declencheur.className).not.toMatch(/dangerous/);
 
     await user.click(declencheur);
-    const confirmer = await screen.findByRole('button', { name: 'Relancer' }, { timeout: 8000 });
+    // Le bouton de confirmation porte le même libellé que le déclencheur : c'est le dernier monté.
+    const confirmer = (await screen.findAllByRole('button', { name: 'Relancer la campagne' }, { timeout: 8000 })).at(
+      -1
+    )!;
     expect(confirmer.className).not.toMatch(/dangerous/);
 
     // La confirmation ne parle d'aucune irréversibilité : ce n'est pas le

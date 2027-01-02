@@ -2,7 +2,7 @@
 
 À lire avant de traduire un lot. En cas de doute : l'existant des catalogues prime, puis ce glossaire.
 
-Quelques clés isolées déjà traduites s’écartent du tableau (libellé lié à un écran précis, ex. « Échéance » = 截止日期, « Quittance » = 收讫单) : ne pas les propager aux textes nouveaux sans contexte.
+Quelques clés isolées déjà traduites s’écartent du tableau (libellé lié à un écran précis, ex. « Échéance » = 截止日期) : ne pas les propager aux textes nouveaux sans contexte.
 
 ## Contexte et ton
 
@@ -38,42 +38,42 @@ Quelques clés isolées déjà traduites s’écartent du tableau (libellé lié
 
 ### Location
 
-| Français                      | Chinois                    | Note                                                                |
-| ----------------------------- | -------------------------- | ------------------------------------------------------------------- |
-| bail                          | 租约                       |                                                                     |
-| contrat de bail               | 租赁合同                   | existant sur cette clé                                              |
-| bail commercial               | 商业租约                   |                                                                     |
-| locataire                     | 租户                       | 承租人 seulement dans un texte juridique                            |
-| colocataire                   | 合租人                     |                                                                     |
-| bailleur                      | 出租人                     | pas 房东                                                            |
-| propriétaire                  | 业主                       |                                                                     |
-| loyer                         | 租金                       |                                                                     |
-| charges (locatives)           | 分摊费用                   | 公共费用 = charges communes                                         |
-| dépôt de garantie             | 保证金                     | 押金 dans « reçu de dépôt » existant                                |
-| caution / garant              | 担保 / 担保人              | la personne, pas la somme                                           |
-| quittance de loyer            | 租金收据                   |                                                                     |
-| quittance                     | 收据                       | la clé « Quittance » seule est 收讫单 : la laisser, ne pas propager |
-| avis d'échéance               | 缴款通知单                 | envoyé avant paiement                                               |
-| échéance                      | 到期日                     | date ; 应付款项 pour la somme attendue ; 截止日期 = date limite     |
-| impayé                        | 欠款 (nom) / 欠费 (statut) |                                                                     |
-| en retard                     | 逾期                       |                                                                     |
-| relance                       | 催缴                       | 提醒 hors argent                                                    |
-| mise en demeure               | 催告函                     | « formal notice »                                                   |
-| pénalité (de retard)          | （逾期）罚金               | pas 违约金                                                          |
-| révision du loyer             | 租金调整                   |                                                                     |
-| renouvellement                | 续约                       | 续订 pour un abonnement                                             |
-| préavis                       | 提前通知                   | 通知期限 = délai                                                    |
-| congé (du bail)               | 退租通知                   | par le locataire ; 收房通知 par le bailleur ; pas 假期              |
-| résiliation                   | 解约                       | 终止合同 dans une phrase ; 退订 pour un abonnement                  |
-| expulsion                     | 强制腾退                   | plus neutre que 驱逐                                                |
-| état des lieux                | 房屋交接清单               | entrée = 入住验房, sortie = 退租验房                                |
-| mandat de gestion             | 管理委托                   |                                                                     |
-| mandat                        | 委托                       |                                                                     |
-| mandant                       | 委托人                     |                                                                     |
-| reversement (au propriétaire) | 划款（向业主划款）         | 划付 pour la date/le montant existants ; 税款上缴 pour l'impôt      |
-| relevé de gérance             | 管理结算单                 |                                                                     |
-| honoraires                    | 服务费                     | 管理费 = honoraires de gestion                                      |
-| gestionnaire                  | 管理人                     |                                                                     |
+| Français                      | Chinois                    | Note                                                            |
+| ----------------------------- | -------------------------- | --------------------------------------------------------------- |
+| bail                          | 租约                       |                                                                 |
+| contrat de bail               | 租赁合同                   | existant sur cette clé                                          |
+| bail commercial               | 商业租约                   |                                                                 |
+| locataire                     | 租户                       | 承租人 seulement dans un texte juridique                        |
+| colocataire                   | 合租人                     |                                                                 |
+| bailleur                      | 出租人                     | pas 房东                                                        |
+| propriétaire                  | 业主                       |                                                                 |
+| loyer                         | 租金                       |                                                                 |
+| charges (locatives)           | 分摊费用                   | 公共费用 = charges communes                                     |
+| dépôt de garantie             | 保证金                     | 押金 dans « reçu de dépôt » existant                            |
+| caution / garant              | 担保 / 担保人              | la personne, pas la somme                                       |
+| quittance de loyer            | 租金收据                   |                                                                 |
+| quittance                     | 收据                       | la clé « Quittance » seule est aussi 收据                       |
+| avis d'échéance               | 缴款通知单                 | envoyé avant paiement                                           |
+| échéance                      | 到期日                     | date ; 应付款项 pour la somme attendue ; 截止日期 = date limite |
+| impayé                        | 欠款 (nom) / 欠费 (statut) |                                                                 |
+| en retard                     | 逾期                       |                                                                 |
+| relance                       | 催缴                       | 提醒 hors argent                                                |
+| mise en demeure               | 催告函                     | « formal notice »                                               |
+| pénalité (de retard)          | （逾期）罚金               | pas 违约金                                                      |
+| révision du loyer             | 租金调整                   |                                                                 |
+| renouvellement                | 续约                       | 续订 pour un abonnement                                         |
+| préavis                       | 提前通知                   | 通知期限 = délai                                                |
+| congé (du bail)               | 退租通知                   | par le locataire ; 收房通知 par le bailleur ; pas 假期          |
+| résiliation                   | 解约                       | 终止合同 dans une phrase ; 退订 pour un abonnement              |
+| expulsion                     | 强制腾退                   | plus neutre que 驱逐                                            |
+| état des lieux                | 房屋交接清单               | entrée = 入住验房, sortie = 退租验房                            |
+| mandat de gestion             | 管理委托                   |                                                                 |
+| mandat                        | 委托                       |                                                                 |
+| mandant                       | 委托人                     |                                                                 |
+| reversement (au propriétaire) | 划款（向业主划款）         | 划付 pour la date/le montant existants ; 税款上缴 pour l'impôt  |
+| relevé de gérance             | 管理结算单                 |                                                                 |
+| honoraires                    | 服务费                     | 管理费 = honoraires de gestion                                  |
+| gestionnaire                  | 管理人                     |                                                                 |
 
 ### Syndic et copropriété
 
@@ -130,43 +130,43 @@ Quelques clés isolées déjà traduites s’écartent du tableau (libellé lié
 
 ### Finance et comptabilité
 
-| Français                 | Chinois          | Note                                                                            |
-| ------------------------ | ---------------- | ------------------------------------------------------------------------------- |
-| encaissement             | 收款             |                                                                                 |
-| décaissement             | 付款支出         |                                                                                 |
-| paiement                 | 付款             | 支付 dans 支付方式, 在线支付                                                    |
-| règlement (paiement)     | 付款             | mode de règlement = 结算方式 ; la clé « Règlement » seule est 规约 : la laisser |
-| avance                   | 预付款           | 预缴款 pour l'avance d'un copropriétaire ou locataire                           |
-| solde                    | 余额             |                                                                                 |
-| créance                  | 应收债权         |                                                                                 |
-| dette                    | 债务             | 负债 en bilan                                                                   |
-| avoir (document)         | 红字发票         | 贷项 pour le montant imputé                                                     |
-| facture                  | 发票             |                                                                                 |
-| devis                    | 报价单           |                                                                                 |
-| budget                   | 预算             |                                                                                 |
-| poste budgétaire         | 预算科目         |                                                                                 |
-| reçu                     | 收款凭据         | 收据 dans les composés                                                          |
-| rapprochement (bancaire) | 银行对账         |                                                                                 |
-| relevé de compte         | 账户对账单       | relevé de gérance = 结算单 ; relevé d'avancement = 进度记录                     |
-| écriture                 | 会计分录         | 写入 pour une écriture technique de données                                     |
-| journal (comptable)      | 账簿             | 活动日志 pour un journal d'activité                                             |
-| grand livre              | 总账             |                                                                                 |
-| balance                  | 试算平衡表       |                                                                                 |
-| bilan (comptable)        | 资产负债表       | 报告 / 月报 pour un bilan d'activité                                            |
-| plan comptable           | 会计科目表       |                                                                                 |
-| compte                   | 账户             | 科目 pour un compte du plan comptable                                           |
-| exercice                 | 财年             |                                                                                 |
-| clôture                  | 结账 (comptable) | 截止 (vote), 结项 (chantier), 关闭 (dossier)                                    |
-| trésorerie               | 资金             | 资金账户, 资金调拨                                                              |
-| TVA / taxe               | 增值税 / 税      |                                                                                 |
-| HT / TTC                 | 不含税 / 含税    |                                                                                 |
-| retenue à la source      | 源泉扣缴         |                                                                                 |
-| retenue de garantie      | 质保金扣留       |                                                                                 |
-| caisse                   | 现金             | la caisse (poste) = 现金柜 ; session = 现金班次                                 |
-| pièce de caisse          | 现金凭证         |                                                                                 |
-| bon de caisse            | 现金支出凭单     | pas un produit d'épargne                                                        |
-| clôture de caisse        | 现金结账         |                                                                                 |
-| devise                   | 币种             |                                                                                 |
+| Français                 | Chinois          | Note                                                               |
+| ------------------------ | ---------------- | ------------------------------------------------------------------ |
+| encaissement             | 收款             |                                                                    |
+| décaissement             | 付款支出         |                                                                    |
+| paiement                 | 付款             | 支付 dans 支付方式, 在线支付                                       |
+| règlement (paiement)     | 付款             | mode de règlement = 结算方式 ; la clé « Règlement » seule est 付款 |
+| avance                   | 预付款           | 预缴款 pour l'avance d'un copropriétaire ou locataire              |
+| solde                    | 余额             |                                                                    |
+| créance                  | 应收债权         |                                                                    |
+| dette                    | 债务             | 负债 en bilan                                                      |
+| avoir (document)         | 红字发票         | 贷项 pour le montant imputé                                        |
+| facture                  | 发票             |                                                                    |
+| devis                    | 报价单           |                                                                    |
+| budget                   | 预算             |                                                                    |
+| poste budgétaire         | 预算科目         |                                                                    |
+| reçu                     | 收款凭据         | 收据 dans les composés                                             |
+| rapprochement (bancaire) | 银行对账         |                                                                    |
+| relevé de compte         | 账户对账单       | relevé de gérance = 结算单 ; relevé d'avancement = 进度记录        |
+| écriture                 | 会计分录         | 写入 pour une écriture technique de données                        |
+| journal (comptable)      | 账簿             | 活动日志 pour un journal d'activité                                |
+| grand livre              | 总账             |                                                                    |
+| balance                  | 试算平衡表       |                                                                    |
+| bilan (comptable)        | 资产负债表       | 报告 / 月报 pour un bilan d'activité                               |
+| plan comptable           | 会计科目表       |                                                                    |
+| compte                   | 账户             | 科目 pour un compte du plan comptable                              |
+| exercice                 | 财年             |                                                                    |
+| clôture                  | 结账 (comptable) | 截止 (vote), 结项 (chantier), 关闭 (dossier)                       |
+| trésorerie               | 资金             | 资金账户, 资金调拨                                                 |
+| TVA / taxe               | 增值税 / 税      |                                                                    |
+| HT / TTC                 | 不含税 / 含税    |                                                                    |
+| retenue à la source      | 源泉扣缴         |                                                                    |
+| retenue de garantie      | 质保金扣留       |                                                                    |
+| caisse                   | 现金             | la caisse (poste) = 现金柜 ; session = 现金班次                    |
+| pièce de caisse          | 现金凭证         |                                                                    |
+| bon de caisse            | 现金支出凭单     | pas un produit d'épargne                                           |
+| clôture de caisse        | 现金结账         |                                                                    |
+| devise                   | 币种             |                                                                    |
 
 ### Chantiers, stocks, achats
 

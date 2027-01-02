@@ -185,7 +185,7 @@ describe('PropertyInsuranceTab', () => {
     await user.click(await screen.findByRole('button', { name: 'Détail' }));
     expect(await screen.findByTestId('out-of-pocket')).toBeInTheDocument();
     expect(screen.queryByTestId('claim-transitions')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Ajouter une pièce/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Ajouter un document/ })).not.toBeInTheDocument();
   });
 
   it('affiche un état vide et une erreur de chargement', async () => {

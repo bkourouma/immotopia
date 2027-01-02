@@ -111,14 +111,14 @@ export const YieldCalculator: React.FC<Props> = ({
       <Card title={<HelpSectionTitle title={t('Rendement')} helpId="patrimoine.performance.rendement" />}>
         <Row gutter={[16, 16]}>
           <Col xs={24} md={6}>
-            <Statistic title={t('Brut')} value={formatYieldPercent(data?.grossYield)} loading={loading} />
+            <Statistic title={t('Rendement brut')} value={formatYieldPercent(data?.grossYield)} loading={loading} />
           </Col>
           <Col xs={24} md={6}>
-            <Statistic title={t('Net')} value={formatYieldPercent(data?.netYield)} loading={loading} />
+            <Statistic title={t('Rendement net')} value={formatYieldPercent(data?.netYield)} loading={loading} />
           </Col>
           <Col xs={24} md={6}>
             <IndicateurAcquisition
-              title={t('Net-Net')}
+              title={t('Rendement net-net')}
               value={data ? data.netNetYield : undefined}
               kind="percent"
               hasData={Boolean(data)}

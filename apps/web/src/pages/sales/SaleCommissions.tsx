@@ -305,7 +305,7 @@ export const SaleCommissions: React.FC = () => {
     { title: t('Date'), key: 'date', render: (_, p) => dateCourte(p.paidAt) },
     { title: t('Montant'), key: 'montant', align: 'end', render: (_, p) => <MoneyValue value={p.amount} /> },
     {
-      title: t('Moyen'),
+      title: t('Moyen de paiement'),
       key: 'moyen',
       render: (_, p) => SALE_PAYMENT_METHOD_LABELS[p.paymentMethod] ?? p.paymentMethod
     },

@@ -51,7 +51,7 @@ export const MagasinBon: React.FC<MagasinBonProps> = ({ tenantId, slipId, abilit
   if (lecture.isError) {
     const erreur = lireErreurStock(lecture.error, t('Le bon n’a pas pu être lu.'));
     return (
-      <EtapeGeste helpId="finance.magasin.bon" titre={t('Bon')} onRetour={onRetour}>
+      <EtapeGeste helpId="finance.magasin.bon" titre={t('Bon de magasin')} onRetour={onRetour}>
         {erreur.status === 404 ? (
           <Alert type="info" showIcon message={t('Ce bon est introuvable.')} />
         ) : (
@@ -73,7 +73,7 @@ export const MagasinBon: React.FC<MagasinBonProps> = ({ tenantId, slipId, abilit
   const bon = lecture.data?.data;
   if (!bon) {
     return (
-      <EtapeGeste helpId="finance.magasin.bon" titre={t('Bon')} onRetour={onRetour}>
+      <EtapeGeste helpId="finance.magasin.bon" titre={t('Bon de magasin')} onRetour={onRetour}>
         <Text type="secondary">{t('Chargement du bon…')}</Text>
       </EtapeGeste>
     );

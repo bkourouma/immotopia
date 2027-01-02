@@ -69,7 +69,7 @@ export function useLeaseDetailsSearch<T extends InstallmentRow, P extends Paymen
       primary: true,
       options: [
         { value: 'DRAFT', label: t('Brouillon') },
-        { value: 'DUE', label: t('Échéance') },
+        { value: 'DUE', label: t('À payer') },
         { value: 'PARTIAL', label: t('Partiel') },
         { value: 'PAID', label: t('Payé') },
         { value: 'OVERDUE', label: t('En retard') }

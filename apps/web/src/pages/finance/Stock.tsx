@@ -2365,7 +2365,7 @@ function OngletJournal(props: {
             : dateHeure(m.createdAt)
       },
       { title: t('Nature'), key: 'nature', render: (_, m) => nature_(m) },
-      { title: t('Bon'), key: 'bon', render: (_, m) => bonDe(m), exportValue: m => m.slipNumber ?? '' },
+      { title: t('Bon de magasin'), key: 'bon', render: (_, m) => bonDe(m), exportValue: m => m.slipNumber ?? '' },
       {
         title: t('Article'),
         key: 'article',
@@ -2599,7 +2599,7 @@ function OngletJournal(props: {
             highlight={valeursVisibles && m.totalValue !== null ? <MoneyValue value={m.totalValue} /> : signe(m)}
             fields={[
               { label: t('Quantité'), value: signe(m) },
-              { label: t('Bon'), value: bonDe(m) },
+              { label: t('Bon de magasin'), value: bonDe(m) },
               { label: t('Preneur ou demandeur'), value: preneurOuDemandeur(m) },
               { label: t('Motif'), value: motifDe(m) },
               { label: t('Saisi le'), value: saisiLe(m) }
@@ -2677,7 +2677,7 @@ function TiroirBon(props: {
       width={isMobile ? '100%' : 640}
       title={
         <HelpSectionTitle
-          title={bon ? `${STOCK_SLIP_KIND_LABELS[bon.kind]} ${bon.number}` : t('Bon')}
+          title={bon ? `${STOCK_SLIP_KIND_LABELS[bon.kind]} ${bon.number}` : t('Bon de magasin')}
           helpId="finance.stock.bon"
         />
       }

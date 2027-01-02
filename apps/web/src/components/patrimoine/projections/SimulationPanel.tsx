@@ -108,7 +108,7 @@ export const SimulationPanel: React.FC<{
   error: unknown;
 }> = ({ horizon, operations, assets, debts, onChange, onRun, running, outdated, canRun, error }) => {
   const errors = error ? operationErrors(error) : null;
-  const assetName = (id: string) => assets.find(a => a.id === id)?.name ?? t('Actif');
+  const assetName = (id: string) => assets.find(a => a.id === id)?.name ?? t('Actif patrimonial');
   const loanName = (id: string) => debts.find(d => d.id === id)?.lender ?? t('Dette');
   return (
     <Card title={<HelpSectionTitle title={t('Simuler')} helpId="patrimoine.projections.simulation" />}>

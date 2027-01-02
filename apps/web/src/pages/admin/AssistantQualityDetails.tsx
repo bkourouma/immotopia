@@ -156,7 +156,7 @@ export function QualityToolTable({ tools, total }: { tools: QualityTool[]; total
         dataSource={tools}
         columns={[
           { title: t('Outil'), dataIndex: 'tool', render: toolName },
-          { title: t('Appels'), dataIndex: 'calls', align: 'end', render: count },
+          { title: t('Appels à l’outil'), dataIndex: 'calls', align: 'end', render: count },
           { title: t('Échecs'), dataIndex: 'failed', align: 'end', render: count },
           { title: t('Refus'), dataIndex: 'denied', align: 'end', render: count }
         ]}
