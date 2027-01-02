@@ -452,6 +452,38 @@ describe('POST /ai/chat', () => {
   });
 });
 
+describe('lectures qui rejouent une analyse : plafond AI_REPLAY_MINUTE_LIMIT', () => {
+  // Identifiants au format invalide : sous le plafond, chaque handler répond 400 sans toucher à la base.
+  const replayPaths = ['/shares/x', '/shares/x/csv', '/analyses/x/y/pin', '/conversations/x/artifacts/y/csv'];
+
+  it('un seul budget pour les quatre routes, par utilisateur et par agence', async () => {
+    const original = env.AI_REPLAY_MINUTE_LIMIT;
+    env.AI_REPLAY_MINUTE_LIMIT = 3;
+    try {
+      const user = currentUser;
+      for (const path of replayPaths.slice(0, 3)) {
+        expect((await get(`${base()}${path}`)).status).toBe(400);
+      }
+      for (const path of replayPaths) {
+        const blocked = await get(`${base()}${path}`);
+        expect([path, blocked.status, blocked.body.code]).toEqual([path, 429, 'RATE_LIMITED']);
+      }
+
+      // Une lecture qui ne rejoue rien reste ouverte à l'utilisateur plafonné, y compris la route voisine
+      // des versions d'un résultat (même chemin, sans format).
+      expect((await get(`${base()}/shares?direction=invalide`)).status).toBe(400);
+      expect((await get(`${base()}/conversations/x/artifacts/y`)).status).toBe(400);
+      expect((await get(`${base()}/analyses`)).status).not.toBe(429);
+
+      expect((await get(`${base(TENANT_B)}/shares/x`)).status).toBe(400);
+      currentUser = `${user}-collegue`;
+      expect((await get(`${base()}/shares/x`)).status).toBe(400);
+    } finally {
+      env.AI_REPLAY_MINUTE_LIMIT = original;
+    }
+  });
+});
+
 describe('POST /ai/actions/execute', () => {
   const statement = (userId: string, tenantId: string) =>
     signProposal({

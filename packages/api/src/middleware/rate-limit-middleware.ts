@@ -1081,6 +1081,29 @@ export const aiRejectRateLimiter = rateLimit({
   legacyHeaders: false
 });
 
+/**
+ * ImmoCopilot : lectures qui rejouent une analyse enregistrée (partage, épingle, téléchargement), chaque
+ * appel relançant l'outil d'origine. Plafond `AI_REPLAY_MINUTE_LIMIT` (60 par défaut) par utilisateur ET par
+ * agence, dimensionné pour l'accueil (une requête par analyse épinglée, rechargée au retour de focus).
+ * Compte des requêtes, pas des rejeux (une conversation partagée en rejoue plusieurs) : limites connues dans
+ * `docs/architecture/ai-limiteurs.md`. Compteur en mémoire, par instance d'API. Les écritures qui rejouent
+ * restent sous `aiActionRateLimiter`.
+ */
+export const aiReplayRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: () => env.AI_REPLAY_MINUTE_LIMIT,
+  keyGenerator: req => `ai-replay:${userTenantKey(req)}`,
+  handler: (_req, res) => {
+    res.status(429).json({
+      success: false,
+      code: 'RATE_LIMITED',
+      message: t("Trop d'analyses ouvertes ou téléchargées en peu de temps. Réessayez dans une minute.")
+    });
+  },
+  standardHeaders: true,
+  legacyHeaders: false
+});
+
 /** Export du journal d'audit de la plateforme (ADR-006, phase 4) : lourd, réservé au super-admin. 5 par 10 minutes. */
 export const auditExportRateLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,

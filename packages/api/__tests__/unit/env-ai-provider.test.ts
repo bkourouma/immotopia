@@ -104,6 +104,18 @@ describe('plafonds par agence', () => {
   });
 });
 
+describe('plafond des lectures qui rejouent une analyse', () => {
+  it('vaut 60 par minute par défaut', () => {
+    expect(loadWith({ NODE_ENV: 'test' }).env?.AI_REPLAY_MINUTE_LIMIT).toBe(60);
+  });
+
+  it('est configurable et refuse une valeur invalide', () => {
+    expect(loadWith({ NODE_ENV: 'test', AI_REPLAY_MINUTE_LIMIT: '25' }).env?.AI_REPLAY_MINUTE_LIMIT).toBe(25);
+    expect(loadWith({ NODE_ENV: 'test', AI_REPLAY_MINUTE_LIMIT: '0' }).exited).toBe(true);
+    expect(loadWith({ NODE_ENV: 'test', AI_REPLAY_MINUTE_LIMIT: 'beaucoup' }).exited).toBe(true);
+  });
+});
+
 // Lot 041 — inventaire par WhatsApp : transport `log`, simulateur, vision `fake`, secrets Meta.
 const META_VARS: Record<string, string> = {
   WHATSAPP_INVENTORY_TRANSPORT: 'meta',

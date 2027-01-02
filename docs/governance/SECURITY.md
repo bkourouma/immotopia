@@ -1277,6 +1277,12 @@ consomme pas le budget commun.
 | `POST /ai/chat`            | agence seule          | `AI_TENANT_DAILY_LIMIT` par jour (3000 par défaut)        |
 | `POST /ai/actions/execute` | utilisateur et agence | 10 par minute (quittances et plans d'écriture)            |
 | `POST /ai/actions/reject`  | utilisateur et agence | 30 par minute (compteur propre, jetons invalides compris) |
+| 4 `GET` d'analyses (rejeu) | utilisateur et agence | `AI_REPLAY_MINUTE_LIMIT` par minute (60 par défaut)       |
+
+Les quatre lectures qui rejouent une analyse enregistrée (partage, épingle,
+téléchargement) n'ont pas de plafond par agence, et leur limiteur compte des
+requêtes, pas des rejeux : routes et limites connues dans
+[ai-limiteurs.md](../architecture/ai-limiteurs.md).
 
 Une IA qui chaîne des écritures reste bornée : au plus 3 plans d'écriture par requête de chat (donc
 au plus 3 cartes d'accord à lire), 20 appels d'outils en mode standard ou 30 en mode approfondi, 20 requêtes de
