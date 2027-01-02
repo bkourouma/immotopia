@@ -1,9 +1,11 @@
 /**
  * Index des modules d'aide. FICHIER FIGE apres le lot 0 : les lots de contenu
- * n'ont pas a le modifier. Ils n'editent que `content/<module>/{routes,fr,en,ar}.ts`.
+ * n'ont pas a le modifier. Ils n'editent que `content/<module>/{routes,fr,en,ar}.ts`
+ * (et `es.ts`, `zh.ts`, `wo.ts` quand le module est traduit).
  *
  * - `routes.ts` est importe d'emblee (leger : motifs de route -> identifiants) ;
- * - `fr.ts`, `en.ts`, `ar.ts` sont charges a la demande par `import()`.
+ * - `fr.ts`, `en.ts`, `ar.ts` (et `es.ts`, `zh.ts`, `wo.ts` des modules traduits)
+ *   sont charges a la demande par `import()`.
  */
 import type { HelpContentLanguage, HelpEntry, HelpLanguage, HelpModule, HelpRoute } from '../types';
 import { routes as locatifRoutes } from './locatif/routes';
@@ -75,7 +77,10 @@ export const helpLoaders: Record<HelpModule, HelpModuleLoaders> = {
   portails: {
     fr: () => import('./portails/fr'),
     en: () => import('./portails/en'),
-    ar: () => import('./portails/ar')
+    ar: () => import('./portails/ar'),
+    es: () => import('./portails/es'),
+    zh: () => import('./portails/zh'),
+    wo: () => import('./portails/wo')
   },
   administration: {
     fr: () => import('./administration/fr'),

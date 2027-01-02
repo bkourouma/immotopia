@@ -97,4 +97,32 @@ describe('help-coverage : contenu decoupe par zone', () => {
     expect(code).toBe(1);
     expect(out).toMatch(/demo : 2 id absents de es\.ts : demo\.b\.one, demo\.b\.two/);
   });
+
+  it('passe avec un contenu es complet', () => {
+    buildPackage();
+    write('demo/es.ts', concat('es', 'a', 'b'));
+    write('demo/es/a.ts', zone('demo.a.one'));
+    write('demo/es/b.ts', zone('demo.b.one', 'demo.b.two'));
+    const { code } = run();
+    expect(code).toBe(0);
+  });
+
+  it('signale un id different dans un contenu zh', () => {
+    buildPackage();
+    write('demo/zh.ts', concat('zh', 'a', 'b'));
+    write('demo/zh/a.ts', zone('demo.a.one'));
+    write('demo/zh/b.ts', zone('demo.b.one', 'demo.b.autre'));
+    const { code, out } = run();
+    expect(code).toBe(1);
+    expect(out).toMatch(/demo : 1 id absents de zh\.ts : demo\.b\.two/);
+    expect(out).toMatch(/demo : 1 id de zh\.ts absents de fr\.ts : demo\.b\.autre/);
+  });
+
+  it('refuse des zones wo sans wo.ts', () => {
+    buildPackage();
+    write('demo/wo/a.ts', zone('demo.a.one'));
+    const { code, out } = run();
+    expect(code).toBe(1);
+    expect(out).toMatch(/ERREUR\s+src\/help\/content\/demo\/wo\/a\.ts : fichier de zone sans wo\.ts/);
+  });
 });
