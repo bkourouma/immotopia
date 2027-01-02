@@ -50,7 +50,7 @@ export function describeBalanceForPdf(value: number): { amount: number; label: s
 /** Libellé français d'un type de mouvement (le code brut « CHARGE_CALL » n'a pas sa place sur un relevé). */
 // @i18n-keys
 const MOVEMENT_TYPE_LABELS: Record<string, string> = {
-  CHARGE_CALL: 'Appel',
+  CHARGE_CALL: 'Appel de charges',
   PAYMENT: 'Paiement',
   PENALTY: 'Pénalité',
   WAIVER: 'Remise',

@@ -200,7 +200,7 @@ export const LandRegularizationDetailPage: React.FC = () => {
               <Text type="secondary">{t("Ce montant n'est pas inclus dans le coût de revient du bien.")}</Text>
             </div>
             <Statistic title={t('Début')} value={formatLandDate(dossier.startDate)} />
-            {dossier.endedAt && <Statistic title={t('Clôture')} value={formatLandDate(dossier.endedAt)} />}
+            {dossier.endedAt && <Statistic title={t('Date de clôture')} value={formatLandDate(dossier.endedAt)} />}
           </Space>
 
           <Space wrap style={{ marginTop: 16, display: 'flex' }}>

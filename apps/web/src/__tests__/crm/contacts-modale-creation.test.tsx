@@ -170,7 +170,7 @@ describe('Contacts — la modale de création se réinitialise entre deux ouvert
     await user.click(screen.getByRole('button', { name: /Nouveau contact/i }));
     const prenom = await screen.findByLabelText(/Prénom/i, {}, { timeout: 8000 });
     await user.type(prenom, 'Yao');
-    await user.type(await screen.findByLabelText(/^Nom$/i), 'Bernard');
+    await user.type(await screen.findByLabelText(/^Nom de famille$/i), 'Bernard');
     await user.type(await screen.findByLabelText(/Email personnel/i), 'yao.bernard@example.ci');
     await user.click(screen.getByRole('tab', { name: 'Contact' }));
     await user.click(await screen.findByRole('button', { name: 'Choisir Cocody' }));
@@ -197,7 +197,7 @@ describe('Contacts — la modale de création se réinitialise entre deux ouvert
     await screen.findByRole('button', { name: /Nouveau contact/i }, { timeout: 8000 });
     await user.click(screen.getByRole('button', { name: /Nouveau contact/i }));
     await user.type(await screen.findByLabelText(/Prénom/i, {}, { timeout: 8000 }), 'Awa');
-    await user.type(await screen.findByLabelText(/^Nom$/i), 'Konan');
+    await user.type(await screen.findByLabelText(/^Nom de famille$/i), 'Konan');
     await user.type(await screen.findByLabelText(/Email personnel/i), 'awa.konan@example.ci');
 
     await user.click(screen.getByRole('button', { name: /Créer le contact|Enregistrer/i }));
@@ -221,7 +221,7 @@ describe('Contacts — la modale de création se réinitialise entre deux ouvert
     await screen.findByRole('button', { name: /Nouveau contact/i }, { timeout: 8000 });
     await user.click(screen.getByRole('button', { name: /Nouveau contact/i }));
     await user.type(await screen.findByLabelText(/Prénom/i, {}, { timeout: 8000 }), 'Awa');
-    await user.type(await screen.findByLabelText(/^Nom$/i), 'Konan');
+    await user.type(await screen.findByLabelText(/^Nom de famille$/i), 'Konan');
     await user.type(await screen.findByLabelText(/Email personnel/i), 'awa@example.ci');
     await user.click(screen.getByRole('tab', { name: 'Contact' }));
     await user.click(await screen.findByRole('button', { name: 'Choisir Cocody' }));

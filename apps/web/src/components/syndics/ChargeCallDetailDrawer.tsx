@@ -83,7 +83,7 @@ export const ChargeCallDetailDrawer: React.FC<ChargeCallDetailDrawerProps> = ({
   const columns: ColumnsType<ChargePayment> = [
     { title: t('Date'), dataIndex: 'paidAt', key: 'paidAt', render: (value: string) => day(value) },
     {
-      title: t('Mode'),
+      title: t('Moyen de paiement'),
       dataIndex: 'method',
       key: 'method',
       render: (value: string | null) => paymentMethodLabel(value) || '—'

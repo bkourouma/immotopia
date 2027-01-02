@@ -143,7 +143,7 @@ export function AnalysisShares({
               setDirection(value);
             }}
             options={[
-              { value: 'incoming', label: t('Reçus') },
+              { value: 'incoming', label: t('Partages reçus') },
               { value: 'outgoing', label: t('Envoyés') }
             ]}
           />

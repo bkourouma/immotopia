@@ -470,11 +470,11 @@ export const ContactForm: React.FC<ContactFormProps> = ({ contact, onSubmit, onC
                   </Col>
                   <Col xs={24} sm={12}>
                     <Form.Item
-                      label={t('Nom')}
+                      label={t('Nom de famille')}
                       name="lastName"
-                      rules={[{ required: true, message: t('Le nom est requis') }]}
+                      rules={[{ required: true, message: t('Le nom de famille est requis') }]}
                     >
-                      <Input placeholder={t('Nom')} autoComplete="family-name" />
+                      <Input placeholder={t('Nom de famille')} autoComplete="family-name" />
                     </Form.Item>
                   </Col>
                 </Row>
@@ -655,7 +655,7 @@ export const ContactForm: React.FC<ContactFormProps> = ({ contact, onSubmit, onC
                                 <Select.Option value="EI">EI</Select.Option>
                                 <Select.Option value="EURL">EURL</Select.Option>
                                 <Select.Option value="SAS">SAS</Select.Option>
-                                <Select.Option value="ASSOCIATION">{t('Association')}</Select.Option>
+                                <Select.Option value="ASSOCIATION">{t('Association à but non lucratif')}</Select.Option>
                                 <Select.Option value="OTHER">{t('Autre')}</Select.Option>
                               </Select>
                             </Form.Item>

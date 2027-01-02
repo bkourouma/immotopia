@@ -788,7 +788,7 @@ export const DealForm: React.FC<DealFormProps> = ({
                           checked={formData.hasReception}
                           onChange={e => handleChange('hasReception', e.target.checked)}
                         >
-                          {t('Réception')}
+                          {t('Pièce de réception')}
                         </Checkbox>
                         <Checkbox
                           checked={formData.hasParking}

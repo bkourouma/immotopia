@@ -113,7 +113,7 @@ export default function OwnerDashboard() {
 
   const getStatusTag = (status: string) => {
     const statusMap: Record<string, { label: string; color: string }> = {
-      DUE: { label: t('Échéance'), color: 'warning' },
+      DUE: { label: t('À payer'), color: 'warning' },
       OVERDUE: { label: t('En retard'), color: 'error' },
       PAID: { label: t('Payé'), color: 'success' },
       DECLARED: { label: t('Déclaré'), color: 'default' },

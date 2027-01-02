@@ -171,7 +171,7 @@ export const CommissionsAgents: React.FC = () => {
       render: (_, agent) => (agent.sharePercent !== null ? formatPercent(agent.sharePercent) : '—')
     },
     {
-      title: t('Encaissements'),
+      title: t('Nombre d’encaissements'),
       key: 'feeCount',
       align: 'end',
       exportValue: agent => agent.feeCount,

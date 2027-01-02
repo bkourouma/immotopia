@@ -166,7 +166,7 @@ export const ClaimDetailDrawer: React.FC<Props> = ({ tenantId, claimId, canEdit,
           />
 
           <Divider>
-            <HelpSectionTitle title={t('Pièces')} helpId="patrimoine.sinistres.documents" />
+            <HelpSectionTitle title={t('Documents')} helpId="patrimoine.sinistres.documents" />
           </Divider>
           <ClaimDocuments tenantId={tenantId} claim={claim} canEdit={canEdit} onChanged={changed} />
 

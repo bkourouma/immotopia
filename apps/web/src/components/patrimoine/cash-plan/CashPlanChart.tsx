@@ -69,8 +69,8 @@ export const CashPlanChart: React.FC<Props> = ({ plan }) => {
             <Tooltip formatter={formatValue} />
             <Legend wrapperStyle={{ whiteSpace: 'normal' }} />
             <ReferenceLine y={0} stroke={CHART_COLORS.grey} />
-            <Bar dataKey="inflows" name={t('Entrées')} fill={CHART_COLORS.blue} />
-            <Bar dataKey="outflows" name={t('Sorties')} fill={CHART_COLORS.orange} />
+            <Bar dataKey="inflows" name={t('Encaissements')} fill={CHART_COLORS.blue} />
+            <Bar dataKey="outflows" name={t('Décaissements')} fill={CHART_COLORS.orange} />
             <Line
               type="monotone"
               dataKey="cumulative"

@@ -300,7 +300,7 @@ export function assetClassFields(assetClass: AssetClass): AssetFieldSpec[] {
       return [
         { name: 'kind', label: t('Type'), type: 'text', required: true },
         { name: 'brand', label: t('Marque'), type: 'text', required: false },
-        { name: 'model', label: t('Modèle'), type: 'text', required: false },
+        { name: 'model', label: t('Modèle du matériel'), type: 'text', required: false },
         {
           name: 'year',
           label: t('Année'),

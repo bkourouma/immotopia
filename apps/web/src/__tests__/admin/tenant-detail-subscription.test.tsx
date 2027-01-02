@@ -217,7 +217,7 @@ describe('SubscriptionTab — abonnement par packs', () => {
     });
     mount();
 
-    expect(await screen.findByText('Actifs')).toBeInTheDocument();
+    expect(await screen.findByText('Nombre d’actifs')).toBeInTheDocument();
     expect(screen.getByText(/Non applicable à ce pack/)).toBeInTheDocument();
     expect(screen.queryByText('62 / 0')).not.toBeInTheDocument();
     expect(screen.queryByText(/au-delà du plafond/)).not.toBeInTheDocument();

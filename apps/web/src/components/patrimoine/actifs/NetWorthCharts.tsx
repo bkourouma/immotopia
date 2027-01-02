@@ -73,7 +73,7 @@ export const ClassBreakdownCard: React.FC<{ result: NetWorthResult }> = ({ resul
                 </span>
               )
             },
-            { title: t('Actifs'), dataIndex: 'count', align: 'end' },
+            { title: t('Nombre d’actifs'), dataIndex: 'count', align: 'end' },
             {
               title: t('Valeur'),
               dataIndex: 'value',

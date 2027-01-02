@@ -356,7 +356,7 @@ export default function Maintenance() {
                 {ticketDetails.ticket.description}
               </Descriptions.Item>
               {ticketDetails.ticket.assignedVendor && (
-                <Descriptions.Item label={t('Vendeur assigné')}>
+                <Descriptions.Item label={t('Prestataire assigné')}>
                   {ticketDetails.ticket.assignedVendor.name}
                   {ticketDetails.ticket.assignedVendor.phone && ` - ${ticketDetails.ticket.assignedVendor.phone}`}
                 </Descriptions.Item>

@@ -567,7 +567,7 @@ export const administrationModule: DataModule = {
           { code: 'PACK', label: 'Pack' },
           { code: 'EXTENSION', label: 'Extension' },
           { code: 'PRORATA', label: 'Prorata' },
-          { code: 'DISCOUNT', label: 'Remise' },
+          { code: 'DISCOUNT', label: 'Remise commerciale' },
           { code: 'SETUP', label: 'Mise en route' },
           { code: 'OVERAGE', label: 'Dépassement' },
           { code: 'CREDIT', label: 'Avoir' },

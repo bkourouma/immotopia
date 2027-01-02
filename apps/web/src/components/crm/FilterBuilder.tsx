@@ -70,7 +70,7 @@ export function FilterBuilder({ initialFilters, onApply, onCancel, references, t
               onChange={e => update('firstName', e.target.value || undefined)}
             />
             <Input
-              placeholder={translate('Nom')}
+              placeholder={translate('Nom de famille')}
               value={filters.lastName ?? ''}
               onChange={e => update('lastName', e.target.value || undefined)}
             />

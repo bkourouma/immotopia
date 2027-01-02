@@ -111,7 +111,7 @@ describe('Détail du patrimoine — emprunts masqués', () => {
 
     expect(await screen.findByText('Villa Cocody', {}, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.queryByText('Emprunts')).not.toBeInTheDocument();
-    expect(screen.queryByText('Net-Net')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rendement net-net')).not.toBeInTheDocument();
   });
 
   it('affiche le bloc « Emprunts » quand la rubrique est ouverte', async () => {
@@ -120,7 +120,7 @@ describe('Détail du patrimoine — emprunts masqués', () => {
     mount();
 
     expect(await screen.findByText('Banque Atlantique', {}, { timeout: 8000 })).toBeInTheDocument();
-    expect(screen.getByText('Net-Net')).toBeInTheDocument();
+    expect(screen.getByText('Rendement net-net')).toBeInTheDocument();
   });
 });
 

@@ -50,7 +50,7 @@ const capacityLabels = (): Record<CapacityKeyCode, string> => ({
   COPROPRIETES: t('Copropriétés'),
   CHANTIERS: t('Chantiers'),
   BIENS_DETENUS: t('Biens détenus'),
-  ACTIFS: t('Actifs'),
+  ACTIFS: t('Nombre d’actifs'),
   PHOTOS_INVENTAIRE: t('Photos d’inventaire analysées (par mois)'),
   SIGNATURES_MENSUELLES: t('Signatures électroniques (par mois)')
 });

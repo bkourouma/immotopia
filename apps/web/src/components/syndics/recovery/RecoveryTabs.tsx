@@ -263,7 +263,7 @@ export const SchedulesTab: React.FC<TabProps> = ({ tenantId, syndicId }) => {
   const columns: ColumnsType<PaymentSchedule> = [
     { title: t('Lot'), render: (_, item) => formatLotLabel(item.lot, item.lotId) },
     { title: t('Propriétaire'), render: (_, item) => ownerLabel(item.lot?.owner) },
-    { title: t('Appel'), render: (_, item) => item.chargeCall?.period || '-' },
+    { title: t('Appel de charges'), render: (_, item) => item.chargeCall?.period || '-' },
     {
       title: t('Montant total'),
       dataIndex: 'totalAmount',
@@ -307,7 +307,7 @@ export const SchedulesTab: React.FC<TabProps> = ({ tenantId, syndicId }) => {
           status={<Tag>{paymentScheduleStatusLabel(item.status)}</Tag>}
           highlight={<MoneyValue value={item.totalAmount} />}
           fields={[
-            { label: t('Appel'), value: item.chargeCall?.period || '-' },
+            { label: t('Appel de charges'), value: item.chargeCall?.period || '-' },
             { label: t('Accord'), value: dayjs(item.agreedAt).format(dateFormat('short')) },
             ...(item.instalments || []).map((inst, index) => ({
               label: t('Échéance #{{value}}', { value: index + 1 }),

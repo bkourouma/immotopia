@@ -41,7 +41,7 @@
   "Envoyez un message spontané au groupe WhatsApp de la plateforme. Ce groupe n'est disponible que pour les agences autorisées par l'administrateur de la plateforme : si l'envoi est refusé, contactez-le.": "Send a spontaneous message to the platform's WhatsApp group. This group is only available to agencies authorized by the platform administrator: if sending is refused, contact them.",
   "Erreur": "Error",
   "Erreur lors de l'envoi": "Sending failed",
-  "Erreur lors du chargement": "Loading failed",
+  "Erreur lors du chargement": "Error while loading",
   "Événement déclencheur": "Trigger event",
   "Événement, description, destinataire…": "Event, description, recipient…",
   "Ex : Nouveau ticket - {{variable}}": "E.g.: New ticket - {{variable}}",

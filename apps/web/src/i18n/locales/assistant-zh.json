@@ -215,7 +215,7 @@
   "Retour aux partages": "返回共享列表",
   "Aucun résultat consultable dans cette conversation.": "此对话中没有您可查看的结果。",
   "Cette analyse partagée est indisponible.": "此共享分析不可用。",
-  "Reçus": "收到的",
+  "Reçus": "收款凭据",
   "Envoyés": "发出的",
   "Impossible de charger les partages.": "无法加载共享列表。",
   "Aucun partage.": "暂无共享项目。",
@@ -240,7 +240,7 @@
   "À faire": "待办",
   "Créée par {{creator}} · Assignée à {{assignee}}": "创建人：{{creator}} · 负责人：{{assignee}}",
   "Priorité": "优先级",
-  "Échéance": "截止日期",
+  "Échéance": "到期日",
   "Ouvrir l’analyse": "打开分析",
   "Rouvrir la tâche": "重新打开任务",
   "Terminer la tâche": "完成任务",
@@ -403,7 +403,7 @@
   "Rôles": "角色",
   "Objet": "主题",
   "Contenu": "内容",
-  "Libellé": "名称",
+  "Libellé": "摘要",
   "Code": "代码",
   "Motif": "原因",
   "Montant total": "总金额",
@@ -425,7 +425,7 @@
   "Surface": "面积",
   "Chambres": "卧室",
   "Salles de bain": "浴室",
-  "Référence": "编号",
+  "Référence": "参考号",
   "Type": "类型",
   "Nature": "性质",
   "Catégorie": "类别",
@@ -617,5 +617,6 @@
   "Demandez à un administrateur de l'activer.": "请联系管理员启用。",
   "Plus d’actions": "更多操作",
   "Affiche la suite de « {{title}} » à partir de la ligne {{from}}.": "从第 {{from}} 行起显示“{{title}}”的后续内容。",
-  "Afficher la suite": "显示后续内容"
+  "Afficher la suite": "显示后续内容",
+  "Partages reçus": "收到的共享"
 }

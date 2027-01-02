@@ -53,7 +53,7 @@ describe('ContactForm — commune', () => {
       </AntApp>
     );
     await user.type(await screen.findByLabelText(/Prénom/i), 'Awa');
-    await user.type(screen.getByLabelText(/^Nom$/i), 'Konan');
+    await user.type(screen.getByLabelText(/^Nom de famille$/i), 'Konan');
     await user.type(screen.getByLabelText(/Email personnel/i), 'a@example.ci');
     await user.click(screen.getByRole('button', { name: /Enregistrer|Créer le contact/i }));
     expect(await screen.findByText('La commune est requise', {}, { timeout: 8000 })).toBeInTheDocument();

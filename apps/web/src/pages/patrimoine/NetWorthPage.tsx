@@ -41,7 +41,7 @@ const ExclusionBanner: React.FC<{ tenantId: string; result: NetWorthResult; asse
 }) => {
   const excluded = anomalousExclusions(result);
   if (excluded.length === 0 && result.excludedLoans.length === 0) return null;
-  const nameOf = (id: string) => assets.find(asset => asset.id === id)?.name ?? t('Actif');
+  const nameOf = (id: string) => assets.find(asset => asset.id === id)?.name ?? t('Actif patrimonial');
   return (
     <Alert
       type="warning"

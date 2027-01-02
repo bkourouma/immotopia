@@ -286,7 +286,7 @@ export const Installments: React.FC<InstallmentsProps> = ({ leaseId: propLeaseId
             {t('Locataire')} : {nomDeLaPersonne(echeance.lease?.primaryRenter?.user)}
           </div>
           <div>
-            {t('Échéance')} : {periode(echeance)} — {echeance.lease?.lease_number ?? ''}
+            {t('Échéance de loyer')} : {periode(echeance)} — {echeance.lease?.lease_number ?? ''}
           </div>
           <div>
             {t('Mode de paiement')} : {t('Espèces')}

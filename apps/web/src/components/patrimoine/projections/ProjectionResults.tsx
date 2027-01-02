@@ -106,7 +106,7 @@ export const ProjectionTableCard: React.FC<{ points: ProjectionPoint[] }> = ({ p
       columns={[
         { title: t('Année'), dataIndex: 'year', render: (year: number) => yearLabel(year) },
         {
-          title: t('Actifs'),
+          title: t('Valeur des actifs'),
           dataIndex: 'assets',
           align: 'end',
           render: (value: number) => formatAmount(value, 'XOF')

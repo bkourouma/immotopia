@@ -12,7 +12,7 @@ function filterLabel(key: string): string {
   const labels: Record<string, string> = {
     searchQuery: t('Recherche'),
     firstName: t('Prénom'),
-    lastName: t('Nom'),
+    lastName: t('Nom de famille'),
     email: t('Email'),
     phone: t('Téléphone'),
     city: t('Ville'),
