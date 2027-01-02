@@ -42,3 +42,35 @@ describe('catalogues de traduction (en/ar)', () => {
     }
   }
 });
+
+describe('catalogues en cours de traduction (es/zh/wo)', () => {
+  for (const language of ['es', 'zh', 'wo'] as const) {
+    it(`${language} : aucun fichier d'orphelins commis`, () => {
+      const dir = path.join(LOCALES_DIR, language);
+      const entries = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+      expect(entries.filter(name => name.endsWith('.orphans.json'))).toEqual([]);
+    });
+  }
+});
+
+describe('catalogue principal et catalogue de l’assistant (es/zh)', () => {
+  const read = (...parts: string[]) =>
+    JSON.parse(fs.readFileSync(path.join(LOCALES_DIR, ...parts), 'utf8')) as Record<string, string>;
+
+  for (const language of ['es', 'zh'] as const) {
+    // Le catalogue principal prime à l'écran : il ne doit pas changer un texte de l'assistant.
+    it(`${language} : un texte commun et traduit garde la valeur de l'assistant`, () => {
+      const assistant = read(`assistant-${language}.json`);
+      const changed = fs
+        .readdirSync(path.join(LOCALES_DIR, language))
+        .filter(name => name.endsWith('.json'))
+        .flatMap(name =>
+          Object.entries(read(language, name))
+            .filter(([key, value]) => value && assistant[key] && value !== assistant[key])
+            .map(([key]) => `${name} : ${key}`)
+        );
+
+      expect(changed).toEqual([]);
+    });
+  }
+});

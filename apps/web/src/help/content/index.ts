@@ -5,7 +5,7 @@
  * - `routes.ts` est importe d'emblee (leger : motifs de route -> identifiants) ;
  * - `fr.ts`, `en.ts`, `ar.ts` sont charges a la demande par `import()`.
  */
-import type { HelpEntry, HelpLanguage, HelpModule, HelpRoute } from '../types';
+import type { HelpContentLanguage, HelpEntry, HelpLanguage, HelpModule, HelpRoute } from '../types';
 import { routes as locatifRoutes } from './locatif/routes';
 import { routes as syndicRoutes } from './syndic/routes';
 import { routes as financeRoutes } from './finance/routes';
@@ -40,8 +40,16 @@ export const helpRoutes: readonly HelpRoute[] = [
   ...administrationRoutes
 ];
 
+/**
+ * fr, en et ar sont obligatoires ; une autre langue de l'interface s'ajoute en
+ * declarant son chargeur (`es: () => import('./<module>/es')`). Sans chargeur,
+ * la fiche s'affiche en francais avec l'indicateur de repli.
+ */
+export type HelpModuleLoaders = Record<HelpContentLanguage, HelpEntryLoader> &
+  Partial<Record<HelpLanguage, HelpEntryLoader>>;
+
 /** Chargeurs paresseux : un fichier par module et par langue. */
-export const helpLoaders: Record<HelpModule, Record<HelpLanguage, HelpEntryLoader>> = {
+export const helpLoaders: Record<HelpModule, HelpModuleLoaders> = {
   locatif: {
     fr: () => import('./locatif/fr'),
     en: () => import('./locatif/en'),

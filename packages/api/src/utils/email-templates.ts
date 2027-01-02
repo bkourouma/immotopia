@@ -20,7 +20,7 @@ function documentDirection(language: Language): { lang: string; dir: 'ltr' | 'rt
 
 /** Locale BCP-47 pour les dates du corps de l'e-mail. */
 function locale(language: Language): string {
-  return language === 'fr' ? 'fr-FR' : language === 'en' ? 'en-US' : 'ar';
+  return { fr: 'fr-FR', en: 'en-US', ar: 'ar', es: 'es-ES', zh: 'zh-CN', wo: 'fr-SN' }[language];
 }
 
 /**

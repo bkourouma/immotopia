@@ -322,7 +322,7 @@ async function persistRequest(args: {
           targetType: args.targetType,
           targetId: args.input.targetId,
           title: args.source.title,
-          language: currentLanguage(),
+          language: languageOf(currentLanguage()),
           status: 'SENT',
           providerId: args.providerId,
           providerRef: args.providerRef ?? null,

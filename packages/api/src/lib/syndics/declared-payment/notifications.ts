@@ -69,7 +69,14 @@ const NUMBER_CHANGED_KEY: EmailNotificationKey = 'SYNDIC_RECEIVING_NUMBER_CHANGE
 // ---------------------------------------------------------------------------
 
 /** Format de nombres et de dates de la langue du destinataire (français par défaut). */
-const LOCALES: Record<Language, string> = { fr: 'fr-FR', en: 'en-GB', ar: 'ar' };
+const LOCALES: Record<Language, string> = {
+  fr: 'fr-FR',
+  en: 'en-GB',
+  ar: 'ar',
+  es: 'es-ES',
+  zh: 'zh-CN',
+  wo: 'fr-SN'
+};
 
 const money = (value: number, language: Language): string =>
   `${Math.round(value).toLocaleString(LOCALES[language])} FCFA`;

@@ -21,6 +21,11 @@ describe('sendHelpFeedback', () => {
     expect(res).toEqual({ id: 'fb1' });
   });
 
+  it('envoie un avis en wolof avec sa langue', async () => {
+    await sendHelpFeedback({ helpId: 'locatif.a', useful: false, locale: 'wo' });
+    expect(post).toHaveBeenCalledWith('/help/feedback', { helpId: 'locatif.a', useful: false, locale: 'wo' });
+  });
+
   it('accepte une reponse enveloppee', async () => {
     post.mockResolvedValue({ data: { success: true, data: { id: 'fb2' } } });
     expect((await sendHelpFeedback({ helpId: 'locatif.a', locale: 'en' })).id).toBe('fb2');

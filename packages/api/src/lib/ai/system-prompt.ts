@@ -25,6 +25,7 @@ const LANGUAGE_NAMES: Record<AssistantLanguage, string> = {
   ar: 'arabe',
   es: 'espagnol',
   zh: 'chinois',
+  wo: 'wolof',
   hi: 'hindi'
 };
 

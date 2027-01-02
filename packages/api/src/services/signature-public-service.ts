@@ -193,7 +193,7 @@ export async function getPublicSignature(token: string) {
         // Demande externe : la signature se fait chez le prestataire, jamais ici.
         canSign: canSign && !external
       },
-      consentText: consentText(currentLanguage())
+      consentText: consentText(languageOf(currentLanguage()))
     };
   });
 }
@@ -704,7 +704,7 @@ export async function signPublic(token: string, input: SignInput, meta: PublicMe
     }
     await assertSourceIntact(signer);
 
-    const language = currentLanguage();
+    const language = languageOf(currentLanguage());
     const outcome = await recordSignature({
       signer,
       code,

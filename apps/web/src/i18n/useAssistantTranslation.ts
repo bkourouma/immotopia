@@ -12,16 +12,19 @@ import es from './locales/assistant-es.json';
 import hi from './locales/assistant-hi.json';
 import zh from './locales/assistant-zh.json';
 
-const catalogs: Record<'es' | 'hi' | 'zh', Record<string, string>> = { es, hi, zh };
+/** Catalogues propres à l'assistant : seule source du hindi, repli de l'espagnol et du chinois. */
+const catalogs: Partial<Record<AssistantLanguage, Record<string, string>>> = { es, hi, zh };
 
 function translate(language: AssistantLanguage, text: string, values?: TranslationValues): string {
-  if (language === 'es' || language === 'hi' || language === 'zh') {
-    const translated = catalogs[language][text] ?? text;
+  if (language === 'hi') {
+    const translated = catalogs.hi?.[text] ?? text;
     return translated.replace(/\{\{(\w+)\}\}/g, (match, key: string) =>
       values?.[key] == null ? match : String(values[key])
     );
   }
-  return i18next.t(text, { lng: language, defaultValue: text, replace: values }) as string;
+  // Catalogue principal non vide, sinon catalogue de l'assistant, sinon français.
+  const fallback = catalogs[language]?.[text] || text;
+  return i18next.t(text, { lng: language, defaultValue: fallback, replace: values }) as string;
 }
 
 /** Utilisé par les traitements asynchrones du chat, hors du rendu React. */
@@ -36,7 +39,7 @@ export function useAssistantTranslation() {
   const { language } = settings;
   const [, refresh] = useState(0);
   useEffect(() => {
-    if (language !== 'en' && language !== 'ar') return;
+    if (language === 'fr' || language === 'hi') return;
     let active = true;
     void loadLanguage(language).then(() => {
       if (active) refresh(version => version + 1);

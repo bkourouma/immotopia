@@ -3,8 +3,9 @@
  *
  * Le **français est la langue source** : les clés de traduction *sont* le texte
  * français. `t('Ajouter un bien')` renvoie « Ajouter un bien » tant qu'aucun
- * catalogue n'est chargé, et l'anglais comme l'arabe se contentent d'associer
- * ce texte à leur propre formulation (`locales/en/*.json`).
+ * catalogue n'est chargé, et les autres langues (anglais, arabe, espagnol,
+ * chinois simplifié, wolof) se contentent d'associer ce texte à leur propre
+ * formulation (`locales/en/*.json`).
  *
  * Ce choix, inhabituel, est celui qui rendait la reprise des 328 composants
  * déjà écrits automatisable : aucune clé à nommer, aucune collision à arbitrer,
@@ -51,6 +52,42 @@ export const LANGUAGES = {
     locale: 'ar',
     dayjs: 'ar',
     antd: 'ar_EG'
+  },
+  es: {
+    code: 'es',
+    nativeName: 'Español',
+    englishName: 'Spanish',
+    dir: 'ltr',
+    short: 'ES',
+    locale: 'es-ES',
+    dayjs: 'es',
+    antd: 'es_ES'
+  },
+  zh: {
+    code: 'zh',
+    nativeName: '简体中文',
+    englishName: 'Chinese (Simplified)',
+    dir: 'ltr',
+    short: '中',
+    locale: 'zh-CN',
+    dayjs: 'zh-cn',
+    antd: 'zh_CN',
+    /** Attribut `lang` du document quand il diffère du code (chinois simplifié). */
+    htmlLang: 'zh-CN'
+  },
+  wo: {
+    code: 'wo',
+    nativeName: 'Wolof',
+    englishName: 'Wolof',
+    dir: 'ltr',
+    short: 'WO',
+    // `Intl` ne connaît pas le wolof de façon fiable dans les navigateurs :
+    // nombres et dates au format du français du Sénégal.
+    locale: 'fr-SN',
+    // Ni dayjs ni Ant Design n'ont de locale wolof : modules locaux basés sur
+    // le français (`dayjs-wo.ts`, `antd-wo.ts`).
+    dayjs: 'wo',
+    antd: 'wo'
   }
 } as const;
 
@@ -65,6 +102,12 @@ export const LANGUAGE_STORAGE_KEY = 'immotopia.language';
 
 export function isLanguage(value: unknown): value is Language {
   return typeof value === 'string' && (LANGUAGE_CODES as string[]).includes(value);
+}
+
+/** Valeur de l'attribut `lang` à poser sur un élément écrit dans cette langue. */
+export function htmlLang(language: Language): string {
+  const meta = LANGUAGES[language];
+  return 'htmlLang' in meta ? meta.htmlLang : language;
 }
 
 export function isRtl(language: Language): boolean {

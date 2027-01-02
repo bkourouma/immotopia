@@ -81,4 +81,20 @@ describe('help-coverage : contenu decoupe par zone', () => {
     expect(code).toBe(0);
     expect(out).toContain('fr/orphan.ts : fichier de zone non importe par fr.ts');
   });
+
+  it('accepte l’absence de contenu es / zh / wo (repli francais)', () => {
+    buildPackage();
+    const { code, out } = run();
+    expect(code).toBe(0);
+    expect(out).not.toMatch(/(es|zh|wo)\.ts/);
+  });
+
+  it('controle un contenu es quand il existe', () => {
+    buildPackage();
+    write('demo/es.ts', concat('es', 'a'));
+    write('demo/es/a.ts', zone('demo.a.one'));
+    const { code, out } = run();
+    expect(code).toBe(1);
+    expect(out).toMatch(/demo : 2 id absents de es\.ts : demo\.b\.one, demo\.b\.two/);
+  });
 });

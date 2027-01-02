@@ -7,6 +7,7 @@ import { i18next, loadLanguage } from './index';
 import {
   DEFAULT_LANGUAGE,
   detectInitialLanguage,
+  htmlLang,
   isLanguage,
   isRtl,
   LANGUAGE_STORAGE_KEY,
@@ -61,20 +62,16 @@ export interface LanguageContextValue {
 
 export const LanguageContext = createContext<LanguageContextValue | undefined>(undefined);
 
-/** Locales Ant Design chargées à la demande — ~12 Ko chacune, inutiles en français. */
-const antdLocaleLoaders: Record<Language, () => Promise<{ default: AntdLocale }>> = {
-  fr: () => Promise.resolve({ default: frFR }),
-  en: () => import('antd/locale/en_US'),
-  ar: () => import('antd/locale/ar_EG')
-};
-
-const dayjsLocaleLoaders: Record<Language, () => Promise<unknown>> = {
-  // `dayjs/locale/fr` est déjà importé par `index.tsx` : les DatePicker et le
-  // calendrier react-big-calendar en dépendent au premier rendu.
-  fr: () => Promise.resolve(null),
-  en: () => import('dayjs/locale/en'),
-  ar: () => import('dayjs/locale/ar')
-};
+/**
+ * Locales Ant Design et dayjs, chargées à la demande. Le français est déjà là :
+ * `frFR` est importé ci-dessus et `dayjs/locale/fr` par `index.tsx` (les
+ * DatePicker et react-big-calendar en dépendent au premier rendu).
+ */
+async function loadLocales(language: Language): Promise<AntdLocale> {
+  if (language === 'fr') return frFR;
+  const { loadUiLocales } = await import('./locale-loaders');
+  return loadUiLocales(language);
+}
 
 function persistLanguage(language: Language): void {
   try {
@@ -91,10 +88,11 @@ function persistLanguage(language: Language): void {
  */
 function applyDocumentLanguage(language: Language): void {
   const root = document.documentElement;
-  root.setAttribute('lang', language);
+  root.setAttribute('lang', htmlLang(language));
   root.setAttribute('dir', LANGUAGES[language].dir);
-  // Cible de repli pour la CSS : `html[data-lang='ar']` sert à charger une
-  // pile de polices couvrant l'arabe, qu'Inter ne couvre pas.
+  // Cible de repli pour la CSS : `html[data-lang='ar']` et `html[data-lang='zh']`
+  // servent à charger une pile de polices couvrant ces écritures, qu'Inter ne
+  // couvre pas.
   root.setAttribute('data-lang', language);
 }
 
@@ -165,11 +163,7 @@ export const LanguageProvider: React.FC<LanguageProviderProps> = ({ children }) 
       // arabes le temps d'un aller-retour réseau. Charger le catalogue ne
       // bascule pas encore `i18next` : `loadLanguage` est idempotent et sans
       // effet de bord partagé, contrairement à `i18next.changeLanguage`.
-      const [, antd] = await Promise.all([
-        loadLanguage(next),
-        antdLocaleLoaders[next]().then(module => module.default),
-        dayjsLocaleLoaders[next]()
-      ]);
+      const [, antd] = await Promise.all([loadLanguage(next), loadLocales(next)]);
 
       if (languageRequestId.current !== requestId) {
         // Un appel plus récent a démarré entre-temps : celui-ci a perdu la

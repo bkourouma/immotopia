@@ -24,6 +24,9 @@
  *     donnees de l'assistant, lu en l'executant : beaucoup passent par des
  *     fonctions d'aide des modules, invisibles a la lecture statique.
  *
+ * Langues : en et ar suivent le code ; es, zh et wo suivent en plus toutes les
+ * cles de en.json.
+ *
  * Fusion NON DESTRUCTIVE : une traduction non vide n'est jamais supprimee par
  * un passage normal. Une cle non recensee mais traduite est GARDEE (cle
  * dynamique non declaree, texte retouche, code supprime) ; seule `--prune` la
@@ -63,7 +66,10 @@ if (optionError) {
 const ROOT = options.root;
 const SRC = path.join(ROOT, 'src');
 const LOCALES = path.join(SRC, 'i18n', 'locales');
-const TARGET_LANGUAGES = ['en', 'ar'];
+const TARGET_LANGUAGES = ['en', 'ar', 'es', 'zh', 'wo'];
+// Les langues miroir suivent les cles recensees ET toutes celles de `en.json`
+// (beaucoup de cles dynamiques n'existent que la).
+const MIRROR_LANGUAGES = new Set(['es', 'zh', 'wo']);
 
 const ERROR_CLASSES = new Set([
   'AppError',
@@ -212,16 +218,23 @@ if (fs.existsSync(registryFile)) {
 
 const referenced = new Set([...keys].sort((a, b) => a.localeCompare(b, 'fr')));
 
-const plans = TARGET_LANGUAGES.map(language =>
+const plan = (language, wanted) =>
   planCatalog({
     file: path.join(LOCALES, `${language}.json`),
     orphanFile: path.join(LOCALES, `${language}.orphans.json`),
-    referenced,
+    referenced: wanted,
     prune: options.prune,
     keepEmpty: false
-  })
-);
-if (options.write) for (const plan of plans) applyPlan(plan);
+  });
+
+// `en` d'abord : les langues miroir reprennent ses cles, telles qu'apres ce passage.
+const english = plan('en', referenced);
+const mirrored = new Set([...referenced, ...Object.keys(english.merged)]);
+const plans = TARGET_LANGUAGES.map(language => {
+  if (language === 'en') return english;
+  return plan(language, MIRROR_LANGUAGES.has(language) ? mirrored : referenced);
+});
+if (options.write) for (const item of plans) applyPlan(item);
 
 const translated = [...referenced].filter(key => plans[0].merged[key]).length;
 const added = new Set(plans.flatMap(plan => plan.added));

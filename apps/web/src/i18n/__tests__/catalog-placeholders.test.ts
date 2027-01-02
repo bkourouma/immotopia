@@ -11,7 +11,16 @@ import { describe, expect, it } from 'vitest';
  */
 
 const LOCALES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'locales');
-const LANGUAGES = ['en', 'ar'] as const;
+const LANGUAGES = ['en', 'ar', 'es', 'zh', 'wo'] as const;
+
+/**
+ * Langues où une variable collée à une lettre dans la source (suffixe de
+ * pluriel, « chantier{{s}} ») peut être omise sans déclaration au cas par cas.
+ */
+const SUFFIX_MAY_BE_DROPPED = new Set<string>(['es', 'zh', 'wo']);
+
+const pluralSuffixesOf = (text: string): Set<string> =>
+  new Set([...text.matchAll(/(?<=\p{L})\{\{\s*([^},\s]+)[^}]*\}\}/gu)].map(match => match[1]));
 
 /**
  * Divergences volontaires, au format `<langue>/<fichier>::<clé>`. Clés françaises à
@@ -36,6 +45,8 @@ const variablesOf = (text: string): string[] => {
 describe('catalogues de traduction : variables {{…}} identiques à la clé', () => {
   for (const language of LANGUAGES) {
     const dir = path.join(LOCALES_DIR, language);
+    // Les dossiers es/zh/wo arrivent avec leurs catalogues : absents, rien à vérifier.
+    if (!fs.existsSync(dir)) continue;
     const files = fs.readdirSync(dir).filter(name => name.endsWith('.json') && !name.endsWith('.orphans.json'));
 
     for (const file of files) {
@@ -45,8 +56,9 @@ describe('catalogues de traduction : variables {{…}} identiques à la clé', (
         for (const [key, value] of Object.entries(catalog)) {
           if (typeof value !== 'string' || value.trim() === '') continue;
           if (ALLOWED_DIVERGENCES.has(`${language}/${file}::${key}`)) continue;
-          const expected = variablesOf(key);
           const actual = variablesOf(value);
+          const optional = SUFFIX_MAY_BE_DROPPED.has(language) ? pluralSuffixesOf(key) : new Set<string>();
+          const expected = variablesOf(key).filter(name => !optional.has(name) || actual.includes(name));
           if (expected.join(',') !== actual.join(',')) {
             mismatches.push(
               `${language}/${file} — clé « ${key} » : attendu {${expected.join(', ')}}, trouvé {${actual.join(', ')}} dans « ${value} »`
