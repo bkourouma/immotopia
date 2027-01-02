@@ -426,6 +426,10 @@ export type CopilotArtifact = { canRefresh?: boolean } & (
         linkKey?: string;
         type?: 'text' | 'number' | 'currency' | 'date';
         period?: 'month' | 'year';
+        /** Posé par `query_data` : colonne qui ne s'additionne pas (ou ne se moyenne qu'en `AVERAGE_ONLY`). */
+        totals?: 'AVERAGE_ONLY' | 'NEVER';
+        /** Colonne totalisable tant que ces colonnes du tableau ne varient pas. */
+        within?: string[];
       }[];
       provenance?: ArtifactProvenance;
       rows: Record<string, ArtifactCell>[];

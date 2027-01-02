@@ -141,7 +141,8 @@ const entries: HelpEntry[] = [
         'A table that is too long is cut: the message "Result truncated: only the first rows are shown" says so.',
         'Export limits: Excel and CSV, 1,000 rows at most; PDF, 100 pages at most. A PDF or PowerPoint may show only the first rows, and says so. Beyond the limits, the content is cut or the export refused: add filters.',
         'Not everything can be added up: a balance, a rate, an average or a unit price has no correct total. The assistant then refuses that total, including in a pivot table or a chart, and suggests another calculation.',
-        'A pivot table, a chart or indicators are not calculated from a cut result: add filters first.',
+        'A pivot table, a chart or indicators requested from the assistant are not calculated from a cut result: add filters first. The "Create a chart" button draws the rows shown and says so.',
+        'A chart built from a table is not saved with the result: to keep it, download it as an image.',
         'When a table shows only some of the rows, the "Show more rows" button asks for the next ones.',
         'Amounts with different frequencies, directions or natures are not added together: the assistant offers the comparable amount, for example the equivalent monthly rent or the signed amount.',
         'There is no "Total" line on a limited list, or on a list that mixes cancelled or pending rows.',
@@ -151,6 +152,11 @@ const entries: HelpEntry[] = [
     },
     steps: [
       { title: 'Open the panel', detail: 'Click "Results" in the header if the panel is closed.' },
+      {
+        title: 'Create a chart',
+        detail:
+          'On a table, "Create a chart" shows the best suited presentation. You can change "Presentation", "Group by" and "Value"; "Show the table" goes back.'
+      },
       {
         title: 'Download',
         detail: '"Download" button: depending on the result, CSV, Excel, image, Markdown, PDF or PowerPoint.'

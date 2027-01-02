@@ -17,6 +17,14 @@ plusieurs étapes (règle posée dans AGENTS.md et CLAUDE.md).
 
 Modèle de section : voir le bloc « Modèle de section » plus bas.
 
+## ImmoCopilot : « Créer un graphique » depuis un tableau — 2027-01-02 (`feat/assistant-creer-graphique`)
+
+**Fait** — Bouton dans le panneau de résultat (`ArtifactTableChart.tsx`, calcul pur `utils/copilot-artifact-chart.ts`) : proposition automatique, puis présentation, regroupement, valeur, calcul et devise au choix. Tout se calcule dans le navigateur ; `totals` et `within` des colonnes sont maintenant gardés côté web. Étiquettes d'abscisses de `ArtifactChart` sautées quand elles ne tiennent pas. Vérifié : 57 fichiers / 853 tests web, tsc, ESLint, i18n, wiki, et rendu dans un navigateur sur une page d'essai à données fictives (retirée).
+
+**Reste** — Relecture et fusion de la PR, puis staging, sur accord de Baba. Non vu à l'écran : page Assistant connectée, arabe, téléphone. Graphique non enregistré côté serveur.
+
+**Pièges** — Le classeur de fonctionnalités est aussi modifié par la PR 324 : conflit binaire, rejouer l'ajout de ligne sur la version fusionnée. Worktree `.claude/worktrees/assistant-graphique` : trois jonctions `node_modules` à retirer avec `cmd /c rmdir` avant suppression.
+
 ## Même argent pris deux fois : un seul ordre de verrous pour les paiements — `fix/verrou-avances-campagne` (2026-12-31)
 
 **Fait** — Reproduit sur PostgreSQL, rouge puis vert : la campagne de facturation, l'encaissement d'un dépôt de garantie et l'annulation d'un règlement lisaient un montant ou un état qu'une autre transaction était en train de changer (même avance pour un loyer et un dépôt, règlement annulé imputé, Brouillon réglé deux fois, dépôt restitué sans encaissement, mouvement de dépôt emporté par la suppression du bail) ou finissaient en interblocage. Ordre commun, en tête de `lib/finance/ledger-locks.ts` : paiement → dépôt → bail → échéances → compte du locataire → comptes d'associés. L'approbation d'une déclaration et le constat d'un prélèvement prennent le bail et ses échéances AVANT de créer le paiement. Délais portés à 30 s (`LEDGER_TRANSACTION_OPTIONS`). Avec `allocatePaymentTx` face à la campagne, la double imputation ne s'est PAS reproduite : attente ou interblocage. 26 cas dans `integration/ledger-concurrence.test.ts`. Suite des PR #315 et #321, fusionnées ; contient aussi le test `isolation-assistant-registry` rendu déterministe (`4b58285c3`). Aucune migration.
