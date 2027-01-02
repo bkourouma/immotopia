@@ -331,8 +331,12 @@ existants. C'est une estimation, pas un engagement.
 `PROPERTIES_VIEW`, module locatif de l'abonnement. Lecture seule, filtrée par
 agence ; aucune donnée personnelle de locataire dans le résultat.
 
-**Hypothèses à confirmer par le métier** — la reconduction par défaut des baux
-arrivant à terme dans le scénario central ; la fenêtre de 12 mois du taux
-d'encaissement ; l'absence d'hypothèse de relocation des biens vacants ; le
-fait qu'une date de déménagement saisie sans résiliation arrête la projection
-du loyer (la facturation, elle, ne la lit pas).
+**Décisions du fondateur (02/01/2027)** — les baux arrivant à terme sont
+reconduits par défaut dans le scénario central ; le taux d'encaissement se
+mesure sur les 12 derniers mois clos ; une date de déménagement saisie sans
+résiliation arrête la projection du loyer (la facturation, elle, ne la lit
+pas).
+
+**Hypothèses encore à confirmer par le métier** — l'absence d'hypothèse de
+relocation des biens vacants ; le mois de fin d'un bail, s'il est déjà facturé
+au prorata, garde ce montant dans le dû contractuel.
