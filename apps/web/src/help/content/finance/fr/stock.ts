@@ -238,7 +238,7 @@ const entries: HelpEntry[] = [
       {
         title: 'Ouvrir un bon',
         detail:
-          "Cliquez sur le numéro dans la colonne « Bon » : le bon s'ouvre à droite, avec ses lignes et, pour une réception ou une sortie, ses pièces jointes."
+          "Cliquez sur le numéro dans la colonne « Bon de magasin » : le bon s'ouvre à droite, avec ses lignes et, pour une réception ou une sortie, ses pièces jointes."
       },
       {
         title: 'Voir la facture',
@@ -294,7 +294,7 @@ const entries: HelpEntry[] = [
         { key: 'nature', label: 'Nature', description: 'Le type de mouvement (voir les natures ci-dessous).' },
         {
           key: 'bon',
-          label: 'Bon',
+          label: 'Bon de magasin',
           description:
             "Le numéro du bon (réception, sortie ou inventaire). Un clic l'ouvre. Un tiret signifie qu'aucun bon n'est lié, par exemple pour un transfert, un rebut ou un retour."
         },

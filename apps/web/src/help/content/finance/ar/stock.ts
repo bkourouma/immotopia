@@ -278,7 +278,7 @@ const entries: HelpEntry[] = [
         { key: 'nature', label: 'الطبيعة', description: 'نوع الحركة (انظروا الأنواع أدناه).' },
         {
           key: 'bon',
-          label: 'السند',
+          label: 'سند المخزن',
           description:
             'رقم السند (استلام أو صرف أو جرد). نقرة تفتحه. الشرطة تعني أنه لا يوجد سند مرتبط، مثل التحويل أو الإتلاف أو الإرجاع.'
         },
@@ -796,7 +796,7 @@ const entries: HelpEntry[] = [
       }
     ],
     permissions: { roles: ['أمين المخزن'], feature: 'CONSTRUCTION', note: 'كل زر يتطلب صلاحيته.' },
-    related: [{ label: 'السند', helpId: 'finance.magasin.bon' }],
+    related: [{ label: 'سند المخزن', helpId: 'finance.magasin.bon' }],
     keywords: ['رئيسية', 'عمليات', 'اليوم', 'عمليات اليوم']
   },
   {

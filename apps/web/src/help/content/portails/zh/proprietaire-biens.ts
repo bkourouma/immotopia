@@ -163,7 +163,7 @@ const entries: HelpEntry[] = [
     summary: '您房产上接下来 5 笔待付的租金应付款项，从最近到最远排列。',
     howToRead: {
       notes: [
-        '每一行显示应付款项的金额、状态“截止日期”、房产、租户、期间（年-月）和到期日。',
+        '每一行显示应付款项的金额、状态“待付”、房产、租户、期间（年-月）和到期日。',
         '该金额是应付款项的总额：租金、分摊费用、其他费用和可能产生的罚金。',
         '这里仅列出日期尚未过去的“待付”应付款项。逾期或已部分支付的应付款项不在此列：请在“应付款项”页面中查看。',
         '没有任何应付款项时，显示“没有即将到期的应付款项”。'
@@ -771,7 +771,7 @@ const entries: HelpEntry[] = [
       ],
       statuses: [
         { value: 'DRAFT', label: '草稿', description: '应付款项已拟定但尚未到应付时间。' },
-        { value: 'DUE', label: '截止日期', description: '应付款项待支付。' },
+        { value: 'DUE', label: '待付', description: '应付款项待支付。' },
         { value: 'PARTIAL', label: '部分支付', description: '仅支付了部分金额。' },
         { value: 'PAID', label: '已付款', description: '应付款项已结清。' },
         { value: 'OVERDUE', label: '已逾期', description: '日期已过且仍有金额待付。' }

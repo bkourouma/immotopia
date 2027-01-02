@@ -172,7 +172,7 @@ const entries: HelpEntry[] = [
     summary: 'Las 5 próximas cuotas de alquiler por pagar en sus inmuebles, de la más cercana a la más lejana.',
     howToRead: {
       notes: [
-        'Cada línea muestra el importe de la cuota, su estado «Fecha límite», el inmueble, el inquilino, el periodo (año-mes) y la fecha de vencimiento.',
+        'Cada línea muestra el importe de la cuota, su estado «Por pagar», el inmueble, el inquilino, el periodo (año-mes) y la fecha de vencimiento.',
         'El importe es el total de la cuota: alquiler, gastos, otros gastos y penalización, si la hay.',
         'Aquí solo figuran las cuotas «Por pagar» cuya fecha aún no ha pasado. Una cuota vencida o ya pagada en parte no aparece: se encuentra en la pantalla «Vencimientos».',
         '«No hay cuotas próximas» aparece cuando no hay ninguna.'
@@ -810,7 +810,7 @@ const entries: HelpEntry[] = [
       ],
       statuses: [
         { value: 'DRAFT', label: 'Borrador', description: 'La cuota está preparada pero aún no es exigible.' },
-        { value: 'DUE', label: 'Fecha límite', description: 'La cuota está por pagar.' },
+        { value: 'DUE', label: 'Por pagar', description: 'La cuota está por pagar.' },
         { value: 'PARTIAL', label: 'Parcial', description: 'Solo se ha pagado una parte.' },
         { value: 'PAID', label: 'Pagado', description: 'La cuota está saldada.' },
         { value: 'OVERDUE', label: 'Vencido', description: 'La fecha ha pasado y queda un importe por pagar.' }
@@ -903,7 +903,7 @@ const entries: HelpEntry[] = [
     howToRead: {
       notes: [
         'Importe objetivo: el depósito previsto en el contrato.',
-        'Importe retenido: el saldo actual del depósito, es decir, lo cobrado menos lo reembolsado o retenido definitivamente.',
+        'Importe en depósito: el saldo actual del depósito, es decir, lo cobrado menos lo reembolsado o confiscado.',
         'Importe reembolsado: la suma ya devuelta al inquilino.',
         'Historial de movimientos: tipos Cobro, Tenencia, Liberación, Reembolso, Retención definitiva y Ajuste, con importe, fecha y nota, si la hay. El recuadro solo aparece si hay movimientos.'
       ]

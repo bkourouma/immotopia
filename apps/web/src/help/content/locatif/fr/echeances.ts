@@ -619,7 +619,7 @@ const entries: HelpEntry[] = [
       ],
       statuses: [
         { value: 'SENT', label: 'Envoyée', description: `Le message est parti.` },
-        { value: 'DELIVERED', label: 'Remise', description: `Le message est arrivé chez le locataire.` },
+        { value: 'DELIVERED', label: 'Délivrée', description: `Le message est arrivé chez le locataire.` },
         { value: 'FAILED', label: 'Échec', description: `Le message n'a pas pu partir sur ce canal.` }
       ]
     },

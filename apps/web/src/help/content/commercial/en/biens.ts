@@ -492,7 +492,7 @@ const entries: HelpEntry[] = [
       },
       {
         title: 'Choose the main photo',
-        detail: 'In the gallery, click the star on a photo: it gets the “Main” badge.'
+        detail: 'In the gallery, click the star on a photo: it gets the “Main photo” badge.'
       },
       {
         title: 'Reorder',
@@ -506,7 +506,7 @@ const entries: HelpEntry[] = [
     howToRead: {
       notes: [
         'Photos: JPEG, PNG or WebP. Videos: MP4, WebM or QuickTime. 50 MB maximum, as shown under the drop area.',
-        'Only a photo can be “Main”; a video cannot.'
+        'Only a photo can be “Main photo”; a video cannot.'
       ]
     },
     consequences: [
@@ -625,7 +625,7 @@ const entries: HelpEntry[] = [
     faq: [
       {
         q: 'Why is publication refused although the property has photos?',
-        a: 'A “Main” photo is needed. Adding a photo does not set it as main: click the star on the photo you want in the gallery.'
+        a: 'A photo with the “Main photo” badge is needed. Adding a photo does not set it as main: click the star on the photo you want in the gallery.'
       },
       {
         q: 'Where do I enter the latitude and longitude?',
@@ -814,7 +814,7 @@ const entries: HelpEntry[] = [
       },
       {
         title: 'Set the main photo',
-        detail: 'Hover over a photo and click the star: it gets the “Main” badge.'
+        detail: 'Hover over a photo and click the star: it gets the “Main photo” badge.'
       },
       {
         title: 'Reorder',
@@ -828,7 +828,7 @@ const entries: HelpEntry[] = [
     howToRead: {
       notes: [
         'Photos: JPEG, PNG or WebP. Videos: MP4, WebM or QuickTime. 50 MB maximum, as shown under the drop area.',
-        'Only a photo can be “Main”. It serves as the cover on the property’s card.'
+        'Only a photo can be “Main photo”. It serves as the cover on the property’s card.'
       ]
     },
     consequences: [
@@ -846,7 +846,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Can a video be the main photo?',
-        a: 'No, only a photo can be “Main”.'
+        a: 'No, only a photo can be “Main photo”.'
       }
     ],
     permissions: {

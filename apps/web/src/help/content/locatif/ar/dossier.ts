@@ -1026,7 +1026,7 @@ const entries: HelpEntry[] = [
       columns: [
         {
           key: 'roomName',
-          label: 'المرفق',
+          label: 'الغرفة',
           description: 'الغرفة التي يوجد فيها العنصر.'
         },
         {

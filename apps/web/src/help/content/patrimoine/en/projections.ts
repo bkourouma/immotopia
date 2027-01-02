@@ -147,7 +147,7 @@ const entries: HelpEntry[] = [
         },
         {
           key: 'assets',
-          label: 'Assets',
+          label: 'Asset value',
           description: 'Projected total assets: each asset grows at the rate of its class, and vehicles depreciate.'
         },
         {

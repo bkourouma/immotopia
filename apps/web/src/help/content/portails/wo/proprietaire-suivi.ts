@@ -577,7 +577,7 @@ const entries: HelpEntry[] = [
     howToRead: {
       notes: [
         'Information : titre, statut, catégorie, priorité, propriété, date bi ñu ko sos, bérab bi su amee ak description bi.',
-        '« Vendeur bi ñu ko dénk » : prestataire bi ñu tànn, ak téléphone bi su ñu ko xamee, su amee benn. « Jëfandikukat bi ñu ko dénk » : nit ki ci agence bi yor ticket bi, walla « Joxaguñu ko kenn ».',
+        '« Prestataire bi ñu ko dénk » : prestataire bi ñu tànn, ak téléphone bi su ñu ko xamee, su amee benn. « Jëfandikukat bi ñu ko dénk » : nit ki ci agence bi yor ticket bi, walla « Joxaguñu ko kenn ».',
         '« Pièce jointe yi » : fichier yi lëkkaloo ak ticket bi, mën nga leen yebbi.',
         '« Commentaire yi » : message yi ñu weccoo ci ticket bi, ak ki ko bind ak date bi.',
         '« Historique statut yi » : coppite bu nekk, jóge ci statut bu njëkk dem ci bu bees, ak date bi, note bu mën a am ak nit ki.'
@@ -1191,9 +1191,9 @@ const entries: HelpEntry[] = [
       'Rendement yu bien bi ci pourcentage, ak loyer ak charge yu at mi. Dafay feeñ su sa agence activer rendement yi.',
     howToRead: {
       notes: [
-        '« Brut » : loyer yu at mi, ñu xaaj ko ci valeur estimée.',
-        '« Net » : (loyer yu at mi moins charges annuelles), ñu xaaj ko ci valeur estimée.',
-        '« Net-Net » : ginaaw loolu ñu génne itam mensualité prêt yu 12 weer yiy ñëw, ñu méngale ko ak coût de revient. Dafay feeñ rekk su emprunt yi feeñee.',
+        '« Rendement brut » : loyer yu at mi, ñu xaaj ko ci valeur estimée.',
+        '« Rendement net » : (loyer yu at mi moins charges annuelles), ñu xaaj ko ci valeur estimée.',
+        '« Rendement net-net » : ginaaw loolu ñu génne itam mensualité prêt yu 12 weer yiy ñëw, ñu méngale ko ak coût de revient. Dafay feeñ rekk su emprunt yi feeñee.',
         '« Loyer bu at mi » : loyer yu bail yu actif yu bien bi, ñu boole leen ci at. « Charges annuelles » : dépense yu at mi.',
         '« Binduñu ko » : mënuñu calculé, ci misaal su amul valeur estimée.'
       ]

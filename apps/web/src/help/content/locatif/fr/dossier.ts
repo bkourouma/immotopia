@@ -870,7 +870,7 @@ const entries: HelpEntry[] = [
       'Chaque ligne est un élément du logement, avec son état à l’entrée et à la sortie et la valeur des manquants.',
     howToRead: {
       columns: [
-        { key: 'roomName', label: 'Pièce', description: 'La pièce où se trouve l’élément.' },
+        { key: 'roomName', label: 'Pièce du logement', description: 'La pièce où se trouve l’élément.' },
         { key: 'label', label: 'Élément', description: 'Le nom de l’élément.' },
         {
           key: 'entryCondition',

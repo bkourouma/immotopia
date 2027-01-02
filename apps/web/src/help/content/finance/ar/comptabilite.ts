@@ -1369,7 +1369,7 @@ const entries: HelpEntry[] = [
         },
         {
           value: 'WAIVER',
-          label: 'خصم',
+          label: 'إعفاء',
           description: 'مبلغ أُعفي منه الطرف الثالث.'
         },
         {

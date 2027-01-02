@@ -226,7 +226,7 @@ const entries: HelpEntry[] = [
     howToRead: {
       columns: [
         { key: 'assetClass', label: 'الفئة', description: 'فئة الأصل، مع لونها في الشريط.' },
-        { key: 'count', label: 'الأصول', description: 'عدد الأصول المحتسبة في هذه الفئة.' },
+        { key: 'count', label: 'عدد الأصول', description: 'عدد الأصول المحتسبة في هذه الفئة.' },
         { key: 'value', label: 'القيمة', description: 'مجموع القيم الحالية لأصول الفئة، بالـ FCFA.' },
         { key: 'share', label: 'الحصة', description: 'قيمة الفئة مقسومة على مجموع الأصول.' }
       ]

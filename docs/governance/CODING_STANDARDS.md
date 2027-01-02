@@ -266,7 +266,7 @@ main.
 
 ## 5. Internationalisation (i18n)
 
-L'application est trilingue (fr/en/ar) et **le texte français est la clé
+L'application parle six langues (fr/en/ar/es/zh/wo) et **le texte français est la clé
 de traduction** : `t('Ajouter un bien')`, jamais `t('properties.actions.add')`.
 `i18n/t.ts` côté web (fonction de module, pas un hook — les libellés
 apparaissent aussi hors composant, dans des `columns` ou des constantes),

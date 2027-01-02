@@ -608,8 +608,8 @@ const entries: HelpEntry[] = [
       'Les barres montrent les entrées et les sorties de chaque mois ; la courbe montre le cumul de trésorerie. Les mêmes valeurs sont dans le tableau mensuel.',
     howToRead: {
       notes: [
-        'Barres vertes : entrées du mois (loyers et loyers en retard).',
-        'Barres orange : sorties du mois (emprunts, travaux, charges récurrentes, taxe foncière).',
+        'Barres vertes : encaissements du mois (loyers et loyers en retard).',
+        'Barres orange : décaissements du mois (emprunts, travaux, charges récurrentes, taxe foncière).',
         'Courbe bleue : le cumul, soit le solde de départ plus les résultats de chaque mois.',
         "Une ligne grise marque le zéro : quand la courbe passe dessous, c'est un creux de trésorerie.",
         'Passez la souris sur un mois pour lire les montants.'
@@ -637,29 +637,29 @@ const entries: HelpEntry[] = [
     howToRead: {
       columns: [
         { key: 'month', label: 'Mois', description: "Le mois du plan, du mois en cours jusqu'à la fin de l'horizon." },
-        { key: 'RENT', label: 'Loyers', description: 'Entrées : loyers à encaisser prévus ce mois-là.' },
+        { key: 'RENT', label: 'Loyers', description: 'Encaissements : loyers à encaisser prévus ce mois-là.' },
         {
           key: 'RENT_ARREARS',
           label: 'Loyers en retard',
-          description: 'Entrées : loyers de périodes passées non soldés, ramenés au premier mois.'
+          description: 'Encaissements : loyers de périodes passées non soldés, ramenés au premier mois.'
         },
-        { key: 'LOAN', label: 'Emprunts', description: 'Sorties : mensualités des emprunts en cours.' },
+        { key: 'LOAN', label: 'Emprunts', description: 'Décaissements : mensualités des emprunts en cours.' },
         {
           key: 'WORKS',
           label: 'Travaux',
-          description: 'Sorties : coût des programmes de travaux planifiés ou en cours.'
+          description: 'Décaissements : coût des programmes de travaux planifiés ou en cours.'
         },
         {
           key: 'RECURRING_EXPENSE',
           label: 'Charges récurrentes',
-          description: 'Sorties : dépenses mensuelles, trimestrielles ou annuelles enregistrées sur les biens.'
+          description: 'Décaissements : dépenses mensuelles, trimestrielles ou annuelles enregistrées sur les biens.'
         },
         {
           key: 'PROPERTY_TAX',
           label: 'Taxe foncière',
           description: "Sorties : taxe foncière estimée, à la date d'exigibilité renseignée."
         },
-        { key: 'net', label: 'Net', description: 'Entrées moins sorties du mois.' },
+        { key: 'net', label: 'Net', description: 'Encaissements moins décaissements du mois.' },
         {
           key: 'cumulative',
           label: 'Cumul',
@@ -667,7 +667,7 @@ const entries: HelpEntry[] = [
         }
       ],
       notes: [
-        'Dans les colonnes de sorties, les montants sont écrits sans signe moins ; le signe apparaît dans « Net » et « Cumul ».',
+        'Dans les colonnes de décaissements, les montants sont écrits sans signe moins ; le signe apparaît dans « Net » et « Cumul ».',
         'Un tiret (—) veut dire aucun montant ce mois-là.',
         "Dans le détail d'un mois, l'étiquette « Estimation indicative » signale un montant calculé avec des paramètres fiscaux non validés.",
         'Une note peut préciser par exemple « Date dépassée : ramenée au premier mois du plan » pour un programme de travaux dont la date est passée.'

@@ -394,7 +394,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: 'Can several people count?',
-        a: 'Yes. The table shows who counted each line, and the "Meters" card lists the people involved.'
+        a: 'Yes. The table shows who counted each line, and the "Counted by" card lists the people involved.'
       },
       {
         q: 'What happens if I close the screen during a count?',

@@ -253,7 +253,7 @@ const entries: HelpEntry[] = [
     ],
     faq: [
       {
-        q: 'Hay dos columnas «Importe retenido»: ¿en qué se diferencian?',
+        q: '¿Qué diferencia hay entre «Importe en depósito» e «Importe retenido»?',
         a: 'La primera es lo que la agencia guarda para el inquilino (lo cobrado menos lo reembolsado y lo confiscado). La segunda reúne las retenciones en curso y las cantidades confiscadas.'
       },
       {
@@ -299,7 +299,7 @@ const entries: HelpEntry[] = [
       },
       {
         q: '¿Dónde veo el detalle de cada depósito?',
-        a: 'En la lista de abajo: la primera columna «Importe retenido» y el botón «Movimientos» ofrecen el detalle.'
+        a: 'En la lista de abajo: la columna «Importe en depósito» y el botón «Movimientos» ofrecen el detalle.'
       }
     ],
     related: [{ label: 'Depósitos de garantía', helpId: 'portails.proprietaire.cautions' }],
@@ -322,7 +322,7 @@ const entries: HelpEntry[] = [
         },
         {
           key: 'currentHeldAmount',
-          label: 'Importe retenido',
+          label: 'Importe en depósito',
           description: 'Lo que la agencia guarda para el inquilino: lo cobrado, menos lo devuelto, menos lo confiscado.'
         },
         {
@@ -552,7 +552,7 @@ const entries: HelpEntry[] = [
     howToRead: {
       notes: [
         'Información: título, estado, categoría, prioridad, inmueble, fecha de creación, ubicación si la hay y descripción.',
-        '«Vendedor asignado»: el proveedor de servicios designado, con su teléfono si se conoce, cuando lo hay. «Usuario asignado»: la persona de la agencia encargada del ticket, o «Sin asignar».',
+        '«Proveedor asignado»: el proveedor de servicios designado, con su teléfono si se conoce, cuando lo hay. «Usuario asignado»: la persona de la agencia encargada del ticket, o «Sin asignar».',
         '«Archivos adjuntos»: los archivos vinculados al ticket, que se pueden descargar.',
         '«Comentarios»: los mensajes intercambiados sobre el ticket, con su autor y su fecha.',
         '«Historial de estados»: cada cambio, del estado anterior al nuevo, con la fecha, una nota si la hay y la persona.'
@@ -1154,9 +1154,9 @@ const entries: HelpEntry[] = [
       'Las rentabilidades del inmueble en porcentaje, con sus alquileres y gastos anuales. Visible si su agencia ha activado las rentabilidades.',
     howToRead: {
       notes: [
-        '«Bruto»: alquileres anuales divididos por el valor estimado.',
-        '«Neto»: (alquileres anuales menos gastos anuales) divididos por el valor estimado.',
-        '«Neto-neto»: tras restar también las cuotas del préstamo de los 12 próximos meses, en relación con el coste total. Solo se muestra si los préstamos son visibles.',
+        '«Rentabilidad bruta»: alquileres anuales divididos por el valor estimado.',
+        '«Rentabilidad neta»: (alquileres anuales menos gastos anuales) divididos por el valor estimado.',
+        '«Rentabilidad neta-neta»: tras restar también las cuotas del préstamo de los 12 próximos meses, en relación con el coste total. Solo se muestra si los préstamos son visibles.',
         '«Alquiler anual»: suma de los alquileres de los contratos activos del inmueble, llevada a un año. «Gastos anuales»: los gastos del año.',
         '«Sin especificar»: el cálculo no es posible, por ejemplo sin un valor estimado.'
       ]

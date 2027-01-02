@@ -541,7 +541,7 @@ const entries: HelpEntry[] = [
     howToRead: {
       notes: [
         'Information: title, status, category, priority, property, creation date, location if any and description.',
-        '« Assigned salesperson »: the designated provider, with their phone if known, when there is one. « Assigned user »: the agency person in charge of the ticket, or « Unassigned ».',
+        '« Assigned contractor »: the designated provider, with their phone if known, when there is one. « Assigned user »: the agency person in charge of the ticket, or « Unassigned ».',
         '« Attachments »: the files linked to the ticket, to download.',
         '« Comments »: the messages exchanged on the ticket, with their author and date.',
         '« Status history »: each change, from the old status to the new one, with the date, a note if any and the person.'
@@ -1126,9 +1126,9 @@ const entries: HelpEntry[] = [
       'The yields of the property as percentages, with its annual rent and expenses. Visible if your agency has enabled yields.',
     howToRead: {
       notes: [
-        '« Gross »: annual rent divided by the estimated value.',
-        '« Net »: (annual rent minus annual expenses) divided by the estimated value.',
-        '« Net-net »: after also deducting loan payments of the next 12 months, relative to the cost basis. Only shown if loans are visible.',
+        '« Gross yield »: annual rent divided by the estimated value.',
+        '« Net yield »: (annual rent minus annual expenses) divided by the estimated value.',
+        '« Net-net yield »: after also deducting loan payments of the next 12 months, relative to the cost basis. Only shown if loans are visible.',
         "« Annual rent »: sum of the rents of the property's active leases, brought to a year. « Annual expenses »: the year's expenses.",
         '« Not provided »: the calculation is impossible, for example without an estimated value.'
       ]

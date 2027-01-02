@@ -166,7 +166,7 @@ const entries: HelpEntry[] = [
     summary: 'The next 5 rent installments to be paid on your properties, from the nearest to the furthest.',
     howToRead: {
       notes: [
-        'Each line shows the installment amount, its « Due date » status, the property, the tenant, the period (year-month) and the due date.',
+        'Each line shows the installment amount, its « To pay » status, the property, the tenant, the period (year-month) and the due date.',
         'The amount is the total of the installment: rent, service charges, other fees and any penalty.',
         'Only installments « to be paid » whose date has not passed yet appear here. An overdue or partly paid installment is not listed: it is in the « Instalments » screen.',
         '« No upcoming instalment » is displayed when there are none.'
@@ -744,7 +744,7 @@ const entries: HelpEntry[] = [
       ],
       statuses: [
         { value: 'DRAFT', label: 'Draft', description: 'The installment is prepared but not yet payable.' },
-        { value: 'DUE', label: 'Due date', description: 'The installment is to be paid.' },
+        { value: 'DUE', label: 'To pay', description: 'The installment is to be paid.' },
         { value: 'PARTIAL', label: 'Partial', description: 'Only part of it has been paid.' },
         { value: 'PAID', label: 'Paid', description: 'The installment is settled.' },
         { value: 'OVERDUE', label: 'Overdue', description: 'The date has passed and an amount remains to be paid.' }

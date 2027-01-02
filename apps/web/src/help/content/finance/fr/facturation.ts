@@ -132,7 +132,8 @@ const entries: HelpEntry[] = [
       },
       {
         title: 'Confirmer',
-        detail: 'La fenêtre de confirmation rappelle ce qui va se passer. Cliquez sur « Lancer » (ou « Relancer »).'
+        detail:
+          'La fenêtre de confirmation rappelle ce qui va se passer. Cliquez sur « Lancer » (ou « Relancer la campagne »).'
       }
     ],
     consequences: [
@@ -1777,7 +1778,7 @@ const entries: HelpEntry[] = [
         },
         {
           key: 'feeCount',
-          label: 'Encaissements',
+          label: 'Nombre d’encaissements',
           description: "Le nombre d'encaissements ayant généré des honoraires."
         },
         { key: 'feesAmount', label: 'Honoraires HT', description: 'Le total des honoraires hors taxe sur ses baux.' },

@@ -88,7 +88,7 @@ specs/                    Spécifications fonctionnelles par module
 | `hooks/`                  | `useAuth`, `useBreakpoint`, `useListParams`, `useMenuAccess`, `useScrollRestoration`.                                                                                                                                                                                              |
 | `context/`                | `AuthContext`.                                                                                                                                                                                                                                                                     |
 | `lib/`                    | `api/`, `query-client.ts`, `query-keys.ts`, `feedback.tsx`, `utils.ts`, `importation/`.                                                                                                                                                                                            |
-| `i18n/`                   | `config.ts` (langues, sens d'écriture), `LanguageProvider.tsx`, `t.ts`, `locales/{fr,en,ar}`.                                                                                                                                                                                      |
+| `i18n/`                   | `config.ts` (langues, sens d'écriture), `LanguageProvider.tsx`, `t.ts`, `locales/{en,ar,es,zh,wo}` (le français est la source, sans catalogue).                                                                                                                                    |
 | `config/`                 | `api.ts` — source unique des URL backend (voir plus bas).                                                                                                                                                                                                                          |
 | `theme/`                  | Thème Ant Design.                                                                                                                                                                                                                                                                  |
 | `dev/`                    | Atelier de vérification visuelle, **jamais en production** (garde `import.meta.env.DEV` posée sur l'import, vérifiée par la CI, voir RUNBOOK.md).                                                                                                                                  |
@@ -227,7 +227,7 @@ d'après `packages/api/env.example`).
   (`apps/web/src/i18n/t.ts`, `packages/api/src/i18n/index.ts`), `t()` est
   appelé hors hook côté web (pour rester utilisable dans les colonnes de
   tableau et les constantes de module), et le sens d'écriture (`dir`) est
-  porté par `apps/web/src/i18n/config.ts` (`ltr` pour fr/en). L'arabe
+  porté par `apps/web/src/i18n/config.ts` (`ltr` pour toutes les langues sauf l'arabe). L'arabe
   retourne la mise en page : marges en propriété logique
   (`margin-inline-start`, pas `margin-left`).
 - **Ant Design** : thème dans `theme/`, `ConfigProvider` posé dans

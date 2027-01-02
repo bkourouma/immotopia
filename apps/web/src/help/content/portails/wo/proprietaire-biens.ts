@@ -181,7 +181,7 @@ const entries: HelpEntry[] = [
     summary: '5 échéance loyer yi ci topp yu ñu war a fey ci sa bien yi, li dale ci bi gëna jege ba bi gëna sore.',
     howToRead: {
       notes: [
-        'Ligne bu nekk dafay wane montant échéance bi, statut bi « Échéance », bien bi, locataire bi, période bi (at-weer) ak date échéance bi.',
+        'Ligne bu nekk dafay wane montant échéance bi, statut bi « Li ñu war a fey », bien bi, locataire bi, période bi (at-weer) ak date échéance bi.',
         'Montant bi mooy total échéance bi : loyer, charge yi, yeneen frais ak pénalité su amee.',
         'Échéance yi « Li ñu war a fey » yu seen date weesagul rekk ñooy feeñ fii. Échéance bu en retard walla bu ñu fey ci benn wàll ba noppi du ci lim bi : mingi ci écran « Échéance yi ».',
         '« Amul benn échéance buy ñëw » dafay feeñ su fekkee amul benn.'
@@ -817,7 +817,7 @@ const entries: HelpEntry[] = [
       ],
       statuses: [
         { value: 'DRAFT', label: 'Brouillon', description: 'Échéance bi waajal nañu ko waaye jotagul ñu koy fey.' },
-        { value: 'DUE', label: 'Échéance', description: 'Échéance bi war nañu ko fey.' },
+        { value: 'DUE', label: 'Li ñu war a fey', description: 'Échéance bi war nañu ko fey.' },
         { value: 'PARTIAL', label: 'Partiel', description: 'Benn wàll rekk lañu fey.' },
         { value: 'PAID', label: 'Payé', description: 'Échéance bi fey nañu ko ba mu mat.' },
         { value: 'OVERDUE', label: 'En retard', description: 'Date bi weesu na te dese na montant bu ñu war a fey.' }

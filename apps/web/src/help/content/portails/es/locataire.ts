@@ -1070,7 +1070,7 @@ const entries: HelpEntry[] = [
     kind: 'page',
     title: 'Depósito de garantía',
     summary:
-      'El seguimiento de su depósito de garantía (fianza): el importe esperado, lo que se ha abonado, retenido, reembolsado o confiscado, y el historial de cada movimiento.',
+      'El seguimiento de su depósito de garantía: el importe esperado, lo que se ha abonado, retenido, reembolsado o confiscado, y el historial de cada movimiento.',
     purpose:
       'El depósito de garantía es una suma que se abona al inicio del contrato para cubrir posibles impagos o daños. Esta pantalla le permite comprobar lo que conserva la agencia y lo que ha ocurrido.',
     steps: [

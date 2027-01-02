@@ -1077,7 +1077,7 @@ const entries: HelpEntry[] = [
       columns: [
         {
           key: 'roomName',
-          label: 'Attachment',
+          label: 'Room',
           description: 'The room where the item is.'
         },
         {

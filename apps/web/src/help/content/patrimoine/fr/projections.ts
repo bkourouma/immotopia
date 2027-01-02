@@ -147,7 +147,7 @@ const entries: HelpEntry[] = [
         },
         {
           key: 'assets',
-          label: 'Actifs',
+          label: 'Valeur des actifs',
           description:
             "Total des actifs projeté : chaque actif croît au taux de sa classe, et les véhicules s'amortissent."
         },
