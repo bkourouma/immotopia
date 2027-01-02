@@ -6,7 +6,7 @@
 jest.mock('../../src/utils/database', () => ({ prisma: {} }));
 
 import { PDFDict, PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
-import { runWithLanguage, type Language } from '../../src/i18n';
+import { runWithLanguage, t, type Language } from '../../src/i18n';
 import {
   drawDocumentHeader,
   drawSignatureBlock,
@@ -97,7 +97,9 @@ describe('document complet relu', () => {
     expect(pdf.missingGlyphs).toEqual([]);
     expect(pdf.text).not.toContain('?');
     for (const expected of [name, title, body]) expect(compact(pdf.text)).toContain(compact(expected));
-    expect(pdf.pages[1].join(' ')).toContain('2/2');
+    expect(compact(pdf.pages[1].join(' '))).toContain(
+      compact(t('Page {{page}}/{{total}}', { page: 2, total: 2 }, language))
+    );
     const expectedFont =
       language === 'zh' ? /^[A-Z]{6}\+NotoSansSC-(Regular|Bold)$/ : /^[A-Z]{6}\+LiberationSans(-Bold)?$/;
     expect(pdf.fonts).toHaveLength(2);
@@ -243,6 +245,16 @@ describe('sanitizeForPdf', () => {
     expect(clean(language, 'Njàŋ 租\u202F1\n2')).toBe('Njà? ? 1 2');
     expect(clean(language, WINANSI)).toBe(WINANSI);
   });
+
+  it.each(['fr', 'en', 'ar'] as const)(
+    '%s : toute espace Unicode devient simple, la largeur nulle disparaît',
+    language => {
+      const spaces =
+        Array.from({ length: 11 }, (_, i) => String.fromCharCode(0x2000 + i)).join('') + '\u00A0\u202F\u205F\u3000';
+      expect(clean(language, `1${spaces}2`)).toBe(`1${' '.repeat(spaces.length)}2`);
+      expect(clean(language, 'Lo\u200Byer\uFEFF')).toBe('Loyer');
+    }
+  );
 
   it('zh et wo gardent ce que leur police écrit, et nettoient contrôles et espaces fines', () => {
     expect(clean('zh', '租金：1\u202F500\u00A0€\n（已付）\u200B')).toBe('租金：1 500 € （已付）');

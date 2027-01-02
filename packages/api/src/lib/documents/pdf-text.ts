@@ -31,12 +31,18 @@ export function sanitizeForPdf(text: string): string {
   // lignes, tabulation\u2026) : `drawText` ne sait pas les encoder et levait.
   return text
     .replace(CONTROL_CHARS, ' ')
-    .replace(/[\u00A0\u202F]/g, ' ')
+    .replace(UNICODE_SPACES, ' ')
+    .replace(ZERO_WIDTH, '')
     .replace(WINANSI_SAFE_PATTERN, '?');
 }
 
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/g;
+
+// Espaces Unicode hors WinAnsi (insécables, typographiques, idéographique).
+const UNICODE_SPACES = /[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g;
+// Largeur nulle : rien à dessiner.
+const ZERO_WIDTH = /[\u200B\uFEFF]/g;
 
 /**
  * Vrai si le texte contient un caractère que la police standard (WinAnsi) ne sait

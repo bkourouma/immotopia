@@ -159,12 +159,12 @@ function drawConsolidatedOverview(w: Writer, data: PatrimoineExportData) {
  * (« 120 000 000,00 XOF ») ne tenait plus dans sa colonne et finissait tronqué.
  */
 const PERF_COLUMNS = [
-  { x: 0, width: 95 },
-  { x: 95, width: 95 },
-  { x: 190, width: 50 },
-  { x: 240, width: 50 },
-  { x: 290, width: 55 },
-  { x: 345, width: 170 }
+  { x: 0, width: 90 },
+  { x: 90, width: 90 },
+  { x: 180, width: 80 },
+  { x: 260, width: 80 },
+  { x: 340, width: 85 },
+  { x: 425, width: 90 }
 ];
 
 function drawPerformanceCells(w: Writer, cells: string[], opts: { bold?: boolean } = {}) {
@@ -192,19 +192,40 @@ function drawPerformanceCells(w: Writer, cells: string[], opts: { bold?: boolean
   w.y -= LINE_HEIGHT;
 }
 
+/** Coupe un en-tête entre deux mots quand il dépasse sa colonne, au lieu de le tronquer. */
+function wrapHeader(w: Writer, text: string, width: number): string[] {
+  // L'arabe se compose à part ; ses libellés tiennent sur une ligne.
+  if (w.arabic) return [text];
+  const lines: string[] = [];
+  for (const word of nfc(text).split(' ')) {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && w.fonts.bold.widthOfTextAtSize(`${last} ${word}`, 8) <= width) {
+      lines[lines.length - 1] = `${last} ${word}`;
+    } else {
+      lines.push(word);
+    }
+  }
+  return lines;
+}
+
 function drawPerformanceTableHeader(w: Writer) {
-  drawPerformanceCells(
-    w,
-    [
-      t('Valeur', undefined, w.language),
-      t('Loyer annuel', undefined, w.language),
-      t('Brut', undefined, w.language),
-      t('Net', undefined, w.language),
-      t('Net-net', undefined, w.language),
-      t('Plus-value latente', undefined, w.language)
-    ],
-    { bold: true }
-  );
+  const cells = [
+    t('Valeur', undefined, w.language),
+    t('Loyer annuel', undefined, w.language),
+    t('Rendement brut', undefined, w.language),
+    t('Rendement net', undefined, w.language),
+    t('Rendement net-net', undefined, w.language),
+    t('Plus-value latente', undefined, w.language)
+  ].map((cell, index) => wrapHeader(w, cell, PERF_COLUMNS[index].width - 4));
+  const rows = Math.max(...cells.map(lines => lines.length));
+  ensureSpace(w, LINE_HEIGHT * rows);
+  for (let row = 0; row < rows; row += 1) {
+    drawPerformanceCells(
+      w,
+      cells.map(lines => lines[row] ?? ''),
+      { bold: true }
+    );
+  }
 }
 
 function drawPerformanceTable(w: Writer, properties: ExportProperty[]) {
