@@ -19,6 +19,7 @@ export type CopilotToolName =
   | 'rental_receipts'
   | 'rental_due_comparison'
   | 'rental_monthly_review'
+  | 'rental_forecast'
   | 'maintenance_overview'
   | 'syndicate_maintenance'
   | 'syndicate_charges'

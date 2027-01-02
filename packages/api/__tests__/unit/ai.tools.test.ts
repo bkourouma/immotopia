@@ -156,6 +156,7 @@ describe('registre', () => {
         'syndicate_charges',
         'syndicate_maintenance',
         'rental_due_comparison',
+        'rental_forecast',
         'rental_monthly_review',
         'crm_pipeline',
         'sale_mandates',

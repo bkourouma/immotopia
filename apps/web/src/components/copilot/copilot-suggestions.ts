@@ -39,6 +39,11 @@ export function getCopilotSuggestions(
         text: t('Prépare le bilan locatif du dernier mois clos'),
         requires: 'rental_monthly_review'
       },
+      {
+        id: 'rental-forecast',
+        text: t('Prévision des encaissements locatifs des 12 prochains mois'),
+        requires: 'rental_forecast'
+      },
       { id: 'rental-search', text: t('Montre-moi les baux en cours'), requires: 'search_leases' },
       { id: 'rental-receipt', text: t('Génère une quittance de loyer'), requires: 'propose_rental_document' }
     ];
@@ -48,6 +53,11 @@ export function getCopilotSuggestions(
         id: 'default-monthly-review',
         text: t('Prépare le bilan locatif du dernier mois clos'),
         requires: 'rental_monthly_review'
+      },
+      {
+        id: 'default-forecast',
+        text: t('Prévision des encaissements locatifs des 12 prochains mois'),
+        requires: 'rental_forecast'
       },
       { id: 'default-properties', text: t('Montre-moi les biens disponibles'), requires: 'search_properties' },
       {

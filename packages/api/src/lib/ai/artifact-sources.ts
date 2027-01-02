@@ -10,6 +10,7 @@ const valueLabels: Readonly<Record<string, string>> = {
   from: 'Date de début',
   groupBy: 'Regroupement',
   month: 'Mois',
+  months: 'Nombre de mois',
   overdueAsOf: 'Retard constaté au',
   periodFrom: 'Début de période',
   periodTo: 'Fin de période',
@@ -60,6 +61,10 @@ function analysisFilters(query: SourceAnalysisQuery): NonNullable<ArtifactProven
       break;
     case 'rental_arrears':
       filters.push({ label: t('Échéances non soldées') });
+      break;
+    case 'rental_forecast':
+      if (!query.from) filters.push({ label: t('Date de début'), value: t('À partir du mois prochain') });
+      filters.push({ label: t('Échéances non annulées') });
       break;
     case 'rental_due_comparison':
     case 'rental_installments_sql':

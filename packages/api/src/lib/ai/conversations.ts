@@ -143,7 +143,8 @@ export async function resolveSavedAssistantScope(
   const perimeter = await resolveScopePerimeter(owner.tenantId, permissions, toolNames);
   const elements = scopeElements(permissions, perimeter);
   const scopeKey = SCOPE_PREFIX + elements;
-  const beforeDataLayer = toolNames.filter(name => name !== 'describe_data' && name !== 'query_data');
+  const beforeForecast = toolNames.filter(name => name !== 'rental_forecast');
+  const beforeDataLayer = beforeForecast.filter(name => name !== 'describe_data' && name !== 'query_data');
   const beforeEntitySearch = beforeDataLayer.filter(
     name =>
       ![
@@ -191,6 +192,7 @@ export async function resolveSavedAssistantScope(
   // the perimeter widened, or stayed the same. Losing access never migrates it.
   // Once resumed it carries the wider key, so a later reduction hides it.
   const earlierTools = [
+    beforeForecast,
     beforeDataLayer,
     beforeEntitySearch,
     beforeSaleCommitments,

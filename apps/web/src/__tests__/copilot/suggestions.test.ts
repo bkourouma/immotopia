@@ -65,6 +65,18 @@ describe('getCopilotSuggestions', () => {
     ]);
     expect(getCopilotSuggestions('/tenant/t1/rental', ['rental_due_comparison'])).toEqual([]);
   });
+  it('propose la prévision des encaissements seulement avec l’outil autorisé', () => {
+    for (const [path, id] of [
+      ['/tenant/t1/assistant', 'default-forecast'],
+      ['/tenant/t1/rental', 'rental-forecast']
+    ]) {
+      expect(getCopilotSuggestions(path, ['rental_forecast'])).toEqual([
+        { id, text: 'Prévision des encaissements locatifs des 12 prochains mois', requires: 'rental_forecast' }
+      ]);
+      expect(getCopilotSuggestions(path, ['rental_monthly_review']).map(s => s.id)).not.toContain(id);
+    }
+  });
+
   it('propose des actions de bail sur la fiche bail', () => {
     const ids = getCopilotSuggestions('/tenant/t1/rental/leases/l1', ALL).map(s => s.id);
     expect(ids).toEqual(['lease-receipt', 'lease-statement', 'lease-documents']);

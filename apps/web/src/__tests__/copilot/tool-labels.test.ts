@@ -9,6 +9,7 @@ const TOOLS: CopilotToolName[] = [
   'search_sale_mandates',
   'search_construction_sites',
   'search_leases',
+  'rental_forecast',
   'list_lease_documents',
   'list_property_documents',
   'propose_rental_document',

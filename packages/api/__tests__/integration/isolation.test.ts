@@ -1267,6 +1267,101 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
       }
     });
 
+    it('ne mêle aucune donnée d’une autre agence à la prévision des encaissements', async () => {
+      const agency = await createTestTenant('Prevision-locative-assistant');
+      createdTenantIds.push(agency.id);
+      const admin = await createTenantMemberUser(agency, 'prevision-locative-assistant', 'TEST_RENTAL_FORECAST', [
+        'RENTAL_INSTALLMENTS_VIEW',
+        'RENTAL_LEASES_VIEW',
+        'PROPERTIES_VIEW'
+      ]);
+      const [own, foreign, foreignExpired] = await Promise.all([
+        createRentalFixtureDirect(agency.id, admin.id, 'forecast-own'),
+        createRentalFixtureDirect(tenantB.id, adminB.id, 'forecast-foreign'),
+        createRentalFixtureDirect(tenantB.id, adminB.id, 'forecast-foreign-expired')
+      ]);
+      const now = new Date();
+      const monthStart = (offset: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + offset, 1));
+      const next = monthStart(1);
+      const previous = monthStart(-1);
+      // Échéance de la fixture ramenée dans la fenêtre du taux (mois dernier).
+      const history = (tenantId: string, id: string, rent: number, paid: number) =>
+        prisma.rentalInstallment.updateMany({
+          where: { tenant_id: tenantId, id },
+          data: {
+            period_year: previous.getUTCFullYear(),
+            period_month: previous.getUTCMonth() + 1,
+            due_date: previous,
+            status: paid < rent ? 'PARTIAL' : 'PAID',
+            amount_rent: rent,
+            amount_paid: paid
+          }
+        });
+      const updateLease = (tenantId: string, id: string, data: { rent_amount?: number; end_date?: Date }) =>
+        prisma.rentalLease.updateMany({ where: { tenant_id: tenantId, id }, data });
+      await Promise.all([
+        history(agency.id, own.installmentId, 1000, 500),
+        history(tenantB.id, foreign.installmentId, 888888, 888888),
+        updateLease(agency.id, own.leaseId, { rent_amount: 1000 }),
+        updateLease(tenantB.id, foreign.leaseId, {
+          rent_amount: 666666,
+          end_date: new Date(monthStart(2).getTime() - 1)
+        }),
+        updateLease(tenantB.id, foreignExpired.leaseId, { end_date: monthStart(-2) }),
+        prisma.rentalInstallment.create({
+          data: {
+            tenant_id: tenantB.id,
+            lease_id: foreign.leaseId,
+            period_year: next.getUTCFullYear(),
+            period_month: next.getUTCMonth() + 1,
+            due_date: next,
+            status: 'DUE',
+            currency: 'XOF',
+            amount_rent: 777777
+          }
+        }),
+        prisma.leaseEvent.create({
+          data: {
+            tenantId: tenantB.id,
+            leaseId: foreign.leaseId,
+            type: 'REVISION',
+            effectiveDate: next,
+            previousRent: 666666,
+            newRent: 999999
+          }
+        })
+      ]);
+      mockFakeScript = [{ toolCalls: [{ name: 'rental_forecast', input: { months: 2 } }] }, { text: 'Prévision.' }];
+      const response = await request(app)
+        .post(`/api/tenants/${agency.id}/ai/chat`)
+        .set(authed(admin))
+        .send({ turnId: randomUUID(), messages: [{ role: 'user', content: 'Prévois les encaissements.' }] });
+      mockFakeScript = undefined;
+      expect(response.status).toBe(200);
+      const events = response.text
+        .split('\n')
+        .filter(line => line.startsWith('data: {'))
+        .map(line => JSON.parse(line.slice(6)));
+      expect(events).toContainEqual({ type: 'tool_status', tool: 'rental_forecast', status: 'succeeded' });
+      const table = events.find(event => event.type === 'artifact').artifact;
+      // Seul le bail de l'agence A : 1 000 par mois, taux observé de 50 %.
+      expect(table.rows).toEqual(
+        [1, 2].map(offset => ({
+          period: monthStart(offset).toISOString().slice(0, 7),
+          currency: 'XOF',
+          contractual: 1000,
+          central: 500,
+          prudent: 500,
+          activeLeases: 1,
+          endingLeases: 0
+        }))
+      );
+      expect(table.provenance.rules.join(' ')).toContain('50 %');
+      expect(table.provenance.rules.join(' ')).not.toContain('non repris');
+      expect(response.text).not.toContain(foreign.leaseNumber);
+      expect(response.text).not.toContain(foreignExpired.leaseNumber);
+    });
+
     it('publie et recalcule le bilan locatif du mois avec ses sources comparables', async () => {
       const agency = await createTestTenant('Bilan-locatif-assistant');
       createdTenantIds.push(agency.id);
@@ -2537,6 +2632,7 @@ maybeDescribe('E1 — isolation multi-tenant bout en bout (lot E)', () => {
                 'rental_installments_sql',
                 'sale_commitments',
                 'rental_due_comparison',
+                'rental_forecast',
                 'rental_monthly_review',
                 'describe_data',
                 'query_data',

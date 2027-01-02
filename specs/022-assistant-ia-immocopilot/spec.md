@@ -303,3 +303,59 @@ apps/web/src/
 Tests : API (Jest) `__tests__/unit/ai.*.test.ts`,
 `__tests__/api/ai.routes.test.ts`, `__tests__/api/document-routes-rbac.test.ts` ;
 web (Vitest) `src/__tests__/copilot/*`.
+
+## 9. Prévision des encaissements locatifs (`rental_forecast`)
+
+Ajout du 02/01/2027. Avant cet outil, une demande de prévision était
+extrapolée par le modèle à partir des totaux passés. Le calcul est désormais
+fait par le serveur, à partir des baux, et le modèle ne fait que le commenter.
+
+**Entrée** — mois de départ `from` (AAAA-MM, facultatif, défaut : le mois qui
+suit le mois en cours) et nombre de mois `months` (1 à 24, défaut 12). Un
+`from` passé est borné au mois en cours tant que l'horizon n'est pas
+entièrement écoulé ; sinon la demande est refusée.
+
+**Méthode** — par mois et par devise (`FCFA` est lu comme `XOF`) :
+
+1. Baux repris : statut Actif, dont la date de fin n'est pas antérieure au
+   mois en cours.
+2. Dû du mois : celui de l'échéance déjà enregistrée (loyer, charges, autres
+   frais, sans pénalité), qui l'emporte toujours ; à défaut, projection depuis
+   le bail par la fonction qui génère les échéances
+   (`buildInstallmentForPeriod`), révisions de loyer enregistrées comprises.
+   Un bail résilié, ou dont le départ est enregistré avant sa date de fin,
+   n'est plus projeté après cette date.
+3. Taux d'encaissement observé : part des loyers, charges et frais des
+   échéances des 12 mois clos précédents effectivement réglée, hors pénalités
+   (le réglé est plafonné au dû de chaque échéance), bornée entre 0 et 100 %.
+4. Trois scénarios :
+   - **Dû contractuel** : baux arrivant à terme supposés reconduits aux mêmes
+     conditions, encaissés en totalité ;
+   - **Scénario central** : dû contractuel × taux observé ;
+   - **Scénario prudent** : baux arrivant à terme non reconduits, × taux
+     observé.
+
+**Sortie** — un tableau recalculable (provenance, règles de calcul, export),
+les totaux par devise, les baux arrivant à terme sur la période et le nombre
+de baux Actifs dont la date de fin est dépassée (non repris, à prolonger ou à
+clôturer). Une prévision demandée sans mois de départ se rejoue en
+fenêtre glissante (analyse enregistrée, rapport planifié) : son titre ne porte
+pas de dates, la période exacte figure dans la provenance.
+
+**Non compris** — nouveaux baux sur des biens vacants, révisions non
+enregistrées, pénalités, dépôts de garantie, récupération des impayés
+existants. C'est une estimation, pas un engagement.
+
+**Droits** — `RENTAL_INSTALLMENTS_VIEW`, `RENTAL_LEASES_VIEW` et
+`PROPERTIES_VIEW`, module locatif de l'abonnement. Lecture seule, filtrée par
+agence ; aucune donnée personnelle de locataire dans le résultat.
+
+**Décisions du fondateur (02/01/2027)** — les baux arrivant à terme sont
+reconduits par défaut dans le scénario central ; le taux d'encaissement se
+mesure sur les 12 derniers mois clos ; une date de déménagement saisie sans
+résiliation arrête la projection du loyer (la facturation, elle, ne la lit
+pas).
+
+**Hypothèses encore à confirmer par le métier** — l'absence d'hypothèse de
+relocation des biens vacants ; le mois de fin d'un bail, s'il est déjà facturé
+au prorata, garde ce montant dans le dû contractuel.

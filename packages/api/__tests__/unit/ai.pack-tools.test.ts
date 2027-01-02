@@ -99,6 +99,16 @@ describe('ImmoCopilot — outils et prompt par pack', () => {
       'rental_due_comparison'
     );
   });
+  it('ne propose la prévision qu’avec les droits des échéances, des baux et des biens', () => {
+    const permissions = ['RENTAL_INSTALLMENTS_VIEW', 'RENTAL_LEASES_VIEW', 'PROPERTIES_VIEW'];
+    const names = (owned: string[], features: ToolFeature[] = ['RENTAL']) =>
+      toolsForUser(owned, features).map(tool => tool.name);
+    expect(names(permissions)).toContain('rental_forecast');
+    expect(names(permissions, ['CORE'])).not.toContain('rental_forecast');
+    for (const missing of permissions) {
+      expect(names(permissions.filter(permission => permission !== missing))).not.toContain('rental_forecast');
+    }
+  });
   it('garde les relevés et les reversements séparés selon les permissions locatives', () => {
     expect(toolsForUser(['OWNER_STATEMENTS_VIEW'], ['RENTAL']).map(tool => tool.name)).toEqual(['owner_statements']);
     expect(toolsForUser(['FINANCE_ACCOUNTS_READ'], ['RENTAL']).map(tool => tool.name)).toEqual([

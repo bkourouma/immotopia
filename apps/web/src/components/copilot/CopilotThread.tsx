@@ -18,6 +18,7 @@ import './copilot-thread.css';
 function suggestionIcon(s: CopilotSuggestion): React.ReactNode {
   switch (s.requires) {
     case 'rental_monthly_review':
+    case 'rental_forecast':
     case 'rental_arrears':
     case 'property_portfolio':
       return <BarChartOutlined />;
