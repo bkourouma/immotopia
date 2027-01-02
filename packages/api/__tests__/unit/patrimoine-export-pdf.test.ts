@@ -200,7 +200,7 @@ describe('buildPatrimoinePdf', () => {
   it("redessine l'en-tête du tableau « Performance par bien » sur chaque nouvelle page (120 biens)", async () => {
     // Génération réelle (pas de mock de pdf-lib) : on espionne `drawText` sans
     // remplacer son implémentation, pour observer sur quelles pages l'en-tête
-    // du tableau ("Net-net", propre à la ligne d'en-tête, jamais une valeur de
+    // du tableau ("Rendement net-net", propre à la ligne d'en-tête, jamais une valeur de
     // rendement) est effectivement dessiné.
     const manyProperties = Array.from({ length: 120 }, (_, i) =>
       buildProperty({ id: `prop-${i}`, internalReference: `REF-${i}`, title: `Bien ${i}` })
@@ -214,7 +214,7 @@ describe('buildPatrimoinePdf', () => {
       text: string,
       options?: Parameters<typeof original>[1]
     ) {
-      if (text === 'Net-net') headerPagesSeen.add(this);
+      if (text === 'Rendement net-net') headerPagesSeen.add(this);
       return original.call(this, text, options);
     });
 
@@ -270,6 +270,13 @@ describe('buildPatrimoinePdf — texte dessiné (BUG-2026-09-30-034)', () => {
     expect(texts).toContain('5 400 000,00 XOF');
     expect(texts).toContain('PROP-20260930-8BD8-0009 — Villa Riviera Palmeraie (PRO)');
     expect(texts.filter(t => t.endsWith('...'))).toEqual([]);
+  });
+
+  it.each(['fr', 'en', 'es'] as const)('%s : les en-têtes de rendement tiennent sans être tronqués', async language => {
+    const texts = await runWithLanguage(language, () => drawnTexts(buildData()));
+    expect(texts.filter(t => t.endsWith('...'))).toEqual([]);
+    const header = { fr: 'Rendement net-net', en: 'Net-net yield', es: 'Rentabilidad' }[language];
+    expect(texts).toContain(header);
   });
 
   const [activeLoan] = buildProperty().loans;
