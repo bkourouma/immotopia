@@ -14,7 +14,8 @@ import {
 } from './rental-installment-service';
 import * as path from 'path';
 import * as fs from 'fs/promises';
-import { getProjectRoot } from '../utils/project-root';
+import { env } from '../config/env';
+import { getUploadsRoot } from '../utils/project-root';
 import { runWithTenantContext } from '../utils/tenant-context';
 import { t } from '../i18n';
 import { contentMatchesDeclaredType, detectDocumentKind, extensionForKind } from '../utils/file-signature';
@@ -991,8 +992,7 @@ export async function uploadPenaltyJustification(
   }
 
   // Generate file path
-  const projectRoot = getProjectRoot();
-  const uploadDir = path.join(projectRoot, 'uploads', 'rental', 'penalties', penaltyId);
+  const uploadDir = path.join(getUploadsRoot(env.UPLOADS_DIR), 'rental', 'penalties', penaltyId);
   await fs.mkdir(uploadDir, { recursive: true });
 
   // L'extension vient du type détecté par signature, jamais du nom envoyé.

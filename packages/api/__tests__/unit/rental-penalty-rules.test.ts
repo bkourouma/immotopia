@@ -24,7 +24,7 @@ jest.mock('../../src/services/rental-installment-service', () => ({
   updateInstallmentStatus: jest.fn(async () => undefined)
 }));
 jest.mock('../../src/lib/finance/ledger', () => ({ appendThirdPartyMovementTx: jest.fn(async () => undefined) }));
-jest.mock('../../src/utils/project-root', () => ({ getProjectRoot: () => '/tmp' }));
+jest.mock('../../src/utils/project-root', () => ({ getUploadsRoot: () => '/tmp/uploads' }));
 jest.mock('../../src/utils/tenant-context', () => ({
   runWithTenantContext: (_ctx: unknown, fn: () => unknown) => fn()
 }));

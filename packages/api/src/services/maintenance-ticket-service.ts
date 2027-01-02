@@ -11,6 +11,8 @@ import {
 } from '@prisma/client';
 import { validateStatusTransition } from '../utils/maintenance-validators';
 import { badRequest, notFound } from '../lib/errors';
+import { env } from '../config/env';
+import { getUploadsRoot } from '../utils/project-root';
 import { getPropertyForTenant } from '../utils/property-tenant-guard';
 import { sendTicketCreatedNotification, sendStatusChangeNotification } from './maintenance-notification-service';
 
@@ -737,21 +739,15 @@ export async function deleteTicket(
     const fs = await import('fs/promises');
     const path = await import('path');
 
-    // Determine project root (similar to maintenance-attachment-service)
-    const cwd = process.cwd();
-    const projectRoot =
-      path.basename(cwd) === 'api' && path.basename(path.dirname(cwd)) === 'packages'
-        ? path.resolve(cwd, '..', '..')
-        : cwd;
+    // Même racine que maintenance-attachment-service, qui écrit ces fichiers.
+    const uploadsRoot = getUploadsRoot(env.UPLOADS_DIR);
 
     for (const attachment of existingTicket.attachments) {
       try {
         // Extract file path from file_url
         // file_url format: /uploads/maintenance/<tenantId>/<ticketId>/<fileName>
         if (attachment.file_url.startsWith('/uploads/maintenance/')) {
-          // Remove leading slash and join with project root
-          const relativePath = attachment.file_url.substring(1); // Remove leading '/'
-          const filePath = path.join(projectRoot, relativePath);
+          const filePath = path.join(uploadsRoot, attachment.file_url.slice('/uploads/'.length));
 
           try {
             await fs.unlink(filePath);
@@ -770,7 +766,7 @@ export async function deleteTicket(
 
     // Try to remove the directory if it's empty
     try {
-      const uploadDir = path.join(projectRoot, 'uploads', 'maintenance', tenantId, ticketId);
+      const uploadDir = path.join(uploadsRoot, 'maintenance', tenantId, ticketId);
       try {
         await fs.rmdir(uploadDir);
         logger.info('Removed empty attachment directory', { uploadDir });

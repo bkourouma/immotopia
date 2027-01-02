@@ -9,6 +9,8 @@ import { logger } from '../utils/logger';
 import { toInstallmentOverview } from '../utils/installment-overview';
 import { notifyAgencyOfDeclaration } from '../lib/rental/declared-payment/agency-notification';
 import * as path from 'path';
+import { env } from '../config/env';
+import { getUploadsRoot } from '../utils/project-root';
 import * as fs from 'fs/promises';
 import {
   DashboardData,
@@ -1164,12 +1166,7 @@ export class TenantPortalService {
       let proofFileUrl: string | null = null;
       let writtenProofPath: string | null = null;
       if (file) {
-        const cwd = process.cwd();
-        const projectRoot =
-          path.basename(cwd) === 'api' && path.basename(path.dirname(cwd)) === 'packages'
-            ? path.resolve(cwd, '..', '..')
-            : cwd;
-        const uploadDir = path.join(projectRoot, 'uploads', 'portal', 'payments', tenantId);
+        const uploadDir = path.join(getUploadsRoot(env.UPLOADS_DIR), 'portal', 'payments', tenantId);
         await fs.mkdir(uploadDir, { recursive: true });
 
         // L'extension vient du type détecté par signature, jamais du nom envoyé.

@@ -9,7 +9,8 @@ import * as path from 'path';
 import * as fs from 'fs/promises';
 import { randomUUID } from 'crypto';
 import { getPropertyForTenant } from '../utils/property-tenant-guard';
-import { getProjectRoot } from '../utils/project-root';
+import { env } from '../config/env';
+import { getUploadsRoot } from '../utils/project-root';
 import { t } from '../i18n';
 import { BadRequestError, NotFoundError } from '../middleware/error-middleware';
 import { assertUploadMatchesDeclaredType, type UploadKind } from '../utils/file-signature';
@@ -94,8 +95,7 @@ export async function uploadMedia(
   });
 
   // Generate file path (store in property-specific directory)
-  const projectRoot = getProjectRoot();
-  const uploadDir = path.join(projectRoot, 'uploads', 'properties', propertyId);
+  const uploadDir = path.join(getUploadsRoot(env.UPLOADS_DIR), 'properties', propertyId);
   await fs.mkdir(uploadDir, { recursive: true });
 
   // CSPRNG name: Date.now()+Math.random() is guessable, and these files sit

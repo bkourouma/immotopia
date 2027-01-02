@@ -2,7 +2,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { logger } from '../utils/logger';
-import { getProjectRoot } from '../utils/project-root';
+import { getUploadsRoot } from '../utils/project-root';
 import { assertUploadMatchesDeclaredType } from '../utils/file-signature';
 import {
   configureWhatsAppProvider,
@@ -59,8 +59,7 @@ async function saveBroadcastImage(
 ): Promise<{ relativeUrl: string; absoluteUrl: string }> {
   // Extension dérivée du type réel (octets), jamais de `originalname`.
   const { extension: ext } = assertUploadMatchesDeclaredType(file, { allowedKinds: ['jpg', 'png'] });
-  const projectRoot = getProjectRoot();
-  const uploadDir = path.join(projectRoot, 'uploads', 'whatsapp', 'group-broadcast', tenantId);
+  const uploadDir = path.join(getUploadsRoot(env.UPLOADS_DIR), 'whatsapp', 'group-broadcast', tenantId);
   await fs.mkdir(uploadDir, { recursive: true });
 
   const fileName = `group-${Date.now()}-${randomBytes(5).toString('hex')}${ext}`;

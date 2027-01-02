@@ -101,7 +101,7 @@ jest.mock('../../src/utils/logger', () => ({
 }));
 jest.mock('../../src/services/audit-service', () => ({ logAuditEvent: jest.fn(), recordAuditEvent: jest.fn() }));
 jest.mock('../../src/lib/audit/changes', () => ({ diffForAudit: jest.fn(() => ({})) }));
-jest.mock('../../src/utils/project-root', () => ({ getProjectRoot: () => '/tmp' }));
+jest.mock('../../src/utils/project-root', () => ({ getUploadsRoot: () => '/tmp/uploads' }));
 jest.mock('../../src/utils/tenant-context', () => ({
   runWithTenantContext: (_ctx: unknown, fn: () => unknown) => fn()
 }));
